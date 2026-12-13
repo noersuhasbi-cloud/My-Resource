@@ -268,7 +268,7 @@ export function getApiOperatorContext(): {
 }
 
 async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const retryDelays = [400, 800, 1500, 2500, 3500, 5000];
+  const retryDelays = [400, 800, 1500, 2500, 3500, 5000, 5000, 5000];
   let lastError: unknown = null;
 
   const headers = new Headers(init?.headers || {});

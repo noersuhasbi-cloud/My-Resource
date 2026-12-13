@@ -27,13 +27,28 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
     error?: string;
   } | null>(null);
 
-  const loadRules = async () => {
-    const data = await apiClient.getSkuTaxRules();
-    setRules(data);
+  const loadRules = async (isCancelled?: () => boolean) => {
+    try {
+      const data = await apiClient.getSkuTaxRules();
+      if (!isCancelled?.()) {
+        setRules(Array.isArray(data) ? data : []);
+      }
+    } catch (err: any) {
+      if (!isCancelled?.()) {
+        onShowToast(
+          'Tax Rules Unavailable',
+          err?.message || 'Unable to load SKU tax rules right now. Please try again.'
+        );
+      }
+    }
   };
 
   useEffect(() => {
-    loadRules();
+    let cancelled = false;
+    loadRules(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleUpdateTax = async (
@@ -66,8 +81,12 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
   };
 
   const handleValidateNpwp = async () => {
-    const res = await apiClient.validateNpwpOrNik(npwpTestInput);
-    setNpwpResult(res);
+    try {
+      const res = await apiClient.validateNpwpOrNik(npwpTestInput);
+      setNpwpResult(res);
+    } catch (err: any) {
+      onShowToast('Validation Error', err?.message || 'Failed to validate NPWP / NIK');
+    }
   };
 
   const filtered = rules.filter((r) => {
