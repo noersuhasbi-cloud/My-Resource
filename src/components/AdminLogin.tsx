@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 interface AdminLoginProps {
-  onLoginSuccess: (session: StaffShiftSession) => void;
+  onLoginSuccess: (session: StaffShiftSession, token?: string) => void;
   onReturnToStorefront: () => void;
   onShowToast?: (title: string, message: string) => void;
   enableB2BAndStorefrontPortal?: boolean;
@@ -88,17 +88,13 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
       const res = await apiClient.adminLogin(payload);
       if (res.success && res.session) {
         apiClient.setOperatorContext({ ...res.session, authToken: res.token });
-        try {
-          localStorage.setItem('grocemart_admin_session', JSON.stringify(res.session));
-          if (res.token) localStorage.setItem('grocemart_auth_token', res.token);
-        } catch {}
         if (onShowToast) {
           onShowToast(
             'Authentication Successful',
             `Welcome back, ${res.session.userName} (${res.session.divisionLabel || res.session.userRole.replace(/_/g, ' ')})`
           );
         }
-        onLoginSuccess(res.session);
+        onLoginSuccess(res.session, res.token);
       } else {
         throw new Error(res.message || 'Email/Username atau password salah');
       }

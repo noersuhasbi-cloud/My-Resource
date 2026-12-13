@@ -603,9 +603,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         if (matchedProfile) {
           if (matchedProfile.isActive === false) {
-            try {
-              localStorage.removeItem('grocemart_admin_session');
-            } catch {}
             apiClient.setOperatorContext(null);
             onShowToastRef.current(
               'Account Suspended',
@@ -630,11 +627,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             };
             setActiveStaffSession(syncedSession);
             apiClient.setOperatorContext(syncedSession);
-            try {
-              if (localStorage.getItem('grocemart_admin_session')) {
-                localStorage.setItem('grocemart_admin_session', JSON.stringify(syncedSession));
-              }
-            } catch {}
           }
         } else if (!initialStaffSession && !overrideSession && !activeStaffSessionRef.current && rbacRes.currentSession) {
           setActiveStaffSession(rbacRes.currentSession);
@@ -2778,11 +2770,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             onOperatorAssignmentsUpdated={(res) => {
               setActiveStaffSession(res.currentSession);
               apiClient.setOperatorContext(res.currentSession);
-              try {
-                if (localStorage.getItem('grocemart_admin_session')) {
-                  localStorage.setItem('grocemart_admin_session', JSON.stringify(res.currentSession));
-                }
-              } catch {}
               refreshAllData(res.currentSession);
             }}
             onShowToast={onShowToast}

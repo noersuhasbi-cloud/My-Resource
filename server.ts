@@ -5243,12 +5243,125 @@ function createInitialSystemUsers(): SystemUserAccount[] {
   });
 }
 
-let systemUsers: SystemUserAccount[] = createInitialSystemUsers();
+// Server-side scrypt password hashing & constant-time verification
+const SCRYPT_PREFIX = 'scrypt$';
+const SESSION_COOKIE_NAME = 'gm_session';
+
+function isScryptHash(stored?: string): boolean {
+  if (typeof stored !== 'string' || !stored.startsWith(SCRYPT_PREFIX)) return false;
+  const parts = stored.split('$');
+  return parts.length === 3 && parts[1].length >= 16 && parts[2].length === 128;
+}
+
+function hashPasswordScrypt(plain: string): string {
+  const raw = String(plain || '');
+  if (isScryptHash(raw)) return raw;
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(raw, salt, 64).toString('hex');
+  return `${SCRYPT_PREFIX}${salt}$${derived}`;
+}
+
+function verifyPasswordScrypt(provided: string, stored?: string): boolean {
+  if (typeof provided !== 'string' || !provided || typeof stored !== 'string' || !stored) {
+    return false;
+  }
+  if (isScryptHash(stored)) {
+    const [, salt, storedHex] = stored.split('$');
+    try {
+      const derivedBuf = crypto.scryptSync(provided, salt, 64);
+      const storedBuf = Buffer.from(storedHex, 'hex');
+      if (derivedBuf.length !== storedBuf.length) return false;
+      return crypto.timingSafeEqual(derivedBuf, storedBuf);
+    } catch {
+      return false;
+    }
+  }
+  // Constant-time legacy plaintext comparison fallback (auto-migrated on load/login)
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(stored).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function ensureSystemUsersPasswordHashes(users: SystemUserAccount[]): SystemUserAccount[] {
+  return users.map((u) => ({
+    ...u,
+    password: u.password ? hashPasswordScrypt(u.password) : hashPasswordScrypt('Groce@2026'),
+  }));
+}
+
+function parseRequestCookies(req: Request): Record<string, string> {
+  const header = req.headers.cookie;
+  const out: Record<string, string> = {};
+  if (typeof header !== 'string' || !header.trim()) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function isHttpsRequestContext(req: Request): boolean {
+  const forwardedProto =
+    typeof req.headers['x-forwarded-proto'] === 'string'
+      ? req.headers['x-forwarded-proto'].split(',')[0].trim().toLowerCase()
+      : '';
+  return Boolean(req.secure || forwardedProto === 'https');
+}
+
+function setSessionCookie(req: Request, res: Response, token: string, ttlSeconds: number): void {
+  const maxAge = Math.max(60, Math.floor(ttlSeconds));
+  const encoded = encodeURIComponent(token);
+  const parts = [`${SESSION_COOKIE_NAME}=${encoded}`, 'Path=/', 'HttpOnly', `Max-Age=${maxAge}`];
+  if (isHttpsRequestContext(req)) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const parts = [`${SESSION_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT'];
+  if (isHttpsRequestContext(req)) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+let systemUsers: SystemUserAccount[] = ensureSystemUsersPasswordHashes(createInitialSystemUsers());
 const activeAuthTokens = new Map<
   string,
   { userId: string; roleCode: DivisionRoleCode; issuedAtMs: number; expiresAtMs: number }
 >();
 const revokedAuthTokens = new Set<string>();
+
+function addRevokedToken(token: string): void {
+  if (!token) return;
+  revokedAuthTokens.add(token);
+  if (revokedAuthTokens.size > 500) {
+    const oldest = revokedAuthTokens.values().next().value;
+    if (oldest) revokedAuthTokens.delete(oldest);
+  }
+}
+
+function revokeAllTokensForUser(userId: string): void {
+  for (const [tok, entry] of activeAuthTokens.entries()) {
+    if (entry.userId === userId) {
+      activeAuthTokens.delete(tok);
+      addRevokedToken(tok);
+    }
+  }
+}
 
 // Brute-Force & Rate-Limiting Guard (10 consecutive failures -> 5-minute cooldown per identifier & IP)
 const MAX_CONSECUTIVE_AUTH_FAILURES = 10;
@@ -5591,7 +5704,7 @@ function sanitizeSystemUserForClient(u: SystemUserAccount): SystemUserAccount {
     ...rest,
     branchName: resolveBranchNameById(u.branchId),
     hasPassword: Boolean(password),
-    maskedPassword: password ? '•'.repeat(Math.min(Math.max(password.length, 6), 12)) : '••••••••',
+    maskedPassword: '••••••••',
     hasSupervisorPin: Boolean(supervisorPin),
     maskedSupervisorPin: supervisorPin ? '****' : undefined,
     viewCost: !hideFinancialCost,
@@ -5683,15 +5796,40 @@ function findSystemUserByIdOrEmail(identifier?: string | null): SystemUserAccoun
   );
 }
 
-function extractSessionTokenFromRequest(req: Request): string {
+function extractSessionTokenDetails(req: Request): { token: string; source: 'header' | 'cookie' | 'none' } {
   const authHeader = typeof req.headers['authorization'] === 'string' ? req.headers['authorization'].trim() : '';
   if (authHeader.toLowerCase().startsWith('bearer ')) {
     const tok = authHeader.slice(7).trim();
-    if (tok) return tok;
+    if (tok) return { token: tok, source: 'header' };
   }
   const sessionHeader = typeof req.headers['x-session-token'] === 'string' ? req.headers['x-session-token'].trim() : '';
-  if (sessionHeader) return sessionHeader;
-  return '';
+  if (sessionHeader) return { token: sessionHeader, source: 'header' };
+  const cookies = parseRequestCookies(req);
+  const cookieTok = typeof cookies[SESSION_COOKIE_NAME] === 'string' ? cookies[SESSION_COOKIE_NAME].trim() : '';
+  if (cookieTok) return { token: cookieTok, source: 'cookie' };
+  return { token: '', source: 'none' };
+}
+
+function extractSessionTokenFromRequest(req: Request): string {
+  return extractSessionTokenDetails(req).token;
+}
+
+function isSameOriginCookieMutationAllowed(req: Request): boolean {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  const xrw = typeof req.headers['x-requested-with'] === 'string' ? req.headers['x-requested-with'].trim() : '';
+  if (xrw) return true;
+  const origin = typeof req.headers['origin'] === 'string' ? req.headers['origin'].trim() : '';
+  const host = typeof req.headers['host'] === 'string' ? req.headers['host'].trim().toLowerCase() : '';
+  if (origin && host) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      return originHost === host;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 function validateSessionTokenAndHeaders(req: Request): {
@@ -5700,14 +5838,26 @@ function validateSessionTokenAndHeaders(req: Request): {
   code?: string;
   error?: string;
   user?: SystemUserAccount;
+  token?: string;
+  source?: 'header' | 'cookie' | 'none';
 } {
-  const token = extractSessionTokenFromRequest(req);
+  const { token, source } = extractSessionTokenDetails(req);
   if (!token) {
     return {
       ok: false,
       status: 401,
       code: 'UNAUTHENTICATED',
-      error: 'Authentication required: Missing server-issued session token (Authorization: Bearer or x-session-token).',
+      error: 'Authentication required: Missing server-issued session token (Authorization: Bearer or session cookie).',
+      source,
+    };
+  }
+  if (source === 'cookie' && !isSameOriginCookieMutationAllowed(req)) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'CSRF_ORIGIN_CHECK_FAILED',
+      error: 'Cross-site request blocked: Cookie-authenticated mutations require same-origin or X-Requested-With header.',
+      source,
     };
   }
   if (revokedAuthTokens.has(token)) {
@@ -5716,6 +5866,7 @@ function validateSessionTokenAndHeaders(req: Request): {
       status: 401,
       code: 'SESSION_REVOKED_OR_EXPIRED',
       error: 'Session has been revoked (single-session policy) or expired. Please sign in again.',
+      source,
     };
   }
   const tokenEntry = activeAuthTokens.get(token);
@@ -5725,6 +5876,7 @@ function validateSessionTokenAndHeaders(req: Request): {
       status: 401,
       code: 'INVALID_SESSION_TOKEN',
       error: 'Invalid or unknown session token. Forged or stale credentials are not permitted.',
+      source,
     };
   }
   if (Date.now() > tokenEntry.expiresAtMs) {
@@ -5819,7 +5971,7 @@ function validateSessionTokenAndHeaders(req: Request): {
     }
   }
 
-  return { ok: true, user };
+  return { ok: true, user, token, source };
 }
 
 function resolveSystemUserForRequest(req: Request): SystemUserAccount | undefined {
@@ -8189,9 +8341,11 @@ const STATE_SNAPSHOT_PATH = path.resolve(__dirname, '.grocematrix-state.json');
 const STATE_SNAPSHOT_TMP_PATH = path.resolve(__dirname, '.grocematrix-state.json.tmp');
 let isCleanProductionMode = false;
 
-function captureServerState() {
+function captureServerState(options?: { includeAuthTokens?: boolean }) {
+  const nowMs = Date.now();
+  const includeAuthTokens = options?.includeAuthTokens !== false;
   return {
-    savedAt: new Date().toISOString(),
+    savedAt: new Date(nowMs).toISOString(),
     isCleanProductionMode,
     erpSettings: enterpriseSettings.erpSettings,
     storeStatus,
@@ -8279,6 +8433,13 @@ function captureServerState() {
     qrisTransactionsEntries: Array.from(qrisTransactions.entries()),
     idempotencyStoreEntries: Array.from(idempotencyStore.entries()),
     inTransitTransferLotsEntries: Array.from(inTransitTransferLots.entries()),
+    ...(includeAuthTokens
+      ? {
+          activeAuthTokensEntries: Array.from(activeAuthTokens.entries()).filter(
+            ([, entry]) => entry && typeof entry.expiresAtMs === 'number' && entry.expiresAtMs > nowMs
+          ),
+        }
+      : {}),
   };
 }
 
@@ -8484,7 +8645,7 @@ function applyServerState(snap: any) {
             : String(u.fullName || cleanEmail || 'ERP User'),
         username: derivedUsername,
         email: cleanEmail,
-        password: String(u.password || seedMatch?.password || 'Groce@2026'),
+        password: hashPasswordScrypt(String(u.password || seedMatch?.password || 'Groce@2026')),
         roleCode,
         divisionLabel,
         branchId: String(u.branchId || preset.defaultBranchId || 'ALL'),
@@ -8510,11 +8671,30 @@ function applyServerState(snap: any) {
           u.email.toLowerCase() === principalSeed.email
       )
     ) {
-      mapped.unshift(principalSeed);
+      mapped.unshift({
+        ...principalSeed,
+        password: hashPasswordScrypt(principalSeed.password || 'Principal@2026'),
+      });
     }
     systemUsers = mapped;
   } else {
-    systemUsers = createInitialSystemUsers();
+    systemUsers = ensureSystemUsersPasswordHashes(createInitialSystemUsers());
+  }
+  activeAuthTokens.clear();
+  if (Array.isArray(snap.activeAuthTokensEntries)) {
+    const nowRestoreMs = Date.now();
+    for (const item of snap.activeAuthTokensEntries) {
+      if (
+        Array.isArray(item) &&
+        typeof item[0] === 'string' &&
+        item[1] &&
+        typeof item[1].userId === 'string' &&
+        typeof item[1].expiresAtMs === 'number' &&
+        item[1].expiresAtMs > nowRestoreMs
+      ) {
+        activeAuthTokens.set(item[0], item[1]);
+      }
+    }
   }
   if (snap.trialGovernanceConfig && typeof snap.trialGovernanceConfig === 'object') {
     trialGovernanceConfig = normalizeTrialGovernanceConfig(snap.trialGovernanceConfig);
@@ -8741,7 +8921,7 @@ async function resetDemoStateToBaseline() {
     syncAllBatchesExpiryStatus(Date.now());
     syncWarehouseRackOccupancy();
     backfillProcurementRelationalLinks();
-    systemUsers = createInitialSystemUsers();
+    systemUsers = ensureSystemUsersPasswordHashes(createInitialSystemUsers());
     trialGovernanceConfig = createDefaultTrialGovernanceConfig(Date.now());
     activeAuthTokens.clear();
     revokedAuthTokens.clear();
@@ -8907,6 +9087,7 @@ hydrateStateFromSnapshot();
 
 async function startServer() {
   const app = express();
+  app.set('trust proxy', 1);
   const portArgIdx = process.argv.findIndex((arg) => arg === '--port' || arg === '-p');
   const portArgEq = process.argv.find((arg) => arg.startsWith('--port='));
   const cliPort = portArgEq
@@ -9060,8 +9241,10 @@ async function startServer() {
     if (
       urlPath === '/health' ||
       urlPath === '/auth/login' ||
+      urlPath === '/auth/session' ||
       urlPath === '/auth/demo-accounts' ||
       urlPath === '/admin/auth/login' ||
+      urlPath === '/admin/auth/session' ||
       urlPath === '/admin/auth/logout' ||
       urlPath === '/admin/store-status' ||
       urlPath === '/store-status' ||
@@ -9689,7 +9872,7 @@ async function startServer() {
       backupVersion: '4.2',
       exportedAt,
       exportedBy: getEffectiveOperatorName(req),
-      ...captureServerState(),
+      ...captureServerState({ includeAuthTokens: false }),
     };
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -16582,6 +16765,42 @@ async function startServer() {
     });
   });
 
+  // Session bootstrap & reload restoration via HttpOnly cookie or Bearer token
+  const handleGetAuthSession = (req: Request, res: Response) => {
+    syncAssignmentsOntoProfiles();
+    const check = validateSessionTokenAndHeaders(req);
+    if (!check.ok || !check.user || !check.token) {
+      if (check.source === 'cookie') {
+        clearSessionCookie(req, res);
+      }
+      return res.json({
+        success: true,
+        authenticated: false,
+        code: check.code || 'UNAUTHENTICATED',
+      });
+    }
+    const governance = buildServerTrialGovernanceSnapshot(Date.now());
+    const session = buildSessionFromSystemUser(check.user);
+    const sanitizedUser = sanitizeSystemUserForClient(check.user);
+    return res.json({
+      success: true,
+      authenticated: true,
+      token: check.token,
+      user: sanitizedUser,
+      roleCode: check.user.roleCode,
+      divisionLabel: check.user.divisionLabel,
+      branchId: check.user.branchId,
+      defaultLandingTab: sanitizedUser.defaultLandingTab,
+      hideFinancialCost: sanitizedUser.hideFinancialCost,
+      modulePermissions: sanitizedUser.modulePermissions,
+      trialGovernance: governance,
+      session,
+    });
+  };
+
+  app.get('/api/auth/session', handleGetAuthSession);
+  app.get('/api/admin/auth/session', handleGetAuthSession);
+
   // Unified Authentication Handler (Dual Email OR Username + Password for 15-User Database + Legacy Compatibility)
   const handleEnterpriseAuthLogin = (req: Request, res: Response) => {
     syncAssignmentsOntoProfiles();
@@ -16596,33 +16815,67 @@ async function startServer() {
       (typeof userId === 'string' && userId.trim()) ||
       '';
 
+    const ipKey = `ip:${getClientIpKey(req)}`;
+    const idKey = rawIdentifier ? `id:${rawIdentifier.toLowerCase()}` : '';
+    const rateKeys = idKey ? [ipKey, idKey] : [ipKey];
+
+    const rateCheck = checkAuthRateLimit(rateKeys, nowMs);
+    if (rateCheck.limited) {
+      res.setHeader('Retry-After', String(rateCheck.retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        code: 'TOO_MANY_ATTEMPTS',
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+        lockedUntilIso: rateCheck.lockedUntilIso,
+        error: `Terlalu banyak percobaan login gagal. Coba lagi dalam ${rateCheck.retryAfterSeconds} detik.`,
+      });
+    }
+
+    const providedPassword =
+      typeof password === 'string' ? password : password !== undefined && password !== null ? String(password) : '';
+
+    if (!rawIdentifier || (!providedPassword && pin === undefined)) {
+      recordAuthFailure(rateKeys, nowMs);
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_CREDENTIALS',
+        error: 'Email/Username dan password wajib diisi',
+      });
+    }
+
     // 1. Check configurable SystemUserAccount by Email, Username, or SYS-USR-* ID (case-insensitive)
-    const matchedSystemUser = rawIdentifier ? findSystemUserByIdOrEmail(rawIdentifier) : undefined;
+    const matchedSystemUser = findSystemUserByIdOrEmail(rawIdentifier);
     if (matchedSystemUser) {
+      // Always verify password before revealing account status or governance details
+      if (!providedPassword || !verifyPasswordScrypt(providedPassword, matchedSystemUser.password)) {
+        const failInfo = recordAuthFailure(rateKeys, nowMs);
+        if (failInfo.lockedNow) {
+          res.setHeader('Retry-After', String(Math.ceil(AUTH_COOLDOWN_MS / 1000)));
+          return res.status(429).json({
+            success: false,
+            code: 'TOO_MANY_ATTEMPTS',
+            lockedUntilIso: failInfo.lockedUntilIso,
+            error: 'Terlalu banyak percobaan login gagal. Akun/IP dikunci sementara selama 5 menit.',
+          });
+        }
+        return res.status(401).json({
+          success: false,
+          code: 'INVALID_CREDENTIALS',
+          error: 'Email/Username atau password salah',
+        });
+      }
+
+      // Auto-upgrade any legacy plaintext password hash in memory
+      if (!isScryptHash(matchedSystemUser.password)) {
+        matchedSystemUser.password = hashPasswordScrypt(providedPassword);
+      }
+
       if (!matchedSystemUser.isActive) {
         return res.status(403).json({
           success: false,
           code: 'ACCOUNT_SUSPENDED',
           error: 'Akun dinonaktifkan oleh Administrator',
         });
-      }
-
-      // Require password verification whenever logging in via credentials (identifier / email / username / password)
-      const isCredentialLogin =
-        Boolean(identifier) ||
-        Boolean(email) ||
-        Boolean(username) ||
-        rawIdentifier.includes('@') ||
-        password !== undefined;
-      if (isCredentialLogin) {
-        const providedPassword = password !== undefined ? String(password) : '';
-        if (!providedPassword || providedPassword !== matchedSystemUser.password) {
-          return res.status(401).json({
-            success: false,
-            code: 'INVALID_CREDENTIALS',
-            error: 'Email/Username atau password salah',
-          });
-        }
       }
 
       // Enforce Trial/Demo Governance lock & sub-role access after credential verification (Owners exempt for recovery)
@@ -16646,21 +16899,14 @@ async function startServer() {
         }
       }
 
+      clearAuthFailures(rateKeys);
+
       const session = buildSessionFromSystemUser(matchedSystemUser, shiftName);
       currentActiveStaffSession = session;
 
       // Single-session isolation when enabled by governance
       if (trialGovernanceConfig.enforceRestrictions && trialGovernanceConfig.enforceSingleSessionPerUser) {
-        for (const [tok, entry] of activeAuthTokens.entries()) {
-          if (entry.userId === matchedSystemUser.id) {
-            activeAuthTokens.delete(tok);
-            revokedAuthTokens.add(tok);
-            if (revokedAuthTokens.size > 500) {
-              const oldest = revokedAuthTokens.values().next().value;
-              if (oldest) revokedAuthTokens.delete(oldest);
-            }
-          }
-        }
+        revokeAllTokensForUser(matchedSystemUser.id);
       }
 
       const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
@@ -16671,6 +16917,9 @@ async function startServer() {
         issuedAtMs: nowMs,
         expiresAtMs: nowMs + ttlMinutes * 60 * 1000,
       });
+
+      setSessionCookie(req, res, token, ttlMinutes * 60);
+      scheduleStateSave();
 
       securityAuditTrail.unshift({
         id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
@@ -16690,7 +16939,7 @@ async function startServer() {
           roleCode: matchedSystemUser.roleCode,
           divisionLabel: matchedSystemUser.divisionLabel,
           branchId: matchedSystemUser.branchId,
-          clientIp: req.ip || '127.0.0.1',
+          clientIp: getClientIpKey(req),
           shift: session.shiftName,
         },
       });
@@ -16708,44 +16957,59 @@ async function startServer() {
         modulePermissions: sanitizedUser.modulePermissions,
         trialGovernance: governance,
         session,
-        availableProfiles: systemUsers.map((u) => buildSessionFromSystemUser(u)),
+        availableProfiles: isOwnerRoleCode(matchedSystemUser.roleCode)
+          ? systemUsers.map((u) => buildSessionFromSystemUser(u))
+          : [session],
         message: `Login berhasil sebagai ${matchedSystemUser.fullName} (${matchedSystemUser.divisionLabel}).`,
       });
     }
 
-    // If credential fields were provided and didn't match any SystemUserAccount, reject cleanly with 401
-    if (
-      typeof identifier === 'string' ||
-      (typeof email === 'string' && email.trim().length > 0) ||
-      (typeof username === 'string' && username.trim().length > 0) ||
-      rawIdentifier.includes('@') ||
-      password !== undefined
-    ) {
-      // Allow explicit legacy USR-* profile lookup only if no password failure is triggered
-      if (userId && !identifier && !email && !username && password === undefined) {
-        // fall through to legacy userId check
-      } else {
-        return res.status(401).json({
+    // 2. Fallback: Legacy Employee ID compatibility (requires valid password or PIN; never passwordless)
+    const target = resolveStaffUser(userId || username || identifier);
+    if (!target) {
+      const failInfo = recordAuthFailure(rateKeys, nowMs);
+      if (failInfo.lockedNow) {
+        res.setHeader('Retry-After', String(Math.ceil(AUTH_COOLDOWN_MS / 1000)));
+        return res.status(429).json({
           success: false,
-          code: 'INVALID_CREDENTIALS',
-          error: 'Email/Username atau password salah',
+          code: 'TOO_MANY_ATTEMPTS',
+          lockedUntilIso: failInfo.lockedUntilIso,
+          error: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 5 menit.',
         });
       }
-    }
-
-    // 2. Fallback: Legacy Employee ID compatibility
-    const target = resolveStaffUser(userId || username);
-    if (!target) {
       return res.status(401).json({
         success: false,
+        code: 'INVALID_CREDENTIALS',
         error: 'Email/Username atau password salah',
       });
     }
 
     const assignment = operatorBranchAssignments[target.userId];
+    const configuredPin = assignment?.loginPin || '8821';
+    const providedSecret = providedPassword || (pin !== undefined && pin !== null ? String(pin) : '');
+    const isPinMatch = providedSecret.length > 0 && verifyPasswordScrypt(providedSecret, configuredPin);
+    if (!isPinMatch) {
+      const failInfo = recordAuthFailure(rateKeys, nowMs);
+      if (failInfo.lockedNow) {
+        res.setHeader('Retry-After', String(Math.ceil(AUTH_COOLDOWN_MS / 1000)));
+        return res.status(429).json({
+          success: false,
+          code: 'TOO_MANY_ATTEMPTS',
+          lockedUntilIso: failInfo.lockedUntilIso,
+          error: 'Terlalu banyak percobaan login gagal. Coba lagi dalam 5 menit.',
+        });
+      }
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_CREDENTIALS',
+        error: 'Email/Username atau password salah',
+      });
+    }
+
     if (assignment?.isActive === false || target.isActive === false) {
       return res.status(403).json({
         success: false,
+        code: 'ACCOUNT_SUSPENDED',
         error: 'Akun dinonaktifkan oleh Administrator',
       });
     }
@@ -16774,22 +17038,7 @@ async function startServer() {
       }
     }
 
-    const configuredPin = assignment?.loginPin || '8821';
-    const hasCustomPin = configuredPin !== '8821';
-    if (password !== undefined || pin !== undefined) {
-      const provided = password !== undefined ? String(password) : String(pin);
-      const isDefaultPasswordAllowed =
-        !hasCustomPin && (provided === 'admin123' || provided === 'grocemart2026' || provided === target.userId);
-      const isPinMatch = provided === configuredPin || (pin !== undefined && String(pin) === configuredPin);
-      if (!isPinMatch && !isDefaultPasswordAllowed) {
-        return res.status(401).json({
-          success: false,
-          error: hasCustomPin
-            ? 'Incorrect Security PIN configured by Super Admin for this operator.'
-            : 'Incorrect security password or PIN. Hint: use default "admin123" or PIN "8821".',
-        });
-      }
-    }
+    clearAuthFailures(rateKeys);
 
     currentActiveStaffSession = {
       ...target,
@@ -16809,8 +17058,8 @@ async function startServer() {
       shiftId: target.activeShiftId,
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
-        loginMethod: userId ? 'role_profile_selection' : 'credential_login',
-        clientIp: req.ip || '127.0.0.1',
+        loginMethod: 'legacy_pin_login',
+        clientIp: getClientIpKey(req),
         shift: currentActiveStaffSession.shiftName,
         assignedBranchId: target.assignedBranchId || target.storeId,
         lockedRole: target.userRole,
@@ -16827,12 +17076,15 @@ async function startServer() {
       expiresAtMs: nowMs + legacyTtlMinutes * 60 * 1000,
     });
 
+    setSessionCookie(req, res, legacyToken, legacyTtlMinutes * 60);
+    scheduleStateSave();
+
     return res.json({
       success: true,
       token: legacyToken,
       trialGovernance: governance,
       session: currentActiveStaffSession,
-      availableProfiles: AVAILABLE_STAFF_USERS,
+      availableProfiles: [currentActiveStaffSession],
       message: `Authentication successful. Logged in as ${target.userName}`,
     });
   };
@@ -16842,22 +17094,19 @@ async function startServer() {
 
   app.post('/api/admin/auth/logout', (req: Request, res: Response) => {
     const loggingOutSysUser = resolveSystemUserForRequest(req);
-    const authHeaderRaw = typeof req.headers['authorization'] === 'string' ? req.headers['authorization'].trim() : '';
-    const bearerTok = authHeaderRaw.toLowerCase().startsWith('bearer ')
-      ? authHeaderRaw.slice(7).trim()
-      : typeof req.body?.token === 'string'
-      ? req.body.token.trim()
-      : '';
-    if (bearerTok) {
-      activeAuthTokens.delete(bearerTok);
-      revokedAuthTokens.add(bearerTok);
-      if (revokedAuthTokens.size > 500) {
-        const oldest = revokedAuthTokens.values().next().value;
-        if (oldest) revokedAuthTokens.delete(oldest);
-      }
+    const tokenDetails = extractSessionTokenDetails(req);
+    const bodyTok = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const tokensToRevoke = Array.from(new Set([tokenDetails.token, bodyTok].filter(Boolean)));
+    for (const tok of tokensToRevoke) {
+      activeAuthTokens.delete(tok);
+      addRevokedToken(tok);
+    }
+    clearSessionCookie(req, res);
+    if (tokensToRevoke.length > 0) {
+      scheduleStateSave();
     }
 
-    const callerId = getEffectiveOperatorId(req);
+    const callerId = loggingOutSysUser?.id || getEffectiveOperatorId(req);
     const callerProfile = loggingOutSysUser
       ? {
           userId: loggingOutSysUser.id,
@@ -16880,7 +17129,7 @@ async function startServer() {
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
         reason: 'User initiated ERP session lock / sign out',
-        tokenRevoked: Boolean(bearerTok),
+        tokenRevoked: tokensToRevoke.length > 0,
         ...(loggingOutSysUser ? { roleCode: loggingOutSysUser.roleCode, email: loggingOutSysUser.email } : {}),
       },
     });
@@ -16888,50 +17137,77 @@ async function startServer() {
     res.json({ success: true, message: 'ERP session locked and logged out.' });
   });
 
-  app.get('/api/admin/rbac/current-session', (_req: Request, res: Response) => {
+  app.get('/api/admin/rbac/current-session', (req: Request, res: Response) => {
     syncAssignmentsOntoProfiles();
+    const verifiedUser = resolveSystemUserForRequest(req);
+    const activeSession = verifiedUser ? buildSessionFromSystemUser(verifiedUser) : currentActiveStaffSession;
+    const isOwner = verifiedUser ? isOwnerRoleCode(verifiedUser.roleCode) : false;
     res.json({
-      currentSession: currentActiveStaffSession,
-      availableProfiles: systemUsers.map((u) => buildSessionFromSystemUser(u)),
-      systemUsers: systemUsers.map(sanitizeSystemUserForClient),
+      currentSession: activeSession,
+      availableProfiles: isOwner
+        ? systemUsers.map((u) => buildSessionFromSystemUser(u))
+        : [activeSession],
+      systemUsers: isOwner
+        ? systemUsers.map(sanitizeSystemUserForClient)
+        : verifiedUser
+        ? [sanitizeSystemUserForClient(verifiedUser)]
+        : [],
     });
   });
 
   app.post('/api/admin/rbac/switch-session', (req: Request, res: Response) => {
     syncAssignmentsOntoProfiles();
-    const rawHeaderRole = typeof req.headers['x-operator-role'] === 'string' ? req.headers['x-operator-role'].trim() : undefined;
-    const callerRole = rawHeaderRole ? normalizeServerRoleStrict(rawHeaderRole) : normalizeServerRole(currentActiveStaffSession.userRole);
-    if (callerRole !== 'super_admin') {
+    const verifiedCaller = resolveSystemUserForRequest(req);
+    if (!verifiedCaller || !isOwnerRoleCode(verifiedCaller.roleCode)) {
       return res.status(403).json({
         success: false,
         code: 'RBAC_FORBIDDEN',
-        error: 'Session switching is locked. Click Lock / Sign Out to switch operator accounts.',
+        error: 'Session switching is restricted to verified Owner / Super Admin accounts. Sign out to switch accounts.',
       });
     }
 
     const { userId } = req.body || {};
-    const target = resolveStaffUser(userId);
-    if (!target) return res.status(404).json({ error: 'Staff profile not found' });
-    if (target.isActive === false) {
-      return res.status(403).json({ error: `Operator '${target.userName}' is suspended/inactive.` });
+    const targetSysUser = findSystemUserByIdOrEmail(typeof userId === 'string' ? userId : '');
+    if (!targetSysUser) {
+      return res.status(404).json({ success: false, error: 'Staff profile not found' });
+    }
+    if (!targetSysUser.isActive) {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_SUSPENDED',
+        error: `Operator '${targetSysUser.fullName}' is suspended/inactive.`,
+      });
     }
 
-    currentActiveStaffSession = {
-      ...target,
-      loginTimestamp: new Date().toISOString(),
-    };
+    const nowMs = Date.now();
+    const nextSession = buildSessionFromSystemUser(targetSysUser);
+    currentActiveStaffSession = nextSession;
+
+    // Issue a fresh server-verified session token bound to the switched target user
+    const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
+    const nextToken = `erp-sys-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${targetSysUser.id}`;
+    activeAuthTokens.set(nextToken, {
+      userId: targetSysUser.id,
+      roleCode: targetSysUser.roleCode,
+      issuedAtMs: nowMs,
+      expiresAtMs: nowMs + ttlMinutes * 60 * 1000,
+    });
+    setSessionCookie(req, res, nextToken, ttlMinutes * 60);
+    scheduleStateSave();
+
     appendAuditTrailLog({
       req,
-      branchScope: target.storeId || 'CONSOLIDATED',
+      branchScope: targetSysUser.branchId || 'CONSOLIDATED',
       module: 'SECURITY',
       action: 'RBAC_SESSION_SWITCHED',
-      referenceId: target.userId,
-      summary: `Operator session switched to ${target.userName} (${target.userRole}).`,
+      referenceId: targetSysUser.id,
+      summary: `Operator session switched by ${verifiedCaller.fullName} to ${targetSysUser.fullName} (${targetSysUser.roleCode}).`,
     });
     res.json({
       success: true,
-      message: `Active session switched to ${currentActiveStaffSession.userName} (${currentActiveStaffSession.userRole})`,
-      session: currentActiveStaffSession,
+      token: nextToken,
+      message: `Active session switched to ${nextSession.userName} (${nextSession.divisionLabel || nextSession.userRole})`,
+      session: nextSession,
     });
   });
 
@@ -19891,7 +20167,7 @@ async function startServer() {
       fullName: cleanName,
       username: rawUsername,
       email: cleanEmail,
-      password: cleanPassword,
+      password: hashPasswordScrypt(cleanPassword),
       roleCode: resolvedRoleCode,
       divisionLabel: preset.divisionLabel,
       branchId: resolvedBranchId,
@@ -20098,7 +20374,8 @@ async function startServer() {
       if (cleanPassword.length < 6) {
         return res.status(400).json({ success: false, error: 'Password baru wajib minimal 6 karakter.' });
       }
-      targetUser.password = cleanPassword;
+      targetUser.password = hashPasswordScrypt(cleanPassword);
+      revokeAllTokensForUser(targetUser.id);
       changes.push('password=UPDATED');
     }
 
@@ -20130,16 +20407,7 @@ async function startServer() {
       targetUser.isActive = Boolean(isActive);
       changes.push(`active=${targetUser.isActive}`);
       if (!targetUser.isActive) {
-        for (const [tok, entry] of activeAuthTokens.entries()) {
-          if (entry.userId === targetUser.id) {
-            activeAuthTokens.delete(tok);
-            revokedAuthTokens.add(tok);
-            if (revokedAuthTokens.size > 500) {
-              const oldest = revokedAuthTokens.values().next().value;
-              if (oldest) revokedAuthTokens.delete(oldest);
-            }
-          }
-        }
+        revokeAllTokensForUser(targetUser.id);
       }
     }
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
 import { HeritageStory } from './components/HeritageStory';
@@ -50,13 +50,10 @@ type PortalView = 'customer' | 'admin_login' | 'admin_erp';
 
 export default function App() {
   // Portal & Role View Separation ('customer' storefront vs 'admin_login' gate vs 'admin_erp' portal)
-  const [adminSession, setAdminSession] = useState<StaffShiftSession | null>(() => {
-    try {
-      const saved = localStorage.getItem('grocemart_admin_session');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return null;
-  });
+  // Session & Bearer token live strictly in memory and restore on reload via HttpOnly cookie (/api/auth/session)
+  const [adminSession, setAdminSession] = useState<StaffShiftSession | null>(null);
+  const adminSessionRef = useRef<StaffShiftSession | null>(null);
+  const [isRestoringSession, setIsRestoringSession] = useState<boolean>(true);
 
   const [enableB2BAndStorefrontPortal, setEnableB2BAndStorefrontPortal] = useState<boolean>(false);
   const [companyBranding, setCompanyBranding] = useState<CompanyPublicBranding | null>(null);
@@ -69,31 +66,50 @@ export default function App() {
     return 'b2c';
   });
 
-  const [portalView, setPortalView] = useState<PortalView>(() => {
+  const [portalView, setPortalView] = useState<PortalView>('admin_login');
+
+  useEffect(() => {
+    adminSessionRef.current = adminSession;
+  }, [adminSession]);
+
+  // Bootstrap verified session from server HttpOnly cookie on mount (eliminates stale localStorage 401 kickout loops)
+  useEffect(() => {
+    let active = true;
     try {
-      const hash = window.location.hash;
-      const saved = localStorage.getItem('grocemart_admin_session');
-      if (hash === '#admin-login') return 'admin_login';
-      return saved ? 'admin_erp' : 'admin_login';
+      localStorage.removeItem('grocemart_admin_session');
+      localStorage.removeItem('grocemart_auth_token');
     } catch {}
-    return 'admin_login';
-  });
+
+    apiClient
+      .getAuthSession()
+      .then((res) => {
+        if (!active) return;
+        if (res?.authenticated && res.session) {
+          adminSessionRef.current = res.session;
+          setAdminSession(res.session);
+          const hash = window.location.hash;
+          if (hash !== '#admin-login' && hash !== '#b2b' && hash !== '#wholesale' && hash !== '#storefront' && hash !== '#home') {
+            setPortalView('admin_erp');
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsRestoringSession(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Keep portal view in sync with URL hash & feature flag
   useEffect(() => {
     const handleHashSync = () => {
       const hash = window.location.hash;
-      const saved = localStorage.getItem('grocemart_admin_session');
+      const activeSession = adminSessionRef.current;
       if (hash === '#admin' || hash === '#erp' || hash === '#staff' || hash === '#pos') {
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved);
-            setAdminSession((prev) =>
-              prev && parsed && prev.userId === parsed.userId && prev.userRole === parsed.userRole && prev.assignedBranchId === parsed.assignedBranchId
-                ? prev
-                : parsed
-            );
-          } catch {}
+        if (activeSession) {
           setPortalView((prev) => (prev === 'admin_erp' ? prev : 'admin_erp'));
         } else {
           setPortalView((prev) => (prev === 'admin_login' ? prev : 'admin_login'));
@@ -107,7 +123,7 @@ export default function App() {
         setPortalView((prev) => (prev === 'customer' ? prev : 'customer'));
         setStorefrontMode((prev) => (prev === 'b2c' ? prev : 'b2c'));
       } else if (!enableB2BAndStorefrontPortal) {
-        const targetView: PortalView = saved ? 'admin_erp' : 'admin_login';
+        const targetView: PortalView = activeSession ? 'admin_erp' : 'admin_login';
         setPortalView((prev) => (prev === targetView ? prev : targetView));
       }
     };
@@ -205,16 +221,14 @@ export default function App() {
   useEffect(() => {
     let lastRevokeHandledAt = 0;
     const onSessionRevoked = (ev: Event) => {
+      if (!adminSessionRef.current) return;
       const now = Date.now();
       if (now - lastRevokeHandledAt < 1500) return;
       lastRevokeHandledAt = now;
       const customEv = ev as CustomEvent<{ message?: string }>;
       apiClient.setOperatorContext(null);
+      adminSessionRef.current = null;
       setAdminSession(null);
-      try {
-        localStorage.removeItem('grocemart_admin_session');
-        localStorage.removeItem('grocemart_auth_token');
-      } catch {}
       window.location.hash = '#admin-login';
       setPortalView('admin_login');
       showToast(
@@ -624,24 +638,19 @@ export default function App() {
     }
   };
 
-  const handleAdminLoginSuccess = (session: StaffShiftSession) => {
-    apiClient.setOperatorContext(session);
+  const handleAdminLoginSuccess = (session: StaffShiftSession, token?: string) => {
+    apiClient.setOperatorContext({ ...session, authToken: token });
+    adminSessionRef.current = session;
     setAdminSession(session);
-    try {
-      localStorage.setItem('grocemart_admin_session', JSON.stringify(session));
-    } catch {}
-    window.location.hash = session.userRole === 'cashier' ? '#pos' : '#admin';
     setPortalView('admin_erp');
+    window.location.hash = session.userRole === 'cashier' ? '#pos' : '#admin';
   };
 
   const handleAdminLogout = () => {
     apiClient.adminLogout().catch(() => {});
     apiClient.setOperatorContext(null);
+    adminSessionRef.current = null;
     setAdminSession(null);
-    try {
-      localStorage.removeItem('grocemart_admin_session');
-      localStorage.removeItem('grocemart_auth_token');
-    } catch {}
     window.location.hash = '#admin-login';
     setPortalView('admin_login');
     showToast('ERP Workstation Locked', 'Session ended. Log in to regain access.');
@@ -652,6 +661,17 @@ export default function App() {
     window.location.hash = '#storefront';
     setPortalView('customer');
   };
+
+  if (isRestoringSession && !adminSession && portalView !== 'customer') {
+    return (
+      <div className="min-h-screen flex items-center justify-center font-sans bg-[#EEF2F0] dark:bg-[#090A0F] text-[#18221D] dark:text-slate-100 gm-surface gm-daylight-canvas">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-2 border-[#0F4C3A]/30 border-t-[#0F4C3A] dark:border-emerald-400/30 dark:border-t-emerald-400 rounded-full animate-spin" />
+          <p className="text-[13px] font-medium text-gray-600 dark:text-slate-400">Memverifikasi sesi kerja...</p>
+        </div>
+      </div>
+    );
+  }
 
   // 1. DEDICATED ADMIN LOGIN SCREEN (AUTHENTICATION GATE)
   if (portalView === 'admin_login' || (!enableB2BAndStorefrontPortal && !adminSession)) {

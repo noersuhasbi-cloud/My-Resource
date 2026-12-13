@@ -181,23 +181,29 @@ let activeOperatorContext: {
   roleCode?: string;
   storeId: string;
   userId: string;
+  userName?: string;
   authToken?: string;
 } | null = null;
 
+function clearLegacyBrowserAuthStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem('grocemart_auth_token');
+    localStorage.removeItem('grocemart_admin_session');
+  } catch {}
+}
+
 export function setApiOperatorContext(
   session: (Pick<StaffShiftSession, 'userRole' | 'storeId' | 'userId'> & {
+    userName?: string;
     roleCode?: string;
     branchId?: string;
     authToken?: string;
   }) | null
 ) {
+  clearLegacyBrowserAuthStorage();
   if (!session) {
     activeOperatorContext = null;
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.removeItem('grocemart_auth_token');
-      } catch {}
-    }
     return;
   }
   const isSameUserAsActive = Boolean(
@@ -205,36 +211,18 @@ export function setApiOperatorContext(
       session.userId &&
       activeOperatorContext.userId === session.userId
   );
-  let savedTokenForSameUser: string | undefined;
-  if (!session.authToken && !isSameUserAsActive && typeof window !== 'undefined') {
-    try {
-      const savedSessionRaw = localStorage.getItem('grocemart_admin_session');
-      const savedSession = savedSessionRaw ? JSON.parse(savedSessionRaw) : null;
-      if (savedSession?.userId && savedSession.userId === session.userId) {
-        savedTokenForSameUser = localStorage.getItem('grocemart_auth_token') || undefined;
-      }
-    } catch {}
-  }
   const existingToken =
     session.authToken ||
-    (isSameUserAsActive ? activeOperatorContext?.authToken : savedTokenForSameUser);
+    (isSameUserAsActive ? activeOperatorContext?.authToken : undefined);
   const resolvedStoreId = session.branchId || session.storeId;
   activeOperatorContext = {
     userRole: session.userRole,
     roleCode: session.roleCode,
     storeId: resolvedStoreId,
     userId: session.userId,
+    userName: session.userName || (isSameUserAsActive ? activeOperatorContext?.userName : undefined),
     authToken: existingToken,
   };
-  if (typeof window !== 'undefined') {
-    try {
-      if (session.authToken) {
-        localStorage.setItem('grocemart_auth_token', session.authToken);
-      } else if (!existingToken && !isSameUserAsActive) {
-        localStorage.removeItem('grocemart_auth_token');
-      }
-    } catch {}
-  }
 }
 
 export function getApiOperatorContext(): {
@@ -242,37 +230,29 @@ export function getApiOperatorContext(): {
   roleCode?: string;
   storeId: string;
   userId: string;
+  userName?: string;
   authToken?: string;
 } | null {
-  if (activeOperatorContext) return activeOperatorContext;
-  if (typeof window !== 'undefined') {
-    try {
-      const saved = localStorage.getItem('grocemart_admin_session');
-      const savedToken = localStorage.getItem('grocemart_auth_token') || undefined;
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed?.userRole) {
-          activeOperatorContext = {
-            userRole: parsed.userRole,
-            roleCode: parsed.roleCode,
-            storeId: parsed.branchId || parsed.storeId || 'ALL',
-            userId: parsed.userId || '',
-            authToken: savedToken,
-          };
-          return activeOperatorContext;
-        }
-      }
-    } catch {}
-  }
-  return null;
+  return activeOperatorContext;
 }
 
 async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const retryDelays = [400, 800, 1500, 2500, 3500, 5000, 5000, 5000];
   let lastError: unknown = null;
 
+  const reqUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+  const isPublicAuthEndpoint =
+    reqUrl.includes('/auth/login') ||
+    reqUrl.includes('/auth/session') ||
+    reqUrl.includes('/auth/demo-accounts');
+
   const headers = new Headers(init?.headers || {});
-  const opCtx = getApiOperatorContext();
+  if (!headers.has('x-requested-with')) {
+    headers.set('x-requested-with', 'XMLHttpRequest');
+  }
+
+  const opCtx = isPublicAuthEndpoint ? null : getApiOperatorContext();
+  const sentAuthToken = opCtx?.authToken || '';
   if (opCtx) {
     const branchScope = opCtx.storeId || 'ALL';
     if (!headers.has('x-operator-role')) headers.set('x-operator-role', opCtx.userRole);
@@ -334,8 +314,13 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
       }
 
       if (res.status === 401 && typeof window !== 'undefined') {
-        const reqUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-        if (!reqUrl.includes('/auth/login')) {
+        const isAuthFlowUrl =
+          reqUrl.includes('/auth/login') ||
+          reqUrl.includes('/auth/session') ||
+          reqUrl.includes('/auth/logout');
+        const currentTokenNow = activeOperatorContext?.authToken || '';
+        const isCurrentActiveSession = Boolean(activeOperatorContext) && sentAuthToken === currentTokenNow;
+        if (!isAuthFlowUrl && isCurrentActiveSession) {
           try {
             const errBody = await res.clone().json().catch(() => null);
             if (
@@ -1378,8 +1363,30 @@ export const apiClient = {
     return res.json();
   },
 
+  getOperatorContext() {
+    return getApiOperatorContext();
+  },
+
+  async getAuthSession(): Promise<{
+    success: boolean;
+    authenticated: boolean;
+    token?: string;
+    session?: StaffShiftSession;
+  }> {
+    const res = await fetchApi('/api/auth/session');
+    if (!res.ok) {
+      return { success: false, authenticated: false };
+    }
+    const data = await res.json().catch(() => ({ success: false, authenticated: false }));
+    if (data?.authenticated && data?.session && data?.token) {
+      setApiOperatorContext({ ...data.session, authToken: data.token });
+    }
+    return data;
+  },
+
   async switchRbacSession(userId: string): Promise<{
     success: boolean;
+    token?: string;
     session: StaffShiftSession;
   }> {
     const res = await fetchApi('/api/admin/rbac/switch-session', {
@@ -1392,12 +1399,7 @@ export const apiClient = {
       throw new Error(data.error || 'Failed to switch RBAC session');
     }
     if (data?.session) {
-      setApiOperatorContext(data.session);
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem('grocemart_admin_session', JSON.stringify(data.session));
-        } catch {}
-      }
+      setApiOperatorContext({ ...data.session, authToken: data.token });
     }
     return data;
   },
@@ -3575,13 +3577,6 @@ export const apiClient = {
     }
     if (data?.currentSession) {
       setApiOperatorContext(data.currentSession);
-      if (typeof window !== 'undefined') {
-        try {
-          if (localStorage.getItem('grocemart_admin_session')) {
-            localStorage.setItem('grocemart_admin_session', JSON.stringify(data.currentSession));
-          }
-        } catch {}
-      }
     }
     return data;
   },

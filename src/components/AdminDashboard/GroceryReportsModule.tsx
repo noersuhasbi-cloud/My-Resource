@@ -163,16 +163,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
   }, [selectedStore]);
 
   const handlePrint = () => {
-    let operatorName = 'Operations Analyst';
-    try {
-      const saved = localStorage.getItem('grocemart_admin_session');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed?.userName) operatorName = parsed.userName;
-      }
-    } catch {
-      // fallback to default analyst label
-    }
+    const operatorName = apiClient.getOperatorContext()?.userName || 'Operations Analyst';
 
     triggerPrint({
       type: 'grocery_analytics',
