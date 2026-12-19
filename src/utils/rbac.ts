@@ -355,6 +355,7 @@ export const DIVISION_ROLE_PRESETS: Record<DivisionRoleCode, DivisionRolePreset>
     permissions: buildModuleMap({
       inventory: makePerm({ view: true, create: true, edit: true }),
       fefoBatches: makePerm({ view: true }),
+      wasteShrinkage: makePerm({ view: true, create: true }),
       fulfillment: makePerm({ view: true, create: true, edit: true }),
       warehouseTransfers: makePerm({ view: true }),
       logistics: makePerm({ view: true, create: true, edit: true }),

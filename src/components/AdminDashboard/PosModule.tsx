@@ -23,7 +23,8 @@ import type {
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
-import { normalizeEnterpriseRole } from '../../utils/rbac';
+import { normalizeEnterpriseRole, isOwnerRoleCode } from '../../utils/rbac';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   computeIndonesianTax,
   inferDefaultTaxCategory,
@@ -135,9 +136,20 @@ export const PosModule: React.FC<PosModuleProps> = ({
 }) => {
   const isLight = theme === 'light';
   const { triggerPrint } = usePrint();
+  const { dict, formatRp } = useTranslation();
+  const tShift = dict.posShift;
+  const normalizedRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
+  const isCashierRole =
+    activeStaffSession?.roleCode === 'POS_CASHIER' || normalizedRole === 'cashier';
+  const canEditDevice =
+    !isCashierRole &&
+    (isOwnerRoleCode(activeStaffSession?.roleCode) ||
+      normalizedRole === 'super_admin' ||
+      normalizedRole === 'store_manager' ||
+      activeStaffSession?.roleCode === 'STORE_MANAGER');
   const canOverrideDiscount =
     activeStaffSession?.permissions?.canOverridePosPrice ??
-    ['store_manager', 'coo', 'super_admin'].includes(normalizeEnterpriseRole(activeStaffSession?.userRole));
+    ['store_manager', 'coo', 'super_admin'].includes(normalizedRole);
   const [dispatchReceipt, setDispatchReceipt] = useState<{
     receipt: POSTransactionReceipt;
     channel: 'email' | 'whatsapp';
@@ -318,8 +330,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const isRegisterOpen = Boolean(activeShift && activeShift.status === 'OPEN');
   const [openGateClock, setOpenGateClock] = useState<Date>(() => new Date());
   const [openGateShiftName, setOpenGateShiftName] = useState<string>(() => getDefaultWibShiftName());
-  const [openGateRegisterId, setOpenGateRegisterId] = useState<string>('REG-04');
-  const [openGatePettyCashInput, setOpenGatePettyCashInput] = useState<string>('500000');
+  const [openGateRegisterId, setOpenGateRegisterId] = useState<string>('REG-01');
+  const [openGateMaxFloatIDR, setOpenGateMaxFloatIDR] = useState<number>(10000000);
+  const [openGatePettyCashInput, setOpenGatePettyCashInput] = useState<string>('Rp 500.000');
   const [openGateError, setOpenGateError] = useState<string>('');
   const [isOpeningRegister, setIsOpeningRegister] = useState<boolean>(false);
   const [isSafeDropModalOpen, setIsSafeDropModalOpen] = useState<boolean>(false);
@@ -410,12 +423,23 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
   const loadShiftState = async () => {
     try {
-      const [activeRes, hist] = await Promise.all([
-        apiClient.getActivePosShift(effectiveStoreId),
-        apiClient.getPosShiftHistory(effectiveStoreId),
-      ]);
+      const activeRes = await apiClient.getActivePosShift(effectiveStoreId);
       setActiveShift(activeRes.activeShift);
-      setShiftHistory(hist);
+      if (!isCashierRole) {
+        const hist = await apiClient.getPosShiftHistory(effectiveStoreId).catch(() => []);
+        setShiftHistory(hist);
+      } else {
+        setShiftHistory([]);
+      }
+      const devRes = await apiClient.getPosRegisterDevices(effectiveStoreId).catch(() => null);
+      const dev = devRes?.currentDevice || devRes?.activeDevice || devRes?.devices?.[0];
+      const regCode = dev?.registerId || dev?.terminalId;
+      if (regCode) {
+        setOpenGateRegisterId(regCode);
+      }
+      if (typeof dev?.maxOpeningFloatIDR === 'number' && dev.maxOpeningFloatIDR > 0) {
+        setOpenGateMaxFloatIDR(dev.maxOpeningFloatIDR);
+      }
     } catch {}
   };
 
@@ -1736,13 +1760,61 @@ export const PosModule: React.FC<PosModuleProps> = ({
             year: 'numeric',
           }).format(openGateClock);
 
-          const parsedPettyCash = openGatePettyCashInput.trim() === '' ? NaN : Number(openGatePettyCashInput);
-          const isValidPettyCash = Number.isFinite(parsedPettyCash) && parsedPettyCash >= 0;
+          const cleanNumericStr = openGatePettyCashInput
+            .trim()
+            .replace(/^rp\.?\s*/i, '')
+            .replace(/\./g, '')
+            .replace(/,/g, '')
+            .trim();
+          const isNegativeRaw = /^-/.test(openGatePettyCashInput.trim());
+          const parsedPettyCash =
+            !cleanNumericStr || isNegativeRaw || !/^\d+$/.test(cleanNumericStr)
+              ? NaN
+              : Number(cleanNumericStr);
+          const isValidPettyCash =
+            Number.isFinite(parsedPettyCash) &&
+            parsedPettyCash >= 0 &&
+            parsedPettyCash <= openGateMaxFloatIDR;
+
+          const formatDotFloat = (n: number) =>
+            `Rp ${Math.max(0, Math.round(n))
+              .toString()
+              .replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+
+          const handleGateFloatChange = (raw: string) => {
+            if (!raw.trim()) {
+              setOpenGatePettyCashInput('');
+              setOpenGateError(tShift.openingFloatErrorInvalid);
+              return;
+            }
+            if (/^-/.test(raw.trim())) {
+              setOpenGatePettyCashInput(raw);
+              setOpenGateError(tShift.openingFloatErrorInvalid);
+              return;
+            }
+            const stripped = raw.replace(/^rp\.?\s*/i, '').replace(/\./g, '').replace(/,/g, '').trim();
+            if (!/^\d+$/.test(stripped)) {
+              setOpenGatePettyCashInput(raw);
+              setOpenGateError(tShift.openingFloatErrorInvalid);
+              return;
+            }
+            const num = Number(stripped);
+            setOpenGatePettyCashInput(formatDotFloat(num));
+            if (num > openGateMaxFloatIDR) {
+              setOpenGateError(tShift.openingFloatErrorMax);
+            } else {
+              setOpenGateError('');
+            }
+          };
 
           const handleInlineOpenRegister = async (e: React.FormEvent) => {
             e.preventDefault();
-            if (!isValidPettyCash) {
-              setOpenGateError('Masukkan nominal Open Petty Cash / Modal Laci awal yang valid (>= Rp 0).');
+            if (!Number.isFinite(parsedPettyCash) || parsedPettyCash < 0) {
+              setOpenGateError(tShift.openingFloatErrorInvalid);
+              return;
+            }
+            if (parsedPettyCash > openGateMaxFloatIDR) {
+              setOpenGateError(tShift.openingFloatErrorMax);
               return;
             }
             setOpenGateError('');
@@ -1753,7 +1825,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 storeId: currentStoreInfo.storeId,
                 branchId: currentStoreInfo.storeId,
                 storeName: currentStoreInfo.storeName,
-                registerId: openGateRegisterId.trim() || 'REG-04',
+                registerId: openGateRegisterId.trim() || 'REG-01',
                 shiftName: openGateShiftName,
                 openingPettyCashIDR: cleanFloat,
                 openingFloatIDR: cleanFloat,
@@ -1762,11 +1834,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
               });
               setActiveShift(res.shift);
               loadShiftState();
-              onShowToast('Register Opened', res.message);
+              onShowToast(tShift.openTitle, res.message);
             } catch (err: any) {
-              const msg = err?.message || 'Gagal membuka register kasir.';
+              const msg = err?.message || tShift.openingFloatErrorInvalid;
               setOpenGateError(msg);
-              onShowToast('Open Register Error', msg);
+              onShowToast(tShift.openTitle, msg);
             } finally {
               setIsOpeningRegister(false);
             }
@@ -1792,41 +1864,44 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       <Lock className="w-5 h-5" />
                     </div>
                     <div>
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 block">
-                        POS Terminal Locked · Mandatory Cash Drawer Gate
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
+                        {tShift.badge}
                       </span>
                       <h2 className="text-lg sm:text-xl font-bold tracking-tight">
-                        Open Register &amp; Petty Cash Session
+                        {tShift.openTitle}
                       </h2>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 self-start sm:self-auto shrink-0">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                    Register Closed
-                  </span>
                 </div>
 
-                {/* Live Synchronized Date, Clock & Year Banner */}
+                {/* Live Synchronized Date & Clock Banner */}
                 <div
-                  className={`mx-5 sm:mx-6 mt-5 p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  className={`mx-5 sm:mx-6 mt-5 p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     isLight
                       ? 'bg-[#EEF2F0]/70 border-emerald-200/80 text-[#18221D]'
                       : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <Calendar className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
-                        Synchronized System Date (WIB · Year {liveWibYear})
-                      </span>
-                      <span className="text-sm sm:text-base font-bold">{liveWibDateStr}</span>
-                    </div>
+                    <Calendar className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+                    <span className="text-sm font-bold">{liveWibDateStr}</span>
                   </div>
-                  <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-[#12141C] border border-gray-200 dark:border-slate-800/80 font-mono font-extrabold text-sm sm:text-base text-[#0F4C3A] dark:text-emerald-400 tabular-nums self-start sm:self-auto">
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#12141C] border border-gray-200 dark:border-slate-800/80 font-mono font-extrabold text-sm text-[#0F4C3A] dark:text-emerald-400 tabular-nums self-start sm:self-auto">
                     <Clock className="w-4 h-4" />
                     <span>{liveWibTimeStr}</span>
                   </div>
+                </div>
+
+                {/* 1-Line Anti-Fraud Instruction Box (NO COA CODES) */}
+                <div
+                  className={`mx-5 sm:mx-6 mt-3.5 p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                    isLight
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : 'bg-amber-950/30 border-amber-800/50 text-amber-200'
+                  }`}
+                >
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>{tShift.openAlertInstruction}</span>
                 </div>
 
                 {/* Form */}
@@ -1841,7 +1916,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 block mb-1.5">
-                        Workstation Shift
+                        {tShift.workstationShiftLabel}
                       </label>
                       <select
                         value={openGateShiftName}
@@ -1850,110 +1925,113 @@ export const PosModule: React.FC<PosModuleProps> = ({
                           isLight ? 'bg-white border-gray-300 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                         }`}
                       >
-                        {POS_SHIFT_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
+                        <option value={POS_SHIFT_OPTIONS[0]}>{tShift.shiftMorning}</option>
+                        <option value={POS_SHIFT_OPTIONS[1]}>{tShift.shiftAfternoon}</option>
+                        <option value={POS_SHIFT_OPTIONS[2]}>{tShift.shiftNight}</option>
                       </select>
                     </div>
 
                     <div>
-                      <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 block mb-1.5">
-                        Register Terminal &amp; Store Hub
+                      <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5 mb-1.5">
+                        <span>{tShift.terminalIdLabel} &amp; {tShift.storeHubLabel}</span>
+                        {!canEditDevice && <Lock className="w-3 h-3 text-slate-400" />}
                       </label>
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
+                          readOnly={!canEditDevice}
                           value={openGateRegisterId}
-                          onChange={(e) => setOpenGateRegisterId(e.target.value)}
-                          placeholder="REG-04"
-                          className={`w-28 px-3 py-2.5 rounded-xl border font-mono text-xs sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
-                            isLight ? 'bg-white border-gray-300 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                          onChange={(e) => {
+                            if (canEditDevice) setOpenGateRegisterId(e.target.value.toUpperCase());
+                          }}
+                          className={`w-28 px-3 py-2.5 rounded-xl border font-mono text-xs sm:text-sm font-bold ${
+                            !canEditDevice
+                              ? isLight
+                                ? 'bg-gray-100 border-gray-200 text-slate-600 cursor-not-allowed'
+                                : 'bg-[#090A0F] border-slate-800/80 text-slate-400 cursor-not-allowed'
+                              : isLight
+                              ? 'bg-white border-gray-300 text-slate-900'
+                              : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                           }`}
                         />
                         <input
                           type="text"
                           readOnly
                           value={currentStoreInfo.storeName}
-                          className={`flex-1 min-w-0 px-3 py-2.5 rounded-xl border text-xs sm:text-sm truncate ${
-                            isLight ? 'bg-gray-50 border-gray-200 text-slate-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
+                          className={`flex-1 min-w-0 px-3 py-2.5 rounded-xl border text-xs sm:text-sm truncate cursor-not-allowed ${
+                            isLight ? 'bg-gray-100 border-gray-200 text-slate-600' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
                           }`}
                         />
                       </div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1">
+                        {canEditDevice ? tShift.terminalAdminEditableHint : tShift.terminalLockedHint}
+                      </span>
                     </div>
                   </div>
 
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1.5">
                       <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                        Open Petty Cash / Opening Drawer Float (Rp)
+                        {tShift.openingFloatLabel}
                       </label>
                       <span className="font-mono text-xs font-bold text-[#0F4C3A] dark:text-emerald-400">
-                        {isValidPettyCash ? formatIDR(Math.round(parsedPettyCash)) : '—'}
+                        {isValidPettyCash ? formatRp(Math.round(parsedPettyCash)) : '—'}
                       </span>
                     </div>
                     <input
-                      type="number"
-                      min={0}
-                      step={1000}
+                      type="text"
+                      inputMode="numeric"
                       required
                       value={openGatePettyCashInput}
-                      onChange={(e) => setOpenGatePettyCashInput(e.target.value)}
-                      placeholder="e.g. 500000"
+                      onChange={(e) => handleGateFloatChange(e.target.value)}
+                      placeholder="Rp 500.000"
                       className={`w-full px-4 py-3 rounded-xl border font-mono text-base font-extrabold focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
-                        isLight ? 'bg-white border-gray-300 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        openGateError
+                          ? 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/20'
+                          : isLight
+                          ? 'bg-white border-gray-300 text-slate-900'
+                          : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                       }`}
                     />
-                    <div className="flex items-center gap-2 flex-wrap mt-2">
-                      {[0, 300000, 500000, 1000000].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          onClick={() => setOpenGatePettyCashInput(String(preset))}
-                          className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-colors ${
-                            Number(openGatePettyCashInput) === preset
-                              ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                              : isLight
-                              ? 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-slate-700'
-                              : 'bg-[#090A0F] hover:bg-slate-800 border-slate-800/80 text-slate-300'
-                          }`}
-                        >
-                          {formatIDR(preset)}
-                        </button>
-                      ))}
+                    <div className="flex items-center justify-between gap-2 flex-wrap mt-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {[0, 300000, 500000, 1000000].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setOpenGatePettyCashInput(formatDotFloat(preset));
+                              setOpenGateError('');
+                            }}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-colors ${
+                              parsedPettyCash === preset
+                                ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
+                                : isLight
+                                ? 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-slate-700'
+                                : 'bg-[#090A0F] hover:bg-slate-800 border-slate-800/80 text-slate-300'
+                            }`}
+                          >
+                            {formatRp(preset)}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                        {tShift.openingFloatLimitHint}
+                      </span>
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-gray-200 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Product scanning, cart additions, and payments remain locked until the register drawer is opened for this shift.
-                    </p>
+                  <div className="pt-3 border-t border-gray-200 dark:border-slate-800/80 flex justify-end">
                     <button
                       type="submit"
-                      disabled={isOpeningRegister}
+                      disabled={isOpeningRegister || !isValidPettyCash}
                       className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs sm:text-sm font-bold shadow-sm transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                     >
                       <Banknote className="w-4 h-4" />
-                      <span>{isOpeningRegister ? 'Opening Register...' : 'Open Register & Start Shift'}</span>
+                      <span>{isOpeningRegister ? tShift.openingBtn : tShift.openSubmitBtn}</span>
                     </button>
                   </div>
                 </form>
-
-                {shiftHistory.length > 0 && (
-                  <div
-                    className={`px-5 sm:px-6 py-3 border-t text-[11px] flex flex-wrap items-center justify-between gap-2 ${
-                      isLight ? 'bg-gray-50 border-gray-200 text-slate-600' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
-                    }`}
-                  >
-                    <span>
-                      Last Closed Shift: <strong className="font-mono">{shiftHistory[0].id}</strong> ({shiftHistory[0].cashierName})
-                    </span>
-                    <span className="font-mono">
-                      Z-Report: {shiftHistory[0].zReportNumber || '—'} · Float {formatIDR(shiftHistory[0].openingFloatIDR)}
-                    </span>
-                  </div>
-                )}
               </div>
             </div>
           );
@@ -3442,7 +3520,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
         storeName={currentStoreInfo.storeName}
         cashierName={activeStaffSession?.userName || 'Andi Wijaya'}
         activeShift={activeShift}
-        shiftHistory={shiftHistory}
+        shiftHistory={isCashierRole ? [] : shiftHistory}
+        activeStaffSession={activeStaffSession}
         posBlindClose={posBlindClose}
         onShiftUpdated={(updatedShift) => {
           if (updatedShift !== undefined) {

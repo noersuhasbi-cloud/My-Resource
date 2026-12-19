@@ -4,6 +4,7 @@ import { InfoTooltip } from '../InfoTooltip';
 import type {
   WasteRecord,
   InventoryItem,
+  InventoryBatch,
   WasteReason,
   WasteAction,
   WeightToleranceConfig,
@@ -11,11 +12,16 @@ import type {
   VendorCreditNote,
   WasteDisposition,
   StoreOutletSchedule,
+  StaffShiftSession,
+  StandardWasteReasonCode,
+  WasteApprovalStatusCode,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { generateRmaNumber } from '../../utils/groceryEngine.ts';
 import { usePrint } from '../../context/PrintContext';
+import { useTranslation } from '../../i18n/I18nContext';
+import { normalizeEnterpriseRole, isOwnerRoleCode } from '../../utils/rbac';
 import {
   Trash2,
   AlertOctagon,
@@ -42,13 +48,49 @@ import {
   PackageCheck,
   RotateCcw,
   Truck,
+  Camera,
+  Clock,
+  Check,
+  XCircle,
+  Eye,
 } from 'lucide-react';
+
+const STANDARD_WASTE_REASONS: StandardWasteReasonCode[] = [
+  'EXPIRED',
+  'DAMAGED',
+  'MOISTURE_LOSS',
+  'MISSING_DISCREPANCY',
+];
+
+function resolveCanonicalReasonCode(record: WasteRecord): StandardWasteReasonCode {
+  const explicit = record.standardReason || record.reasonCode;
+  if (explicit && STANDARD_WASTE_REASONS.includes(explicit)) {
+    return explicit;
+  }
+  const raw = String(record.reason || '').toUpperCase();
+  if (raw === 'EXPIRED') return 'EXPIRED';
+  if (raw === 'MOISTURE_LOSS' || raw.includes('MOISTURE')) return 'MOISTURE_LOSS';
+  if (raw === 'MISSING_DISCREPANCY' || raw.includes('MISSING') || raw.includes('THEFT')) {
+    return 'MISSING_DISCREPANCY';
+  }
+  return 'DAMAGED';
+}
+
+function resolveApprovalStatus(record: WasteRecord): WasteApprovalStatusCode {
+  if (record.status) return record.status;
+  if (record.approvalStatus) return record.approvalStatus;
+  return 'AUTO_APPROVED';
+}
 
 interface WasteModuleProps {
   theme: 'light' | 'dark';
   selectedStore: string;
   inventory: InventoryItem[];
+  batches?: InventoryBatch[];
   storeOutlets?: StoreOutletSchedule[];
+  activeStaffSession?: StaffShiftSession | null;
+  weightTolerances?: WeightToleranceConfig[];
+  onRefreshData?: () => void;
   onShowToast: (title: string, message: string) => void;
 }
 
@@ -56,24 +98,44 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
   theme,
   selectedStore,
   inventory,
+  batches = [],
   storeOutlets = [],
+  activeStaffSession,
+  weightTolerances = [],
+  onRefreshData,
   onShowToast,
 }) => {
   const { triggerPrint } = usePrint();
-  // Navigation View: Standard Scrap vs RTV Claims vs Natural Moisture Loss
-  const [activeView, setActiveView] = useState<'spoilage' | 'rtv' | 'natural_shrinkage'>('spoilage');
+  const { dict, formatRp } = useTranslation();
+  const tw = dict.waste;
+
+  const normalizedRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
+  const canApproveWaste =
+    isOwnerRoleCode(activeStaffSession?.roleCode) ||
+    normalizedRole === 'super_admin' ||
+    normalizedRole === 'store_manager' ||
+    activeStaffSession?.roleCode === 'STORE_MANAGER';
+
+  // Navigation View: Standard Scrap vs Pending Approval Queue vs RTV Claims vs Natural Moisture Loss
+  const [activeView, setActiveView] = useState<'spoilage' | 'pending_approval' | 'rtv' | 'natural_shrinkage'>('spoilage');
 
   // Existing Spoilage Records State
   const [wasteRecords, setWasteRecords] = useState<WasteRecord[]>([]);
   const [vendorCreditNotes, setVendorCreditNotes] = useState<VendorCreditNote[]>([]);
   const [selectedRmaForDetail, setSelectedRmaForDetail] = useState<VendorCreditNote | null>(null);
+  const [previewPhotoRecord, setPreviewPhotoRecord] = useState<WasteRecord | null>(null);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<{
     totalShrinkageCost: number;
+    pendingShrinkageCost?: number;
+    pendingApprovalCount?: number;
     count: number;
     byReason: { [reason: string]: number };
     byStore: { [store: string]: number };
   }>({
     totalShrinkageCost: 0,
+    pendingShrinkageCost: 0,
+    pendingApprovalCount: 0,
     count: 0,
     byReason: {},
     byStore: {},
@@ -85,29 +147,35 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
   // Spoilage & 3-Way Disposition Modal State
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [modalSku, setModalSku] = useState<string>(inventory[0]?.sku || 'SKU-PRD-001');
-  const [modalStoreId, setModalStoreId] = useState<string>('store-jkt-senopati');
+  const [modalStoreId, setModalStoreId] = useState<string>(
+    selectedStore && selectedStore !== 'CONSOLIDATED' && selectedStore !== 'ALL'
+      ? selectedStore
+      : 'store-jkt-senopati'
+  );
+  const [modalBatchId, setModalBatchId] = useState<string>('');
   const [modalQty, setModalQty] = useState<number>(1);
   const [modalDisposition, setModalDisposition] = useState<WasteDisposition>('unsalvageable_scrap');
   const [modalSupplierName, setModalSupplierName] = useState<string>('PT Agro Fresh Nusantara');
   const [modalRtvReason, setModalRtvReason] = useState<'spoiled_on_delivery' | 'broken_seal' | 'cold_chain_breach' | 'pest_defect' | 'wrong_grade'>('spoiled_on_delivery');
-  const [modalReason, setModalReason] = useState<WasteReason>('expired');
+  const [modalReasonCode, setModalReasonCode] = useState<StandardWasteReasonCode | ''>('');
   const [modalAction, setModalAction] = useState<WasteAction>('bio_compost');
-  const [modalReporter, setModalReporter] = useState<string>('Quality Auditor');
+  const [modalPhotoDataUrl, setModalPhotoDataUrl] = useState<string>('');
+  const [modalPhotoFilename, setModalPhotoFilename] = useState<string>('');
+  const [modalValidationError, setModalValidationError] = useState<string>('');
+  const [modalReporter, setModalReporter] = useState<string>(activeStaffSession?.userName || 'Staf Gudang');
   const [modalNotes, setModalNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // =============================================================
-  // MODULE 1: Natural Shrinkage & Weight Loss State
-  // =============================================================
-  const [tolerances, setTolerances] = useState<WeightToleranceConfig[]>([]);
+  // Natural Shrinkage & Weight Loss State
+  const [tolerances, setTolerances] = useState<WeightToleranceConfig[]>(weightTolerances);
   const [naturalAdjustments, setNaturalAdjustments] = useState<NaturalShrinkageAdjustment[]>([]);
   const [isNaturalModalOpen, setIsNaturalModalOpen] = useState<boolean>(false);
   const [naturalSku, setNaturalSku] = useState<string>(inventory[0]?.sku || 'SKU-PRD-001');
   const [naturalStoreId, setNaturalStoreId] = useState<string>('store-jkt-senopati');
-  const [recordedGrossWeight, setRecordedGrossWeight] = useState<number>(1000); // grams
-  const [actualScaleWeight, setActualScaleWeight] = useState<number>(960); // grams (4% loss)
+  const [recordedGrossWeight, setRecordedGrossWeight] = useState<number>(1000);
+  const [actualScaleWeight, setActualScaleWeight] = useState<number>(960);
   const [naturalBatchId, setNaturalBatchId] = useState<string>('BATCH-AVO-2026-088');
-  const [naturalNotes, setNaturalNotes] = useState<string>('Routine 24h cold-store shelf moisture transpiration re-weighing');
+  const [naturalNotes, setNaturalNotes] = useState<string>('Pemeriksaan ulang susut timbang produk segar');
   const [isSubmittingNatural, setIsSubmittingNatural] = useState<boolean>(false);
 
   // Editing Category Tolerance Modal
@@ -121,13 +189,13 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
     try {
       const [wasteRes, tolRes, natRes, rtvRes] = await Promise.all([
         apiClient.getWasteRecords(selectedStore === 'CONSOLIDATED' ? 'ALL' : selectedStore),
-        apiClient.getWeightTolerances().catch(() => []),
+        apiClient.getWeightTolerances().catch(() => weightTolerances),
         apiClient.getNaturalShrinkageAdjustments(selectedStore === 'CONSOLIDATED' ? undefined : selectedStore).catch(() => []),
         apiClient.getVendorCreditNotes(selectedStore === 'CONSOLIDATED' ? 'ALL' : selectedStore).catch(() => []),
       ]);
       setWasteRecords(wasteRes.records);
       setMetrics(wasteRes.metrics);
-      setTolerances(tolRes);
+      setTolerances(tolRes.length > 0 ? tolRes : weightTolerances);
       setNaturalAdjustments(natRes);
       setVendorCreditNotes(rtvRes);
     } catch (e) {
@@ -142,16 +210,106 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
     loadWasteData();
   }, [selectedStore]);
 
+  useEffect(() => {
+    if (selectedStore && selectedStore !== 'CONSOLIDATED' && selectedStore !== 'ALL') {
+      setModalStoreId(selectedStore);
+    }
+  }, [selectedStore]);
+
+  useEffect(() => {
+    if (activeStaffSession?.userName) {
+      setModalReporter(activeStaffSession.userName);
+    }
+  }, [activeStaffSession?.userName]);
+
   const selectedItem = inventory.find((i) => i.sku === modalSku);
   const calculatedLoss = (selectedItem?.unitCost || 0) * modalQty;
+
+  const matchingBatches = batches.filter(
+    (b) => b.sku === modalSku && b.currentStock > 0 && (!modalStoreId || b.storeId === modalStoreId)
+  );
+  const activeModalBatch =
+    matchingBatches.find((b) => b.batchId === modalBatchId) || matchingBatches[0];
+  const modalBatchStock = Math.max(
+    1,
+    activeModalBatch?.currentStock || selectedItem?.currentStock || 1
+  );
+  const modalShrinkagePct = Number(((modalQty / modalBatchStock) * 100).toFixed(2));
+  const modalCatKey = String(selectedItem?.category || 'produce').toLowerCase();
+  const modalCategoryTolerance =
+    tolerances.find((t) => t.category.toLowerCase() === modalCatKey)
+      ?.maxEvaporationTolerancePercent ?? 5.0;
+  const modalExceedsTolerance = modalShrinkagePct > modalCategoryTolerance;
+
+  const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setModalPhotoDataUrl('');
+      setModalPhotoFilename('');
+      return;
+    }
+    const allowed = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowed.includes(file.type)) {
+      setModalValidationError(tw.photoInvalidTypeErr);
+      setModalPhotoDataUrl('');
+      setModalPhotoFilename('');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setModalValidationError(tw.photoTooLargeErr);
+      setModalPhotoDataUrl('');
+      setModalPhotoFilename('');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setModalPhotoDataUrl(String(reader.result || ''));
+      setModalPhotoFilename(file.name);
+      setModalValidationError('');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleApprovalDecision = async (
+    recordId: string,
+    decision: 'APPROVED' | 'REJECTED'
+  ) => {
+    if (!canApproveWaste || approvingId) return;
+    setApprovingId(recordId);
+    try {
+      const res = await apiClient.approveWasteRecord(recordId, decision);
+      onShowToast(
+        decision === 'APPROVED' ? tw.statuses.APPROVED : tw.statuses.REJECTED,
+        res.message
+      );
+      await loadWasteData();
+      onRefreshData?.();
+    } catch (err: any) {
+      onShowToast('Approval Error', err?.message || String(err));
+    } finally {
+      setApprovingId(null);
+    }
+  };
 
   const handleCreateWaste = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalSku || modalQty <= 0) return;
+
+    if (modalDisposition === 'unsalvageable_scrap') {
+      if (!modalReasonCode) {
+        setModalValidationError(tw.reasonRequiredErr);
+        return;
+      }
+      if (!modalPhotoDataUrl) {
+        setModalValidationError(tw.evidencePhotoRequiredErr);
+        return;
+      }
+    }
+
+    setModalValidationError('');
     setIsSubmitting(true);
     try {
       if (modalDisposition === 'vendor_rtv_claim') {
-        // Return-to-Vendor Workflow: Generate Credit Note to offset Vendor Bill
         const rmaNum = generateRmaNumber();
         const rtvRes = await apiClient.createVendorCreditNote({
           rmaNumber: rmaNum,
@@ -169,11 +327,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         });
 
         onShowToast(
-          'Return-to-Vendor (RTV) Claim Logged',
-          `Created Credit Note ${rtvRes.creditNote.creditNoteId} (RMA: ${rmaNum}) for ${formatIDR(calculatedLoss)} against ${modalSupplierName}. Available to offset future vendor bills.`
+          tw.dispositionRtv,
+          `${rtvRes.creditNote.creditNoteId} (RMA: ${rmaNum}) · ${formatRp(calculatedLoss)}`
         );
       } else if (modalDisposition === 'customer_return_restock') {
-        // Customer Return Restock Workflow: Restock Available ATP & post GL reversal via RMA endpoint
         const storeNameLookup: Record<string, string> = {
           'store-jkt-senopati': 'GroceMart Senopati Flagship',
           'store-jkt-pik': 'GroceMart PIK 2 The Avenue',
@@ -198,42 +355,60 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               unitPriceIDR: selectedItem?.sellingPrice || selectedItem?.unitCost || 0,
               unitCostIDR: selectedItem?.unitCost || 0,
               disposition: 'RESTOCK_ATP',
-              reason: modalNotes || 'Returned in sealed, sellable cold-chain condition.',
+              reason: modalNotes || 'Returned in sealed, sellable condition.',
             },
           ],
-          notes: modalNotes || `Customer return restock logged via Waste & Shrinkage module (${modalQty} units).`,
+          notes: modalNotes || `Customer return restock (${modalQty} units).`,
         });
 
         onShowToast(
-          'Retur Pelanggan Masuk Stok',
-          `${modalQty} unit ${selectedItem?.productName || modalSku} dikembalikan ke stok toko (${rmaRes.rma.notaReturNumber}).`
+          tw.dispositionRestock,
+          `${modalQty} ${selectedItem?.productName || modalSku} (${rmaRes.rma.notaReturNumber})`
         );
       } else {
+        const legacyReasonMap: Record<StandardWasteReasonCode, WasteReason> = {
+          EXPIRED: 'expired',
+          DAMAGED: 'damaged_in_transit',
+          MOISTURE_LOSS: 'NATURAL_MOISTURE_SHRINKAGE',
+          MISSING_DISCREPANCY: 'pest_spoilage',
+        };
+        const chosenCode = modalReasonCode as StandardWasteReasonCode;
         const res = await apiClient.logWaste({
           sku: modalSku,
           storeId: modalStoreId,
+          batchId: modalBatchId || activeModalBatch?.batchId,
           quantityScrapped: modalQty,
-          reason: modalReason,
+          reason: legacyReasonMap[chosenCode],
+          standardReason: chosenCode,
+          reasonCode: chosenCode,
+          evidencePhotoUrl: modalPhotoDataUrl,
+          evidencePhotoName: modalPhotoFilename || 'evidence.jpg',
           actionTaken: modalAction,
           reportedBy: modalReporter,
           notes: modalNotes,
         });
 
+        const statusCode = resolveApprovalStatus(res.wasteRecord);
         onShowToast(
-          modalReason === 'NATURAL_MOISTURE_SHRINKAGE'
-            ? 'Susut Timbang Dicatat'
-            : 'Waste Berhasil Dicatat',
-          res.message ||
-            `${modalQty} unit ${res.wasteRecord.productName} berhasil dicatat dan stok diperbarui.`
+          tw.statuses[statusCode],
+          res.message || `${res.wasteRecord.productName} (${tw.statuses[statusCode]})`
         );
       }
 
       setIsModalOpen(false);
       setModalQty(1);
       setModalNotes('');
-      loadWasteData();
-    } catch (err) {
-      onShowToast('Waste Disposition Failed', String(err));
+      setModalBatchId('');
+      setModalReasonCode('');
+      setModalPhotoDataUrl('');
+      setModalPhotoFilename('');
+      setModalValidationError('');
+      await loadWasteData();
+      onRefreshData?.();
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      setModalValidationError(msg);
+      onShowToast('Error', msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -294,8 +469,17 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
   const liveLossPercent = recordedGrossWeight > 0 ? Number(((liveLossGrams / recordedGrossWeight) * 100).toFixed(2)) : 0;
   const isLiveWithinTolerance = liveLossPercent <= categoryTolerance;
 
+  const pendingRecords = wasteRecords.filter(
+    (r) => resolveApprovalStatus(r) === 'PENDING_APPROVAL'
+  );
+  const approvedRecords = wasteRecords.filter((r) => {
+    const st = resolveApprovalStatus(r);
+    return st === 'APPROVED' || st === 'AUTO_APPROVED';
+  });
+
   const filteredRecords = wasteRecords.filter((r) => {
-    const matchesReason = reasonFilter === 'ALL' || r.reason === reasonFilter;
+    const code = resolveCanonicalReasonCode(r);
+    const matchesReason = reasonFilter === 'ALL' || code === reasonFilter;
     const matchesSearch =
       r.productName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       r.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -325,53 +509,33 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-              Waste &amp; Susut Stok
+              {tw.title}
             </h2>
-            <InfoTooltip text="Mencatat pemusnahan barang rusak/kedaluwarsa, retur vendor (RTV), dan susut timbang produk segar." />
+            <InfoTooltip text={tw.tooltip} />
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {activeView === 'spoilage' ? (
-              <button
-                onClick={() => {
-                  setModalDisposition('unsalvageable_scrap');
-                  setIsModalOpen(true);
-                }}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-all"
-              >
-                <Plus className="w-4 h-4" />
-                Catat Waste
-              </button>
-            ) : activeView === 'rtv' ? (
-              <button
-                onClick={() => {
-                  setModalDisposition('vendor_rtv_claim');
-                  setIsModalOpen(true);
-                }}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-all"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Buat Retur Vendor (RTV)
-              </button>
-            ) : (
-              <button
-                onClick={() => setIsNaturalModalOpen(true)}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#0F4C3A] hover:bg-[#0F4C3A]/90 text-white shadow-sm transition-all"
-              >
-                <Scale className="w-4 h-4" />
-                Catat Susut Timbang
-              </button>
-            )}
+            <button
+              onClick={() => {
+                setModalDisposition('unsalvageable_scrap');
+                setModalValidationError('');
+                setIsModalOpen(true);
+              }}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white shadow-sm transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              {tw.primaryCta}
+            </button>
             <button
               onClick={loadWasteData}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
                 isLight
                   ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm'
                   : 'bg-[#090A0F] border-slate-800/80 text-slate-200 hover:bg-slate-900/90'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              Muat Ulang
+              {dict.common.refresh}
             </button>
           </div>
         </div>
@@ -380,35 +544,60 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         <div className="flex items-center gap-2 mt-4 pt-4 border-t border-gray-200/80 dark:border-slate-800/80 flex-wrap">
           <button
             onClick={() => setActiveView('spoilage')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeView === 'spoilage'
-                ? 'bg-rose-600 text-white shadow-xs'
+                ? 'bg-[#0F4C3A] text-white shadow-xs'
                 : isLight
                 ? 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
                 : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
             }`}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Barang Rusak &amp; Kedaluwarsa
+            {tw.tabSpoilage} ({wasteRecords.length})
           </button>
 
           <button
-            onClick={() => setActiveView('rtv')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-              activeView === 'rtv'
+            onClick={() => setActiveView('pending_approval')}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              activeView === 'pending_approval'
                 ? 'bg-amber-600 text-white shadow-xs'
                 : isLight
                 ? 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
                 : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
             }`}
           >
-            <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
-            Retur Vendor / RTV ({vendorCreditNotes.length})
+            <Clock className="w-3.5 h-3.5" />
+            {tw.tabPendingQueue}
+            {pendingRecords.length > 0 && (
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                  activeView === 'pending_approval'
+                    ? 'bg-white/25 text-white'
+                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                }`}
+              >
+                {pendingRecords.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveView('rtv')}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              activeView === 'rtv'
+                ? 'bg-[#0F4C3A] text-white shadow-xs'
+                : isLight
+                ? 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
+                : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            {tw.tabRtv} ({vendorCreditNotes.length})
           </button>
 
           <button
             onClick={() => setActiveView('natural_shrinkage')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeView === 'natural_shrinkage'
                 ? 'bg-[#0F4C3A] text-white shadow-xs'
                 : isLight
@@ -416,8 +605,8 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
             }`}
           >
-            <Droplets className="w-3.5 h-3.5 text-sky-400" />
-            Toleransi Susut Timbang
+            <Droplets className="w-3.5 h-3.5" />
+            {tw.tabNaturalShrinkage}
           </button>
         </div>
       </div>
@@ -433,16 +622,15 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-              Total Nilai Waste Bulan Ini
+              {tw.kpiRealizedLoss}
             </span>
             <div className="p-2 rounded-lg bg-rose-500/10 text-rose-600">
               <TrendingDown className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl sm:text-2xl font-bold mt-2 text-rose-600">
-            {formatIDR(metrics.totalShrinkageCost)}
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 text-rose-600">
+            {formatRp(metrics.totalShrinkageCost)}
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Dicatat otomatis ke beban susut</p>
         </div>
 
         <div
@@ -454,16 +642,21 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-              Scrap Incident Count
+              {tw.kpiPendingApproval}
             </span>
             <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600">
-              <AlertOctagon className="w-4 h-4" />
+              <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className={`text-xl sm:text-2xl font-bold mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-            {metrics.count} events
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 text-amber-600">
+            {pendingRecords.length}
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Verified by Quality Inspectors</p>
+          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+            {formatRp(
+              metrics.pendingShrinkageCost ??
+                pendingRecords.reduce((s, r) => s + (r.estimatedLossIDR ?? r.totalShrinkageCost), 0)
+            )}
+          </p>
         </div>
 
         <div
@@ -475,41 +668,35 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-              Natural Evaporation Audits
-            </span>
-            <div className="p-2 rounded-lg bg-sky-500/10 text-sky-600">
-              <Droplets className="w-4 h-4" />
-            </div>
-          </div>
-          <div className={`text-xl sm:text-2xl font-bold mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-            {naturalAdjustments.length} audited
-          </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">100% within tolerance thresholds</p>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isLight
-              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]'
-              : 'bg-[#12141C] border-slate-800/80'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-              Compost &amp; Bio-Recycle Rate
+              {tw.kpiApprovedCount}
             </span>
             <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600">
-              <Leaf className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl sm:text-2xl font-bold mt-2 text-emerald-600">
-            {wasteRecords.length > 0
-              ? `${Math.round(
-                  (wasteRecords.filter((w) => w.actionTaken === 'bio_compost').length / wasteRecords.length) * 100
-                )}%`
-              : '100%'}
+          <div className={`text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+            {approvedRecords.length}
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Zero-landfill organic diversion</p>
+        </div>
+
+        <div
+          className={`p-4 rounded-xl border ${
+            isLight
+              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]'
+              : 'bg-[#12141C] border-slate-800/80'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
+              {tw.kpiRtvCredits}
+            </span>
+            <div className="p-2 rounded-lg bg-[#0F4C3A]/10 text-[#0F4C3A] dark:text-emerald-400">
+              <RotateCcw className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 text-[#0F4C3A] dark:text-emerald-400">
+            {formatRp(vendorCreditNotes.reduce((acc, c) => acc + c.totalCreditIDR, 0))}
+          </div>
         </div>
       </div>
 
@@ -523,13 +710,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
           }`}
         >
           <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
+            <div className="flex items-center gap-2">
               <h3 className={`text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                Waste &amp; Shrinkage Log Book
+                {tw.tabSpoilage}
               </h3>
-              <p className={`text-xs ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Chronological log of discarded stock with linked General Ledger journal references
-              </p>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -537,7 +721,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Search SKU, inspector..."
+                  placeholder={dict.common.search}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className={`pl-8 pr-3 py-1.5 rounded-xl text-xs border transition-colors ${
@@ -551,17 +735,16 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               <select
                 value={reasonFilter}
                 onChange={(e) => setReasonFilter(e.target.value)}
-                className={`px-3 py-1.5 rounded-xl text-xs border transition-colors ${
+                className={`px-3 py-1.5 rounded-xl text-xs border transition-colors cursor-pointer ${
                   isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
                 }`}
               >
-                <option value="ALL">All Loss Reasons</option>
-                <option value="expired">Expired (FEFO past due)</option>
-                <option value="damaged_in_transit">Damaged in Transit</option>
-                <option value="chiller_temp_breach">Chiller Temp Breach</option>
-                <option value="pest_spoilage">Pest / Spoilage</option>
-                <option value="trimming_loss">Butchery / Trimming Loss</option>
-                <option value="NATURAL_MOISTURE_SHRINKAGE">Susut Timbang Alami (Moisture &le; 2.5%)</option>
+                <option value="ALL">{dict.common.all}</option>
+                {STANDARD_WASTE_REASONS.map((code) => (
+                  <option key={code} value={code}>
+                    {tw.reasons[code]}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -574,75 +757,245 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 }`}
               >
                 <tr>
-                  <th className="py-3 px-4 font-semibold">Incident ID</th>
-                  <th className="py-3 px-4 font-semibold">Product &amp; SKU</th>
-                  <th className="py-3 px-4 font-semibold">Store Outlet</th>
-                  <th className="py-3 px-4 font-semibold">Quantity</th>
-                  <th className="py-3 px-4 font-semibold">Total Shrinkage Cost</th>
-                  <th className="py-3 px-4 font-semibold">Reason</th>
-                  <th className="py-3 px-4 font-semibold">Action Taken</th>
-                  <th className="py-3 px-4 font-semibold">GL Reference</th>
-                  <th className="py-3 px-4 font-semibold">Reporter</th>
+                  <th className="py-3 px-4 font-semibold">{tw.colDocument}</th>
+                  <th className="py-3 px-4 font-semibold">{tw.colProduct}</th>
+                  <th className="py-3 px-4 font-semibold">{tw.colQtyAndPct}</th>
+                  <th className="py-3 px-4 font-semibold">{tw.colReasonAndProof}</th>
+                  <th className="py-3 px-4 font-semibold">{tw.colLossValue}</th>
+                  <th className="py-3 px-4 font-semibold">{tw.colStatus}</th>
+                  <th className="py-3 px-4 font-semibold">{tw.colApprover}</th>
                 </tr>
               </thead>
               <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
                 {filteredRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-600 dark:text-slate-400 font-medium">
-                      No waste records logged for this filter.
+                    <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400 font-medium">
+                      {dict.common.emptyStateTitle}
                     </td>
                   </tr>
                 ) : (
-                  filteredRecords.map((r) => (
-                    <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/70 transition-colors">
-                      <td className="py-3 px-4 font-semibold text-rose-600 font-mono">{r.id}</td>
-                      <td className="py-3 px-4">
-                        <div className="font-medium text-slate-900 dark:text-slate-100">{r.productName}</div>
-                        <div className="text-[11px] text-slate-600 dark:text-slate-400 font-mono">{r.sku}</div>
-                      </td>
-                      <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{r.storeName}</td>
-                      <td className="py-3 px-4">
-                        <span className="font-bold text-slate-900 dark:text-slate-100">{r.quantityScrapped}</span>{' '}
-                        <span className="text-slate-600 dark:text-slate-400">{r.unit}</span>
-                      </td>
-                      <td className="py-3 px-4 font-mono font-bold text-rose-600">{formatIDR(r.totalShrinkageCost)}</td>
-                      <td className="py-3 px-4">
-                        <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-semibold uppercase tracking-wider bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-400 dark:border-red-500/25">
-                          {r.reason.replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-md text-xs font-medium ${
-                            r.actionTaken === 'bio_compost'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/25'
-                              : 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#090A0F] dark:text-slate-300 dark:border-slate-800/80'
-                          }`}
-                        >
-                          {r.actionTaken.replace(/_/g, ' ')}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        {r.glEntryId ? (
-                          <span className="bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#090A0F] dark:text-emerald-400 dark:border-slate-800/80 font-mono text-xs px-2.5 py-1 rounded-md inline-flex items-center gap-1.5 whitespace-nowrap">
-                            <FileCheck2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                            {r.glEntryId}
+                  filteredRecords.map((r) => {
+                    const reasonCode = resolveCanonicalReasonCode(r);
+                    const statusCode = resolveApprovalStatus(r);
+                    const isPending = statusCode === 'PENDING_APPROVAL';
+                    const isRejected = statusCode === 'REJECTED';
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/70 transition-colors">
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-rose-600 font-mono">{r.id}</div>
+                          <div className="text-[10px] text-slate-400">
+                            {new Date(r.reportedAt).toLocaleDateString('id-ID')} · {r.reportedBy}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="font-medium text-slate-900 dark:text-slate-100">{r.productName}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                            {r.sku}{r.batchId ? ` · ${r.batchId}` : ''} · {r.storeName}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-mono">
+                          <div className="font-bold text-slate-900 dark:text-slate-100">
+                            {r.quantityScrapped} {r.unit}
+                          </div>
+                          {typeof r.shrinkagePercent === 'number' && (
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                              {r.shrinkagePercent}%{' '}
+                              {typeof (r.categoryTolerancePercent ?? r.toleranceLimitPercent) === 'number'
+                                ? `(tol ${r.categoryTolerancePercent ?? r.toleranceLimitPercent}%)`
+                                : ''}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 space-y-1">
+                          <div>
+                            <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700">
+                              {tw.reasons[reasonCode]}
+                            </span>
+                          </div>
+                          {r.evidencePhotoUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewPhotoRecord(r)}
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0F4C3A] dark:text-emerald-400 hover:underline cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                              {tw.viewPhoto}
+                            </button>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 font-mono font-bold">
+                          <span className={isPending || isRejected ? 'text-slate-400' : 'text-rose-600'}>
+                            {formatRp(r.totalShrinkageCost)}
                           </span>
-                        ) : (
-                          <span className="text-slate-400">-</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="text-slate-800 dark:text-slate-200">{r.reportedBy}</div>
-                        <div className="text-[10px] text-slate-400">
-                          {new Date(r.reportedAt).toLocaleDateString('id-ID')}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                          {isPending && (r.estimatedLossIDR || 0) > 0 && (
+                            <div className="text-[10px] text-amber-600 dark:text-amber-400 font-normal">
+                              Est. {formatRp(r.estimatedLossIDR || 0)}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                              isPending
+                                ? 'bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50'
+                                : isRejected
+                                ? 'bg-rose-100 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50'
+                                : 'bg-emerald-100 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50'
+                            }`}
+                          >
+                            {tw.statuses[statusCode]}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4">
+                          {isPending && canApproveWaste ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={approvingId === r.id}
+                                onClick={() => handleApprovalDecision(r.id, 'APPROVED')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                <Check className="w-3 h-3" />
+                                {tw.approveBtn}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={approvingId === r.id}
+                                onClick={() => handleApprovalDecision(r.id, 'REJECTED')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                <XCircle className="w-3 h-3" />
+                                {tw.rejectBtn}
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-slate-600 dark:text-slate-400">
+                              {r.approvedBy || (isPending ? '—' : 'Auto')}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 1B: PENDING APPROVAL QUEUE */}
+      {activeView === 'pending_approval' && (
+        <div
+          className={`rounded-2xl border overflow-hidden transition-all ${
+            isLight
+              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
+              : 'bg-[#12141C] border-slate-800/80'
+          }`}
+        >
+          <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className={`text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                {tw.approvalQueueTitle}
+              </h3>
+              {!canApproveWaste && (
+                <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
+                  {tw.approvalOnlyManagerHint}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+            {pendingRecords.length === 0 ? (
+              <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                {tw.approvalQueueEmpty}
+              </div>
+            ) : (
+              pendingRecords.map((r) => {
+                const reasonCode = resolveCanonicalReasonCode(r);
+                return (
+                  <div
+                    key={r.id}
+                    className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-900/50"
+                  >
+                    <div className="flex items-start gap-3">
+                      {r.evidencePhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewPhotoRecord(r)}
+                          className="w-14 h-14 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer"
+                        >
+                          <img
+                            src={r.evidencePhotoUrl}
+                            alt={r.productName}
+                            className="w-full h-full object-cover"
+                          />
+                        </button>
+                      )}
+                      <div className="space-y-1 text-xs">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-bold text-rose-600">{r.id}</span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                            {tw.statuses.PENDING_APPROVAL}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                            {tw.reasons[reasonCode]}
+                          </span>
+                        </div>
+                        <div className="font-bold text-slate-900 dark:text-slate-100">
+                          {r.productName} ({r.sku}) · {r.quantityScrapped} {r.unit}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {r.storeName} · {r.shrinkagePercent ?? 0}% (tol {r.categoryTolerancePercent ?? r.toleranceLimitPercent ?? 0}%) · Est.{' '}
+                          <strong className="font-mono text-amber-700 dark:text-amber-300">
+                            {formatRp(r.estimatedLossIDR ?? 0)}
+                          </strong>
+                        </div>
+                        {r.notes && (
+                          <div className="text-[11px] text-slate-600 dark:text-slate-300">{r.notes}</div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {r.evidencePhotoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewPhotoRecord(r)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          {tw.viewPhoto}
+                        </button>
+                      )}
+                      {canApproveWaste && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={approvingId === r.id}
+                            onClick={() => handleApprovalDecision(r.id, 'APPROVED')}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            {tw.approveBtn}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={approvingId === r.id}
+                            onClick={() => handleApprovalDecision(r.id, 'REJECTED')}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            {tw.rejectBtn}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       )}
@@ -1257,29 +1610,33 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
           >
             <div className="p-5 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="p-2 rounded-xl bg-rose-600 text-white">
+                <div className="p-2 rounded-xl bg-[#0F4C3A] text-white">
                   <Trash2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base">Catat Waste &amp; Susut Stok</h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
-                    Mengurangi stok gudang dan mencatat beban susut otomatis
-                  </p>
+                  <h3 className="font-bold text-base">{tw.modalTitle}</h3>
                 </div>
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-900"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateWaste} className="p-5 space-y-4">
+              {modalValidationError && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{modalValidationError}</span>
+                </div>
+              )}
+
               {/* 3-WAY DISPOSITION ROUTING */}
               <div>
                 <label className="block text-xs font-bold mb-1.5 text-slate-800 dark:text-slate-200">
-                  Jenis Penanganan Barang *
+                  {tw.dispositionLabel}
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
@@ -1287,21 +1644,22 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     onClick={() => {
                       setModalDisposition('unsalvageable_scrap');
                       setModalAction('bio_compost');
+                      setModalValidationError('');
                     }}
-                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       modalDisposition === 'unsalvageable_scrap'
-                        ? 'border-rose-500 bg-rose-500/10 ring-1 ring-rose-500'
+                        ? 'border-[#0F4C3A] bg-emerald-50/70 dark:bg-emerald-950/30 ring-1 ring-[#0F4C3A]'
                         : isLight
                         ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                         : 'border-slate-800/80 bg-[#090A0F] hover:bg-slate-900/90 text-slate-300'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-bold text-xs text-rose-600 dark:text-rose-400">
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-[#0F4C3A] dark:text-emerald-400">
                       <Trash2 className="w-3.5 h-3.5" />
-                      Pemusnahan (Scrap)
+                      {tw.dispositionScrap}
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                      Barang tidak layak jual dicatat sebagai beban susut
+                      {tw.dispositionScrapDesc}
                     </div>
                   </button>
 
@@ -1310,8 +1668,9 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     onClick={() => {
                       setModalDisposition('customer_return_restock');
                       setModalAction('safe_disposal');
+                      setModalValidationError('');
                     }}
-                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       modalDisposition === 'customer_return_restock'
                         ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500'
                         : isLight
@@ -1321,10 +1680,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   >
                     <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-600 dark:text-emerald-400">
                       <PackageCheck className="w-3.5 h-3.5" />
-                      Restock Return
+                      {tw.dispositionRestock}
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                      Customer return &rarr; Re-enter Inventory
+                      {tw.dispositionRestockDesc}
                     </div>
                   </button>
 
@@ -1333,8 +1692,9 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     onClick={() => {
                       setModalDisposition('vendor_rtv_claim');
                       setModalAction('supplier_claim');
+                      setModalValidationError('');
                     }}
-                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       modalDisposition === 'vendor_rtv_claim'
                         ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
                         : isLight
@@ -1344,10 +1704,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   >
                     <div className="flex items-center gap-1.5 font-bold text-xs text-amber-600 dark:text-amber-400">
                       <RotateCcw className="w-3.5 h-3.5" />
-                      Vendor RTV
+                      {tw.dispositionRtv}
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                      Defective goods &rarr; Credit Note AP Offset
+                      {tw.dispositionRtvDesc}
                     </div>
                   </button>
                 </div>
@@ -1355,35 +1715,61 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                  Select Product SKU
+                  {tw.selectSkuLabel}
                 </label>
                 <select
                   value={modalSku}
-                  onChange={(e) => setModalSku(e.target.value)}
+                  onChange={(e) => {
+                    setModalSku(e.target.value);
+                    setModalBatchId('');
+                  }}
                   className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
                     isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                   }`}
                 >
                   {inventory.map((item, idx) => (
                     <option key={`${item.sku}-${idx}`} value={item.sku}>
-                      {item.sku} - {item.productName} ({formatIDR(item.unitCost)} / {item.unit})
+                      {item.sku} - {item.productName} ({formatRp(item.unitCost)} / {item.unit})
                     </option>
                   ))}
                 </select>
               </div>
 
+              {modalDisposition === 'unsalvageable_scrap' && matchingBatches.length > 0 && (
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                    {tw.selectBatchLabel}
+                  </label>
+                  <select
+                    value={modalBatchId}
+                    onChange={(e) => setModalBatchId(e.target.value)}
+                    className={`w-full px-3 py-2 rounded-xl text-xs border transition-colors ${
+                      isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    }`}
+                  >
+                    <option value="">{tw.autoFefoBatch}</option>
+                    {matchingBatches.map((b) => (
+                      <option key={b.batchId} value={b.batchId}>
+                        {b.batchId} ({b.lotNumber}) — {b.currentStock} {selectedItem?.unit || 'unit'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                    Quantity
+                    {tw.quantityLabel} ({selectedItem?.unit || 'unit'})
                   </label>
                   <input
                     type="number"
-                    min={1}
-                    max={selectedItem?.currentStock || 500}
+                    min={0.01}
+                    step="any"
+                    max={modalBatchStock || 50000}
                     value={modalQty}
                     onChange={(e) => setModalQty(Number(e.target.value))}
-                    className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
+                    className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors font-mono ${
                       isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                     }`}
                   />
@@ -1391,7 +1777,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                    Store Outlet
+                    {tw.storeOutletLabel}
                   </label>
                   <select
                     value={modalStoreId}
@@ -1421,15 +1807,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               {/* RTV SPECIFIC FIELDS */}
               {modalDisposition === 'vendor_rtv_claim' ? (
                 <div className="space-y-3 p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/5">
-                  <div className="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    Vendor Claim &amp; RMA Details
-                  </div>
-
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[11px] font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                        Primary Supplier
+                        Supplier
                       </label>
                       <select
                         value={modalSupplierName}
@@ -1448,7 +1829,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
                     <div>
                       <label className="block text-[11px] font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                        Defect / Rejection Reason
+                        RTV Reason
                       </label>
                       <select
                         value={modalRtvReason}
@@ -1457,76 +1838,131 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                           isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                         }`}
                       >
-                        <option value="spoiled_on_delivery">Spoiled / Rotting on Delivery</option>
-                        <option value="cold_chain_breach">Cold Chain Breach (Temp &gt; 8&deg;C)</option>
-                        <option value="broken_seal">Broken Vacuum Seal / Leaking</option>
-                        <option value="pest_defect">Pest Infestation / Contamination</option>
-                        <option value="wrong_grade">Substandard Grade / Bruised</option>
+                        <option value="spoiled_on_delivery">Spoiled on Delivery</option>
+                        <option value="cold_chain_breach">Cold Chain Breach</option>
+                        <option value="broken_seal">Broken Seal</option>
+                        <option value="pest_defect">Pest / Defect</option>
+                        <option value="wrong_grade">Wrong Grade</option>
                       </select>
                     </div>
-                  </div>
-
-                  <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800/50">
-                    <span className="font-bold">Dampak Retur Vendor:</span> Membuat dokumen RMA dan nota kredit sebesar {formatIDR(calculatedLoss)} untuk memotong tagihan vendor terkait.
                   </div>
                 </div>
               ) : modalDisposition === 'customer_return_restock' ? (
                 <div className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 text-xs text-emerald-700 dark:text-emerald-300">
-                  <div className="font-bold flex items-center gap-1.5 mb-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Restock Verified
-                  </div>
-                  Customer-returned item has been verified clean, intact, and safe. Restocked back into live on-shelf inventory.
+                  {tw.dispositionRestockDesc}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                      Loss Reason
-                    </label>
-                    <select
-                      value={modalReason}
-                      onChange={(e) => setModalReason(e.target.value as WasteReason)}
-                      className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
-                        isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
-                      }`}
-                    >
-                      <option value="expired">Expired (FEFO past due)</option>
-                      <option value="damaged_in_transit">Damaged in Transit</option>
-                      <option value="chiller_temp_breach">Chiller Temp Breach</option>
-                      <option value="pest_spoilage">Pest / Spoilage</option>
-                      <option value="trimming_loss">Trimming / Butchery Loss</option>
-                      <option value="NATURAL_MOISTURE_SHRINKAGE">Susut Timbang Alami (Moisture Loss &le; 2.5%)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                      Waste Cage Destination
-                    </label>
-                    <select
-                      value={modalAction}
-                      onChange={(e) => setModalAction(e.target.value as WasteAction)}
-                      className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
-                        isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
-                      }`}
-                    >
-                      <option value="bio_compost">Organic Bio-Compost</option>
-                      <option value="safe_disposal">Safe Sealed Disposal</option>
-                      <option value="donated_animal_feed">Donated Animal Feed</option>
-                    </select>
-                  </div>
-
-                  {modalReason === 'NATURAL_MOISTURE_SHRINKAGE' && (
-                    <div className="col-span-2 text-[11px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/40">
-                      <strong>Toleransi Susut Timbang:</strong> Susut di dalam batas toleransi diproses langsung; kelebihan di atas batas otomatis dikirim ke antrean Persetujuan.
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                        {tw.reasonLabel}
+                      </label>
+                      <select
+                        required
+                        value={modalReasonCode}
+                        onChange={(e) => {
+                          setModalReasonCode(e.target.value as StandardWasteReasonCode | '');
+                          setModalValidationError('');
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        }`}
+                      >
+                        <option value="">{tw.reasonPlaceholder}</option>
+                        {STANDARD_WASTE_REASONS.map((code) => (
+                          <option key={code} value={code}>
+                            {tw.reasons[code]}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                  )}
+
+                    <div>
+                      <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                        {tw.actionLabel}
+                      </label>
+                      <select
+                        value={modalAction}
+                        onChange={(e) => setModalAction(e.target.value as WasteAction)}
+                        className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        }`}
+                      >
+                        <option value="bio_compost">{tw.actionCompost}</option>
+                        <option value="safe_disposal">{tw.actionSafeDisposal}</option>
+                        <option value="donated_animal_feed">{tw.actionAnimalFeed}</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Mandatory Photo Evidence Upload */}
+                  <div>
+                    <label className="flex items-center gap-1.5 text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                      <Camera className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400" />
+                      <span>{tw.evidencePhotoLabel}</span>
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handlePhotoFileChange}
+                      className={`w-full px-3 py-2 rounded-xl text-xs border cursor-pointer ${
+                        isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      }`}
+                    />
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{tw.evidencePhotoHint}</p>
+                    {modalPhotoDataUrl && (
+                      <div className="mt-2 flex items-center gap-3 p-2 rounded-xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/20">
+                        <img
+                          src={modalPhotoDataUrl}
+                          alt={modalPhotoFilename}
+                          className="w-12 h-12 rounded-lg object-cover border border-emerald-200"
+                        />
+                        <div className="min-w-0 flex-1 text-[11px]">
+                          <div className="font-semibold text-emerald-800 dark:text-emerald-300 truncate">
+                            {modalPhotoFilename}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setModalPhotoDataUrl('');
+                            setModalPhotoFilename('');
+                          }}
+                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Live Shrinkage % vs Category Tolerance Evaluation */}
+                  <div
+                    className={`p-3 rounded-xl border text-xs ${
+                      modalExceedsTolerance
+                        ? 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-800/60 dark:text-amber-200'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/30 dark:border-emerald-800/60 dark:text-emerald-200'
+                    }`}
+                  >
+                    <div className="font-mono font-bold flex items-center justify-between mb-1">
+                      <span>{modalShrinkagePct}% / tol {modalCategoryTolerance}%</span>
+                      <span className="uppercase text-[10px]">
+                        {modalExceedsTolerance
+                          ? tw.statuses.PENDING_APPROVAL
+                          : tw.statuses.AUTO_APPROVED}
+                      </span>
+                    </div>
+                    <p className="text-[11px]">
+                      {modalExceedsTolerance ? tw.toleranceExceededNotice : tw.toleranceWithinNotice}
+                    </p>
+                  </div>
                 </div>
               )}
 
               <div>
                 <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                  Inspector / Reporter Name
+                  {tw.reporterLabel}
                 </label>
                 <input
                   type="text"
@@ -1540,13 +1976,13 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                  Audit Notes / Root Cause
+                  {tw.notesLabel}
                 </label>
                 <textarea
                   rows={2}
                   value={modalNotes}
                   onChange={(e) => setModalNotes(e.target.value)}
-                  placeholder="e.g. Visual inspection found softness past quality threshold."
+                  placeholder={tw.notesPlaceholder}
                   className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
                     isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                   }`}
@@ -1555,41 +1991,17 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
               <div
                 className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
-                  modalDisposition === 'vendor_rtv_claim'
-                    ? isLight
-                      ? 'bg-amber-50 border-amber-200 text-amber-900'
-                      : 'bg-amber-950/30 border-amber-800 text-amber-200'
-                    : modalDisposition === 'customer_return_restock'
-                    ? isLight
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-emerald-950/30 border-emerald-800 text-emerald-200'
-                    : isLight
-                    ? 'bg-rose-50 border-rose-200 text-rose-900'
-                    : 'bg-rose-950/30 border-rose-800 text-rose-200'
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                 }`}
               >
                 <div>
-                  <span className="font-semibold">
-                    {modalDisposition === 'vendor_rtv_claim'
-                      ? 'Total Credit Note Value Claimed:'
-                      : modalDisposition === 'customer_return_restock'
-                      ? 'Inventory Restocked Value:'
-                      : 'Calculated Financial Shrinkage:'}
-                  </span>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-300 font-medium">
-                    {modalQty} units &times; {formatIDR(selectedItem?.unitCost || 0)}
+                  <span className="font-semibold">{tw.estimatedLossLabel}:</span>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                    {modalQty} × {formatRp(selectedItem?.unitCost || 0)}
                   </div>
                 </div>
-                <div
-                  className={`text-base font-bold font-mono ${
-                    modalDisposition === 'vendor_rtv_claim'
-                      ? 'text-amber-600'
-                      : modalDisposition === 'customer_return_restock'
-                      ? 'text-emerald-600'
-                      : 'text-rose-600'
-                  }`}
-                >
-                  {formatIDR(calculatedLoss)}
+                <div className="text-base font-bold font-mono text-rose-600">
+                  {formatRp(calculatedLoss)}
                 </div>
               </div>
 
@@ -1597,36 +2009,65 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className={`px-4 py-2 rounded-xl text-xs font-semibold border ${
+                  className={`px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                     isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
                   }`}
                 >
-                  Cancel
+                  {dict.common.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-white shadow-sm transition-all disabled:opacity-50 ${
-                    modalDisposition === 'vendor_rtv_claim'
-                      ? 'bg-amber-600 hover:bg-amber-700'
-                      : modalDisposition === 'customer_return_restock'
-                      ? 'bg-emerald-600 hover:bg-emerald-700'
-                      : 'bg-rose-600 hover:bg-rose-700'
-                  }`}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white shadow-sm transition-all disabled:opacity-50 cursor-pointer"
                 >
                   {isSubmitting ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
                   ) : (
                     <CheckCircle2 className="w-4 h-4" />
                   )}
-                  {modalDisposition === 'vendor_rtv_claim'
-                    ? 'Issue RMA & Generate Credit Note'
-                    : modalDisposition === 'customer_return_restock'
-                    ? 'Confirm Restock to Shelves'
-                    : 'Confirm & Post to GL'}
+                  {isSubmitting ? tw.submittingBtn : tw.submitBtn}
                 </button>
               </div>
             </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* EVIDENCE PHOTO LIGHTBOX */}
+      {previewPhotoRecord && previewPhotoRecord.evidencePhotoUrl && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs"
+          onClick={() => setPreviewPhotoRecord(null)}
+        >
+          <div
+            className={`max-w-lg w-full rounded-2xl border overflow-hidden shadow-2xl ${
+              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="text-xs">
+                <div className="font-bold">{previewPhotoRecord.productName}</div>
+                <div className="font-mono text-slate-500">
+                  {previewPhotoRecord.id} · {tw.reasons[resolveCanonicalReasonCode(previewPhotoRecord)]}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewPhotoRecord(null)}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 flex justify-center bg-slate-50 dark:bg-[#090A0F]">
+              <img
+                src={previewPhotoRecord.evidencePhotoUrl}
+                alt={previewPhotoRecord.productName}
+                className="max-h-[60vh] rounded-xl object-contain"
+              />
+            </div>
           </div>
         </div>,
         document.body

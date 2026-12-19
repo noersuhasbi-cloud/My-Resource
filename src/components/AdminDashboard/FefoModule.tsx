@@ -7,10 +7,13 @@ import type {
   DynamicMarkdownConfig,
   BatchMarkdownCandidate,
   StaffShiftSession,
+  StockLedgerEntry,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { normalizeEnterpriseRole } from '../../utils/rbac';
+import { computeUnifiedFefoMetrics } from '../../utils/fefoMetrics';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   evaluateBatchMarkdown,
   DEFAULT_MARKDOWN_CONFIG,
@@ -42,6 +45,7 @@ import {
   Barcode,
   Info,
   ShieldAlert,
+  BookOpen,
 } from 'lucide-react';
 import { BatchRecallTraceModal } from './BatchRecallTraceModal';
 import { FefoHeatmapRackVisualizer } from './FefoHeatmapRackVisualizer';
@@ -52,7 +56,9 @@ interface FefoModuleProps {
   theme: 'light' | 'dark';
   selectedStore: string;
   inventory: InventoryItem[];
+  sharedBatches?: InventoryBatch[];
   activeStaffSession?: StaffShiftSession | null;
+  onRefreshData?: () => void;
   onShowToast: (title: string, message: string) => void;
 }
 
@@ -60,17 +66,28 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
   theme,
   selectedStore,
   inventory,
+  sharedBatches,
   activeStaffSession,
+  onRefreshData,
   onShowToast,
 }) => {
-  // View Switcher: Standard FEFO Batches vs Dynamic Markdown Engine
   const { triggerPrint } = usePrint();
-  const [activeTab, setActiveTab] = useState<'batches' | 'markdown_engine' | 'rack_heatmap'>('batches');
+  const { dict, formatRp, formatNumber } = useTranslation();
+  const tf = dict.fefo;
+
+  const [activeTab, setActiveTab] = useState<'batches' | 'markdown_engine' | 'rack_heatmap' | 'stock_ledger'>('batches');
   const canConfigureMarkdownPolicy =
     !activeStaffSession ||
     ['store_manager', 'coo', 'super_admin'].includes(normalizeEnterpriseRole(activeStaffSession.userRole));
 
-  const [batches, setBatches] = useState<InventoryBatch[]>([]);
+  const [fetchedBatches, setFetchedBatches] = useState<InventoryBatch[]>([]);
+  const [ledgerEntries, setLedgerEntries] = useState<StockLedgerEntry[]>([]);
+  const [ledgerSummary, setLedgerSummary] = useState<{
+    sumInBase: number;
+    sumOutBase: number;
+    endingBalanceBase: number;
+    entryCount: number;
+  }>({ sumInBase: 0, sumOutBase: 0, endingBalanceBase: 0, entryCount: 0 });
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -95,12 +112,19 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
   const loadBatches = async () => {
     setIsLoading(true);
     try {
-      const res = await apiClient.getInventoryBatches(
-        selectedStore === 'CONSOLIDATED' ? 'ALL' : selectedStore,
-        undefined,
-        statusFilter === 'ALL' ? undefined : statusFilter
+      const storeScope = selectedStore === 'CONSOLIDATED' ? 'ALL' : selectedStore;
+      const [res, ledgerRes] = await Promise.all([
+        apiClient.getInventoryBatches(storeScope),
+        apiClient.getStockLedger({ storeId: storeScope }).catch(() => ({
+          entries: [],
+          summary: { sumInBase: 0, sumOutBase: 0, endingBalanceBase: 0, entryCount: 0 },
+        })),
+      ]);
+      setFetchedBatches(res);
+      setLedgerEntries(ledgerRes.entries || []);
+      setLedgerSummary(
+        ledgerRes.summary || { sumInBase: 0, sumOutBase: 0, endingBalanceBase: 0, entryCount: 0 }
       );
-      setBatches(res);
       setAppliedMarkdownBatches(
         new Set(res.filter((b) => b.markdownStatus === 'Marked Down').map((b) => b.batchId))
       );
@@ -114,11 +138,25 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
 
   useEffect(() => {
     loadBatches();
-  }, [selectedStore, statusFilter]);
+  }, [selectedStore]);
 
   useEffect(() => {
     apiClient.getDynamicMarkdownConfig().then(setMarkdownConfig).catch(() => {});
   }, []);
+
+  // Single-source batch dataset shared with ExecutiveStockTicker
+  const batches = useMemo(() => {
+    if (sharedBatches && sharedBatches.length > 0 && fetchedBatches.length === 0) {
+      return sharedBatches;
+    }
+    return fetchedBatches.length > 0 ? fetchedBatches : sharedBatches || [];
+  }, [fetchedBatches, sharedBatches]);
+
+  // Unified Single-Source KPI Aggregation (100% synced with ExecutiveStockTicker)
+  const unifiedMetrics = useMemo(
+    () => computeUnifiedFefoMetrics(batches, selectedStore),
+    [batches, selectedStore]
+  );
 
   // Run FEFO Simulation
   const handleRunSimulation = async (e: React.FormEvent) => {
@@ -133,39 +171,46 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
       );
       setSimResult(res.result);
       onShowToast(
-        'FEFO Allocation Successful',
-        `Allocated ${res.result.allocatedQty} units across ${res.result.allocations.length} lot(s). Total COGS: ${formatIDR(res.result.totalCogs)}`
+        'FEFO Allocation',
+        `${res.result.allocatedQty} ${dict.common.units} (${res.result.allocations.length} ${dict.common.lots}) · ${formatRp(res.result.totalCogs)}`
       );
-      loadBatches(); // Refresh batch counts
+      await loadBatches();
+      onRefreshData?.();
     } catch (err) {
-      onShowToast('Allocation Failed', String(err));
+      onShowToast('Allocation Error', String(err));
     } finally {
       setIsSimulating(false);
     }
   };
 
-  // Filtered batches
-  const filteredBatches = batches.filter((b) => {
-    const matchesSearch =
-      b.productName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      b.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      b.lotNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      b.batchId.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSearch;
-  });
-
-  // Calculate Metrics
-  const criticalBatches = batches.filter((b) => b.daysUntilExpiry <= 2);
-  const nearExpiryBatches = batches.filter((b) => b.daysUntilExpiry > 2 && b.daysUntilExpiry <= 5);
-  const freshBatches = batches.filter((b) => b.daysUntilExpiry > 5);
-  const totalValueAtRisk = criticalBatches.reduce((sum, b) => sum + b.currentStock * b.unitCost, 0);
+  // Filtered batches for table display ONLY (KPI cards stay locked to unifiedMetrics)
+  const filteredBatches = useMemo(() => {
+    const q = searchQuery.toLowerCase();
+    return unifiedMetrics.activeBatches.filter((b) => {
+      const matchesStatus =
+        statusFilter === 'ALL'
+          ? true
+          : statusFilter === 'critical'
+          ? b.daysUntilExpiry <= 2
+          : statusFilter === 'near_expiry'
+          ? b.daysUntilExpiry > 2 && b.daysUntilExpiry <= 5
+          : b.daysUntilExpiry > 5;
+      const matchesSearch =
+        !q ||
+        b.productName.toLowerCase().includes(q) ||
+        b.sku.toLowerCase().includes(q) ||
+        b.lotNumber.toLowerCase().includes(q) ||
+        b.batchId.toLowerCase().includes(q);
+      return matchesStatus && matchesSearch;
+    });
+  }, [unifiedMetrics.activeBatches, statusFilter, searchQuery]);
 
   // Dynamic Markdown Candidates Evaluation
   const markdownCandidates = useMemo(() => {
-    return batches
+    return unifiedMetrics.activeBatches
       .map((b) => evaluateBatchMarkdown(b, markdownConfig))
       .filter(Boolean) as BatchMarkdownCandidate[];
-  }, [batches, markdownConfig]);
+  }, [unifiedMetrics.activeBatches, markdownConfig]);
 
   const totalSalvageRecovery = useMemo(() => {
     return markdownCandidates.reduce((acc, c) => acc + c.salvageRecoveryIDR, 0);
@@ -227,9 +272,9 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   isLight ? 'text-slate-900' : 'text-slate-100'
                 }`}
               >
-                Batch &amp; FEFO
+                {tf.title}
               </h2>
-              <InfoTooltip text="Memantau masa kedaluwarsa batch dan menerapkan diskon otomatis untuk barang mendekati batas jual." />
+              <InfoTooltip text={tf.tooltip} />
             </div>
           </div>
 
@@ -241,19 +286,19 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] disabled:opacity-50 text-white shadow-xs transition-all cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
-                {isPushingMarkdown ? 'Menyimpan...' : `Terapkan Diskon ke POS (${markdownCandidates.length})`}
+                {isPushingMarkdown ? dict.common.saving : `${tf.tabMarkdown} (${markdownCandidates.length})`}
               </button>
             )}
             <button
               onClick={loadBatches}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
                 isLight
                   ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm'
                   : 'bg-[#090A0F] border-slate-800/80 text-slate-200 hover:bg-slate-900/90'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              Muat Ulang
+              {dict.common.refresh}
             </button>
           </div>
         </div>
@@ -262,7 +307,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
         <div className="flex items-center gap-2 mt-4 pt-4 border-t border-gray-200/80 dark:border-emerald-800/50 flex-wrap">
           <button
             onClick={() => setActiveTab('batches')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeTab === 'batches'
                 ? 'bg-[#0F4C3A] text-white shadow-xs'
                 : isLight
@@ -271,12 +316,26 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             }`}
           >
             <Boxes className="w-3.5 h-3.5" />
-            Daftar Batch FEFO ({batches.length})
+            {tf.tabBatches} ({unifiedMetrics.totalActiveBatches})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('stock_ledger')}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === 'stock_ledger'
+                ? 'bg-[#0F4C3A] text-white shadow-xs'
+                : isLight
+                ? 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
+                : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            {tf.tabLedger} ({ledgerSummary.entryCount})
           </button>
 
           <button
             onClick={() => setActiveTab('markdown_engine')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeTab === 'markdown_engine'
                 ? 'bg-amber-600 text-white shadow-xs'
                 : isLight
@@ -285,7 +344,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             }`}
           >
             <Tag className="w-3.5 h-3.5 text-amber-300" />
-            Dynamic Markdown &amp; Clearance Pricing Engine
+            {tf.tabMarkdown}
             {markdownCandidates.length > 0 && (
               <span
                 className={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold border whitespace-nowrap ${
@@ -294,7 +353,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                     : 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/25'
                 }`}
               >
-                {markdownCandidates.length} Active
+                {markdownCandidates.length}
               </span>
             )}
           </button>
@@ -311,12 +370,12 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             }`}
           >
             <Layers className="w-3.5 h-3.5 text-[#22C55E]" />
-            FEFO Rack Heatmap &amp; Visualizer
+            {tf.tabHeatmap}
           </button>
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* KPI Cards — 100% Unified with ExecutiveStockTicker */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div
           className={`p-4 rounded-xl border ${
@@ -327,18 +386,15 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              Total Active Batches
+              {tf.kpiActiveBatches}
             </span>
             <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
               <Boxes className="w-4 h-4" />
             </div>
           </div>
-          <div className={`text-xl sm:text-2xl font-bold mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-            {batches.length}
+          <div className={`text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+            {formatNumber(unifiedMetrics.totalActiveBatches)}
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium mt-1">
-            Tracked across cold chain & ambient bins
-          </p>
         </div>
 
         <div
@@ -350,18 +406,15 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              Critical Expiry (≤ 2 Days)
+              {tf.kpiCritical}
             </span>
             <div className="p-2 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400">
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl sm:text-2xl font-bold mt-2 text-rose-600 dark:text-rose-400">
-            {criticalBatches.length}
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 text-rose-600 dark:text-rose-400">
+            {formatNumber(unifiedMetrics.criticalCount)}
           </div>
-          <p className="text-[11px] text-rose-600/80 dark:text-rose-400/80 mt-1 font-medium">
-            Immediate dispatch priority required
-          </p>
         </div>
 
         <div
@@ -373,18 +426,15 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              Near Expiry (3 - 5 Days)
+              {tf.kpiWarning}
             </span>
             <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl sm:text-2xl font-bold mt-2 text-amber-600 dark:text-amber-400">
-            {nearExpiryBatches.length}
+          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 text-amber-600 dark:text-amber-400">
+            {formatNumber(unifiedMetrics.warningCount)}
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium mt-1">
-            Marked for next-day picker queues
-          </p>
         </div>
 
         <div
@@ -396,18 +446,15 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className={`text-xs font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              Value at Shrinkage Risk
+              {tf.kpiRiskValue}
             </span>
             <div className="p-2 rounded-lg bg-[#0F4C3A]/10 text-[#0F4C3A] dark:text-emerald-400">
               <TrendingDown className="w-4 h-4" />
             </div>
           </div>
-          <div className={`text-xl sm:text-2xl font-bold mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-            {formatIDR(totalValueAtRisk)}
+          <div className={`text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+            {formatRp(unifiedMetrics.shrinkageRiskValueIDR)}
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 font-medium mt-1">
-            At-cost inventory in critical lots
-          </p>
         </div>
       </div>
 
@@ -579,7 +626,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search batch, SKU, lot..."
+                placeholder={tf.searchPlaceholder}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={`pl-8 pr-3 py-1.5 rounded-xl text-xs border transition-colors ${
@@ -593,16 +640,16 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className={`px-3 py-1.5 rounded-xl text-xs border transition-colors ${
+              className={`px-3 py-1.5 rounded-xl text-xs border transition-colors cursor-pointer ${
                 isLight
                   ? 'bg-slate-50 border-slate-200 text-slate-700'
                   : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
               }`}
             >
-              <option value="ALL">All Expiry Statuses</option>
-              <option value="critical">Critical (≤ 2 days)</option>
-              <option value="near_expiry">Near Expiry (3-5 days)</option>
-              <option value="fresh">Fresh (&gt; 5 days)</option>
+              <option value="ALL">{tf.filterAllStatuses}</option>
+              <option value="critical">{tf.filterCritical}</option>
+              <option value="near_expiry">{tf.filterWarning}</option>
+              <option value="fresh">{tf.filterFresh}</option>
             </select>
           </div>
         </div>
@@ -1111,6 +1158,109 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
           onRefreshData={loadBatches}
           onShowToast={onShowToast}
         />
+      )}
+
+      {/* VIEW 4: APPEND-ONLY IMMUTABLE STOCK LEDGER (BASE UOM) */}
+      {activeTab === 'stock_ledger' && (
+        <div
+          className={`rounded-2xl border overflow-hidden ${
+            isLight
+              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
+              : 'bg-[#12141C] border-slate-800/80'
+          }`}
+        >
+          <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <h3 className={`text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                {tf.ledgerTitle}
+              </h3>
+              <InfoTooltip text={tf.ledgerTooltip} />
+            </div>
+            <div className="flex items-center gap-3 text-xs font-mono flex-wrap">
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50">
+                IN: +{formatNumber(ledgerSummary.sumInBase)}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/50">
+                OUT: -{formatNumber(ledgerSummary.sumOutBase)}
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-[#0F4C3A] text-white font-bold">
+                {tf.ledgerFormulaLabel}: {formatNumber(ledgerSummary.endingBalanceBase)}
+              </span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[700px]">
+              <thead
+                className={`border-b ${
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                }`}
+              >
+                <tr>
+                  <th className="py-3 px-4 font-semibold">{tf.colTimestamp}</th>
+                  <th className="py-3 px-4 font-semibold">{tf.colMovement}</th>
+                  <th className="py-3 px-4 font-semibold">{tf.colSkuBatch}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{tf.colDeltaBase}</th>
+                  <th className="py-3 px-4 font-semibold">{tf.colReference}</th>
+                  <th className="py-3 px-4 font-semibold">{tf.colOperator}</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+                {ledgerEntries.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                      {tf.ledgerEmpty}
+                    </td>
+                  </tr>
+                ) : (
+                  ledgerEntries.slice(0, 120).map((entry) => {
+                    const isOut = entry.quantityBaseDelta < 0;
+                    return (
+                      <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/60">
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                          {new Date(entry.timestamp).toLocaleString('id-ID')}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-md font-mono text-[10px] font-bold ${
+                              isOut
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/30 dark:text-rose-300 dark:border-rose-800/50'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800/50'
+                            }`}
+                          >
+                            {entry.movementType}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">{entry.productName}</div>
+                          <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                            {entry.sku}{entry.batchId ? ` · ${entry.batchId}` : ''} · {entry.storeId}
+                          </div>
+                        </td>
+                        <td
+                          className={`py-2.5 px-4 text-right font-mono font-bold whitespace-nowrap ${
+                            isOut ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          {entry.quantityBaseDelta > 0
+                            ? `+${formatNumber(entry.quantityBaseDelta)}`
+                            : formatNumber(entry.quantityBaseDelta)}{' '}
+                          {entry.baseUom}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                          {entry.referenceId || '—'}
+                        </td>
+                        <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300">
+                          {entry.actorName}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {/* MODAL: PRINTABLE YELLOW CLEARANCE STICKER */}

@@ -20,12 +20,32 @@ import type {
   RmaDisposition,
   RmaRefundMethod,
   SafeDropRecord,
+  StaffShiftSession,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { usePrint } from '../../context/PrintContext';
+import { useTranslation } from '../../i18n/I18nContext';
+import { InfoTooltip } from '../InfoTooltip';
+import { normalizeEnterpriseRole, isOwnerRoleCode } from '../../utils/rbac';
 
 const IDR_DENOMINATIONS = [100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 100];
+const DEFAULT_MAX_OPENING_FLOAT_IDR = 10000000;
+
+function formatDotDigits(val: number): string {
+  const safe = Math.max(0, Math.round(Number.isFinite(val) ? val : 0));
+  return safe.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function parseFormattedIdrInput(raw: string): { valid: boolean; numeric: number } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: false, numeric: NaN };
+  if (/^-/.test(trimmed)) return { valid: false, numeric: -1 };
+  const stripped = trimmed.replace(/^rp\.?\s*/i, '').replace(/\./g, '').replace(/,/g, '').trim();
+  if (!/^\d+$/.test(stripped)) return { valid: false, numeric: NaN };
+  const num = Number(stripped);
+  return { valid: Number.isFinite(num) && num >= 0, numeric: num };
+}
 
 interface PosShiftModalProps {
   theme: 'light' | 'dark';
@@ -35,7 +55,8 @@ interface PosShiftModalProps {
   storeName: string;
   cashierName: string;
   activeShift: PosRegisterShiftSession | null;
-  shiftHistory: PosRegisterShiftSession[];
+  shiftHistory?: PosRegisterShiftSession[];
+  activeStaffSession?: StaffShiftSession | null;
   posBlindClose?: boolean;
   onShiftUpdated: (shift?: PosRegisterShiftSession | null) => void;
   onShowToast: (title: string, message: string) => void;
@@ -67,16 +88,32 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
   storeName,
   cashierName,
   activeShift,
-  shiftHistory,
+  activeStaffSession,
   posBlindClose = true,
   onShiftUpdated,
   onShowToast,
 }) => {
   const isLight = theme === 'light';
   const { triggerPrint } = usePrint();
+  const { dict, formatRp } = useTranslation();
+  const t = dict.posShift;
+
+  const normalizedRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
+  const isCashierRole =
+    activeStaffSession?.roleCode === 'POS_CASHIER' || normalizedRole === 'cashier';
+  const canEditDevice =
+    !isCashierRole &&
+    (isOwnerRoleCode(activeStaffSession?.roleCode) ||
+      normalizedRole === 'super_admin' ||
+      normalizedRole === 'store_manager' ||
+      activeStaffSession?.roleCode === 'STORE_MANAGER');
+
   const [openingFloatIDR, setOpeningFloatIDR] = useState<number>(500000);
+  const [openingFloatDisplay, setOpeningFloatDisplay] = useState<string>('Rp 500.000');
+  const [openingFloatError, setOpeningFloatError] = useState<string>('');
+  const [maxOpeningFloatIDR, setMaxOpeningFloatIDR] = useState<number>(DEFAULT_MAX_OPENING_FLOAT_IDR);
   const [shiftName, setShiftName] = useState<string>(() => getDefaultPosShiftForWib());
-  const [registerId, setRegisterId] = useState<string>('REG-04');
+  const [registerId, setRegisterId] = useState<string>('REG-01');
   const [liveWibNow, setLiveWibNow] = useState<Date>(() => new Date());
   const [denomCounts, setDenomCounts] = useState<Record<number, number>>({
     100000: 5,
@@ -98,9 +135,32 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
   const [finalizedZReport, setFinalizedZReport] = useState<PosRegisterShiftSession | null>(null);
 
   useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    apiClient
+      .getPosRegisterDevices(storeId)
+      .then((res) => {
+        if (!active) return;
+        const dev = res.currentDevice || res.activeDevice || res.devices?.[0];
+        const regCode = dev?.registerId || dev?.terminalId;
+        if (regCode) {
+          setRegisterId(regCode);
+        }
+        if (typeof dev?.maxOpeningFloatIDR === 'number' && dev.maxOpeningFloatIDR > 0) {
+          setMaxOpeningFloatIDR(dev.maxOpeningFloatIDR);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, storeId]);
+
+  useEffect(() => {
     if (!isOpen || activeShift) return;
     setLiveWibNow(new Date());
     setShiftName(getDefaultPosShiftForWib(new Date()));
+    setOpeningFloatError('');
     const timer = window.setInterval(() => {
       setLiveWibNow(new Date());
     }, 1000);
@@ -138,11 +198,43 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
       .format(liveWibNow)
       .replace(/\./g, ':') + ' WIB';
 
+  const handleFloatInputChange = (rawVal: string) => {
+    if (!rawVal.trim()) {
+      setOpeningFloatDisplay('');
+      setOpeningFloatIDR(0);
+      setOpeningFloatError(t.openingFloatErrorInvalid);
+      return;
+    }
+    const parsed = parseFormattedIdrInput(rawVal);
+    if (!parsed.valid) {
+      setOpeningFloatDisplay(rawVal);
+      setOpeningFloatError(t.openingFloatErrorInvalid);
+      return;
+    }
+    setOpeningFloatIDR(parsed.numeric);
+    setOpeningFloatDisplay(`Rp ${formatDotDigits(parsed.numeric)}`);
+    if (parsed.numeric > maxOpeningFloatIDR) {
+      setOpeningFloatError(t.openingFloatErrorMax);
+    } else {
+      setOpeningFloatError('');
+    }
+  };
+
   const handleOpenShift = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsed = parseFormattedIdrInput(openingFloatDisplay);
+    if (!parsed.valid) {
+      setOpeningFloatError(t.openingFloatErrorInvalid);
+      return;
+    }
+    if (parsed.numeric > maxOpeningFloatIDR) {
+      setOpeningFloatError(t.openingFloatErrorMax);
+      return;
+    }
+    setOpeningFloatError('');
     setIsSubmitting(true);
     try {
-      const cleanFloat = Math.max(0, Math.round(Number(openingFloatIDR) || 0));
+      const cleanFloat = Math.max(0, Math.round(parsed.numeric));
       const res = await apiClient.openPosShift({
         storeId,
         branchId: storeId,
@@ -154,12 +246,14 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
         cashierName,
         clientTimestampIso: new Date().toISOString(),
       });
-      onShowToast('Register Shift Opened', res.message);
+      onShowToast(t.openTitle, res.message);
       setFinalizedZReport(null);
       onShiftUpdated(res.shift);
       onClose();
     } catch (err: any) {
-      onShowToast('Open Shift Error', err.message || 'Failed to open shift');
+      const msg = err?.message || t.openingFloatErrorInvalid;
+      setOpeningFloatError(msg);
+      onShowToast(t.openTitle, msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -190,14 +284,19 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
         notes: closingNotes,
       });
       setFinalizedZReport(res.shift);
-      onShowToast('Z-Report Finalized', res.message);
+      onShowToast(t.finalizedTitle, res.message);
       onShiftUpdated(null);
     } catch (err: any) {
-      onShowToast('Close Shift Error', err.message || 'Failed to finalize Z-Report');
+      onShowToast(t.closeTitle, err?.message || 'Failed to close shift');
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const isBlindCashierFinalized =
+    Boolean(finalizedZReport) &&
+    ((posBlindClose && isCashierRole) ||
+      typeof finalizedZReport?.expectedTotalCashInDrawerIDR !== 'number');
 
   return createPortal(
     <div
@@ -220,15 +319,18 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
             </div>
             <div>
               <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                POS Shift Control &amp; Blind Z-Report
+                {t.badge}
               </span>
-              <h3 className="text-base sm:text-lg font-bold">
-                {finalizedZReport
-                  ? `Z-Report Finalized · ${finalizedZReport.zReportNumber}`
-                  : activeShift
-                  ? `Close Shift & Blind Cash Count (${activeShift.id})`
-                  : 'Open Cashier Shift (Modal Awal Laci)'}
-              </h3>
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-base sm:text-lg font-bold">
+                  {finalizedZReport
+                    ? `${t.finalizedTitle} · ${finalizedZReport.zReportNumber}`
+                    : activeShift
+                    ? `${t.closeTitle} (${activeShift.id})`
+                    : t.openTitle}
+                </h3>
+                {activeShift && <InfoTooltip text={t.blindCloseTooltip} />}
+              </div>
             </div>
           </div>
           <button
@@ -240,93 +342,108 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
           </button>
         </div>
 
-        {/* STATE 1: FINALIZED Z-REPORT REVEALING VARIANCE */}
+        {/* STATE 1: FINALIZED Z-REPORT (BLIND FOR CASHIER, FULL VARIANCE FOR MANAGER/FINANCE) */}
         {finalizedZReport && (
           <div className="space-y-4 text-xs">
             <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <div className="font-bold text-sm text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{finalizedZReport.zReportNumber} · Shift Closed &amp; Reconciled</span>
+                  <span>{finalizedZReport.zReportNumber} · {t.finalizedTitle}</span>
                 </div>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
-                  Cashier: {finalizedZReport.cashierName} · Register {finalizedZReport.registerId} ·{' '}
-                  {finalizedZReport.transactionCount} Transactions
+                  {finalizedZReport.cashierName} · {finalizedZReport.registerId} ·{' '}
+                  {finalizedZReport.transactionCount} {t.transactionsCount}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  triggerPrint({
-                    type: 'pos_zreport',
-                    format: 'thermal80',
-                    shift: finalizedZReport,
-                  })
-                }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A] text-white font-bold cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                Print Z-Report
-              </button>
+              {!isBlindCashierFinalized && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    triggerPrint({
+                      type: 'pos_zreport',
+                      format: 'thermal80',
+                      shift: finalizedZReport,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A] text-white font-bold cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  {t.printZReportBtn}
+                </button>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono tabular-nums">
-              <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
-                <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-400 block">
-                  Expected Cash in Drawer
-                </span>
-                <span className="text-base font-bold block mt-1">
-                  {formatIDR(finalizedZReport.expectedTotalCashInDrawerIDR)}
-                </span>
-                <span className="text-[10px] text-gray-500 dark:text-slate-400 block">
-                  Float {formatIDR(finalizedZReport.openingFloatIDR)} + Sales {formatIDR(finalizedZReport.expectedCashSalesIDR)}
-                  {(finalizedZReport.safeDropsTotalIDR || 0) > 0
-                    ? ` − Safe Drops ${formatIDR(finalizedZReport.safeDropsTotalIDR || 0)}`
-                    : ''}
-                </span>
+            {isBlindCashierFinalized ? (
+              <div className="space-y-3">
+                <div className={`p-4 rounded-xl border font-mono tabular-nums ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                  <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-400 block">
+                    {t.blindCountedCard}
+                  </span>
+                  <span className="text-lg font-bold text-[#0F4C3A] dark:text-emerald-400 block mt-1">
+                    {formatRp(finalizedZReport.countedCashIDR || 0)}
+                  </span>
+                  <span className="text-[10px] text-gray-500 dark:text-slate-400">
+                    QRIS: {formatRp(finalizedZReport.countedQrisBatchIDR || 0)} · EDC: {formatRp(finalizedZReport.countedEdcBatchIDR || 0)}
+                  </span>
+                </div>
+                <div className={`p-3 rounded-xl border text-xs ${isLight ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-emerald-950/30 border-emerald-800/50 text-emerald-200'}`}>
+                  {t.cashierClosedBlindNotice}
+                </div>
               </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono tabular-nums">
+                <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                  <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-400 block">
+                    {t.expectedDrawerCard}
+                  </span>
+                  <span className="text-base font-bold block mt-1">
+                    {formatRp(finalizedZReport.expectedTotalCashInDrawerIDR || 0)}
+                  </span>
+                </div>
 
-              <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
-                <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-400 block">
-                  Blind Counted Cash
-                </span>
-                <span className="text-base font-bold text-blue-600 dark:text-blue-400 block mt-1">
-                  {formatIDR(finalizedZReport.countedCashIDR || 0)}
-                </span>
-                <span className="text-[10px] text-gray-500 dark:text-slate-400">
-                  QRIS: {formatIDR(finalizedZReport.countedQrisBatchIDR || 0)} · EDC: {formatIDR(finalizedZReport.countedEdcBatchIDR || 0)}
-                </span>
-              </div>
+                <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                  <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-400 block">
+                    {t.blindCountedCard}
+                  </span>
+                  <span className="text-base font-bold text-blue-600 dark:text-blue-400 block mt-1">
+                    {formatRp(finalizedZReport.countedCashIDR || 0)}
+                  </span>
+                  <span className="text-[10px] text-gray-500 dark:text-slate-400">
+                    QRIS: {formatRp(finalizedZReport.countedQrisBatchIDR || 0)} · EDC: {formatRp(finalizedZReport.countedEdcBatchIDR || 0)}
+                  </span>
+                </div>
 
-              <div
-                className={`p-3.5 rounded-xl border ${
-                  (finalizedZReport.cashVarianceIDR || 0) === 0
-                    ? 'bg-emerald-500/10 border-emerald-500/30'
-                    : 'bg-rose-500/10 border-rose-500/30'
-                }`}
-              >
-                <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-300 block">
-                  Cash Over/Short (Selisih Kasir)
-                </span>
-                <span
-                  className={`text-base font-extrabold block mt-1 ${
+                <div
+                  className={`p-3.5 rounded-xl border ${
                     (finalizedZReport.cashVarianceIDR || 0) === 0
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
+                      ? 'bg-emerald-500/10 border-emerald-500/30'
+                      : 'bg-rose-500/10 border-rose-500/30'
                   }`}
                 >
-                  {(finalizedZReport.cashVarianceIDR || 0) > 0 ? '+' : ''}
-                  {formatIDR(finalizedZReport.cashVarianceIDR || 0)}
-                </span>
-                <span className="text-[10px] text-gray-600 dark:text-slate-300">
-                  {(finalizedZReport.cashVarianceIDR || 0) !== 0
-                    ? (finalizedZReport.cashVarianceIDR || 0) < 0
-                      ? 'Selisih kas kurang tercatat otomatis'
-                      : 'Selisih kas lebih tercatat otomatis'
-                    : 'Sesuai — Tidak ada selisih kas'}
-                </span>
+                  <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-300 block">
+                    {t.varianceCard}
+                  </span>
+                  <span
+                    className={`text-base font-extrabold block mt-1 ${
+                      (finalizedZReport.cashVarianceIDR || 0) === 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {(finalizedZReport.cashVarianceIDR || 0) > 0 ? '+' : ''}
+                    {formatRp(finalizedZReport.cashVarianceIDR || 0)}
+                  </span>
+                  <span className="text-[10px] text-gray-600 dark:text-slate-300">
+                    {(finalizedZReport.cashVarianceIDR || 0) !== 0
+                      ? (finalizedZReport.cashVarianceIDR || 0) < 0
+                        ? t.varianceShort
+                        : t.varianceOver
+                      : t.varianceZero}
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex justify-end">
               <button
@@ -337,13 +454,13 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                 }}
                 className="px-4 py-2 rounded-xl bg-[#0F4C3A] text-white font-bold cursor-pointer"
               >
-                Selesai
+                {t.doneBtn}
               </button>
             </div>
           </div>
         )}
 
-        {/* STATE 2: OPEN NEW SHIFT */}
+        {/* STATE 2: OPEN NEW SHIFT (ANTI-FRAUD DEVICE LOCK, RUPIAH FORMAT, NO Z-REPORT ARCHIVE) */}
         {!finalizedZReport && !activeShift && (
           <form onSubmit={handleOpenShift} className="space-y-4 text-xs">
             <div
@@ -352,12 +469,9 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
               }`}
             >
               <div className="font-bold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600" />
-                <span>Buka Shift Kasir &amp; Modal Awal Laci</span>
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>{t.openAlertInstruction}</span>
               </div>
-              <p className="text-[11px] mt-0.5">
-                Masukkan shift dan modal awal kas laci sebelum memulai transaksi agar selisih kas saat tutup shift terhitung akurat.
-              </p>
             </div>
 
             <div
@@ -377,18 +491,18 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold mb-1">Store Hub</label>
+                <label className="block font-semibold mb-1">{t.storeHubLabel}</label>
                 <input
                   type="text"
                   readOnly
                   value={storeName}
-                  className={`w-full px-3 py-2 rounded-xl border ${
-                    isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  className={`w-full px-3 py-2 rounded-xl border cursor-not-allowed ${
+                    isLight ? 'bg-gray-100 border-gray-200 text-slate-600' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
                   }`}
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Workstation Shift</label>
+                <label className="block font-semibold mb-1">{t.workstationShiftLabel}</label>
                 <select
                   value={shiftName}
                   onChange={(e) => setShiftName(e.target.value)}
@@ -396,37 +510,63 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                     isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                   }`}
                 >
-                  {POS_SHIFT_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
+                  <option value={POS_SHIFT_OPTIONS[0]}>{t.shiftMorning}</option>
+                  <option value={POS_SHIFT_OPTIONS[1]}>{t.shiftAfternoon}</option>
+                  <option value={POS_SHIFT_OPTIONS[2]}>{t.shiftNight}</option>
                 </select>
               </div>
               <div>
-                <label className="block font-semibold mb-1">Register Terminal ID</label>
+                <label className="flex items-center gap-1.5 font-semibold mb-1">
+                  <span>{t.terminalIdLabel}</span>
+                  {!canEditDevice && <Lock className="w-3 h-3 text-slate-400" />}
+                </label>
                 <input
                   type="text"
+                  readOnly={!canEditDevice}
                   value={registerId}
-                  onChange={(e) => setRegisterId(e.target.value)}
-                  className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                    isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  onChange={(e) => {
+                    if (canEditDevice) setRegisterId(e.target.value.toUpperCase());
+                  }}
+                  className={`w-full px-3 py-2 rounded-xl border font-mono font-semibold ${
+                    !canEditDevice
+                      ? isLight
+                        ? 'bg-gray-100 border-gray-200 text-slate-600 cursor-not-allowed'
+                        : 'bg-[#090A0F] border-slate-800/80 text-slate-400 cursor-not-allowed'
+                      : isLight
+                      ? 'bg-white border-gray-300'
+                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                   }`}
                 />
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1">
+                  {canEditDevice ? t.terminalAdminEditableHint : t.terminalLockedHint}
+                </span>
               </div>
               <div>
-                <label className="block font-semibold mb-1">Open Petty Cash / Drawer Float (IDR)</label>
+                <label className="block font-semibold mb-1">{t.openingFloatLabel}</label>
                 <input
-                  type="number"
-                  min={0}
-                  step={10000}
+                  type="text"
+                  inputMode="numeric"
                   required
-                  value={openingFloatIDR}
-                  onChange={(e) => setOpeningFloatIDR(Math.max(0, Number(e.target.value) || 0))}
+                  value={openingFloatDisplay}
+                  onChange={(e) => handleFloatInputChange(e.target.value)}
+                  placeholder="Rp 500.000"
                   className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
-                    isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    openingFloatError
+                      ? 'border-rose-500 focus:ring-rose-500 bg-rose-50/40 dark:bg-rose-950/20'
+                      : isLight
+                      ? 'bg-white border-gray-300'
+                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                   }`}
                 />
+                {openingFloatError ? (
+                  <span className="text-[10px] text-rose-600 dark:text-rose-400 font-semibold block mt-1">
+                    {openingFloatError}
+                  </span>
+                ) : (
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1">
+                    {t.openingFloatLimitHint}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -436,14 +576,14 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                 onClick={onClose}
                 className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] font-semibold cursor-pointer"
               >
-                Cancel
+                {dict.common.cancel}
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white font-bold cursor-pointer"
+                disabled={isSubmitting || Boolean(openingFloatError) || !openingFloatDisplay.trim()}
+                className="px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 text-white font-bold cursor-pointer"
               >
-                {isSubmitting ? 'Opening Register...' : 'Open Register & Start Shift'}
+                {isSubmitting ? t.openingBtn : t.openSubmitBtn}
               </button>
             </div>
           </form>
@@ -458,28 +598,28 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
               }`}
             >
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                {posBlindClose ? (
+                <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                {posBlindClose || typeof activeShift.expectedTotalCashInDrawerIDR !== 'number' ? (
                   <span>
-                    <strong>Tutup Shift Buta Aktif:</strong> Saldo ekspektasi sistem disembunyikan sampai hitungan fisik disetorkan.
+                    <strong>{t.blindCloseActiveTitle}</strong> {t.blindCloseActiveDesc}
                   </span>
                 ) : (
                   <span>
-                    <strong>Saldo Kas Sistem:</strong> {formatIDR(activeShift.expectedTotalCashInDrawerIDR || 0)}
+                    <strong>{t.expectedSystemCash}:</strong> {formatRp(activeShift.expectedTotalCashInDrawerIDR || 0)}
                   </span>
                 )}
               </div>
               <span className="font-mono font-bold">
-                Transaksi: {activeShift.transactionCount}
+                {t.transactionsCount}: {activeShift.transactionCount}
                 {(activeShift.safeDropsTotalIDR || 0) > 0
-                  ? ` · Setor Brankas: ${formatIDR(activeShift.safeDropsTotalIDR || 0)}`
+                  ? ` · ${t.safeDropsLabel}: ${formatRp(activeShift.safeDropsTotalIDR || 0)}`
                   : ''}
               </span>
             </div>
 
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold text-gray-600 dark:text-slate-300">
-                Physical Drawer Count Method
+                {t.countMethodLabel}
               </span>
               <div className={`inline-flex rounded-lg border p-0.5 ${isLight ? 'bg-gray-100 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
                 <button
@@ -491,7 +631,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                       : 'text-gray-600 dark:text-slate-400'
                   }`}
                 >
-                  Denomination Matrix
+                  {t.denomMatrixTab}
                 </button>
                 <button
                   type="button"
@@ -502,14 +642,14 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                       : 'text-gray-600 dark:text-slate-400'
                   }`}
                 >
-                  Direct Cash Total
+                  {t.directCashTab}
                 </button>
               </div>
             </div>
 
             {useDirectCashInput ? (
               <div>
-                <label className="block font-semibold mb-1">Actual Closing Cash in Drawer (IDR)</label>
+                <label className="block font-semibold mb-1">{t.actualClosingCashLabel}</label>
                 <input
                   type="number"
                   min={0}
@@ -517,7 +657,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                   required
                   value={directClosingCashIDR}
                   onChange={(e) => setDirectClosingCashIDR(Math.max(0, Number(e.target.value) || 0))}
-                  placeholder="Enter blind physical drawer cash total..."
+                  placeholder="Rp 500.000"
                   className={`w-full px-3 py-2.5 rounded-xl border font-mono text-sm font-bold ${
                     isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                   }`}
@@ -536,10 +676,10 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                     >
                       <div>
                         <span className="font-mono font-bold block">
-                          Rp {denom.toLocaleString('id-ID')}
+                          {formatRp(denom)}
                         </span>
                         <span className="text-[10px] font-mono text-gray-500 dark:text-slate-400">
-                          {formatIDR(denom * count)}
+                          {formatRp(denom * count)}
                         </span>
                       </div>
                       <input
@@ -566,15 +706,15 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
               <div className={`p-3 rounded-xl border ${isLight ? 'bg-emerald-50 border-emerald-200' : 'bg-emerald-950/25 border-emerald-800/50'}`}>
                 <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400 block">
-                  Physical Cash Counted
+                  {t.physicalCashCounted}
                 </span>
                 <span className="text-lg font-black font-mono tabular-nums text-emerald-800 dark:text-emerald-300">
-                  {formatIDR(countedCashTotal)}
+                  {formatRp(countedCashTotal)}
                 </span>
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">QRIS Batch Total (IDR)</label>
+                <label className="block font-semibold mb-1">{t.qrisBatchLabel}</label>
                 <input
                   type="number"
                   min={0}
@@ -587,7 +727,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">EDC Card Settlement Batch (IDR)</label>
+                <label className="block font-semibold mb-1">{t.edcBatchLabel}</label>
                 <input
                   type="number"
                   min={0}
@@ -601,12 +741,12 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
             </div>
 
             <div>
-              <label className="block font-semibold mb-1">Cashier Handover / Variance Notes</label>
+              <label className="block font-semibold mb-1">{t.handoverNotesLabel}</label>
               <input
                 type="text"
                 value={closingNotes}
                 onChange={(e) => setClosingNotes(e.target.value)}
-                placeholder="e.g. Verified physical cash drawer + EDC BCA batch slip #04"
+                placeholder={t.handoverNotesPlaceholder}
                 className={`w-full px-3 py-2 rounded-xl border ${
                   isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                 }`}
@@ -619,7 +759,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                 onClick={onClose}
                 className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] font-semibold cursor-pointer"
               >
-                Keep Shift Open
+                {t.keepShiftOpenBtn}
               </button>
               <button
                 type="submit"
@@ -627,52 +767,10 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
               >
                 <ClipboardCheck className="w-4 h-4" />
-                <span>{isSubmitting ? 'Generating Z-Report...' : 'Close Shift & Generate Blind Z-Report'}</span>
+                <span>{isSubmitting ? t.closingBtn : t.closeSubmitBtn}</span>
               </button>
             </div>
           </form>
-        )}
-
-        {/* Recent Closed Shifts History */}
-        {shiftHistory.filter((s) => s.status === 'CLOSED').length > 0 && (
-          <div className="pt-3 border-t border-gray-200 dark:border-slate-800/80 space-y-2">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 dark:text-slate-400 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Recent Z-Report Archive</span>
-            </div>
-            <div className="space-y-1.5 max-h-36 overflow-y-auto">
-              {shiftHistory
-                .filter((s) => s.status === 'CLOSED')
-                .slice(0, 5)
-                .map((shf) => (
-                  <div
-                    key={shf.id}
-                    className={`px-3 py-2 rounded-lg border flex items-center justify-between text-[11px] font-mono ${
-                      isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
-                    }`}
-                  >
-                    <div>
-                      <span className="font-bold">{shf.zReportNumber || shf.id}</span>
-                      <span className="font-sans text-gray-500 dark:text-slate-400 ml-2">
-                        {shf.cashierName} · {shf.transactionCount} txns
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span>Counted: {formatIDR(shf.countedCashIDR || 0)}</span>
-                      <span
-                        className={`font-bold ${
-                          (shf.cashVarianceIDR || 0) === 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-rose-600 dark:text-rose-400'
-                        }`}
-                      >
-                        Var: {formatIDR(shf.cashVarianceIDR || 0)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
         )}
       </div>
     </div>,

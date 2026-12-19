@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Thermometer,
   Building2,
+  Globe,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient.ts';
 import type {
@@ -27,6 +28,8 @@ import type {
 } from '../../types/index.ts';
 import { DEFAULT_ACTIVE_MODULES_FLAGS, isSuperAdminSession } from '../../utils/rbac.ts';
 import { InfoTooltip } from '../InfoTooltip.tsx';
+import { useTranslation } from '../../i18n/I18nContext.tsx';
+import type { AppLanguage } from '../../i18n/types.ts';
 
 interface SystemSettingsModuleProps {
   activeStaffSession: StaffShiftSession | null;
@@ -37,66 +40,27 @@ interface SystemSettingsModuleProps {
 }
 
 type SettingsTabId = 'modules' | 'rbac' | 'coa' | 'business_rules';
-
-const MODULE_ITEMS: Array<{
-  key: ActiveModuleFlagKey;
-  label: string;
-  tip: string;
-  defaultNote?: string;
-}> = [
-  {
-    key: 'inventoryFefo',
-    label: 'Inventory & FEFO',
-    tip: 'Mengatur stok gudang, lot kedaluwarsa, opname, dan kontrol kualitas.',
-  },
-  {
-    key: 'wasteShrinkage',
-    label: 'Waste & Shrinkage',
-    tip: 'Mencatat pemusnahan barang rusak, kedaluwarsa, dan susut timbang.',
-  },
-  {
-    key: 'purchasing',
-    label: 'Purchasing',
-    tip: 'Mengelola permintaan beli, Purchase Order, penerimaan barang, dan vendor.',
-  },
-  {
-    key: 'posKasir',
-    label: 'POS Kasir',
-    tip: 'Kasir toko, buka/tutup shift, pembayaran, dan retur pelanggan.',
-  },
-  {
-    key: 'akuntansiCoa',
-    label: 'Akuntansi & COA',
-    tip: 'Buku besar, bagan akun, jurnal otomatis, dan laporan keuangan.',
-  },
-  {
-    key: 'crm',
-    label: 'CRM',
-    tip: 'Data pelanggan, poin loyalitas, riwayat belanja, dan klaim.',
-  },
-  {
-    key: 'fleetLogistik',
-    label: 'Fleet / Logistik',
-    tip: 'Pengiriman armada, kurir, picking, dan transfer antar cabang.',
-  },
-  {
-    key: 'iotColdChain',
-    label: 'IoT Cold-Chain',
-    tip: 'Pemantauan suhu ruang pendingin secara manual atau sensor IoT.',
-    defaultNote: 'Default Nonaktif',
-  },
-];
-
 type RbacModuleColumnKey = keyof RbacSixRoleMatrixRow['modules'];
 
-const RBAC_MODULE_COLUMNS: Array<{ key: RbacModuleColumnKey; shortLabel: string }> = [
-  { key: 'inventoryFefo', shortLabel: 'Stok & FEFO' },
-  { key: 'wasteShrinkage', shortLabel: 'Waste' },
-  { key: 'purchasing', shortLabel: 'Pembelian' },
-  { key: 'posKasir', shortLabel: 'Kasir POS' },
-  { key: 'akuntansiCoa', shortLabel: 'Akuntansi' },
-  { key: 'crm', shortLabel: 'CRM' },
-  { key: 'fleetLogistik', shortLabel: 'Logistik' },
+const MODULE_KEYS: ActiveModuleFlagKey[] = [
+  'inventoryFefo',
+  'wasteShrinkage',
+  'purchasing',
+  'posKasir',
+  'akuntansiCoa',
+  'crm',
+  'fleetLogistik',
+  'iotColdChain',
+];
+
+const RBAC_COLUMN_KEYS: RbacModuleColumnKey[] = [
+  'inventoryFefo',
+  'wasteShrinkage',
+  'purchasing',
+  'posKasir',
+  'akuntansiCoa',
+  'crm',
+  'fleetLogistik',
 ];
 
 export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
@@ -106,12 +70,18 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   onSettingsUpdated,
   onNotify,
 }) => {
+  const { language, setLanguage, dict, getRoleLabel } = useTranslation();
+  const t = dict.settings;
   const isAllowed = isSuperAdminSession(activeStaffSession);
+
   const [activeSubTab, setActiveSubTab] = useState<SettingsTabId>('modules');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const [selectedLang, setSelectedLang] = useState<AppLanguage>(
+    systemSettings?.language === 'en' ? 'en' : language
+  );
   const [activeModules, setActiveModules] = useState<ActiveModulesFlags>(
     systemSettings?.activeModules || DEFAULT_ACTIVE_MODULES_FLAGS
   );
@@ -161,6 +131,10 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
     setActiveModules({ ...DEFAULT_ACTIVE_MODULES_FLAGS, ...snap.activeModules });
     setColdStorageMode(snap.coldStorageMode || 'manual_log');
     setRbacMatrix(Array.isArray(snap.rbacMatrix) ? snap.rbacMatrix : []);
+    if (snap.language === 'en' || snap.language === 'id') {
+      setSelectedLang(snap.language);
+      setLanguage(snap.language);
+    }
     if (snap.coaMapping && snap.coaMapping.inventoryAssetAccountCode) {
       setCoaMapping(snap.coaMapping);
     }
@@ -209,6 +183,24 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   const resolveAccountName = (code: string, fallback: string): string => {
     const match = sortedCoaOptions.find((a) => a.accountCode === code);
     return match ? match.accountName : fallback;
+  };
+
+  const handleLanguageSwitch = async (nextLang: AppLanguage) => {
+    setSelectedLang(nextLang);
+    setLanguage(nextLang);
+    try {
+      const response = await apiClient.updateSystemSettings({ language: nextLang });
+      if (response.settings) {
+        onSettingsUpdated(response.settings);
+      }
+      const msg = nextLang === 'en' ? 'System language switched to English (EN).' : 'Bahasa sistem diubah ke Bahasa Indonesia (ID).';
+      setStatusBanner({ type: 'success', text: msg });
+      onNotify?.(msg, 'success');
+    } catch (err: any) {
+      const msg = err?.message || t.saveError;
+      setStatusBanner({ type: 'error', text: msg });
+      onNotify?.(msg, 'error');
+    }
   };
 
   const handleToggleModule = (key: ActiveModuleFlagKey) => {
@@ -296,6 +288,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
     setStatusBanner(null);
     try {
       const response = await apiClient.updateSystemSettings({
+        language: selectedLang,
         activeModules,
         coldStorageMode,
         businessRules,
@@ -307,11 +300,11 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         hydrateFromSnapshot(response.settings);
         onSettingsUpdated(response.settings);
       }
-      const msg = response.message || 'Pengaturan sistem berhasil disimpan.';
+      const msg = response.message || t.savedSuccess;
       setStatusBanner({ type: 'success', text: msg });
       onNotify?.(msg, 'success');
     } catch (err: any) {
-      const msg = err?.message || 'Gagal menyimpan pengaturan sistem.';
+      const msg = err?.message || t.saveError;
       setStatusBanner({ type: 'error', text: msg });
       onNotify?.(msg, 'error');
     } finally {
@@ -332,38 +325,77 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         <div className="w-12 h-12 rounded-xl bg-[#FEE2E2] dark:bg-[#7F1D1D]/30 text-[#DC2626] dark:text-[#FCA5A5] flex items-center justify-center mx-auto mb-3">
           <Lock className="w-6 h-6" />
         </div>
-        <h2 className="text-lg font-bold text-[#111827] dark:text-[#F9FAFB]">Akses Dibatasi</h2>
+        <h2 className="text-lg font-bold text-[#111827] dark:text-[#F9FAFB]">{t.restrictedTitle}</h2>
         <p className="text-sm text-[#4B5563] dark:text-[#9CA3AF] mt-1">
-          Menu Pengaturan Sistem hanya dapat diakses oleh Owner / Super Admin.
+          {t.restrictedDesc}
         </p>
       </div>
     );
   }
 
   const tabs: Array<{ id: SettingsTabId; label: string; icon: React.ReactNode }> = [
-    { id: 'modules', label: 'Modul Aktif', icon: <Sliders className="w-4 h-4" /> },
-    { id: 'rbac', label: 'Peran & Hak Akses', icon: <ShieldCheck className="w-4 h-4" /> },
-    { id: 'coa', label: 'Pemetaan Akun', icon: <BookOpen className="w-4 h-4" /> },
-    { id: 'business_rules', label: 'Aturan Bisnis', icon: <Scale className="w-4 h-4" /> },
+    { id: 'modules', label: t.tabActiveModules, icon: <Sliders className="w-4 h-4" /> },
+    { id: 'rbac', label: t.tabRolesAccess, icon: <ShieldCheck className="w-4 h-4" /> },
+    { id: 'coa', label: t.tabCoaMapping, icon: <BookOpen className="w-4 h-4" /> },
+    { id: 'business_rules', label: t.tabBusinessRules, icon: <Scale className="w-4 h-4" /> },
   ];
+
+  const getRoleDisplayLabel = (row: RbacSixRoleMatrixRow): string => {
+    return getRoleLabel(row.roleKey) || row.label;
+  };
 
   return (
     <div className="space-y-6">
       {/* Header Bar */}
-      <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-bold text-[#111827] dark:text-[#F9FAFB]">
-              Pengaturan Sistem
+              {t.title}
             </h1>
-            <InfoTooltip text="Atur modul aktif, hak akses 6 peran, pemetaan akun otomatis, dan aturan operasional toko." />
+            <InfoTooltip text={t.tooltip} />
           </div>
           <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-1">
-            Khusus Owner / Super Admin • Perubahan langsung berlaku di seluruh cabang
+            {t.subtitle}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Bilingual Language Selector (ID / EN) — Super Admin Only inside System Settings */}
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]">
+            <Globe className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+            <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap">
+              {t.languageLabel}
+            </span>
+            <InfoTooltip text={t.languageTooltip} />
+            <div className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#374151] overflow-hidden bg-white dark:bg-[#171A1C]">
+              <button
+                type="button"
+                data-testid="lang-switch-id"
+                onClick={() => handleLanguageSwitch('id')}
+                className={`px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                  selectedLang === 'id'
+                    ? 'bg-[#0F4C3A] text-white'
+                    : 'text-[#374151] dark:text-[#D1D5DB] hover:bg-[#F3F4F6] dark:hover:bg-[#2A2F33]'
+                }`}
+              >
+                ID
+              </button>
+              <button
+                type="button"
+                data-testid="lang-switch-en"
+                onClick={() => handleLanguageSwitch('en')}
+                className={`px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                  selectedLang === 'en'
+                    ? 'bg-[#0F4C3A] text-white'
+                    : 'text-[#374151] dark:text-[#D1D5DB] hover:bg-[#F3F4F6] dark:hover:bg-[#2A2F33]'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={handleResetLocal}
@@ -371,7 +403,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#1F2427] text-xs font-semibold text-[#374151] dark:text-[#E5E7EB] hover:bg-[#F9FAFB] dark:hover:bg-[#2A2F33] transition-colors disabled:opacity-50"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Batal
+            {t.resetButton}
           </button>
           <button
             type="button"
@@ -380,7 +412,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
           >
             <Save className="w-3.5 h-3.5" />
-            {isSaving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+            {isSaving ? dict.common.saving : t.saveButton}
           </button>
         </div>
       </div>
@@ -424,33 +456,34 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         })}
       </div>
 
-      {/* TAB 1: MODUL AKTIF */}
+      {/* TAB 1: ACTIVE MODULES */}
       {activeSubTab === 'modules' && (
         <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-5">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
-              Modul Aktif (Feature Flags)
+              {t.activeModulesHeading}
             </h2>
-            <InfoTooltip text="Modul yang dinonaktifkan disembunyikan dari sidebar dan diblokir aksesnya di sistem." />
+            <InfoTooltip text={t.activeModulesTooltip} />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {MODULE_ITEMS.map((item) => {
-              const enabled = activeModules[item.key] !== false;
+            {MODULE_KEYS.map((key) => {
+              const enabled = activeModules[key] !== false;
+              const modText = t.modules[key];
               return (
                 <div
-                  key={item.key}
+                  key={key}
                   className="flex items-center justify-between gap-4 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="text-sm font-semibold text-[#111827] dark:text-[#F9FAFB]">
-                        {item.label}
+                        {modText.label}
                       </span>
-                      <InfoTooltip text={item.tip} />
+                      <InfoTooltip text={modText.tip} />
                     </div>
                     <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
-                      Status:{' '}
+                      {t.statusLabel}{' '}
                       <span
                         className={
                           enabled
@@ -458,9 +491,9 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                             : 'font-semibold text-[#6B7280] dark:text-[#9CA3AF]'
                         }
                       >
-                        {enabled ? 'Aktif' : 'Nonaktif'}
+                        {enabled ? dict.common.active : dict.common.inactive}
                       </span>
-                      {item.defaultNote && !enabled ? ` (${item.defaultNote})` : ''}
+                      {key === 'iotColdChain' && !enabled ? ` (${t.defaultOffNote})` : ''}
                     </p>
                   </div>
 
@@ -468,7 +501,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                     type="button"
                     role="switch"
                     aria-checked={enabled}
-                    onClick={() => handleToggleModule(item.key)}
+                    onClick={() => handleToggleModule(key)}
                     className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
                       enabled ? 'bg-[#0F4C3A]' : 'bg-[#D1D5DB] dark:bg-[#374151]'
                     }`}
@@ -494,12 +527,12 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                 <div>
                   <div className="flex items-center gap-1.5">
                     <h3 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
-                      Mode Pencatatan Suhu Cold Storage
+                      {t.coldStorageModeTitle}
                     </h3>
-                    <InfoTooltip text="Default menggunakan Log Suhu Manual agar siap dipakai tanpa perangkat sensor tambahan." />
+                    <InfoTooltip text={t.coldStorageModeTooltip} />
                   </div>
                   <p className="text-xs text-[#4B5563] dark:text-[#9CA3AF] mt-0.5">
-                    Pilih metode pencatatan suhu ruang pendingin di modul Stok & Gudang.
+                    {t.coldStorageModeDesc}
                   </p>
                 </div>
               </div>
@@ -513,7 +546,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                       : 'bg-white dark:bg-[#171A1C] text-[#374151] dark:text-[#D1D5DB] border-[#D1D5DB] dark:border-[#374151]'
                   }`}
                 >
-                  Log Suhu Manual
+                  {t.modeManualLog}
                 </button>
                 <button
                   type="button"
@@ -524,7 +557,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                       : 'bg-white dark:bg-[#171A1C] text-[#374151] dark:text-[#D1D5DB] border-[#D1D5DB] dark:border-[#374151]'
                   }`}
                 >
-                  Sensor IoT Otomatis
+                  {t.modeIotSensor}
                 </button>
               </div>
             </div>
@@ -532,15 +565,15 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         </div>
       )}
 
-      {/* TAB 2: PERAN & HAK AKSES */}
+      {/* TAB 2: ROLES & PERMISSIONS */}
       {activeSubTab === 'rbac' && (
         <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-5">
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
-                Matriks Peran & Hak Akses (6 Peran Utama)
+                {t.rbacHeading}
               </h2>
-              <InfoTooltip text="Ticker omzet dan filter Semua Cabang hanya aktif untuk Owner dan Finance; peran cabang terkunci ke 1 cabang." />
+              <InfoTooltip text={t.rbacTooltip} />
             </div>
           </div>
 
@@ -548,11 +581,11 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-[#E5E7EB] dark:border-[#2C3135] text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
-                  <th className="py-3 pr-4">Peran</th>
-                  <th className="py-3 px-3">Cakupan Cabang & Ticker</th>
-                  {RBAC_MODULE_COLUMNS.map((col) => (
-                    <th key={col.key} className="py-3 px-2 text-center whitespace-nowrap">
-                      {col.shortLabel}
+                  <th className="py-3 pr-4">{t.rbacColRole}</th>
+                  <th className="py-3 px-3">{t.rbacColScope}</th>
+                  {RBAC_COLUMN_KEYS.map((colKey) => (
+                    <th key={colKey} className="py-3 px-2 text-center whitespace-nowrap">
+                      {t.modules[colKey].short}
                     </th>
                   ))}
                 </tr>
@@ -560,10 +593,11 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
               <tbody className="divide-y divide-[#F3F4F6] dark:divide-[#24282C] text-xs">
                 {rbacMatrix.map((row) => {
                   const isExecutiveRole = row.canSelectAllOutlets && row.canViewExecutiveTicker;
+                  const roleLabel = getRoleDisplayLabel(row);
                   return (
                     <tr key={row.roleKey} className="hover:bg-[#FAFAFA] dark:hover:bg-[#1C2023]">
                       <td className="py-3.5 pr-4 font-semibold text-[#111827] dark:text-[#F9FAFB] whitespace-nowrap">
-                        {row.label}
+                        {roleLabel}
                       </td>
                       <td className="py-3.5 px-3 whitespace-nowrap">
                         <span
@@ -574,21 +608,21 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                           }`}
                         >
                           <Building2 className="w-3 h-3" />
-                          {isExecutiveRole ? 'Semua Cabang + Ticker' : 'Terkunci 1 Cabang'}
+                          {isExecutiveRole ? dict.common.allBranchesAndTicker : dict.common.lockedSingleBranch}
                         </span>
                       </td>
-                      {RBAC_MODULE_COLUMNS.map((col) => {
-                        const checked = row.modules[col.key] === true;
+                      {RBAC_COLUMN_KEYS.map((colKey) => {
+                        const checked = row.modules[colKey] === true;
                         const lockedOwner = row.roleKey === 'owner_super_admin';
                         return (
-                          <td key={col.key} className="py-3.5 px-2 text-center">
+                          <td key={colKey} className="py-3.5 px-2 text-center">
                             <input
                               type="checkbox"
                               checked={checked}
                               disabled={lockedOwner}
-                              onChange={() => handleToggleRbacCell(row.roleKey, col.key)}
+                              onChange={() => handleToggleRbacCell(row.roleKey, colKey)}
                               className="h-4 w-4 rounded border-[#D1D5DB] text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                              aria-label={`${row.label} - ${col.shortLabel}`}
+                              aria-label={`${roleLabel} - ${t.modules[colKey].short}`}
                             />
                           </td>
                         );
@@ -602,47 +636,47 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         </div>
       )}
 
-      {/* TAB 3: PEMETAAN AKUN (COA MAPPING) */}
+      {/* TAB 3: ACCOUNT MAPPING (COA) */}
       {activeSubTab === 'coa' && (
         <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-5">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
-              Pemetaan Akun Otomatis (COA Mapping)
+              {t.coaHeading}
             </h2>
-            <InfoTooltip text="Menentukan akun tujuan jurnal otomatis tanpa menampilkan kode akun ke layar kasir atau gudang." />
+            <InfoTooltip text={t.coaTooltip} />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {[
               {
                 field: 'inventory' as const,
-                label: 'Persediaan (Inventory)',
+                label: t.coaInventory,
                 value: coaMapping.inventoryAssetAccountCode,
-                tip: 'Akun aset persediaan untuk penerimaan barang, penjualan, dan penyesuaian stok.',
+                tip: t.coaInventoryTip,
               },
               {
                 field: 'cogs' as const,
-                label: 'HPP (COGS)',
+                label: t.coaCogs,
                 value: coaMapping.cogsAccountCode,
-                tip: 'Akun beban pokok penjualan saat transaksi kasir selesai.',
+                tip: t.coaCogsTip,
               },
               {
                 field: 'shrinkage' as const,
-                label: 'Beban Susut / Waste',
+                label: t.coaShrinkage,
                 value: coaMapping.shrinkageExpenseAccountCode,
-                tip: 'Akun beban kerugian untuk barang rusak, kedaluwarsa, atau susut gudang.',
+                tip: t.coaShrinkageTip,
               },
               {
                 field: 'cashShort' as const,
-                label: 'Selisih Kas Kurang (Cash Short)',
+                label: t.coaCashShort,
                 value: coaMapping.cashShortAccountCode || '6090',
-                tip: 'Akun beban selisih kas ketika setoran fisik kasir kurang dari catatan sistem.',
+                tip: t.coaCashShortTip,
               },
               {
                 field: 'cashOver' as const,
-                label: 'Selisih Kas Lebih (Cash Over)',
+                label: t.coaCashOver,
                 value: coaMapping.cashOverAccountCode || '4090',
-                tip: 'Akun pendapatan lain-lain ketika setoran fisik kasir melebihi catatan sistem.',
+                tip: t.coaCashOverTip,
               },
             ].map((row) => (
               <div
@@ -675,14 +709,14 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         </div>
       )}
 
-      {/* TAB 4: ATURAN BISNIS */}
+      {/* TAB 4: BUSINESS RULES */}
       {activeSubTab === 'business_rules' && (
         <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-6">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
-              Aturan Bisnis Operasional
+              {t.businessRulesHeading}
             </h2>
-            <InfoTooltip text="Kontrol perlindungan stok minus, toleransi susut per kategori, dan tutup kasir buta." />
+            <InfoTooltip text={t.businessRulesTooltip} />
           </div>
 
           {/* Toggles */}
@@ -691,14 +725,14 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-semibold text-[#111827] dark:text-[#F9FAFB]">
-                    Izinkan Stok Minus (allow_negative_stock)
+                    {t.allowNegativeStockLabel}
                   </span>
-                  <InfoTooltip text="Jika Nonaktif, transaksi POS dan penyesuaian gudang ditolak saat stok tidak mencukupi." />
+                  <InfoTooltip text={t.allowNegativeStockTip} />
                 </div>
                 <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
-                  Default: Nonaktif (FALSE) • Saat ini:{' '}
+                  {t.allowNegativeStockDefault} • {t.currentState}:{' '}
                   <strong className="text-[#111827] dark:text-[#F9FAFB]">
-                    {businessRules.allow_negative_stock ? 'Aktif' : 'Nonaktif'}
+                    {businessRules.allow_negative_stock ? dict.common.active : dict.common.inactive}
                   </strong>
                 </p>
               </div>
@@ -728,14 +762,14 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
               <div>
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-semibold text-[#111827] dark:text-[#F9FAFB]">
-                    Tutup Shift Kasir Buta (pos_blind_close)
+                    {t.posBlindCloseLabel}
                   </span>
-                  <InfoTooltip text="Jika Aktif, kasir tidak melihat saldo ekspektasi sistem sebelum memasukkan hitungan uang fisik." />
+                  <InfoTooltip text={t.posBlindCloseTip} />
                 </div>
                 <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
-                  Default: Aktif (TRUE) • Saat ini:{' '}
+                  {t.posBlindCloseDefault} • {t.currentState}:{' '}
                   <strong className="text-[#111827] dark:text-[#F9FAFB]">
-                    {businessRules.pos_blind_close ? 'Aktif' : 'Nonaktif'}
+                    {businessRules.pos_blind_close ? dict.common.active : dict.common.inactive}
                   </strong>
                 </p>
               </div>
@@ -766,16 +800,16 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
           <div className="space-y-3">
             <div className="flex items-center gap-1.5">
               <h3 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
-                Batas Toleransi Susut per Kategori (%)
+                {t.shrinkageToleranceHeading}
               </h3>
-              <InfoTooltip text="Susut melebihi batas ini otomatis dikirim ke antrean persetujuan manajer." />
+              <InfoTooltip text={t.shrinkageToleranceTooltip} />
             </div>
             <div className="overflow-x-auto border border-[#E5E7EB] dark:border-[#2C3135] rounded-xl">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#F9FAFB] dark:bg-[#1C2023] border-b border-[#E5E7EB] dark:border-[#2C3135] text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
-                    <th className="py-2.5 px-4">Kategori Produk</th>
-                    <th className="py-2.5 px-4 text-right">Batas Susut (%)</th>
+                    <th className="py-2.5 px-4">{t.colCategory}</th>
+                    <th className="py-2.5 px-4 text-right">{t.colToleranceLimit}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F3F4F6] dark:divide-[#24282C] text-xs">

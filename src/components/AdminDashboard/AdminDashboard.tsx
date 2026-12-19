@@ -117,6 +117,7 @@ import { QuotationsModule } from './QuotationsModule';
 import { CrmLoyaltyModule } from './CrmLoyaltyModule';
 import { NotificationCenterPopover } from './NotificationCenterPopover';
 import { ExecutiveStockTicker } from './ExecutiveStockTicker';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   normalizeEnterpriseRole,
   isBranchScopedRole,
@@ -298,6 +299,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [activeStaffSession?.userId, handleTrialGovernanceUpdated]);
 
+  const { dict, setLanguage } = useTranslation();
+  const [blockedRouteGuard, setBlockedRouteGuard] = useState<'ACCESS_DENIED' | 'MODULE_DISABLED' | null>(null);
+
   // Enterprise & System Settings (Feature Flags, RBAC, COA Mapping, Business Rules)
   const [enterpriseSettings, setEnterpriseSettings] = useState<EnterpriseSettingsConfig | null>(null);
   const [systemSettings, setSystemSettings] = useState<SystemSettingsSnapshot | null>(null);
@@ -305,6 +309,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const coldStorageMode = systemSettings?.coldStorageMode || 'manual_log';
   const showExecutiveTicker = canViewExecutiveTicker(activeStaffSession);
   const allowAllOutletsSelector = canSelectAllOutlets(activeStaffSession);
+
+  // Sync persisted server language into I18nContext
+  useEffect(() => {
+    if (systemSettings?.language === 'id' || systemSettings?.language === 'en') {
+      setLanguage(systemSettings.language);
+    }
+  }, [systemSettings?.language, setLanguage]);
+
+  // Direct URL path route guard (/settings, /crm, /logistics, /pos, /inventory, /fefo, /waste, /purchasing, /accounting)
+  useEffect(() => {
+    const evaluateUrlRoute = () => {
+      if (typeof window === 'undefined' || !activeStaffSession) return;
+      const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+      const routeMap: Record<string, AdminDashboardTab> = {
+        '/settings': 'system_settings',
+        '/system-settings': 'system_settings',
+        '/crm': 'crm',
+        '/logistics': 'logistics',
+        '/fleet': 'logistics',
+        '/pos': 'pos',
+        '/inventory': 'inventory',
+        '/fefo': 'fefo',
+        '/waste': 'waste',
+        '/purchasing': 'procurement',
+        '/accounting': 'accounting',
+        '/overview': 'overview',
+      };
+      const requestedTab = routeMap[pathname];
+      if (!requestedTab) {
+        setBlockedRouteGuard(null);
+        return;
+      }
+      const portalEnabled = Boolean(
+        enterpriseSettings?.erpSettings?.enableB2BFeatures ??
+          enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ??
+          propEnableB2BPortal
+      );
+      if (requestedTab === 'system_settings' && !isDashboardTabAllowed(activeStaffSession, 'system_settings', trialGovernance, portalEnabled, activeModulesFlags)) {
+        setBlockedRouteGuard('ACCESS_DENIED');
+        return;
+      }
+      if (!isDashboardTabAllowed(activeStaffSession, requestedTab, trialGovernance, portalEnabled, activeModulesFlags)) {
+        const disabledByFlag =
+          (requestedTab === 'crm' && activeModulesFlags.crm === false) ||
+          (requestedTab === 'logistics' && activeModulesFlags.fleetLogistik === false) ||
+          (requestedTab === 'pos' && activeModulesFlags.posKasir === false) ||
+          (requestedTab === 'waste' && activeModulesFlags.wasteShrinkage === false) ||
+          (requestedTab === 'procurement' && activeModulesFlags.purchasing === false) ||
+          (requestedTab === 'accounting' && activeModulesFlags.akuntansiCoa === false) ||
+          ((requestedTab === 'inventory' || requestedTab === 'fefo') && activeModulesFlags.inventoryFefo === false);
+        setBlockedRouteGuard(disabledByFlag ? 'MODULE_DISABLED' : 'ACCESS_DENIED');
+        return;
+      }
+      setBlockedRouteGuard(null);
+      setActiveTab(requestedTab);
+    };
+
+    evaluateUrlRoute();
+    window.addEventListener('popstate', evaluateUrlRoute);
+    return () => window.removeEventListener('popstate', evaluateUrlRoute);
+  }, [activeStaffSession, activeModulesFlags, trialGovernance, enterpriseSettings, propEnableB2BPortal]);
 
   // Synchronize API operator context & strictly guard activeTab/subTab redirects
   useEffect(() => {
@@ -1022,53 +1087,54 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     : 'bg-[#12141C] border border-slate-800/80 text-slate-100 shadow-2xl rounded-2xl';
 
   const currentModuleTitle = (() => {
+    const s = dict.sidebar;
     switch (activeTab) {
       case 'overview':
-        return 'Ringkasan Operasional';
+        return s.overview;
       case 'pos':
-        return 'Kasir POS';
+        return s.pos;
       case 'crm':
-        return 'Pelanggan & CRM';
+        return s.crm;
       case 'operations':
-        return 'Cabang & Toko';
+        return s.operations;
       case 'inventory':
-        return 'Stok & Gudang';
+        return s.inventory;
       case 'fefo':
-        return 'Batch & FEFO';
+        return s.fefo;
       case 'waste':
-        return 'Waste & Susut';
+        return s.waste;
       case 'picker':
-        return 'Picking & Timbang';
+        return s.picker;
       case 'procurement':
-        return 'Pembelian (PO/GR)';
+        return s.procurement;
       case 'quotations':
-        return 'Penawaran B2B';
+        return s.quotations;
       case 'qc':
-        return 'Kontrol Kualitas';
+        return s.qc;
       case 'logistics':
-        return 'Logistik & Armada';
+        return s.logistics;
       case 'transfers':
-        return 'Transfer Gudang';
+        return s.transfers;
       case 'approvals':
-        return 'Persetujuan';
+        return s.approvals;
       case 'reports':
-        return 'Laporan & Analitik';
+        return s.reports;
       case 'settings':
-        return 'Pengaturan Usaha';
+        return s.businessSettings;
       case 'system_settings':
-        return 'Pengaturan Sistem';
+        return s.systemSettings;
       case 'accounting':
-        return 'Akuntansi & COA';
+        return s.accounting;
       case 'openapi':
-        return 'API Pembayaran';
+        return s.openapi;
       case 'erd':
-        return 'Skema Data';
+        return s.erd;
       case 'rbac':
-        return 'Peran & Shift';
+        return s.rbac;
       case 'audit':
-        return 'Log Audit';
+        return s.audit;
       default:
-        return 'Operasional Toko';
+        return dict.header.storeOperationsFallback;
     }
   })();
 
@@ -1169,7 +1235,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {allowAllOutletsSelector ? (
                 <div className="flex items-center gap-1.5">
                   <span className={`text-[11px] font-medium hidden md:inline ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                    Cabang:
+                    {dict.header.branchLabel}
                   </span>
                   <select
                     value={selectedGlobalStore}
@@ -1179,8 +1245,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       setSelectedOutletFilter(val);
                       setSelectedFinanceStore(val);
                       onShowToast(
-                        'Filter Cabang Aktif',
-                        val === 'CONSOLIDATED' ? 'Menampilkan data seluruh cabang' : `Difilter ke cabang ${val}`
+                        dict.header.branchFilterActive,
+                        val === 'CONSOLIDATED' ? dict.header.showingAllBranches : `${dict.header.filteredToBranch} ${val}`
                       );
                     }}
                     className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
@@ -1189,7 +1255,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
                     }`}
                   >
-                    <option value="CONSOLIDATED">Semua Cabang</option>
+                    <option value="CONSOLIDATED">{dict.common.allBranches}</option>
                     {storeOutlets.length > 0 ? (
                       storeOutlets
                         .filter((st) => st.isActive !== false)
@@ -1208,7 +1274,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <option value="store-bali-canggu">Batu Bolong Organic (Bali)</option>
                       </>
                     )}
-                    <option value="WH-CDC-01">Gudang Pusat (WH-CDC-01)</option>
+                    <option value="WH-CDC-01">{dict.common.centralWarehouse}</option>
                   </select>
                 </div>
               ) : (
@@ -1218,7 +1284,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ? 'bg-slate-100 border-slate-200 text-slate-700'
                       : 'bg-[#12141C] border-slate-800/80 text-slate-300'
                   }`}
-                  title={`Akses terkunci pada cabang ${lockedBranchName}`}
+                  title={`${dict.header.lockedBranchTooltip} ${lockedBranchName}`}
                 >
                   <Lock className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
                   <span className="truncate max-w-[180px]">{lockedBranchName}</span>
@@ -1440,6 +1506,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         {/* 3. Main Content Area */}
         <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          {blockedRouteGuard ? (
+            <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-8 text-center max-w-xl mx-auto mt-8 space-y-3">
+              <div className="w-12 h-12 rounded-xl bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+                <Lock className="w-6 h-6" />
+              </div>
+              <h2 className="text-lg font-bold text-[#111827] dark:text-[#F9FAFB]">
+                {blockedRouteGuard === 'MODULE_DISABLED'
+                  ? dict.routeGuard.moduleDisabledTitle
+                  : dict.routeGuard.accessDeniedTitle}
+              </h2>
+              <p className="text-sm text-[#4B5563] dark:text-[#9CA3AF]">
+                {blockedRouteGuard === 'MODULE_DISABLED'
+                  ? dict.routeGuard.moduleDisabledDesc
+                  : dict.routeGuard.accessDeniedDesc}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setBlockedRouteGuard(null);
+                  if (typeof window !== 'undefined') {
+                    window.history.replaceState({}, '', '/');
+                  }
+                  const fallbackTab = getDefaultTabForSession(activeStaffSession);
+                  setActiveTab(fallbackTab);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                {dict.routeGuard.backToOverview}
+              </button>
+            </div>
+          ) : (
           <div key={activeTab} className="gm-view-enter">
           {/* ========================================================================= */}
           {/* TAB: POS (POINT OF SALE) / KASIR */}
@@ -2013,14 +2110,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2">
                     <h3 className={`text-base font-bold ${textTitle}`}>
-                      Pemantauan Suhu Cold Storage
+                      {dict.coldStorage.heading}
                     </h3>
-                    <InfoTooltip text="Mencatat suhu ruang pendingin harian secara manual atau melalui sensor IoT." />
+                    <InfoTooltip text={dict.coldStorage.tooltip} />
                   </div>
 
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-500/20">
                     <Thermometer className="w-3.5 h-3.5" />
-                    {coldStorageMode === 'manual_log' ? 'Mode: Log Suhu Manual' : 'Mode: Sensor IoT'}
+                    {coldStorageMode === 'manual_log' ? dict.coldStorage.modeManual : dict.coldStorage.modeIot}
                   </span>
                 </div>
 
@@ -2041,14 +2138,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         step="0.1"
                         value={manualColdTemp}
                         onChange={(e) => setManualColdTemp(e.target.value)}
-                        placeholder="Suhu (°C)"
+                        placeholder={dict.coldStorage.tempPlaceholder}
                         className={`px-3 py-2 text-xs rounded-xl ${inputClass}`}
                       />
                       <input
                         type="text"
                         value={manualColdNote}
                         onChange={(e) => setManualColdNote(e.target.value)}
-                        placeholder="Catatan pemeriksaan"
+                        placeholder={dict.coldStorage.notePlaceholder}
                         className={`px-3 py-2 text-xs rounded-xl ${inputClass}`}
                       />
                       <button
@@ -2068,11 +2165,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             ...prev,
                           ]);
                           setManualColdNote('');
-                          onShowToast('Log Suhu Tersimpan', `${manualColdZone}: ${parsed}°C dicatat.`);
+                          onShowToast(dict.coldStorage.logSavedTitle, `${manualColdZone}: ${parsed}°C`);
                         }}
                         className="px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold transition-colors"
                       >
-                        Catat Suhu
+                        {dict.coldStorage.recordTemp}
                       </button>
                     </div>
 
@@ -2080,9 +2177,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <table className="w-full text-left text-xs">
                         <thead>
                           <tr className={tableHeaderClass}>
-                            <th className="py-2 px-3">Waktu</th>
-                            <th className="py-2 px-3">Zona Penyimpanan</th>
-                            <th className="py-2 px-3">Suhu</th>
+                            <th className="py-2 px-3">{dict.coldStorage.colTime}</th>
+                            <th className="py-2 px-3">{dict.coldStorage.colZone}</th>
+                            <th className="py-2 px-3">{dict.coldStorage.colTemp}</th>
                             <th className="py-2 px-3">Petugas</th>
                             <th className="py-2 px-3">Catatan</th>
                           </tr>
@@ -2727,7 +2824,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             theme={theme}
             selectedStore={selectedGlobalStore}
             inventory={inventory}
+            sharedBatches={inventoryBatches}
             activeStaffSession={activeStaffSession}
+            onRefreshData={refreshAllData}
             onShowToast={onShowToast}
           />
         )}
@@ -2740,7 +2839,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             theme={theme}
             selectedStore={selectedGlobalStore}
             inventory={inventory}
+            batches={inventoryBatches}
             storeOutlets={storeOutlets}
+            activeStaffSession={activeStaffSession}
+            weightTolerances={systemSettings?.weightTolerances}
+            onRefreshData={refreshAllData}
             onShowToast={onShowToast}
           />
         )}
@@ -2925,6 +3028,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           />
         )}
           </div>
+          )}
 
         {/* State Machine Guard Y.4: Active Delivery In-Flight Store Closure Warning Modal */}
         {closureWarningModal && typeof document !== 'undefined' && createPortal(

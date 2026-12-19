@@ -817,7 +817,20 @@ export interface BatchMarkdownCandidate {
 // -------------------------------------------------------------
 // Scrap, Waste, Return-to-Vendor (RTV) & Vendor Credit Notes
 // -------------------------------------------------------------
+export type StandardWasteReasonCode =
+  | 'EXPIRED'
+  | 'DAMAGED'
+  | 'MOISTURE_LOSS'
+  | 'MISSING_DISCREPANCY';
+
+export type WasteApprovalStatusCode =
+  | 'AUTO_APPROVED'
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'REJECTED';
+
 export type WasteReason =
+  | StandardWasteReasonCode
   | 'expired'
   | 'damaged_in_transit'
   | 'chiller_temp_breach'
@@ -884,9 +897,28 @@ export interface WasteRecord {
   supplierName?: string;
   reportedBy: string;
   reportedAt: string;
-  status?: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+  status?: WasteApprovalStatusCode;
+  approvalStatus?: WasteApprovalStatusCode;
+  standardReason?: StandardWasteReasonCode;
+  reasonCode?: StandardWasteReasonCode;
+  evidencePhotoUrl?: string;
+  evidencePhotoName?: string;
+  evidenceFileName?: string;
+  evidenceMimeType?: string;
+  basisStockQty?: number;
+  shrinkagePercent?: number;
+  categoryTolerancePercent?: number;
+  toleranceLimitPercent?: number;
+  exceedsTolerance?: boolean;
+  estimatedLossIDR?: number;
+  realizedLossIDR?: number;
+  baseUom?: 'g' | 'ml' | 'pcs';
+  quantityBaseDelta?: number;
+  stockLedgerEntryId?: string;
   approvedBy?: string;
+  approvedByRole?: string;
   approvedAt?: string;
+  rejectionReason?: string;
   glEntryId?: string;
   notes?: string;
 }
@@ -2587,12 +2619,62 @@ export interface ErpConfigurationSettings {
   enableB2BFeatures?: boolean; // Alias for enableB2BAndStorefrontPortal
   localizationCountry?: string;
   primaryCurrency?: string;
+  language?: 'id' | 'en';
   activeModules?: ActiveModulesFlags;
   coldStorageMode?: ColdStorageMode;
   businessRules?: SystemBusinessRules;
   rbacSixRoleMatrix?: RbacSixRoleMatrixRow[];
   updatedAt?: string;
   updatedBy?: string;
+}
+
+export type BaseUomCode = 'g' | 'ml' | 'pcs';
+
+export type StockLedgerMovementType =
+  | 'OPENING_BALANCE'
+  | 'GOODS_RECEIPT'
+  | 'POS_SALE'
+  | 'POS_RETURN_RESTOCK'
+  | 'WASTE_APPROVED'
+  | 'STOCK_OPNAME_ADJ'
+  | 'TRANSFER_OUT'
+  | 'TRANSFER_IN'
+  | 'FEFO_ALLOCATION';
+
+export interface StockLedgerEntry {
+  id: string;
+  timestamp: string;
+  storeId: string;
+  storeName: string;
+  sku: string;
+  productName: string;
+  batchId?: string;
+  lotNumber?: string;
+  movementType: StockLedgerMovementType;
+  quantityBaseDelta: number;
+  baseUom: BaseUomCode;
+  quantityDisplayDelta: number;
+  displayUnit: string;
+  balanceAfterBase: number;
+  unitCostIDR: number;
+  totalValueIDR: number;
+  referenceType: string;
+  referenceId: string;
+  actorName: string;
+  actorRole: string;
+  notes?: string;
+}
+
+export interface PosRegisterDevice {
+  branchId: string;
+  storeName: string;
+  registerId: string;
+  terminalId?: string;
+  deviceLabel: string;
+  maxOpeningFloatIDR: number;
+  isLocked: boolean;
+  updatedBy?: string;
+  updatedAt: string;
 }
 
 export type ActiveModuleFlagKey =
@@ -2649,6 +2731,7 @@ export interface RbacSixRoleMatrixRow {
 }
 
 export interface SystemSettingsSnapshot {
+  language?: 'id' | 'en';
   activeModules: ActiveModulesFlags;
   coldStorageMode: ColdStorageMode;
   businessRules: SystemBusinessRules;

@@ -1,7 +1,7 @@
 import React from 'react';
 import type { OmzetAnalyticsReport } from '../../types/index.ts';
-import { formatIDR } from '../../utils/formatters';
 import { InfoTooltip } from '../InfoTooltip.tsx';
+import { useTranslation } from '../../i18n/I18nContext.tsx';
 import {
   TrendingUp,
   Package,
@@ -32,21 +32,24 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
   inventoryMetrics,
   onNavigateToInventory,
 }) => {
+  const { dict, formatRp, formatNumber } = useTranslation();
+  const t = dict.overview;
+
   const isConsolidated = !selectedStore || selectedStore === 'CONSOLIDATED' || selectedStore === 'ALL';
   const storeSlice = !isConsolidated
     ? omzetData?.storeBreakdown?.find((s) => s.storeId === selectedStore)
     : undefined;
 
-  const scopedOmzetMTD = storeSlice ? storeSlice.omzet : omzetData?.totalRevenueMTD ?? 0;
+  const scopedOmzetMTD = storeSlice ? storeSlice.omzet : isConsolidated ? omzetData?.totalRevenueMTD ?? 0 : 0;
   const scopedDailyTurnover = Math.round(scopedOmzetMTD / 30);
-  const scopedOrders = storeSlice ? storeSlice.orderCount : omzetData?.totalOrders ?? 0;
-  const scopedAvgBasket = scopedOrders > 0 ? Math.round(scopedOmzetMTD / scopedOrders) : omzetData?.averageBasketValue ?? 0;
-  const momGrowth = omzetData?.momGrowthPercent ?? 0;
-  const wowGrowth = omzetData?.wowGrowthPercent ?? 0;
-  const qrisConversion = omzetData?.qrisMetrics?.conversionRatePercent ?? 0;
-  const qrisSettled = omzetData?.qrisMetrics?.settledCount ?? 0;
-  const qrisAttempts = omzetData?.qrisMetrics?.totalAttempts ?? 0;
-  const qrisAvgSec = omzetData?.qrisMetrics?.averageSettlementSeconds ?? 0;
+  const scopedOrders = storeSlice ? storeSlice.orderCount : isConsolidated ? omzetData?.totalOrders ?? 0 : 0;
+  const scopedAvgBasket = scopedOrders > 0 ? Math.round(scopedOmzetMTD / scopedOrders) : isConsolidated ? omzetData?.averageBasketValue ?? 0 : 0;
+  const momGrowth = scopedOmzetMTD > 0 ? omzetData?.momGrowthPercent ?? 0 : 0;
+  const wowGrowth = scopedOmzetMTD > 0 ? omzetData?.wowGrowthPercent ?? 0 : 0;
+  const qrisConversion = scopedOmzetMTD > 0 ? omzetData?.qrisMetrics?.conversionRatePercent ?? 0 : 0;
+  const qrisSettled = scopedOmzetMTD > 0 ? omzetData?.qrisMetrics?.settledCount ?? 0 : 0;
+  const qrisAttempts = scopedOmzetMTD > 0 ? omzetData?.qrisMetrics?.totalAttempts ?? 0 : 0;
+  const qrisAvgSec = scopedOmzetMTD > 0 ? omzetData?.qrisMetrics?.averageSettlementSeconds ?? 0 : 0;
 
   const visibleStores = isConsolidated
     ? omzetData?.storeBreakdown || []
@@ -83,18 +86,18 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className={`${cardClass} p-5`}>
           <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-            <span>Omzet Kotor (Bulan Ini)</span>
+            <span>{t.grossRevenueMtd}</span>
             <span className="p-1.5 bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-400 rounded-lg">
               <TrendingUp className="w-4 h-4" />
             </span>
           </div>
           <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
-            {formatIDR(scopedOmzetMTD)}
+            {formatRp(scopedOmzetMTD)}
           </div>
           <div className="mt-2 flex items-center gap-2 text-xs">
             <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
               <ArrowUpRight className="w-3.5 h-3.5" />
-              {formatIDR(scopedDailyTurnover)}/hari
+              {formatRp(scopedDailyTurnover)}{dict.ticker.perDay}
             </span>
             <span className={textMuted}>•</span>
             <span className={textMuted}>
@@ -105,25 +108,25 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
 
         <div className={`${cardClass} p-5`}>
           <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-            <span>Total Transaksi Lunas</span>
+            <span>{t.totalPaidTx}</span>
             <span className="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg">
               <Package className="w-4 h-4" />
             </span>
           </div>
           <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
-            {scopedOrders.toLocaleString('id-ID')}
+            {formatNumber(scopedOrders)}
           </div>
           <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
-            <span>Rata-rata Struk:</span>
+            <span>{t.avgReceipt}</span>
             <span className={`font-semibold font-mono ${textTitle}`}>
-              {formatIDR(scopedAvgBasket)}
+              {formatRp(scopedAvgBasket)}
             </span>
           </div>
         </div>
 
         <div className={`${cardClass} p-5`}>
           <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-            <span>Keberhasilan QRIS</span>
+            <span>{t.qrisSuccess}</span>
             <span className="p-1.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-lg">
               <QrCode className="w-4 h-4" />
             </span>
@@ -133,43 +136,43 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
           </div>
           <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
             <span className="text-purple-600 dark:text-purple-400 font-medium font-mono">
-              {qrisSettled} / {qrisAttempts} lunas
+              {qrisSettled} / {qrisAttempts} {t.settled}
             </span>
             <span>•</span>
-            <span>Rata-rata {qrisAvgSec} dtk</span>
+            <span>{t.avgSeconds} {qrisAvgSec} {t.secUnit}</span>
           </div>
         </div>
 
         <div className={`${cardClass} p-5`}>
           <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-            <span>Nilai Persediaan</span>
+            <span>{t.inventoryValue}</span>
             <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg">
               <AlertTriangle className="w-4 h-4" />
             </span>
           </div>
           <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
-            {formatIDR(inventoryMetrics.totalValuationWAC)}
+            {formatRp(inventoryMetrics.totalValuationWAC)}
           </div>
           <div className="mt-2 flex items-center gap-2 text-xs">
             <span className={`font-semibold ${inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
-              {inventoryMetrics.lowStockCount} stok menipis
+              {inventoryMetrics.lowStockCount} {t.lowStockCount}
             </span>
             <span className={textMuted}>•</span>
-            <span className={textMuted}>{inventoryMetrics.totalStockCount.toLocaleString('id-ID')} unit</span>
+            <span className={textMuted}>{formatNumber(inventoryMetrics.totalStockCount)} {dict.common.units}</span>
           </div>
         </div>
       </div>
 
-      {/* Omzet per Cabang & Kategori */}
+      {/* Revenue by Branch & Category */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className={`lg:col-span-2 ${cardClass} p-5`}>
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
-              <h2 className={`text-base font-bold ${textTitle}`}>Omzet per Cabang</h2>
-              <InfoTooltip text="Perbandingan transaksi dan pendapatan masing-masing cabang." />
+              <h2 className={`text-base font-bold ${textTitle}`}>{t.revenueByBranch}</h2>
+              <InfoTooltip text={t.revenueByBranchTip} />
             </div>
             <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 rounded-lg border border-emerald-500/20">
-              {visibleStores.length} Cabang
+              {visibleStores.length} {t.branchesCount}
             </span>
           </div>
 
@@ -177,12 +180,12 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className={tableHeaderClass}>
-                  <th className="py-2.5 px-3">Cabang</th>
-                  <th className="py-2.5 px-3">Kota</th>
-                  <th className="py-2.5 px-3">Transaksi</th>
-                  <th className="py-2.5 px-3">Omzet (IDR)</th>
-                  <th className="py-2.5 px-3">Kontribusi</th>
-                  <th className="py-2.5 px-3 text-right">Status</th>
+                  <th className="py-2.5 px-3">{t.colBranch}</th>
+                  <th className="py-2.5 px-3">{t.colCity}</th>
+                  <th className="py-2.5 px-3">{t.colTransactions}</th>
+                  <th className="py-2.5 px-3">{t.colRevenue}</th>
+                  <th className="py-2.5 px-3">{t.colShare}</th>
+                  <th className="py-2.5 px-3 text-right">{t.colStatus}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
@@ -192,7 +195,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
                     <td className="py-3 px-3 text-slate-600 dark:text-slate-300">{store.city}</td>
                     <td className="py-3 px-3 text-slate-600 dark:text-slate-300 font-mono">{store.orderCount}</td>
                     <td className="py-3 px-3 font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400">
-                      {formatIDR(store.omzet)}
+                      {formatRp(store.omzet)}
                     </td>
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-2">
@@ -208,7 +211,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
                     <td className="py-3 px-3 text-right whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        Buka
+                        {t.statusOpen}
                       </span>
                     </td>
                   </tr>
@@ -218,11 +221,11 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
           </div>
         </div>
 
-        {/* Distribusi Kategori */}
+        {/* Category Distribution */}
         <div className={`${cardClass} p-5 space-y-4`}>
           <div className="flex items-center gap-2">
-            <h2 className={`text-base font-bold ${textTitle}`}>Penjualan per Kategori</h2>
-            <InfoTooltip text="Proporsi omzet berdasarkan kategori produk." />
+            <h2 className={`text-base font-bold ${textTitle}`}>{t.salesByCategory}</h2>
+            <InfoTooltip text={t.salesByCategoryTip} />
           </div>
 
           <div className="space-y-3">
@@ -239,8 +242,8 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
                   />
                 </div>
                 <div className={`flex justify-between text-[11px] ${textMuted}`}>
-                  <span>{cat.unitsSold.toLocaleString('id-ID')} terjual</span>
-                  <span className="font-mono">{formatIDR(cat.omzet)}</span>
+                  <span>{formatNumber(cat.unitsSold)} {t.sold}</span>
+                  <span className="font-mono">{formatRp(cat.omzet)}</span>
                 </div>
               </div>
             ))}
@@ -248,13 +251,13 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
         </div>
       </div>
 
-      {/* Ringkasan Kanal, Piutang & Biaya Bongkar */}
+      {/* Channel Split, AR Aging & Informal Landed Cost */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className={`${cardClass} p-5 space-y-4`}>
           <div className="flex items-center gap-2">
             <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            <h2 className={`text-base font-bold ${textTitle}`}>Porsi Ritel vs Grosir</h2>
-            <InfoTooltip text="Perbandingan omzet pelanggan eceran (B2C) dan grosir (B2B)." />
+            <h2 className={`text-base font-bold ${textTitle}`}>{t.retailVsWholesale}</h2>
+            <InfoTooltip text={t.retailVsWholesaleTip} />
           </div>
 
           <div className="space-y-1.5">
@@ -263,23 +266,23 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
               <div className="bg-indigo-600 dark:bg-indigo-500 h-full" style={{ width: `${b2bShare}%` }} />
             </div>
             <div className="flex justify-between text-[11px] font-mono">
-              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">Ritel: {b2cShare}%</span>
-              <span className="text-indigo-700 dark:text-indigo-400 font-semibold">Grosir: {b2bShare}%</span>
+              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{t.retail}: {b2cShare}%</span>
+              <span className="text-indigo-700 dark:text-indigo-400 font-semibold">{t.wholesale}: {b2bShare}%</span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 pt-1">
             <div className={`${subCardClass} p-3`}>
-              <div className="text-[10px] font-semibold text-slate-500 uppercase">Ritel (B2C)</div>
-              <div className={`text-sm font-bold font-mono ${textTitle} mt-0.5`}>{formatIDR(b2cRevenue)}</div>
-              <div className={`text-[10px] ${textMuted} mt-1`}>{b2cOrders} transaksi</div>
+              <div className="text-[10px] font-semibold text-slate-500 uppercase">{t.retailB2c}</div>
+              <div className={`text-sm font-bold font-mono ${textTitle} mt-0.5`}>{formatRp(b2cRevenue)}</div>
+              <div className={`text-[10px] ${textMuted} mt-1`}>{b2cOrders} {t.txUnit}</div>
             </div>
             <div className={`${subCardClass} p-3`}>
-              <div className="text-[10px] font-semibold text-indigo-600 uppercase">Grosir (B2B)</div>
+              <div className="text-[10px] font-semibold text-indigo-600 uppercase">{t.wholesaleB2b}</div>
               <div className="text-sm font-bold font-mono text-indigo-700 dark:text-indigo-400 mt-0.5">
-                {formatIDR(b2bRevenue)}
+                {formatRp(b2bRevenue)}
               </div>
-              <div className={`text-[10px] ${textMuted} mt-1`}>{b2bOrders} pengiriman</div>
+              <div className={`text-[10px] ${textMuted} mt-1`}>{b2bOrders} {t.deliveriesUnit}</div>
             </div>
           </div>
         </div>
@@ -288,33 +291,33 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <CalendarClock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-              <h2 className={`text-base font-bold ${textTitle}`}>Umur Piutang Grosir</h2>
+              <h2 className={`text-base font-bold ${textTitle}`}>{t.arAgingTitle}</h2>
             </div>
             <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300">
-              {arOverdueCount} Jatuh Tempo
+              {arOverdueCount} {t.overdue}
             </span>
           </div>
 
           <div>
-            <div className={`text-xs ${textMuted}`}>Total Piutang Berjalan</div>
-            <div className={`text-xl font-bold font-mono ${textTitle} mt-0.5`}>{formatIDR(arTotal)}</div>
+            <div className={`text-xs ${textMuted}`}>{t.totalActiveAr}</div>
+            <div className={`text-xl font-bold font-mono ${textTitle} mt-0.5`}>{formatRp(arTotal)}</div>
           </div>
 
           <div className="space-y-2 pt-1">
             <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200/50 dark:border-emerald-800/40">
-              <span className="font-semibold text-emerald-800 dark:text-emerald-300">Lancar (0–30 Hari)</span>
-              <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{formatIDR(arCurrent)}</span>
+              <span className="font-semibold text-emerald-800 dark:text-emerald-300">{t.current030}</span>
+              <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{formatRp(arCurrent)}</span>
             </div>
             <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/50 dark:border-amber-800/40">
-              <span className="font-semibold text-amber-800 dark:text-amber-300">31–60 Hari</span>
-              <span className="font-mono font-bold text-amber-700 dark:text-amber-400">{formatIDR(ar31to60)}</span>
+              <span className="font-semibold text-amber-800 dark:text-amber-300">{t.days3160}</span>
+              <span className="font-mono font-bold text-amber-700 dark:text-amber-400">{formatRp(ar31to60)}</span>
             </div>
             <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200/50 dark:border-rose-800/40">
               <span className="font-semibold text-rose-800 dark:text-rose-300 flex items-center gap-1.5">
                 <ShieldAlert className="w-3.5 h-3.5 text-rose-600" />
-                Lewat 60 Hari
+                {t.over60Days}
               </span>
-              <span className="font-mono font-bold text-rose-700 dark:text-rose-400">{formatIDR(ar60Plus)}</span>
+              <span className="font-mono font-bold text-rose-700 dark:text-rose-400">{formatRp(ar60Plus)}</span>
             </div>
           </div>
         </div>
@@ -322,39 +325,39 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
         <div className={`${cardClass} p-5 space-y-4`}>
           <div className="flex items-center gap-2">
             <Coins className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <h2 className={`text-base font-bold ${textTitle}`}>Biaya Bongkar &amp; Retribusi</h2>
-            <InfoTooltip text="Biaya tenaga bongkar dan retribusi pasar yang dimasukkan ke harga pokok persediaan." />
+            <h2 className={`text-base font-bold ${textTitle}`}>{t.informalCostTitle}</h2>
+            <InfoTooltip text={t.informalCostTip} />
           </div>
 
           <div>
-            <div className={`text-xs ${textMuted}`}>Total Biaya Masuk Persediaan</div>
+            <div className={`text-xs ${textMuted}`}>{t.totalAbsorbedCost}</div>
             <div className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-0.5">
-              {formatIDR(informalCost)}
+              {formatRp(informalCost)}
             </div>
           </div>
 
           <div className={`${subCardClass} p-3 text-xs space-y-2`}>
             <div className="flex justify-between items-center">
-              <span className={textMuted}>Voucher Kas Kecil:</span>
-              <span className={`font-mono font-bold ${textTitle}`}>{informalVouchers} dokumen</span>
+              <span className={textMuted}>{t.pettyCashVouchers}</span>
+              <span className={`font-mono font-bold ${textTitle}`}>{informalVouchers} {t.documentsUnit}</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Produk Terlaris */}
+      {/* Top Selling Products */}
       <div className={`${cardClass} p-5`}>
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <h2 className={`text-base font-bold ${textTitle}`}>Produk Terlaris</h2>
-            <InfoTooltip text="Daftar produk dengan kontribusi penjualan tertinggi." />
+            <h2 className={`text-base font-bold ${textTitle}`}>{t.topProducts}</h2>
+            <InfoTooltip text={t.topProductsTip} />
           </div>
           {onNavigateToInventory && (
             <button
               onClick={onNavigateToInventory}
               className="text-xs text-[#0F4C3A] dark:text-emerald-400 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
             >
-              Lihat Stok &amp; Gudang
+              {t.viewWarehouseStock}
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           )}
@@ -365,8 +368,8 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
             <div key={`${sku.sku}-${idx}`} className={`${subCardClass} p-3.5 space-y-1.5`}>
               <span className={`text-[10px] font-mono ${textMuted}`}>{sku.sku}</span>
               <h3 className={`text-xs font-bold ${textTitle} line-clamp-1`}>{sku.productName}</h3>
-              <p className={`text-[11px] ${textMuted}`}>{sku.unitsSold} terjual</p>
-              <p className="text-xs font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{formatIDR(sku.revenue)}</p>
+              <p className={`text-[11px] ${textMuted}`}>{sku.unitsSold} {t.sold}</p>
+              <p className="text-xs font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{formatRp(sku.revenue)}</p>
             </div>
           ))}
         </div>

@@ -87,6 +87,8 @@ import type {
   BlindOpnameSheet,
   PosRegisterShiftSession,
   PosShiftDenominationCount,
+  PosRegisterDevice,
+  StockLedgerEntry,
   SkuTaxRule,
   IndonesianTaxCategory,
   CoretaxExportRow,
@@ -1009,6 +1011,9 @@ export const apiClient = {
     records: WasteRecord[];
     metrics: {
       totalShrinkageCost: number;
+      pendingApprovalCount?: number;
+      pendingApprovalValueIDR?: number;
+      approvedCount?: number;
       count: number;
       byReason: { [reason: string]: number };
       byStore: { [store: string]: number };
@@ -1027,6 +1032,12 @@ export const apiClient = {
     batchId?: string;
     quantityScrapped: number;
     reason?: string;
+    standardReason?: string;
+    reasonCode?: string;
+    evidencePhotoUrl?: string;
+    evidencePhotoName?: string;
+    evidenceFileName?: string;
+    evidenceMimeType?: string;
     actionTaken?: string;
     reportedBy?: string;
     notes?: string;
@@ -5278,6 +5289,74 @@ export const apiClient = {
       body: JSON.stringify(payload),
     });
     return parseJsonOrThrow(res, 'Gagal menyimpan Pengaturan Sistem');
+  },
+
+  async approveWasteRecord(
+    wasteId: string,
+    action: 'APPROVED' | 'REJECTED',
+    comments?: string
+  ): Promise<{
+    success: boolean;
+    wasteRecord: WasteRecord;
+    message: string;
+  }> {
+    const res = await fetchApi(`/api/admin/waste/${encodeURIComponent(wasteId)}/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, comments }),
+    });
+    return parseJsonOrThrow(res, 'Gagal memproses persetujuan susut');
+  },
+
+  async getStockLedger(
+    storeIdOrOpts?: string | { storeId?: string; sku?: string; batchId?: string; movementType?: string },
+    skuArg?: string
+  ): Promise<{
+    entries: StockLedgerEntry[];
+    summary: {
+      sumInBase: number;
+      sumOutBase: number;
+      endingBalanceBase: number;
+      entryCount: number;
+    };
+  }> {
+    const storeId = typeof storeIdOrOpts === 'string' ? storeIdOrOpts : storeIdOrOpts?.storeId;
+    const sku = typeof storeIdOrOpts === 'string' ? skuArg : storeIdOrOpts?.sku || skuArg;
+    const params = new URLSearchParams();
+    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
+    if (sku) params.append('sku', sku);
+    const qs = params.toString();
+    const res = await fetchApi(`/api/admin/stock-ledger${qs ? `?${qs}` : ''}`);
+    return parseJsonOrThrow(res, 'Gagal memuat kartu mutasi stok');
+  },
+
+  async getPosRegisterDevices(storeId?: string): Promise<{
+    devices: PosRegisterDevice[];
+    currentDevice?: PosRegisterDevice | null;
+    activeDevice?: PosRegisterDevice | null;
+    canModify?: boolean;
+    canModifyDevice?: boolean;
+  }> {
+    const qs = storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED'
+      ? `?storeId=${encodeURIComponent(storeId)}`
+      : '';
+    const res = await fetchApi(`/api/pos/devices${qs}`);
+    return parseJsonOrThrow(res, 'Gagal memuat perangkat kasir');
+  },
+
+  async updatePosRegisterDevice(
+    branchId: string,
+    payload: { registerId?: string; terminalId?: string; deviceLabel?: string; maxOpeningFloatIDR?: number }
+  ): Promise<{ success: boolean; device: PosRegisterDevice; message?: string }> {
+    const res = await fetchApi(`/api/pos/devices/${encodeURIComponent(branchId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        registerId: payload.registerId || payload.terminalId,
+      }),
+    });
+    return parseJsonOrThrow(res, 'Gagal memperbarui perangkat kasir');
   },
 };
 

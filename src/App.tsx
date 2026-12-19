@@ -45,10 +45,19 @@ import {
 import { AdminDashboard } from './components/AdminDashboard/AdminDashboard';
 import { AdminLogin } from './components/AdminLogin';
 import { apiClient } from './services/apiClient';
+import { I18nProvider } from './i18n/I18nContext';
 
 type PortalView = 'customer' | 'admin_login' | 'admin_erp';
 
 export default function App() {
+  return (
+    <I18nProvider>
+      <AppInner />
+    </I18nProvider>
+  );
+}
+
+function AppInner() {
   // Portal & Role View Separation ('customer' storefront vs 'admin_login' gate vs 'admin_erp' portal)
   // Session & Bearer token live strictly in memory and restore on reload via HttpOnly cookie (/api/auth/session)
   const [adminSession, setAdminSession] = useState<StaffShiftSession | null>(null);

@@ -22,6 +22,7 @@ import {
   mapAccountingSubTabToGovernanceArea,
   mapDashboardTabToGovernanceModule,
 } from '../../utils/trialGovernance';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   LayoutDashboard,
   Store,
@@ -174,6 +175,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   companyBranding,
   activeModules,
 }) => {
+  const { dict } = useTranslation();
+  const s = dict.sidebar;
   const isLight = theme === 'light';
   const sidebarBrandName = companyBranding?.companyName || 'GroceMart';
   const sidebarLogo = isSafeLogoUrl(companyBranding?.logoUrl) ? companyBranding!.logoUrl! : '';
@@ -281,7 +284,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               </span>
             </div>
             <p className={`text-[11px] truncate whitespace-nowrap ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              {companyBranding?.partnerName || 'Sistem Ritel Groseri'}
+              {companyBranding?.partnerName || s.brandSubtitle}
             </p>
           </div>
         </div>
@@ -289,8 +292,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         {/* Desktop Collapse / Expand Button */}
         <button
           onClick={onToggleCollapse}
-          title={isCollapsed ? 'Perluas Sidebar' : 'Perkecil Sidebar'}
-          aria-label={isCollapsed ? 'Perluas Sidebar' : 'Perkecil Sidebar'}
+          title={isCollapsed ? s.expandSidebar : s.collapseSidebar}
+          aria-label={isCollapsed ? s.expandSidebar : s.collapseSidebar}
           aria-expanded={!isCollapsed}
           className={`hidden lg:flex items-center justify-center rounded-lg border text-xs shrink-0 cursor-pointer gm-sidebar-toggle ${
             isCollapsed ? 'w-9 h-7' : 'p-1.5'
@@ -311,7 +314,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <button
           onClick={onCloseMobile}
           className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-800/80 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100"
-          aria-label="Tutup menu"
+          aria-label={s.closeMenu}
         >
           <X className="w-5 h-5" />
         </button>
@@ -330,7 +333,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <div>
             <div className={sectionHeaderClass} aria-hidden={isCollapsed}>
               <span className="text-[10px] font-bold tracking-wider uppercase whitespace-nowrap text-slate-400">
-                Operasional Utama
+                {s.sectionMainOps}
               </span>
             </div>
 
@@ -338,12 +341,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('overview') && (
                 <button
                   onClick={() => handleTabClick('overview')}
-                  title={isCollapsed ? 'Ringkasan' : undefined}
+                  title={isCollapsed ? s.overview : undefined}
                   className={navBtnClass(activeTab === 'overview')}
                 >
                   <LayoutDashboard className={`w-4 h-4 flex-shrink-0 ${activeTab === 'overview' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Ringkasan</span>
+                    <span className="text-left whitespace-nowrap">{s.overview}</span>
                   </span>
                 </button>
               )}
@@ -351,12 +354,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('pos') && (
                 <button
                   onClick={() => handleTabClick('pos')}
-                  title={isCollapsed ? 'Kasir POS' : undefined}
+                  title={isCollapsed ? s.pos : undefined}
                   className={navBtnClass(activeTab === 'pos', 'bg-[#0F4C3A]')}
                 >
                   <CreditCard className={`w-4 h-4 flex-shrink-0 ${activeTab === 'pos' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Kasir POS</span>
+                    <span className="text-left whitespace-nowrap">{s.pos}</span>
                   </span>
                 </button>
               )}
@@ -364,12 +367,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('crm') && (
                 <button
                   onClick={() => handleTabClick('crm')}
-                  title={isCollapsed ? 'Pelanggan & CRM' : undefined}
+                  title={isCollapsed ? s.crm : undefined}
                   className={navBtnClass(activeTab === 'crm')}
                 >
                   <HeartHandshake className={`w-4 h-4 flex-shrink-0 ${activeTab === 'crm' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Pelanggan &amp; CRM</span>
+                    <span className="text-left whitespace-nowrap">{s.crm}</span>
                   </span>
                 </button>
               )}
@@ -377,12 +380,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('operations') && (
                 <button
                   onClick={() => handleTabClick('operations')}
-                  title={isCollapsed ? 'Cabang & Toko' : undefined}
+                  title={isCollapsed ? s.operations : undefined}
                   className={navBtnClass(activeTab === 'operations')}
                 >
                   <Store className={`w-4 h-4 flex-shrink-0 ${activeTab === 'operations' ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Cabang &amp; Toko</span>
+                    <span className="text-left whitespace-nowrap">{s.operations}</span>
                     {emergencyClosedCount > 0 && (
                       <span
                         className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
@@ -410,12 +413,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('inventory') && (
                 <button
                   onClick={() => handleTabClick('inventory')}
-                  title={isCollapsed ? 'Stok & Gudang' : undefined}
+                  title={isCollapsed ? s.inventory : undefined}
                   className={navBtnClass(activeTab === 'inventory')}
                 >
                   <Boxes className={`w-4 h-4 flex-shrink-0 ${activeTab === 'inventory' ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Stok &amp; Gudang</span>
+                    <span className="text-left whitespace-nowrap">{s.inventory}</span>
                     {lowStockCount > 0 && (
                       <span
                         className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
@@ -457,7 +460,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <div>
             <div className={sectionHeaderClass} aria-hidden={isCollapsed}>
               <span className="text-[10px] font-bold tracking-wider uppercase whitespace-nowrap text-slate-400">
-                Gudang &amp; Pasokan
+                {s.sectionWarehouseSupply}
               </span>
             </div>
 
@@ -465,12 +468,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('fefo') && (
                 <button
                   onClick={() => handleTabClick('fefo')}
-                  title={isCollapsed ? 'Batch & FEFO' : undefined}
+                  title={isCollapsed ? s.fefo : undefined}
                   className={navBtnClass(activeTab === 'fefo')}
                 >
                   <Clock className={`w-4 h-4 flex-shrink-0 ${activeTab === 'fefo' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Batch &amp; FEFO</span>
+                    <span className="text-left whitespace-nowrap">{s.fefo}</span>
                   </span>
                 </button>
               )}
@@ -478,12 +481,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('waste') && (
                 <button
                   onClick={() => handleTabClick('waste')}
-                  title={isCollapsed ? 'Waste & Susut' : undefined}
+                  title={isCollapsed ? s.waste : undefined}
                   className={navBtnClass(activeTab === 'waste')}
                 >
                   <Trash2 className={`w-4 h-4 flex-shrink-0 ${activeTab === 'waste' ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Waste &amp; Susut</span>
+                    <span className="text-left whitespace-nowrap">{s.waste}</span>
                   </span>
                 </button>
               )}
@@ -491,12 +494,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('picker') && (
                 <button
                   onClick={() => handleTabClick('picker')}
-                  title={isCollapsed ? 'Picking & Timbang' : undefined}
+                  title={isCollapsed ? s.picker : undefined}
                   className={navBtnClass(activeTab === 'picker')}
                 >
                   <Scan className={`w-4 h-4 flex-shrink-0 ${activeTab === 'picker' ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Picking &amp; Timbang</span>
+                    <span className="text-left whitespace-nowrap">{s.picker}</span>
                   </span>
                 </button>
               )}
@@ -504,12 +507,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('procurement') && (
                 <button
                   onClick={() => handleTabClick('procurement')}
-                  title={isCollapsed ? 'Pembelian (PO/GR)' : undefined}
+                  title={isCollapsed ? s.procurement : undefined}
                   className={navBtnClass(activeTab === 'procurement')}
                 >
                   <Truck className={`w-4 h-4 flex-shrink-0 ${activeTab === 'procurement' ? 'text-white' : 'text-sky-600 dark:text-sky-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Pembelian (PO/GR)</span>
+                    <span className="text-left whitespace-nowrap">{s.procurement}</span>
                     {partialPoCount > 0 && (
                       <span
                         className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
@@ -537,12 +540,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('quotations') && (
                 <button
                   onClick={() => handleTabClick('quotations')}
-                  title={isCollapsed ? 'Penawaran B2B' : undefined}
+                  title={isCollapsed ? s.quotations : undefined}
                   className={navBtnClass(activeTab === 'quotations')}
                 >
                   <FileSpreadsheet className={`w-4 h-4 flex-shrink-0 ${activeTab === 'quotations' ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Penawaran B2B</span>
+                    <span className="text-left whitespace-nowrap">{s.quotations}</span>
                   </span>
                 </button>
               )}
@@ -550,12 +553,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('qc') && (
                 <button
                   onClick={() => handleTabClick('qc')}
-                  title={isCollapsed ? 'Kontrol Kualitas' : undefined}
+                  title={isCollapsed ? s.qc : undefined}
                   className={navBtnClass(activeTab === 'qc')}
                 >
                   <CheckSquare className={`w-4 h-4 flex-shrink-0 ${activeTab === 'qc' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Kontrol Kualitas</span>
+                    <span className="text-left whitespace-nowrap">{s.qc}</span>
                   </span>
                 </button>
               )}
@@ -563,12 +566,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('logistics') && (
                 <button
                   onClick={() => handleTabClick('logistics')}
-                  title={isCollapsed ? 'Logistik & Armada' : undefined}
+                  title={isCollapsed ? s.logistics : undefined}
                   className={navBtnClass(activeTab === 'logistics')}
                 >
                   <FileText className={`w-4 h-4 flex-shrink-0 ${activeTab === 'logistics' ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Logistik &amp; Armada</span>
+                    <span className="text-left whitespace-nowrap">{s.logistics}</span>
                   </span>
                 </button>
               )}
@@ -576,12 +579,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('transfers') && (
                 <button
                   onClick={() => handleTabClick('transfers')}
-                  title={isCollapsed ? 'Transfer Gudang' : undefined}
+                  title={isCollapsed ? s.transfers : undefined}
                   className={navBtnClass(activeTab === 'transfers')}
                 >
                   <ArrowRightLeft className={`w-4 h-4 flex-shrink-0 ${activeTab === 'transfers' ? 'text-white' : 'text-cyan-600 dark:text-cyan-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Transfer Gudang</span>
+                    <span className="text-left whitespace-nowrap">{s.transfers}</span>
                   </span>
                 </button>
               )}
@@ -589,12 +592,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('approvals') && (
                 <button
                   onClick={() => handleTabClick('approvals')}
-                  title={isCollapsed ? 'Persetujuan' : undefined}
+                  title={isCollapsed ? s.approvals : undefined}
                   className={navBtnClass(activeTab === 'approvals')}
                 >
                   <ShieldCheck className={`w-4 h-4 flex-shrink-0 ${activeTab === 'approvals' ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Persetujuan</span>
+                    <span className="text-left whitespace-nowrap">{s.approvals}</span>
                   </span>
                 </button>
               )}
@@ -602,12 +605,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('reports') && (
                 <button
                   onClick={() => handleTabClick('reports')}
-                  title={isCollapsed ? 'Laporan & Analitik' : undefined}
+                  title={isCollapsed ? s.reports : undefined}
                   className={navBtnClass(activeTab === 'reports')}
                 >
                   <BarChart3 className={`w-4 h-4 flex-shrink-0 ${activeTab === 'reports' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Laporan &amp; Analitik</span>
+                    <span className="text-left whitespace-nowrap">{s.reports}</span>
                   </span>
                 </button>
               )}
@@ -626,7 +629,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               aria-hidden={isCollapsed}
             >
               <span className={`text-[10px] font-bold tracking-wider uppercase whitespace-nowrap ${isLight ? 'text-slate-400 group-hover:text-slate-600' : 'text-slate-400 group-hover:text-slate-200'}`}>
-                Keuangan &amp; Akuntansi
+                {s.sectionFinance}
               </span>
               <span className="text-slate-400 shrink-0">
                 {isFinanceMenuOpen ? (
@@ -649,12 +652,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   if (isCollapsed) return;
                   if (!isFinanceMenuOpen) onToggleFinanceMenu();
                 }}
-                title={isCollapsed ? 'Akuntansi & COA' : undefined}
+                title={isCollapsed ? s.accounting : undefined}
                 className={navBtnClass(activeTab === 'accounting')}
               >
                 <ReceiptText className={`w-4 h-4 flex-shrink-0 ${activeTab === 'accounting' ? 'text-white' : 'text-teal-600 dark:text-teal-400'}`} />
                 <span className={labelWrapClass}>
-                  <span className="text-left whitespace-nowrap">Akuntansi &amp; COA</span>
+                  <span className="text-left whitespace-nowrap">{s.accounting}</span>
                 </span>
               </button>
 
@@ -679,7 +682,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <TrendingUp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="whitespace-nowrap">Laba Rugi</span>
+                    <span className="whitespace-nowrap">{s.pnl}</span>
                   </button>
                 )}
 
@@ -696,7 +699,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <Scale className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span className="whitespace-nowrap">Neraca</span>
+                    <span className="whitespace-nowrap">{s.balanceSheet}</span>
                   </button>
                 )}
 
@@ -713,7 +716,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="whitespace-nowrap">Neraca Saldo</span>
+                    <span className="whitespace-nowrap">{s.trialBalance}</span>
                   </button>
                 )}
 
@@ -730,7 +733,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <DollarSign className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span className="whitespace-nowrap">Arus Kas</span>
+                    <span className="whitespace-nowrap">{s.cashFlow}</span>
                   </button>
                 )}
 
@@ -747,7 +750,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <ReceiptText className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                    <span className="whitespace-nowrap">Buku Besar (GL)</span>
+                    <span className="whitespace-nowrap">{s.gl}</span>
                   </button>
                 )}
 
@@ -764,7 +767,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <Building2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                    <span className="whitespace-nowrap">Bagan Akun (COA)</span>
+                    <span className="whitespace-nowrap">{s.coa}</span>
                   </button>
                 )}
 
@@ -781,7 +784,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <FileCheck2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                    <span className="whitespace-nowrap">Tagihan Vendor</span>
+                    <span className="whitespace-nowrap">{s.vendorBills}</span>
                   </button>
                 )}
 
@@ -798,7 +801,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <CreditCard className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="whitespace-nowrap">Piutang B2B</span>
+                    <span className="whitespace-nowrap">{s.b2bAr}</span>
                   </button>
                 )}
 
@@ -815,7 +818,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <PieChart className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                    <span className="whitespace-nowrap">Anggaran</span>
+                    <span className="whitespace-nowrap">{s.budgets}</span>
                   </button>
                 )}
 
@@ -832,7 +835,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     }`}
                   >
                     <BarChart3 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="whitespace-nowrap">Analisis Margin</span>
+                    <span className="whitespace-nowrap">{s.marginAnalysis}</span>
                   </button>
                 )}
               </div>
@@ -840,7 +843,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </div>
         )}
 
-        {/* SECTION 4: SISTEM & PENGATURAN */}
+        {/* SECTION 4: SYSTEM & ACCESS */}
         {(allow('system_settings') ||
           allow('settings') ||
           allow('rbac') ||
@@ -856,7 +859,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               aria-hidden={isCollapsed}
             >
               <span className={`text-[10px] font-bold tracking-wider uppercase whitespace-nowrap ${isLight ? 'text-slate-400 group-hover:text-slate-600' : 'text-slate-400 group-hover:text-slate-200'}`}>
-                Sistem &amp; Akses
+                {s.sectionSystem}
               </span>
               <span className="text-slate-400 shrink-0">
                 {isSettingsMenuOpen ? (
@@ -876,12 +879,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('system_settings') && (
                 <button
                   onClick={() => handleTabClick('system_settings')}
-                  title={isCollapsed ? 'Pengaturan Sistem' : undefined}
+                  title={isCollapsed ? s.systemSettings : undefined}
                   className={navBtnClass(activeTab === 'system_settings')}
                 >
                   <Sliders className={`w-4 h-4 flex-shrink-0 ${activeTab === 'system_settings' ? 'text-white' : 'text-[#0F4C3A] dark:text-emerald-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Pengaturan Sistem</span>
+                    <span className="text-left whitespace-nowrap">{s.systemSettings}</span>
                   </span>
                 </button>
               )}
@@ -889,12 +892,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('settings') && (
                 <button
                   onClick={() => handleTabClick('settings')}
-                  title={isCollapsed ? 'Pengaturan Usaha' : undefined}
+                  title={isCollapsed ? s.businessSettings : undefined}
                   className={navBtnClass(activeTab === 'settings')}
                 >
                   <Settings className={`w-4 h-4 flex-shrink-0 ${activeTab === 'settings' ? 'text-white' : 'text-slate-500 dark:text-slate-300'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Pengaturan Usaha</span>
+                    <span className="text-left whitespace-nowrap">{s.businessSettings}</span>
                   </span>
                 </button>
               )}
@@ -902,12 +905,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('rbac') && (
                 <button
                   onClick={() => handleTabClick('rbac')}
-                  title={isCollapsed ? 'Peran & Shift' : undefined}
+                  title={isCollapsed ? s.rbac : undefined}
                   className={navBtnClass(activeTab === 'rbac')}
                 >
                   <Users className={`w-4 h-4 flex-shrink-0 ${activeTab === 'rbac' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Peran &amp; Shift</span>
+                    <span className="text-left whitespace-nowrap">{s.rbac}</span>
                   </span>
                 </button>
               )}
@@ -915,12 +918,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('audit') && (
                 <button
                   onClick={() => handleTabClick('audit')}
-                  title={isCollapsed ? 'Log Audit' : undefined}
+                  title={isCollapsed ? s.audit : undefined}
                   className={navBtnClass(activeTab === 'audit')}
                 >
                   <FileCheck2 className={`w-4 h-4 flex-shrink-0 ${activeTab === 'audit' ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Log Audit</span>
+                    <span className="text-left whitespace-nowrap">{s.audit}</span>
                   </span>
                 </button>
               )}
@@ -928,12 +931,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('openapi') && (
                 <button
                   onClick={() => handleTabClick('openapi')}
-                  title={isCollapsed ? 'API Pembayaran' : undefined}
+                  title={isCollapsed ? s.openapi : undefined}
                   className={navBtnClass(activeTab === 'openapi')}
                 >
                   <FileCode2 className={`w-4 h-4 flex-shrink-0 ${activeTab === 'openapi' ? 'text-white' : 'text-violet-600 dark:text-violet-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">API Pembayaran</span>
+                    <span className="text-left whitespace-nowrap">{s.openapi}</span>
                   </span>
                 </button>
               )}
@@ -941,12 +944,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               {allow('erd') && (
                 <button
                   onClick={() => handleTabClick('erd')}
-                  title={isCollapsed ? 'Skema Data' : undefined}
+                  title={isCollapsed ? s.erd : undefined}
                   className={navBtnClass(activeTab === 'erd')}
                 >
                   <Database className={`w-4 h-4 flex-shrink-0 ${activeTab === 'erd' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
                   <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">Skema Data</span>
+                    <span className="text-left whitespace-nowrap">{s.erd}</span>
                   </span>
                 </button>
               )}
@@ -965,7 +968,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           {canViewStorefront && (
             <button
               onClick={onCloseToStorefront}
-              title={isCollapsed ? 'Lihat Toko Online' : undefined}
+              title={isCollapsed ? s.viewStorefront : undefined}
               className={`w-full flex items-center justify-center px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer overflow-hidden ${
                 isLight
                   ? 'bg-white hover:bg-slate-100 border border-slate-200 text-gray-800 shadow-2xs'
@@ -980,7 +983,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     : 'ml-2 max-w-[160px] opacity-100 translate-x-0'
                 }`}
               >
-                Lihat Toko Online
+                {s.viewStorefront}
               </span>
             </button>
           )}
@@ -988,7 +991,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           {onLogout && (
             <button
               onClick={onLogout}
-              title={isCollapsed ? 'Keluar / Kunci' : undefined}
+              title={isCollapsed ? s.logoutLock : undefined}
               className={`w-full flex items-center justify-center px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer overflow-hidden ${
                 isLight
                   ? 'bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 shadow-2xs'
@@ -1003,7 +1006,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     : 'ml-2 max-w-[160px] opacity-100 translate-x-0'
                 }`}
               >
-                Keluar / Kunci
+                {s.logoutLock}
               </span>
             </button>
           )}
