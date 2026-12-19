@@ -985,9 +985,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         ? ` Landed Cost ${formatIDR(res.landedCostSummary.totalLandedCostIDR)} capitalized into FEFO batch HPP.`
         : '';
       const unloadingNote = res.unloadingLaborSummary
-        ? ` Bongkar Muat SPSI ${formatIDR(res.unloadingLaborSummary.unloadingLaborFeeIDR)} (${
-            res.unloadingLaborSummary.capitalizedToLandedCost ? 'DR 1040' : 'DR 5030'
-          } / CR ${res.unloadingLaborSummary.payerCoa}).`
+        ? ` Biaya bongkar muat ${formatIDR(res.unloadingLaborSummary.unloadingLaborFeeIDR)} (${
+            res.unloadingLaborSummary.capitalizedToLandedCost ? 'dikapitalisasi ke HPP' : 'dicatat sebagai beban'
+          }).`
         : '';
 
       onShowToast(
@@ -2842,7 +2842,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 Supplier Rafaksi &amp; Trading Term Debit Notes (Nota Debet)
               </h3>
               <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                Claim post-invoice price protection (Rafaksi -&gt; DR #2010 / CR #1040) or Gondola/Listing rebates (DR #2010 / CR #4080) and automatically reduce open AP balances.
+                Ajukan klaim rafaksi harga atau rabat sewa gondola untuk memotong saldo tagihan pemasok secara otomatis.
               </p>
             </div>
             <button
@@ -2917,8 +2917,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                   }`}
                 >
-                  <option value="RAFAKSI_HARGA">Rafaksi Harga (CR #1040 HPP)</option>
-                  <option value="GONDOLA_REBATE">Gondola / Listing Rebate (CR #4080)</option>
+                  <option value="RAFAKSI_HARGA">Rafaksi Harga (Potongan HPP)</option>
+                  <option value="GONDOLA_REBATE">Rabat Gondola / Listing</option>
                 </select>
               </div>
               <div>
@@ -3088,7 +3088,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </div>
               {activeReceivingPO.items.some((it) => it.isConsignment) && (
                 <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                  Consignment (Titip Jual · Zero GL #1040/#2010)
+                  Konsinyasi (Titip Jual · Tanpa Pencatatan Hutang Awal)
                 </span>
               )}
             </div>
@@ -3668,9 +3668,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             : 'bg-[#12141C] border-slate-800/80 text-slate-100'
                         }`}
                       >
-                        <option value="1011">1011 · Cash Drawer / Petty Cash</option>
-                        <option value="1010">1010 · Main Bank Vault</option>
-                        <option value="2010">2010 · Accounts Payable (AP)</option>
+                        <option value="1011">Kas Kecil / Laci Kasir</option>
+                        <option value="1010">Kas Bank Utama</option>
+                        <option value="2010">Hutang Usaha (AP)</option>
                       </select>
                     </div>
                     <label className="flex items-center gap-2 pb-1.5 cursor-pointer text-[11px] font-semibold">
@@ -3680,7 +3680,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         onChange={(e) => setGrCapitalizedToLandedCost(e.target.checked)}
                         className="rounded accent-[#0F4C3A]"
                       />
-                      <span>Kapitalisasi ke HPP (#1040 vs #5030)</span>
+                      <span>Kapitalisasi ke HPP Persediaan</span>
                     </label>
                   </div>
 
@@ -4380,7 +4380,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     isLight ? 'bg-amber-50/70 border-amber-200 text-amber-900' : 'bg-amber-950/25 border-amber-800/50 text-amber-200'
                   }`}
                 >
-                  Reduces Inventory (#1040) &amp; PPN Masukan (#2026) and offsets Trade AP (#2010) — or books Vendor Advance (#1150) if the linked bill is already settled — while generating a DJP Coretax Nota Retur Pembelian (<span className="font-mono font-bold">NRP-*</span>).
+                  Mengurangi stok persediaan &amp; PPN Masukan serta memotong tagihan pemasok (atau mencatat uang muka pemasok bila tagihan sudah lunas) dan menerbitkan Nota Retur Pembelian (<span className="font-mono font-bold">NRP-*</span>).
                 </div>
 
                 <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-slate-800/80">

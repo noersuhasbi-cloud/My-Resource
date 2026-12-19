@@ -170,6 +170,7 @@ import type {
   CompanyPublicBranding,
   VendorBillPoPrefillResponse,
   ConsumableIssuanceRecord,
+  SystemSettingsSnapshot,
 } from '../types/index.ts';
 import type { PromotionEvaluationResult } from '../utils/promotionEngine.ts';
 import { MOCK_VENDOR_CREDIT_NOTES, DEFAULT_MARKDOWN_CONFIG } from '../utils/groceryEngine.ts';
@@ -5254,6 +5255,29 @@ export const apiClient = {
       throw new Error(data.message || data.error || 'Failed to post opening balances');
     }
     return data;
+  },
+
+  async getSystemSettings(): Promise<{
+    success: boolean;
+    settings: SystemSettingsSnapshot;
+    isSuperAdmin: boolean;
+  }> {
+    const res = await fetchApi('/api/admin/system-settings');
+    return parseJsonOrThrow(res, 'Gagal memuat Pengaturan Sistem');
+  },
+
+  async updateSystemSettings(payload: Partial<SystemSettingsSnapshot>): Promise<{
+    success: boolean;
+    settings: SystemSettingsSnapshot;
+    enterpriseSettings?: EnterpriseSettingsConfig;
+    message: string;
+  }> {
+    const res = await fetchApi('/api/admin/system-settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseJsonOrThrow(res, 'Gagal menyimpan Pengaturan Sistem');
   },
 };
 

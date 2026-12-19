@@ -1711,6 +1711,10 @@ export interface CoaMappingConfig {
   edcClearingAccountName: string;
   taxPayableAccountCode: string;
   taxPayableAccountName: string;
+  cashShortAccountCode?: string;
+  cashShortAccountName?: string;
+  cashOverAccountCode?: string;
+  cashOverAccountName?: string;
   updatedAt: string;
   updatedBy: string;
 }
@@ -2583,6 +2587,74 @@ export interface ErpConfigurationSettings {
   enableB2BFeatures?: boolean; // Alias for enableB2BAndStorefrontPortal
   localizationCountry?: string;
   primaryCurrency?: string;
+  activeModules?: ActiveModulesFlags;
+  coldStorageMode?: ColdStorageMode;
+  businessRules?: SystemBusinessRules;
+  rbacSixRoleMatrix?: RbacSixRoleMatrixRow[];
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export type ActiveModuleFlagKey =
+  | 'inventoryFefo'
+  | 'wasteShrinkage'
+  | 'purchasing'
+  | 'posKasir'
+  | 'akuntansiCoa'
+  | 'crm'
+  | 'fleetLogistik'
+  | 'iotColdChain';
+
+export interface ActiveModulesFlags {
+  inventoryFefo: boolean;
+  wasteShrinkage: boolean;
+  purchasing: boolean;
+  posKasir: boolean;
+  akuntansiCoa: boolean;
+  crm: boolean;
+  fleetLogistik: boolean;
+  iotColdChain: boolean; // Default: false
+}
+
+export type ColdStorageMode = 'manual_log' | 'iot_sensor';
+
+export interface SystemBusinessRules {
+  allow_negative_stock: boolean; // Default: false
+  pos_blind_close: boolean; // Default: true
+}
+
+export type RbacSixRoleKey =
+  | 'owner_super_admin'
+  | 'finance'
+  | 'kepala_cabang'
+  | 'purchasing'
+  | 'gudang'
+  | 'kasir';
+
+export interface RbacSixRoleMatrixRow {
+  roleKey: RbacSixRoleKey;
+  label: string;
+  branchLocked: boolean;
+  canViewExecutiveTicker: boolean;
+  canSelectAllOutlets: boolean;
+  modules: {
+    inventoryFefo: boolean;
+    wasteShrinkage: boolean;
+    purchasing: boolean;
+    posKasir: boolean;
+    akuntansiCoa: boolean;
+    crm: boolean;
+    fleetLogistik: boolean;
+  };
+}
+
+export interface SystemSettingsSnapshot {
+  activeModules: ActiveModulesFlags;
+  coldStorageMode: ColdStorageMode;
+  businessRules: SystemBusinessRules;
+  rbacMatrix: RbacSixRoleMatrixRow[];
+  coaMapping: CoaMappingConfig;
+  weightTolerances: WeightToleranceConfig[];
   updatedAt?: string;
   updatedBy?: string;
 }

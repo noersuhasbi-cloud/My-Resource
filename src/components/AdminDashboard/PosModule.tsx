@@ -115,6 +115,7 @@ interface PosModuleProps {
   selectedStore: string;
   storeOutlets: StoreOutletSchedule[];
   activeStaffSession: StaffShiftSession | null;
+  posBlindClose?: boolean;
   onShowToast: (title: string, message: string) => void;
   onInventoryUpdated?: () => void;
 }
@@ -128,6 +129,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   selectedStore,
   storeOutlets,
   activeStaffSession,
+  posBlindClose = true,
   onShowToast,
   onInventoryUpdated,
 }) => {
@@ -1559,7 +1561,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                     : 'bg-slate-900/90 text-slate-200 border-slate-800/80 hover:bg-slate-800'
                 }`}
-                title="Mid-Shift Safe Drop (Setor Brankas) — Drawer #1011 to Safe #1010"
+                title="Setor Kas ke Brankas (Safe Drop)"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>
@@ -2878,9 +2880,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         onChange={(e) => setSplitLeg1Method(e.target.value as 'CASH' | 'QRIS' | 'CARD')}
                         className="w-full px-2.5 py-2 rounded-lg border text-xs font-bold bg-white border-slate-300 text-slate-900 dark:bg-[#090A0F] dark:border-slate-800/80 dark:text-slate-100"
                       >
-                        <option value="CASH">Tunai (Cash #1011)</option>
-                        <option value="QRIS">QRIS Instant (#1020)</option>
-                        <option value="CARD">EDC / Kartu (#1020)</option>
+                        <option value="CASH">Tunai (Laci Kasir)</option>
+                        <option value="QRIS">QRIS Instan</option>
+                        <option value="CARD">EDC / Kartu Debit &amp; Kredit</option>
                       </select>
                     </div>
                     <div>
@@ -2901,9 +2903,9 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         onChange={(e) => setSplitLeg2Method(e.target.value as 'CASH' | 'QRIS' | 'CARD')}
                         className="w-full px-2.5 py-2 rounded-lg border text-xs font-bold bg-white border-slate-300 text-slate-900 dark:bg-[#090A0F] dark:border-slate-800/80 dark:text-slate-100"
                       >
-                        <option value="CASH">Tunai (Cash #1011)</option>
-                        <option value="QRIS">QRIS Instant (#1020)</option>
-                        <option value="CARD">EDC / Kartu (#1020)</option>
+                        <option value="CASH">Tunai (Laci Kasir)</option>
+                        <option value="QRIS">QRIS Instan</option>
+                        <option value="CARD">EDC / Kartu Debit &amp; Kredit</option>
                       </select>
                     </div>
                     <div>
@@ -3009,16 +3011,6 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 </div>
               )}
 
-              {/* Accounting Hook Notice */}
-              <div className="p-2.5 rounded-lg bg-slate-100 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 font-mono">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                <span>
-                  {isSplitMode
-                    ? `Split GL Posting: Debit #1011/#1020 (${splitLeg1Method} + ${splitLeg2Method}) · Credit Sales #4010 · COGS #5010`
-                    : `Auto GL Posting: Debit Asset #${paymentMethod === 'cash' ? '1011' : '1020'} · Credit Sales #4010 · COGS #5010`}
-                </span>
-              </div>
-
               {/* Action Buttons */}
               <div className="flex items-center gap-2 pt-2">
                 <button
@@ -3026,7 +3018,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   onClick={() => setIsTenderModalOpen(false)}
                   className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                 >
-                  Back
+                  Kembali
                 </button>
                 <button
                   type="button"
@@ -3036,17 +3028,17 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     (isSplitMode ? !isSplitValid : paymentMethod === 'cash' && cashTendered < totalAmount)
                   }
                   onClick={() => handleExecuteCheckout()}
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md cursor-pointer flex items-center justify-center gap-1.5"
+                  className="flex-1 py-2.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   {isProcessingCheckout ? (
                     <>
                       <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>Deducting Stock &amp; Syncing GL...</span>
+                      <span>Memproses Transaksi...</span>
                     </>
                   ) : (
                     <>
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Complete Sale &amp; Print Struk</span>
+                      <span>Selesaikan &amp; Cetak Struk</span>
                     </>
                   )}
                 </button>
@@ -3451,6 +3443,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         cashierName={activeStaffSession?.userName || 'Andi Wijaya'}
         activeShift={activeShift}
         shiftHistory={shiftHistory}
+        posBlindClose={posBlindClose}
         onShiftUpdated={(updatedShift) => {
           if (updatedShift !== undefined) {
             setActiveShift(updatedShift);

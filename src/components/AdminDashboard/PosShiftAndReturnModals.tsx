@@ -36,6 +36,7 @@ interface PosShiftModalProps {
   cashierName: string;
   activeShift: PosRegisterShiftSession | null;
   shiftHistory: PosRegisterShiftSession[];
+  posBlindClose?: boolean;
   onShiftUpdated: (shift?: PosRegisterShiftSession | null) => void;
   onShowToast: (title: string, message: string) => void;
 }
@@ -67,6 +68,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
   cashierName,
   activeShift,
   shiftHistory,
+  posBlindClose = true,
   onShiftUpdated,
   onShowToast,
 }) => {
@@ -318,8 +320,10 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                 </span>
                 <span className="text-[10px] text-gray-600 dark:text-slate-300">
                   {(finalizedZReport.cashVarianceIDR || 0) !== 0
-                    ? `Posted to ${(finalizedZReport.cashVarianceIDR || 0) < 0 ? 'COA #6090 Cash Short' : 'COA #4090 Cash Over'} (${finalizedZReport.varianceGlVoucherIds?.join(', ')})`
-                    : 'Balanced — Zero GL variance needed'}
+                    ? (finalizedZReport.cashVarianceIDR || 0) < 0
+                      ? 'Selisih kas kurang tercatat otomatis'
+                      : 'Selisih kas lebih tercatat otomatis'
+                    : 'Sesuai — Tidak ada selisih kas'}
                 </span>
               </div>
             </div>
@@ -333,7 +337,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                 }}
                 className="px-4 py-2 rounded-xl bg-[#0F4C3A] text-white font-bold cursor-pointer"
               >
-                Done
+                Selesai
               </button>
             </div>
           </div>
@@ -349,10 +353,10 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
             >
               <div className="font-bold flex items-center gap-1.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600" />
-                <span>Declare Shift &amp; Open Petty Cash Float (Modal Awal Laci)</span>
+                <span>Buka Shift Kasir &amp; Modal Awal Laci</span>
               </div>
               <p className="text-[11px] mt-0.5">
-                Cashier must declare the shift, live timestamp, and starting petty cash drawer float before processing any sales so Z-Report variance (COA #6090 Cash Short / #4090 Cash Over) is reconciled accurately.
+                Masukkan shift dan modal awal kas laci sebelum memulai transaksi agar selisih kas saat tutup shift terhitung akurat.
               </p>
             </div>
 
@@ -455,14 +459,20 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
             >
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <span>
-                  <strong>Blind Close Mode Active:</strong> System expected cash &amp; settlement totals remain hidden until you submit physical counts.
-                </span>
+                {posBlindClose ? (
+                  <span>
+                    <strong>Tutup Shift Buta Aktif:</strong> Saldo ekspektasi sistem disembunyikan sampai hitungan fisik disetorkan.
+                  </span>
+                ) : (
+                  <span>
+                    <strong>Saldo Kas Sistem:</strong> {formatIDR(activeShift.expectedTotalCashInDrawerIDR || 0)}
+                  </span>
+                )}
               </div>
               <span className="font-mono font-bold">
-                Txns Logged: {activeShift.transactionCount}
+                Transaksi: {activeShift.transactionCount}
                 {(activeShift.safeDropsTotalIDR || 0) > 0
-                  ? ` · Safe Drops: ${formatIDR(activeShift.safeDropsTotalIDR || 0)}`
+                  ? ` · Setor Brankas: ${formatIDR(activeShift.safeDropsTotalIDR || 0)}`
                   : ''}
               </span>
             </div>
@@ -909,8 +919,8 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
                         isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
                       }`}
                     >
-                      <option value="RESTOCK_ATP">Good Condition (Restock ATP)</option>
-                      <option value="SCRAP_QUARANTINE">Damaged / Spoiled Waste (#6030)</option>
+                      <option value="RESTOCK_ATP">Kondisi Baik (Kembalikan ke Stok)</option>
+                      <option value="SCRAP_QUARANTINE">Rusak / Basi (Catat Susut/Waste)</option>
                     </select>
                   </div>
                 </div>
@@ -920,7 +930,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block font-semibold mb-1">Refund Settlement</label>
+              <label className="block font-semibold mb-1">Metode Pengembalian Dana</label>
               <select
                 value={refundMethod}
                 onChange={(e) => setRefundMethod(e.target.value as RmaRefundMethod)}
@@ -928,8 +938,8 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
                   isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                 }`}
               >
-                <option value="CASH">Cash Drawer Refund (#1010)</option>
-                <option value="STORE_CREDIT">Store Credit Voucher (#2020)</option>
+                <option value="CASH">Tunai dari Laci Kasir</option>
+                <option value="STORE_CREDIT">Voucher Saldo Toko</option>
               </select>
             </div>
             <div>
@@ -1104,10 +1114,10 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
               <Lock className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-                POS Treasury · COA #1011 → #1010
+              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                Kas Kasir · Setor ke Brankas
               </span>
-              <h3 className="text-base font-bold">Cashier Safe Drop (Setor Brankas)</h3>
+              <h3 className="text-base font-bold">Setor Brankas Kasir (Safe Drop)</h3>
             </div>
           </div>
           <button
@@ -1129,7 +1139,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
           }`}
         >
           <div>
-            <span className="text-[10px] font-sans opacity-75 block">Current Drawer Cash (#1011)</span>
+            <span className="text-[10px] font-sans opacity-75 block">Saldo Tunai Laci Saat Ini</span>
             <span className="text-sm font-bold text-[#0F4C3A] dark:text-emerald-400">
               {formatIDR(drawerBalance)}
             </span>

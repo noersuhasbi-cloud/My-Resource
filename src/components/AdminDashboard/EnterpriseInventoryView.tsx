@@ -754,8 +754,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         },
         {
           id: 'scrap_quarantine',
-          title: 'Scrap, Quarantine & Recall',
-          subtitle: 'Isolated expired lots, QC holds & COA #6030 write-offs',
+          title: 'Susut, Karantina & Retur',
+          subtitle: 'Lot kedaluwarsa, karantina QC & penghapusan stok rusak',
           icon: Trash2,
           accentColor: 'text-rose-700 dark:text-rose-400',
           iconBg: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
@@ -1091,7 +1091,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
           <div className={`${subCardClass} p-3.5`}>
             <span className={`text-[11px] font-medium ${textMuted} block`}>
-              {canViewValuation ? 'Asset Valuation (COA #1040)' : 'Active Tracked Quants'}
+              {canViewValuation ? 'Valuasi Persediaan' : 'Item Stok Aktif'}
             </span>
             <span className={`text-sm sm:text-base font-bold font-mono tabular-nums ${textTitle} mt-0.5 block`}>
               {canViewValuation
@@ -1394,10 +1394,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 onChange={(e) => setClassificationFilter(e.target.value as 'ALL' | ItemClassification)}
                 className={`px-3 py-1.5 text-xs rounded-xl ${inputClass}`}
               >
-                <option value="ALL">All Classifications</option>
-                <option value="MERCHANDISE">Merchandise (#1040)</option>
-                <option value="FIXED_ASSET">Fixed Asset (#1510)</option>
-                <option value="CONSUMABLE">Consumable (#1050)</option>
+                <option value="ALL">Semua Klasifikasi</option>
+                <option value="MERCHANDISE">Barang Dagang (Persediaan)</option>
+                <option value="FIXED_ASSET">Aset Tetap</option>
+                <option value="CONSUMABLE">Perlengkapan Habis Pakai</option>
               </select>
 
               <div className="flex items-center gap-1.5">
@@ -1975,7 +1975,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               <div className={`text-xl font-bold mt-1 font-mono ${textTitle}`}>
                 {returnableSummary?.totalIssuedUnits ?? 0} units
               </div>
-              <div className={`text-[11px] mt-0.5 ${textMuted}`}>Segregated from COA #1040 Merchandise</div>
+              <div className={`text-[11px] mt-0.5 ${textMuted}`}>Terpisah dari stok barang dagang</div>
             </div>
             <div className={`${cardClass} p-4`}>
               <div className={`text-xs font-medium ${textMuted}`}>Outstanding / Unreturned</div>
@@ -1987,7 +1987,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               </div>
             </div>
             <div className={`${cardClass} p-4`}>
-              <div className={`text-xs font-medium ${textMuted}`}>Customer Deposit Liability (#2150)</div>
+              <div className={`text-xs font-medium ${textMuted}`}>Deposit Wadah Pelanggan</div>
               <div className="text-xl font-bold mt-1 font-mono text-[#0F4C3A] dark:text-emerald-400">
                 {formatIDR(returnableSummary?.customerDepositLiabilityIDR ?? 0)}
               </div>

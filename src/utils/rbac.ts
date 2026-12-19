@@ -1,5 +1,6 @@
 import type {
   AccountingSubFlagKey,
+  ActiveModulesFlags,
   DivisionRoleCode,
   ModulePermissionAction,
   ModulePermissionKey,
@@ -167,6 +168,82 @@ function buildModuleMap(overrides: Partial<Record<ModulePermissionKey, ModulePer
 
 export function isOwnerRoleCode(roleCode?: string | null): boolean {
   return roleCode === 'PLATFORM_OWNER' || roleCode === 'CLIENT_OWNER' || roleCode === 'SUPER_ADMIN';
+}
+
+export function isFinanceRoleCode(roleCode?: string | null, userRole?: UserRole | string | null): boolean {
+  if (
+    roleCode === 'FINANCE_MANAGER' ||
+    roleCode === 'HEAD_ACCOUNTING' ||
+    roleCode === 'ACCOUNTING_TAX' ||
+    roleCode === 'AR_STAFF' ||
+    roleCode === 'AP_STAFF'
+  ) {
+    return true;
+  }
+  if (!roleCode && (userRole === 'coo' || userRole === 'executive')) {
+    return true;
+  }
+  return false;
+}
+
+export function isSuperAdminSession(session?: StaffShiftSession | null): boolean {
+  if (!session) return false;
+  if (isOwnerRoleCode(session.roleCode)) return true;
+  return !session.roleCode && normalizeEnterpriseRole(session.userRole) === 'super_admin';
+}
+
+export function canViewExecutiveTicker(session?: StaffShiftSession | null): boolean {
+  if (!session) return false;
+  return isSuperAdminSession(session) || isFinanceRoleCode(session.roleCode, session.userRole);
+}
+
+export function canSelectAllOutlets(session?: StaffShiftSession | null): boolean {
+  if (!session) return false;
+  return isSuperAdminSession(session) || isFinanceRoleCode(session.roleCode, session.userRole);
+}
+
+export const DEFAULT_ACTIVE_MODULES_FLAGS: ActiveModulesFlags = {
+  inventoryFefo: true,
+  wasteShrinkage: true,
+  purchasing: true,
+  posKasir: true,
+  akuntansiCoa: true,
+  crm: true,
+  fleetLogistik: true,
+  iotColdChain: false,
+};
+
+export function isTabEnabledByFeatureFlags(
+  tab: AdminDashboardTab,
+  activeModules?: Partial<ActiveModulesFlags> | null
+): boolean {
+  if (!activeModules) return true;
+  const flags: ActiveModulesFlags = {
+    ...DEFAULT_ACTIVE_MODULES_FLAGS,
+    ...activeModules,
+  };
+  switch (tab) {
+    case 'inventory':
+    case 'fefo':
+    case 'picker':
+    case 'qc':
+    case 'transfers':
+      return flags.inventoryFefo !== false;
+    case 'waste':
+      return flags.wasteShrinkage !== false;
+    case 'procurement':
+      return flags.purchasing !== false;
+    case 'pos':
+      return flags.posKasir !== false;
+    case 'accounting':
+      return flags.akuntansiCoa !== false;
+    case 'crm':
+      return flags.crm !== false;
+    case 'logistics':
+      return flags.fleetLogistik !== false;
+    default:
+      return true;
+  }
 }
 
 export const DIVISION_ROLE_PRESETS: Record<DivisionRoleCode, DivisionRolePreset> = {
@@ -686,7 +763,7 @@ export function isBranchScopedRole(role?: UserRole | string | null): boolean {
 
 export function getSessionAssignedBranchId(session?: StaffShiftSession | null): string {
   if (!session) return 'ALL';
-  if (isOwnerRoleCode(session.roleCode)) return 'ALL';
+  if (canSelectAllOutlets(session)) return 'ALL';
   const raw = session.branchId || session.assignedBranchId || session.storeId;
   if (raw && raw !== 'ALL' && raw !== 'CONSOLIDATED') {
     return raw;
@@ -697,25 +774,15 @@ export function getSessionAssignedBranchId(session?: StaffShiftSession | null): 
       return preset.defaultBranchId;
     }
   }
-  if (isBranchScopedRole(session.userRole)) {
-    return 'store-jkt-senopati';
-  }
-  return 'ALL';
+  // Strict single-branch lock fallback for non-Owner / non-Finance staff
+  return 'store-jkt-senopati';
 }
 
 export function isSessionBranchScoped(session?: StaffShiftSession | null): boolean {
   if (!session) return false;
-  if (isOwnerRoleCode(session.roleCode)) return false;
-  const raw = session.branchId || session.assignedBranchId || session.storeId;
-  if (raw && raw !== 'ALL' && raw !== 'CONSOLIDATED') {
-    return true;
-  }
-  if (session.isBranchScoped === true) return true;
-  // For 14-division system users explicitly assigned to ALL (e.g. WAREHOUSE_HEAD), do not force single-branch lock
-  if (session.roleCode && (raw === 'ALL' || raw === 'CONSOLIDATED')) {
-    return false;
-  }
-  return isBranchScopedRole(session.userRole);
+  if (canSelectAllOutlets(session)) return false;
+  // All non-Owner & non-Finance roles are strictly locked to their single branch_id
+  return true;
 }
 
 const ROLE_ALLOWED_TABS: Record<CanonicalEnterpriseRole, AdminDashboardTab[]> = {
@@ -764,6 +831,7 @@ const ROLE_ALLOWED_TABS: Record<CanonicalEnterpriseRole, AdminDashboardTab[]> = 
     'approvals',
     'reports',
     'settings',
+    'system_settings',
     'accounting',
     'rbac',
     'audit',
@@ -842,6 +910,8 @@ export function isModulePermissionTabAllowed(
       return mp.fraudRadar?.view === true;
     case 'settings':
       return mp.settings?.view === true;
+    case 'system_settings':
+      return isOwnerRoleCode(roleCode);
     case 'rbac':
     case 'openapi':
     case 'erd':

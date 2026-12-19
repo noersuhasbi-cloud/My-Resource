@@ -248,6 +248,13 @@ import type {
   CompanyProfile,
   CompanyPublicBranding,
   IndonesiaTimezone,
+  ActiveModuleFlagKey,
+  ActiveModulesFlags,
+  ColdStorageMode,
+  SystemBusinessRules,
+  RbacSixRoleKey,
+  RbacSixRoleMatrixRow,
+  SystemSettingsSnapshot,
 } from './src/types/index.ts';
 import {
   DEFAULT_MARKDOWN_CONFIG,
@@ -428,6 +435,178 @@ function getPrimaryCompanyBranding(): CompanyPublicBranding | null {
   };
 }
 
+const DEFAULT_ACTIVE_MODULES: ActiveModulesFlags = {
+  inventoryFefo: true,
+  wasteShrinkage: true,
+  purchasing: true,
+  posKasir: true,
+  akuntansiCoa: true,
+  crm: true,
+  fleetLogistik: true,
+  iotColdChain: false,
+};
+
+const DEFAULT_BUSINESS_RULES: SystemBusinessRules = {
+  allow_negative_stock: false,
+  pos_blind_close: true,
+};
+
+const DEFAULT_RBAC_SIX_ROLE_MATRIX: RbacSixRoleMatrixRow[] = [
+  {
+    roleKey: 'owner_super_admin',
+    label: 'Owner / Super Admin',
+    branchLocked: false,
+    canViewExecutiveTicker: true,
+    canSelectAllOutlets: true,
+    modules: {
+      inventoryFefo: true,
+      wasteShrinkage: true,
+      purchasing: true,
+      posKasir: true,
+      akuntansiCoa: true,
+      crm: true,
+      fleetLogistik: true,
+    },
+  },
+  {
+    roleKey: 'finance',
+    label: 'Finance',
+    branchLocked: false,
+    canViewExecutiveTicker: true,
+    canSelectAllOutlets: true,
+    modules: {
+      inventoryFefo: false,
+      wasteShrinkage: false,
+      purchasing: true,
+      posKasir: false,
+      akuntansiCoa: true,
+      crm: true,
+      fleetLogistik: false,
+    },
+  },
+  {
+    roleKey: 'kepala_cabang',
+    label: 'Kepala Cabang',
+    branchLocked: true,
+    canViewExecutiveTicker: false,
+    canSelectAllOutlets: false,
+    modules: {
+      inventoryFefo: true,
+      wasteShrinkage: true,
+      purchasing: true,
+      posKasir: true,
+      akuntansiCoa: false,
+      crm: true,
+      fleetLogistik: true,
+    },
+  },
+  {
+    roleKey: 'purchasing',
+    label: 'Purchasing',
+    branchLocked: true,
+    canViewExecutiveTicker: false,
+    canSelectAllOutlets: false,
+    modules: {
+      inventoryFefo: true,
+      wasteShrinkage: false,
+      purchasing: true,
+      posKasir: false,
+      akuntansiCoa: false,
+      crm: false,
+      fleetLogistik: false,
+    },
+  },
+  {
+    roleKey: 'gudang',
+    label: 'Gudang',
+    branchLocked: true,
+    canViewExecutiveTicker: false,
+    canSelectAllOutlets: false,
+    modules: {
+      inventoryFefo: true,
+      wasteShrinkage: true,
+      purchasing: true,
+      posKasir: false,
+      akuntansiCoa: false,
+      crm: false,
+      fleetLogistik: true,
+    },
+  },
+  {
+    roleKey: 'kasir',
+    label: 'Kasir',
+    branchLocked: true,
+    canViewExecutiveTicker: false,
+    canSelectAllOutlets: false,
+    modules: {
+      inventoryFefo: false,
+      wasteShrinkage: false,
+      purchasing: false,
+      posKasir: true,
+      akuntansiCoa: false,
+      crm: false,
+      fleetLogistik: false,
+    },
+  },
+];
+
+function mergeActiveModules(raw?: Partial<ActiveModulesFlags> | null): ActiveModulesFlags {
+  return {
+    inventoryFefo: raw?.inventoryFefo !== undefined ? Boolean(raw.inventoryFefo) : DEFAULT_ACTIVE_MODULES.inventoryFefo,
+    wasteShrinkage: raw?.wasteShrinkage !== undefined ? Boolean(raw.wasteShrinkage) : DEFAULT_ACTIVE_MODULES.wasteShrinkage,
+    purchasing: raw?.purchasing !== undefined ? Boolean(raw.purchasing) : DEFAULT_ACTIVE_MODULES.purchasing,
+    posKasir: raw?.posKasir !== undefined ? Boolean(raw.posKasir) : DEFAULT_ACTIVE_MODULES.posKasir,
+    akuntansiCoa: raw?.akuntansiCoa !== undefined ? Boolean(raw.akuntansiCoa) : DEFAULT_ACTIVE_MODULES.akuntansiCoa,
+    crm: raw?.crm !== undefined ? Boolean(raw.crm) : DEFAULT_ACTIVE_MODULES.crm,
+    fleetLogistik: raw?.fleetLogistik !== undefined ? Boolean(raw.fleetLogistik) : DEFAULT_ACTIVE_MODULES.fleetLogistik,
+    iotColdChain: raw?.iotColdChain !== undefined ? Boolean(raw.iotColdChain) : DEFAULT_ACTIVE_MODULES.iotColdChain,
+  };
+}
+
+function mergeBusinessRules(raw?: Partial<SystemBusinessRules> | null): SystemBusinessRules {
+  return {
+    allow_negative_stock:
+      raw?.allow_negative_stock !== undefined
+        ? Boolean(raw.allow_negative_stock)
+        : DEFAULT_BUSINESS_RULES.allow_negative_stock,
+    pos_blind_close:
+      raw?.pos_blind_close !== undefined
+        ? Boolean(raw.pos_blind_close)
+        : DEFAULT_BUSINESS_RULES.pos_blind_close,
+  };
+}
+
+function mergeRbacSixRoleMatrix(raw?: RbacSixRoleMatrixRow[] | null): RbacSixRoleMatrixRow[] {
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return JSON.parse(JSON.stringify(DEFAULT_RBAC_SIX_ROLE_MATRIX));
+  }
+  return DEFAULT_RBAC_SIX_ROLE_MATRIX.map((defRow) => {
+    const incoming = raw.find((r) => r && r.roleKey === defRow.roleKey);
+    if (!incoming) return JSON.parse(JSON.stringify(defRow));
+    const isOwner = defRow.roleKey === 'owner_super_admin';
+    const isOwnerOrFinance = isOwner || defRow.roleKey === 'finance';
+    return {
+      roleKey: defRow.roleKey,
+      label: defRow.label,
+      // Strictly enforce single-branch lock and hide Executive Ticker / All Outlets for non-Owner & non-Finance
+      branchLocked: isOwnerOrFinance ? false : true,
+      canViewExecutiveTicker: isOwnerOrFinance,
+      canSelectAllOutlets: isOwnerOrFinance,
+      modules: isOwner
+        ? { ...defRow.modules }
+        : {
+            inventoryFefo: Boolean(incoming.modules?.inventoryFefo),
+            wasteShrinkage: Boolean(incoming.modules?.wasteShrinkage),
+            purchasing: Boolean(incoming.modules?.purchasing),
+            posKasir: Boolean(incoming.modules?.posKasir),
+            akuntansiCoa: Boolean(incoming.modules?.akuntansiCoa),
+            crm: Boolean(incoming.modules?.crm),
+            fleetLogistik: Boolean(incoming.modules?.fleetLogistik),
+          },
+    };
+  });
+}
+
 function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpConfigurationSettings {
   const base = INITIAL_ERP_SETTINGS;
   const src = raw || {};
@@ -438,6 +617,11 @@ function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpCo
     src.enableB2BFeatures !== undefined
       ? Boolean(src.enableB2BFeatures)
       : src.enableB2BAndStorefrontPortal === true;
+  const activeModules = mergeActiveModules(src.activeModules);
+  const coldStorageMode: ColdStorageMode =
+    src.coldStorageMode === 'iot_sensor' ? 'iot_sensor' : 'manual_log';
+  const businessRules = mergeBusinessRules(src.businessRules);
+  const rbacSixRoleMatrix = mergeRbacSixRoleMatrix(src.rbacSixRoleMatrix);
   return {
     ...base,
     ...src,
@@ -446,6 +630,10 @@ function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpCo
     maxAllowedUsers: Number.isFinite(rawMaxUsers) ? Math.max(1, Math.min(500, Math.round(rawMaxUsers))) : (base.maxAllowedUsers ?? 25),
     enableB2BAndStorefrontPortal: portalFlag,
     enableB2BFeatures: portalFlag,
+    activeModules,
+    coldStorageMode,
+    businessRules,
+    rbacSixRoleMatrix,
     ojolChannelRates: {
       grabMart: { ...base.ojolChannelRates.grabMart, ...(src.ojolChannelRates?.grabMart || {}) },
       goMart: { ...base.ojolChannelRates.goMart, ...(src.ojolChannelRates?.goMart || {}) },
@@ -456,6 +644,80 @@ function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpCo
 
 function getErpSettings(): ErpConfigurationSettings {
   return mergeErpSettings(enterpriseSettings?.erpSettings);
+}
+
+function getActiveModulesFlags(): ActiveModulesFlags {
+  return mergeActiveModules(getErpSettings().activeModules);
+}
+
+function getBusinessRules(): SystemBusinessRules {
+  return mergeBusinessRules(getErpSettings().businessRules);
+}
+
+function resolveFeatureFlagForApiPath(urlPath: string): ActiveModuleFlagKey | null {
+  if (
+    urlPath.startsWith('/admin/system-settings') ||
+    urlPath.startsWith('/admin/settings') ||
+    urlPath.startsWith('/admin/auth') ||
+    urlPath.startsWith('/auth/') ||
+    urlPath.startsWith('/admin/notifications') ||
+    urlPath.startsWith('/admin/store-status') ||
+    urlPath.startsWith('/admin/store-outlets') ||
+    urlPath.startsWith('/admin/system/')
+  ) {
+    return null;
+  }
+  if (urlPath.startsWith('/admin/climate-thresholds') || urlPath.startsWith('/admin/cold-chain')) {
+    return 'iotColdChain';
+  }
+  if (
+    urlPath.startsWith('/admin/waste') ||
+    urlPath.startsWith('/admin/natural-shrinkage') ||
+    urlPath.startsWith('/admin/vendor-credit-notes')
+  ) {
+    return 'wasteShrinkage';
+  }
+  if (
+    urlPath.startsWith('/admin/purchase-requests') ||
+    urlPath.startsWith('/admin/purchase-orders') ||
+    urlPath.startsWith('/admin/goods-receipts') ||
+    urlPath.startsWith('/admin/replenishment') ||
+    urlPath.startsWith('/admin/vendor-scorecards')
+  ) {
+    return 'purchasing';
+  }
+  if (urlPath.startsWith('/pos/') || urlPath.startsWith('/admin/pos/')) {
+    return 'posKasir';
+  }
+  if (
+    urlPath.startsWith('/admin/accounting') ||
+    urlPath.startsWith('/admin/vendor-bills') ||
+    urlPath.startsWith('/admin/compliance/coretax')
+  ) {
+    return 'akuntansiCoa';
+  }
+  if (urlPath.startsWith('/admin/crm')) {
+    return 'crm';
+  }
+  if (
+    urlPath.startsWith('/admin/logistics') ||
+    urlPath.startsWith('/admin/shipments') ||
+    urlPath.startsWith('/admin/delivery-orders') ||
+    urlPath.startsWith('/admin/surat-jalan') ||
+    urlPath.startsWith('/admin/fleet')
+  ) {
+    return 'fleetLogistik';
+  }
+  if (
+    urlPath.startsWith('/admin/fefo') ||
+    urlPath.startsWith('/admin/batches') ||
+    urlPath.startsWith('/admin/picker') ||
+    urlPath.startsWith('/admin/qc') ||
+    urlPath.startsWith('/admin/stock-transfers')
+  ) {
+    return 'inventoryFefo';
+  }
+  return null;
 }
 
 function checkAccountingPeriodLock(dateInput?: string): {
@@ -3487,23 +3749,27 @@ let consumableIssuancesList: ConsumableIssuanceRecord[] = [];
 
 let coaMappingConfig: CoaMappingConfig = {
   posRevenueAccountCode: '4010',
-  posRevenueAccountName: 'Grocery Sales Revenue - Retail Storefront',
+  posRevenueAccountName: 'Pendapatan Penjualan Ritel',
   inventoryAssetAccountCode: '1040',
-  inventoryAssetAccountName: 'Merchandise Inventory Asset',
-  shrinkageExpenseAccountCode: '5030',
-  shrinkageExpenseAccountName: 'Waste, Spoilage & Shrinkage Expense',
+  inventoryAssetAccountName: 'Persediaan Barang Dagangan',
+  shrinkageExpenseAccountCode: '6030',
+  shrinkageExpenseAccountName: 'Beban Susut & Waste Persediaan',
   cogsAccountCode: '5010',
-  cogsAccountName: 'Cost of Goods Sold (COGS) - FIFO / WAC',
+  cogsAccountName: 'Harga Pokok Penjualan (HPP)',
   cashClearingAccountCode: '1010',
-  cashClearingAccountName: 'Cash & Register Drawer Clearing',
+  cashClearingAccountName: 'Kas Toko & Laci Kasir',
   qrisClearingAccountCode: '1030',
-  qrisClearingAccountName: 'QRIS Settlement Receivable (ASPI Clearing)',
+  qrisClearingAccountName: 'Piutang Penyelesaian QRIS',
   edcClearingAccountCode: '1020',
-  edcClearingAccountName: 'Bank BCA Operational Clearing (EDC Card)',
+  edcClearingAccountName: 'Rekening Bank Operasional (EDC)',
   taxPayableAccountCode: '2020',
-  taxPayableAccountName: 'Value-Added Tax (PPN) Output Payable',
+  taxPayableAccountName: 'Utang PPN Keluaran',
+  cashShortAccountCode: '6090',
+  cashShortAccountName: 'Beban Selisih Kas Kurang',
+  cashOverAccountCode: '4090',
+  cashOverAccountName: 'Pendapatan Selisih Kas Lebih',
   updatedAt: new Date().toISOString(),
-  updatedBy: 'Siti Rahmawati',
+  updatedBy: 'Super Admin',
 };
 
 let posCheckoutConfig: PosCheckoutConfig = {
@@ -6030,11 +6296,17 @@ function evaluateSystemUserModulePermission(
     ((urlPath === '/admin/settings/users' || urlPath.startsWith('/admin/settings/users/')) && method !== 'GET') ||
     ((urlPath === '/admin/settings/outlets' || urlPath.startsWith('/admin/settings/outlets/')) && method !== 'GET') ||
     (urlPath.startsWith('/admin/settings/coa-account') && method === 'DELETE') ||
-    (urlPath === '/admin/compliance/sku-tax-rules' && method === 'PUT')
+    (urlPath === '/admin/compliance/sku-tax-rules' && method === 'PUT') ||
+    (urlPath === '/admin/system-settings' && method !== 'GET')
   ) {
     return deny('settings', 'approve');
   }
-  if ((urlPath === '/admin/settings/trial-governance' || urlPath === '/admin/settings/governance') && isRead) {
+  if (
+    (urlPath === '/admin/settings/trial-governance' ||
+      urlPath === '/admin/settings/governance' ||
+      urlPath === '/admin/system-settings') &&
+    isRead
+  ) {
     return { allowed: true };
   }
   if (urlPath === '/admin/settings/import-export-diagnostics') {
@@ -9297,7 +9569,21 @@ async function startServer() {
         return res.status(403).json({
           success: false,
           code: 'B2B_MODULE_DISABLED',
-          error: 'B2B & Wholesale Portal is currently disabled in Enterprise Configuration (enableB2BFeatures = false).',
+          error: 'Portal B2B saat ini dinonaktifkan pada pengaturan sistem.',
+        });
+      }
+    }
+
+    // Modular Active Modules (Feature Flags) Route Guard
+    const requiredFeatureFlag = resolveFeatureFlagForApiPath(urlPath);
+    if (requiredFeatureFlag) {
+      const activeFlags = getActiveModulesFlags();
+      if (activeFlags[requiredFeatureFlag] === false) {
+        return res.status(403).json({
+          success: false,
+          code: 'MODULE_DISABLED',
+          moduleFlag: requiredFeatureFlag,
+          error: `Modul '${requiredFeatureFlag}' sedang dinonaktifkan oleh Super Admin di Pengaturan Sistem.`,
         });
       }
     }
@@ -11636,18 +11922,40 @@ async function startServer() {
       return res.status(404).json({ error: 'SKU not found' });
     }
 
-    const previousStock = item.currentStock;
-    item.currentStock = Math.max(0, item.currentStock + Number(adjustmentQty));
+    const previousStock = Number(item.currentStock) || 0;
+    const adjQtyNum = Number(adjustmentQty);
+    if (!Number.isFinite(adjQtyNum)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_ADJUSTMENT_QTY',
+        error: 'Jumlah penyesuaian stok tidak valid.',
+      });
+    }
+    const rules = getBusinessRules();
+    if (!rules.allow_negative_stock && previousStock + adjQtyNum < 0) {
+      return res.status(422).json({
+        success: false,
+        code: 'NEGATIVE_STOCK_BLOCKED',
+        error: `Stok negatif tidak diizinkan untuk ${item.productName} (stok saat ini ${previousStock}, penyesuaian ${adjQtyNum}).`,
+      });
+    }
+    item.currentStock = rules.allow_negative_stock
+      ? Number((item.currentStock + adjQtyNum).toFixed(2))
+      : Math.max(0, Number((item.currentStock + adjQtyNum).toFixed(2)));
     const delta = item.currentStock - previousStock;
     const costDelta = Math.abs(delta) * item.unitCost;
 
     // Also update multi-tier item & tracked batches if present
     const tier = storeInventoryTiers.find((t) => t.sku === sku && t.storeId === storeId);
     if (tier) {
-      tier.physicalStock = Math.max(0, tier.physicalStock + Number(adjustmentQty));
-      tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
-      tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-      tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
+      tier.physicalStock = rules.allow_negative_stock
+        ? Number((tier.physicalStock + adjQtyNum).toFixed(2))
+        : Math.max(0, Number((tier.physicalStock + adjQtyNum).toFixed(2)));
+      tier.reservedStock = Math.min(tier.reservedStock, Math.max(0, tier.physicalStock));
+      tier.availableStock = rules.allow_negative_stock
+        ? Number((tier.physicalStock - tier.reservedStock).toFixed(2))
+        : Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
+      tier.totalValuation = Math.round(Math.max(0, tier.physicalStock) * tier.unitCost);
     }
     if (delta !== 0) {
       syncBatchesForStockVariance(sku, storeId, delta, item.unitCost);
@@ -12150,10 +12458,14 @@ async function startServer() {
       gleId1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
       const gleId2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
       journalEntryIds.push(gleId1, gleId2);
-      const debitCode = isNaturalMoistureReason ? '5020' : '6030';
+      const shrinkCode = coaMappingConfig.shrinkageExpenseAccountCode || '6030';
+      const shrinkName = coaMappingConfig.shrinkageExpenseAccountName || 'Beban Susut & Waste Persediaan';
+      const invCode = coaMappingConfig.inventoryAssetAccountCode || '1040';
+      const invName = coaMappingConfig.inventoryAssetAccountName || 'Persediaan Barang Dagang';
+      const debitCode = isNaturalMoistureReason ? '5020' : shrinkCode;
       const debitName = isNaturalMoistureReason
         ? 'Natural Commodity Shrinkage (COGS)'
-        : 'Inventory Shrinkage & Spoilage Expense';
+        : shrinkName;
 
       commitBalancedGlBatch(
         [
@@ -12170,22 +12482,22 @@ async function startServer() {
             referenceType: 'WASTE_SHRINKAGE',
             referenceId: wasteId,
             description: isNaturalMoistureReason
-              ? `Susut Timbang Alami (<= ${capPercent}% tolerance): ${immediateQty} units ${item.productName} (${shrinkagePercent}% vs lot ${refBasisQty})`
-              : `Shrinkage write-off: ${immediateQty} units of ${item.productName} (${reason.replace(/_/g, ' ')})`,
+              ? `Susut timbang alami (<= ${capPercent}% batas toleransi): ${immediateQty} unit ${item.productName} (${shrinkagePercent}% dari lot ${refBasisQty})`
+              : `Pencatatan waste/susut: ${immediateQty} unit ${item.productName} (${reason.replace(/_/g, ' ')})`,
           },
           {
             id: gleId2,
             timestamp,
             storeId,
             storeName,
-            accountCode: '1040',
-            accountName: 'Merchandise Inventory Asset',
+            accountCode: invCode,
+            accountName: invName,
             category: 'Asset',
             debit: 0,
             credit: immediateCost,
             referenceType: 'WASTE_SHRINKAGE',
             referenceId: wasteId,
-            description: `Inventory reduction for ${isNaturalMoistureReason ? 'natural moisture loss' : 'waste loss'} #${wasteId}`,
+            description: `Pengurangan persediaan untuk ${isNaturalMoistureReason ? 'susut timbang alami' : 'waste'} #${wasteId}`,
           },
         ],
         true
@@ -12201,7 +12513,7 @@ async function startServer() {
         id: approvalRequestId,
         module: 'stock_adjustment',
         documentId: docId,
-        documentTitle: `Excess Natural Moisture Shrinkage (${shrinkagePercent}% > ${capPercent}%): ${item.productName}`,
+        documentTitle: `Kelebihan Susut Timbang (${shrinkagePercent}% > ${capPercent}%): ${item.productName}`,
         requestedBy: reportedBy || actorName,
         requestedAt: timestamp,
         amountIDR: excessCost,
@@ -12215,15 +12527,15 @@ async function startServer() {
           sku,
           productName: item.productName,
           quantity: -excessQty,
-          reason: `Susut timbang ${shrinkagePercent}% exceeds ${capPercent}% cap (${excessQty} excess units -> COA #6030 upon approval)`,
+          reason: `Susut timbang ${shrinkagePercent}% melebihi batas ${capPercent}% (${excessQty} unit perlu persetujuan manajer)`,
         },
       });
       emitEnterpriseNotification({
         dedupeKey: `APR_QUEUE:${approvalRequestId}`,
         category: 'INVENTORY',
         severity: 'WARNING',
-        title: `Excess Moisture Shrinkage Routed (${item.sku})`,
-        message: `${item.productName} logged ${shrinkagePercent}% loss (exceeds ${capPercent}% cap). Excess ${excessQty} units (Rp ${excessCost.toLocaleString('id-ID')}) pending Approval Matrix -> COA #6030.`,
+        title: `Kelebihan Susut Timbang (${item.sku})`,
+        message: `${item.productName} mencatat susut ${shrinkagePercent}% (batas ${capPercent}%). Selisih ${excessQty} unit (Rp ${excessCost.toLocaleString('id-ID')}) menunggu persetujuan.`,
         metadataLabel: `${wasteId} • ${shrinkagePercent}%`,
         targetTab: 'approvals',
       });
@@ -12248,7 +12560,7 @@ async function startServer() {
       reportedAt: timestamp,
       glEntryId: gleId1 || undefined,
       notes: isNaturalMoistureReason
-        ? `${notes ? `${notes} | ` : ''}Susut timbang ${shrinkagePercent}% (Cap ${capPercent}%)${approvalRequestId ? ` — Excess ${excessQty} units queued (${approvalRequestId})` : ' — Within tolerance (COA #5020)'}`
+        ? `${notes ? `${notes} | ` : ''}Susut timbang ${shrinkagePercent}% (Batas ${capPercent}%)${approvalRequestId ? ` — Selisih ${excessQty} unit menunggu persetujuan (${approvalRequestId})` : ' — Dalam batas toleransi'}`
         : notes,
     };
 
@@ -12259,9 +12571,9 @@ async function startServer() {
       success: true,
       message: isNaturalMoistureReason
         ? isWithinMoistureCap
-          ? `Natural moisture shrinkage (${shrinkagePercent}% <= ${capPercent}%) posted cleanly to COA #5020 / #1040.`
-          : `Within-cap (${capPercent}%) posted to COA #5020; excess ${excessQty} units (${shrinkagePercent}%) routed to Approval Matrix (${approvalRequestId}) -> COA #6030.`
-        : 'Waste logged, inventory deducted, and shrinkage GL journal accrued.',
+          ? `Susut timbang (${shrinkagePercent}% <= ${capPercent}%) berhasil dicatat dan stok diperbarui.`
+          : `Batas toleransi (${capPercent}%) dicatat otomatis; selisih ${excessQty} unit (${shrinkagePercent}%) dikirim ke Persetujuan (${approvalRequestId}).`
+        : 'Waste berhasil dicatat, stok dikurangi, dan jurnal penyesuaian diproses otomatis.',
       wasteRecord: newRecord,
       journalEntryIds,
       withinTolerance: isNaturalMoistureReason ? isWithinMoistureCap : undefined,
@@ -18137,6 +18449,32 @@ async function startServer() {
     const transactionId = `TXN-POS-2026-${(auditTrail.length + 1).toString().padStart(4, '0')}`;
     const orderId = `GCM-POS-${Date.now().toString().slice(-6)}`;
 
+    // Business Rule: Block checkout if allow_negative_stock === false and branch stock is insufficient
+    const activeBusinessRules = getBusinessRules();
+    if (!activeBusinessRules.allow_negative_stock) {
+      for (const line of prePricedLines) {
+        const deductionSku = line.baseLookupSku || line.rawItem.sku;
+        const tier = storeInventoryTiers.find(
+          (t) => t.sku === deductionSku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
+        );
+        const availableQty = tier
+          ? Number(tier.physicalStock ?? tier.availableStock ?? 0)
+          : line.inv
+          ? Number(line.inv.currentStock ?? 0)
+          : null;
+        if (availableQty !== null && line.qty > availableQty) {
+          return res.status(422).json({
+            success: false,
+            code: 'INSUFFICIENT_STOCK',
+            sku: deductionSku,
+            availableQty,
+            requestedQty: line.qty,
+            error: `Transaksi ditolak: Stok '${line.name}' tidak mencukupi (tersedia ${availableQty}, diminta ${line.qty}).`,
+          });
+        }
+      }
+    }
+
     // 1. Real-time Inventory & FEFO Batch Deduction
     let totalCogsCost = 0;
     let totalOwnedCogsCost = 0;
@@ -18156,16 +18494,19 @@ async function startServer() {
         (t) => t.sku === deductionSku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
       );
       if (tier) {
-        tier.physicalStock = Math.max(0, Number((tier.physicalStock - qty).toFixed(2)));
-        tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
-        tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-        tier.totalValuation = isConsignmentLine ? 0 : Math.round(tier.physicalStock * tier.unitCost);
+        const nextPhys = Number((tier.physicalStock - qty).toFixed(2));
+        tier.physicalStock = activeBusinessRules.allow_negative_stock ? nextPhys : Math.max(0, nextPhys);
+        tier.reservedStock = Math.min(tier.reservedStock, Math.max(0, tier.physicalStock));
+        const nextAvail = Number((tier.physicalStock - tier.reservedStock).toFixed(2));
+        tier.availableStock = activeBusinessRules.allow_negative_stock ? nextAvail : Math.max(0, nextAvail);
+        tier.totalValuation = isConsignmentLine ? 0 : Math.round(Math.max(0, tier.physicalStock) * tier.unitCost);
         tier.updatedAt = timestamp;
       }
 
       // B. Global Inventory List
       if (inv) {
-        inv.currentStock = Math.max(0, Number((inv.currentStock - qty).toFixed(2)));
+        const nextStock = Number((inv.currentStock - qty).toFixed(2));
+        inv.currentStock = activeBusinessRules.allow_negative_stock ? nextStock : Math.max(0, nextStock);
       }
 
       // C. Specific Batch Deduction for Temporary Dynamic Discount SKU, or Strategy-Aware FEFO/FIFO Deduction
@@ -20503,12 +20844,163 @@ async function startServer() {
     });
   });
 
-  // --- 2. COA MAPPING & POS CHECKOUT CONFIG ---
+  // --- 2. SYSTEM SETTINGS (SUPER ADMIN ONLY) & COA MAPPING ---
+  app.get('/api/admin/system-settings', (req: Request, res: Response) => {
+    const erp = getErpSettings();
+    const isSuperAdmin = isCallerSuperAdminForUserMgmt(req);
+    const snapshot: SystemSettingsSnapshot = {
+      activeModules: mergeActiveModules(erp.activeModules),
+      coldStorageMode: erp.coldStorageMode === 'iot_sensor' ? 'iot_sensor' : 'manual_log',
+      businessRules: mergeBusinessRules(erp.businessRules),
+      rbacMatrix: mergeRbacSixRoleMatrix(erp.rbacSixRoleMatrix),
+      coaMapping: isSuperAdmin
+        ? {
+            ...coaMappingConfig,
+            cashShortAccountCode: coaMappingConfig.cashShortAccountCode || '6090',
+            cashShortAccountName: coaMappingConfig.cashShortAccountName || 'Beban Selisih Kas Kurang',
+            cashOverAccountCode: coaMappingConfig.cashOverAccountCode || '4090',
+            cashOverAccountName: coaMappingConfig.cashOverAccountName || 'Pendapatan Selisih Kas Lebih',
+          }
+        : ({} as CoaMappingConfig),
+      weightTolerances: weightToleranceConfigs,
+      updatedAt: erp.updatedAt,
+      updatedBy: erp.updatedBy,
+    };
+    res.json({ success: true, settings: snapshot, isSuperAdmin });
+  });
+
+  app.put('/api/admin/system-settings', (req: Request, res: Response) => {
+    if (!isCallerSuperAdminForUserMgmt(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Pengaturan Sistem hanya dapat diubah oleh Super Admin.',
+      });
+    }
+
+    const body = (req.body || {}) as Partial<SystemSettingsSnapshot>;
+    const currentErp = getErpSettings();
+    const nextActiveModules = body.activeModules
+      ? mergeActiveModules(body.activeModules)
+      : mergeActiveModules(currentErp.activeModules);
+    const wasIotOn = Boolean(currentErp.activeModules?.iotColdChain);
+    const nextColdStorageMode: ColdStorageMode =
+      !wasIotOn && nextActiveModules.iotColdChain && !body.coldStorageMode
+        ? 'manual_log'
+        : body.coldStorageMode === 'iot_sensor'
+        ? 'iot_sensor'
+        : body.coldStorageMode === 'manual_log'
+        ? 'manual_log'
+        : currentErp.coldStorageMode || 'manual_log';
+    const nextBusinessRules = body.businessRules
+      ? mergeBusinessRules(body.businessRules)
+      : mergeBusinessRules(currentErp.businessRules);
+    const nextRbacMatrix = body.rbacMatrix
+      ? mergeRbacSixRoleMatrix(body.rbacMatrix)
+      : mergeRbacSixRoleMatrix(currentErp.rbacSixRoleMatrix);
+
+    const nowIso = new Date().toISOString();
+    const operatorName = getEffectiveOperatorName(req);
+
+    // Update COA Mapping if provided
+    if (body.coaMapping && typeof body.coaMapping === 'object') {
+      const resolveCoaName = (code?: string, fallback?: string) => {
+        const clean = String(code || '').trim();
+        const found = chartOfAccounts.find((c) => c.accountCode === clean);
+        return found ? found.accountName : fallback || clean;
+      };
+      const invCode = String(body.coaMapping.inventoryAssetAccountCode || coaMappingConfig.inventoryAssetAccountCode || '1040').trim();
+      const cogsCode = String(body.coaMapping.cogsAccountCode || coaMappingConfig.cogsAccountCode || '5010').trim();
+      const shrinkCode = String(body.coaMapping.shrinkageExpenseAccountCode || coaMappingConfig.shrinkageExpenseAccountCode || '6030').trim();
+      const shortCode = String(body.coaMapping.cashShortAccountCode || coaMappingConfig.cashShortAccountCode || '6090').trim();
+      const overCode = String(body.coaMapping.cashOverAccountCode || coaMappingConfig.cashOverAccountCode || '4090').trim();
+      coaMappingConfig = {
+        ...coaMappingConfig,
+        ...body.coaMapping,
+        inventoryAssetAccountCode: invCode,
+        inventoryAssetAccountName: resolveCoaName(invCode, body.coaMapping.inventoryAssetAccountName || coaMappingConfig.inventoryAssetAccountName),
+        cogsAccountCode: cogsCode,
+        cogsAccountName: resolveCoaName(cogsCode, body.coaMapping.cogsAccountName || coaMappingConfig.cogsAccountName),
+        shrinkageExpenseAccountCode: shrinkCode,
+        shrinkageExpenseAccountName: resolveCoaName(shrinkCode, body.coaMapping.shrinkageExpenseAccountName || coaMappingConfig.shrinkageExpenseAccountName),
+        cashShortAccountCode: shortCode,
+        cashShortAccountName: resolveCoaName(shortCode, body.coaMapping.cashShortAccountName || 'Beban Selisih Kas Kurang'),
+        cashOverAccountCode: overCode,
+        cashOverAccountName: resolveCoaName(overCode, body.coaMapping.cashOverAccountName || 'Pendapatan Selisih Kas Lebih'),
+        updatedAt: nowIso,
+        updatedBy: operatorName,
+      };
+    }
+
+    // Update category shrinkage/moisture tolerances if provided
+    if (Array.isArray(body.weightTolerances)) {
+      body.weightTolerances.forEach((incomingTol) => {
+        if (!incomingTol || !incomingTol.category) return;
+        const pct = Number(incomingTol.maxEvaporationTolerancePercent);
+        if (!Number.isFinite(pct) || pct < 0 || pct > 50) return;
+        const target = weightToleranceConfigs.find((t) => t.category === incomingTol.category);
+        if (target) {
+          target.maxEvaporationTolerancePercent = Number(pct.toFixed(2));
+        }
+      });
+    }
+
+    // Persist on enterpriseSettings.erpSettings
+    const updatedErp: ErpConfigurationSettings = {
+      ...currentErp,
+      activeModules: nextActiveModules,
+      coldStorageMode: nextColdStorageMode,
+      businessRules: nextBusinessRules,
+      rbacSixRoleMatrix: nextRbacMatrix,
+      updatedAt: nowIso,
+      updatedBy: operatorName,
+    };
+    enterpriseSettings = {
+      ...enterpriseSettings,
+      erpSettings: updatedErp,
+    };
+
+    appendAuditTrailLog({
+      req,
+      branchScope: 'CONSOLIDATED',
+      module: 'SECURITY',
+      action: 'SYSTEM_SETTINGS_UPDATED',
+      referenceId: 'SYSTEM_SETTINGS',
+      summary: `Pengaturan Sistem diperbarui oleh ${operatorName} (IoT Cold-Chain=${nextActiveModules.iotColdChain ? 'ON' : 'OFF'}, Stok Negatif=${nextBusinessRules.allow_negative_stock ? 'ON' : 'OFF'}, Blind Close=${nextBusinessRules.pos_blind_close ? 'ON' : 'OFF'}).`,
+    });
+    scheduleStateSave();
+
+    const snapshot: SystemSettingsSnapshot = {
+      activeModules: nextActiveModules,
+      coldStorageMode: nextColdStorageMode,
+      businessRules: nextBusinessRules,
+      rbacMatrix: nextRbacMatrix,
+      coaMapping: coaMappingConfig,
+      weightTolerances: weightToleranceConfigs,
+      updatedAt: nowIso,
+      updatedBy: operatorName,
+    };
+    res.json({
+      success: true,
+      settings: snapshot,
+      enterpriseSettings,
+      message: 'Pengaturan Sistem berhasil disimpan.',
+    });
+  });
+
+  // --- 2B. COA MAPPING & POS CHECKOUT CONFIG ---
   app.get('/api/admin/settings/coa-mapping', (_req: Request, res: Response) => {
     res.json(coaMappingConfig);
   });
 
   app.put('/api/admin/settings/coa-mapping', (req: Request, res: Response) => {
+    if (!isCallerSuperAdminForUserMgmt(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Pemetaan COA hanya dapat diubah oleh Super Admin.',
+      });
+    }
     coaMappingConfig = {
       ...coaMappingConfig,
       ...req.body,
@@ -20521,9 +21013,10 @@ async function startServer() {
       module: 'FINANCE',
       action: 'COA_MAPPING_UPDATED',
       referenceId: 'COA_MAPPING',
-      summary: 'Updated automated General Ledger COA account mapping policy.',
+      summary: 'Pemetaan akun COA diperbarui.',
     });
-    res.json({ success: true, config: coaMappingConfig, message: 'COA mapping updated successfully.' });
+    scheduleStateSave();
+    res.json({ success: true, config: coaMappingConfig, message: 'Pemetaan akun COA berhasil disimpan.' });
   });
 
   app.get('/api/admin/settings/pos-config', (_req: Request, res: Response) => {
@@ -28965,6 +29458,13 @@ async function startServer() {
       const g2 = `GLE-ZRP-${Date.now().toString().slice(-5)}-2`;
       glIds.push(g1, g2);
 
+      const cashShortCode = coaMappingConfig.cashShortAccountCode || '6090';
+      const cashShortName = coaMappingConfig.cashShortAccountName || 'Beban Selisih Kas Kurang';
+      const cashOverCode = coaMappingConfig.cashOverAccountCode || '4090';
+      const cashOverName = coaMappingConfig.cashOverAccountName || 'Pendapatan Selisih Kas Lebih';
+      const cashAssetCode = coaMappingConfig.cashClearingAccountCode || '1010';
+      const cashAssetName = coaMappingConfig.cashClearingAccountName || 'Kas Toko & Laci Kasir';
+
       if (isShort) {
         commitBalancedGlBatch(
           [
@@ -28973,28 +29473,28 @@ async function startServer() {
               timestamp,
               storeId: shift.storeId,
               storeName: shift.storeName,
-              accountCode: '6090',
-              accountName: 'Cash Short Expense',
+              accountCode: cashShortCode,
+              accountName: cashShortName,
               category: 'Expense',
               debit: absVar,
               credit: 0,
               referenceType: 'POS_SHIFT_Z_REPORT',
               referenceId: zReportNumber,
-              description: `Cashier Short Variance (Selisih Kurang) on ${zReportNumber} - ${shift.cashierName}`,
+              description: `Selisih kas kurang pada ${zReportNumber} - ${shift.cashierName}`,
             },
             {
               id: g2,
               timestamp,
               storeId: shift.storeId,
               storeName: shift.storeName,
-              accountCode: '1010',
-              accountName: 'Cash on Hand & Store Registers',
+              accountCode: cashAssetCode,
+              accountName: cashAssetName,
               category: 'Asset',
               debit: 0,
               credit: absVar,
               referenceType: 'POS_SHIFT_Z_REPORT',
               referenceId: zReportNumber,
-              description: `Cash drawer physical balance adjustment on ${zReportNumber}`,
+              description: `Penyesuaian saldo kas fisik pada ${zReportNumber}`,
             },
           ],
           true
@@ -29007,28 +29507,28 @@ async function startServer() {
               timestamp,
               storeId: shift.storeId,
               storeName: shift.storeName,
-              accountCode: '1010',
-              accountName: 'Cash on Hand & Store Registers',
+              accountCode: cashAssetCode,
+              accountName: cashAssetName,
               category: 'Asset',
               debit: absVar,
               credit: 0,
               referenceType: 'POS_SHIFT_Z_REPORT',
               referenceId: zReportNumber,
-              description: `Cash drawer surplus (Selisih Lebih) deposited on ${zReportNumber}`,
+              description: `Surplus kas fisik (selisih lebih) pada ${zReportNumber}`,
             },
             {
               id: g2,
               timestamp,
               storeId: shift.storeId,
               storeName: shift.storeName,
-              accountCode: '4090',
-              accountName: 'Inventory Overstock Adjustment & Other Income',
+              accountCode: cashOverCode,
+              accountName: cashOverName,
               category: 'Revenue',
               debit: 0,
               credit: absVar,
               referenceType: 'POS_SHIFT_Z_REPORT',
               referenceId: zReportNumber,
-              description: `Cash Over Income (Selisih Lebih Kasir) on ${zReportNumber} - ${shift.cashierName}`,
+              description: `Selisih kas lebih pada ${zReportNumber} - ${shift.cashierName}`,
             },
           ],
           true
@@ -29052,13 +29552,13 @@ async function startServer() {
     if (cashVarianceIDR !== 0 || qrisVarianceIDR !== 0 || edcVarianceIDR !== 0) {
       const absCashVar = Math.abs(cashVarianceIDR);
       const signPrefix = cashVarianceIDR < 0 ? '-' : cashVarianceIDR > 0 ? '+' : '';
-      const coaCode = cashVarianceIDR < 0 ? '#6090' : '#4090';
+      const varianceLabel = cashVarianceIDR < 0 ? 'Kas Kurang' : 'Kas Lebih';
       emitEnterpriseNotification({
         dedupeKey: `POS_SHIFT_VAR:${shift.id}`,
         category: 'POS_OPERATIONS',
         severity: absCashVar >= 50000 ? 'CRITICAL' : 'WARNING',
-        title: `POS Shift Variance (${zReportNumber})`,
-        message: `${shift.cashierName} closed ${shift.registerId} at ${shift.storeName} with COA ${coaCode} variance ${signPrefix}Rp ${absCashVar.toLocaleString('id-ID')}.`,
+        title: `Selisih Shift Kasir (${zReportNumber})`,
+        message: `${shift.cashierName} menutup ${shift.registerId} di ${shift.storeName} dengan selisih ${varianceLabel} ${signPrefix}Rp ${absCashVar.toLocaleString('id-ID')}.`,
         metadataLabel: `${zReportNumber} • ${signPrefix}Rp ${absCashVar.toLocaleString('id-ID')}`,
         targetTab: 'pos',
       });

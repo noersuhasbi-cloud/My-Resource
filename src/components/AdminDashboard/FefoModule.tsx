@@ -46,6 +46,7 @@ import {
 import { BatchRecallTraceModal } from './BatchRecallTraceModal';
 import { FefoHeatmapRackVisualizer } from './FefoHeatmapRackVisualizer';
 import { FlashSaleClearanceModal } from './FlashSaleClearanceModal';
+import { InfoTooltip } from '../InfoTooltip';
 
 interface FefoModuleProps {
   theme: 'light' | 'dark';
@@ -220,33 +221,16 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-600 text-white tracking-wide uppercase">
-                FEFO &amp; Markdown Engine
-              </span>
-              <span
-                className={`text-xs ${
-                  isLight ? 'text-slate-500' : 'text-emerald-200/80'
+            <div className="flex items-center gap-2">
+              <h2
+                className={`text-xl sm:text-2xl font-bold tracking-tight ${
+                  isLight ? 'text-slate-900' : 'text-slate-100'
                 }`}
               >
-                First Expired, First Out &bull; Dynamic Shelf-Life Price Reductions
-              </span>
+                Batch &amp; FEFO
+              </h2>
+              <InfoTooltip text="Memantau masa kedaluwarsa batch dan menerapkan diskon otomatis untuk barang mendekati batas jual." />
             </div>
-            <h2
-              className={`text-xl sm:text-2xl font-bold tracking-tight ${
-                isLight ? 'text-slate-900' : 'text-slate-100'
-              }`}
-            >
-              Batch Control &amp; Dynamic Markdown Pricing
-            </h2>
-            <p
-              className={`text-xs sm:text-sm mt-1 max-w-2xl ${
-                isLight ? 'text-slate-600' : 'text-slate-300'
-              }`}
-            >
-              Automated multi-lot FIFO/FEFO stock exhaustion paired with real-time dynamic markdowns
-              for batches within 24-48h of expiration, recovering revenue before organic spoilage.
-            </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -254,10 +238,10 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               <button
                 onClick={handleApplyAllMarkdowns}
                 disabled={isPushingMarkdown || markdownCandidates.length === 0}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white shadow-xs transition-all cursor-pointer"
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] disabled:opacity-50 text-white shadow-xs transition-all cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
-                {isPushingMarkdown ? 'Syncing...' : `Push Markdowns to POS (${markdownCandidates.length})`}
+                {isPushingMarkdown ? 'Menyimpan...' : `Terapkan Diskon ke POS (${markdownCandidates.length})`}
               </button>
             )}
             <button
@@ -269,25 +253,25 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              Refresh Batches
+              Muat Ulang
             </button>
           </div>
         </div>
 
         {/* View Switcher Tabs */}
-        <div className="flex items-center gap-2 mt-5 pt-4 border-t border-gray-200/80 dark:border-emerald-800/50 flex-wrap">
+        <div className="flex items-center gap-2 mt-4 pt-4 border-t border-gray-200/80 dark:border-emerald-800/50 flex-wrap">
           <button
             onClick={() => setActiveTab('batches')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
               activeTab === 'batches'
-                ? 'bg-emerald-700 text-white shadow-xs'
+                ? 'bg-[#0F4C3A] text-white shadow-xs'
                 : isLight
                 ? 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
                 : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
             }`}
           >
             <Boxes className="w-3.5 h-3.5" />
-            FEFO Batches &amp; Allocation Simulator ({batches.length})
+            Daftar Batch FEFO ({batches.length})
           </button>
 
           <button

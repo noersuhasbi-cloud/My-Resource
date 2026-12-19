@@ -488,7 +488,7 @@ export const SkuImportModal: React.FC<SkuImportModalProps> = ({
               className="rounded border-slate-300 text-[#0F4C3A] focus:ring-[#0F4C3A]"
             />
             <span className={textTitle}>
-              Post Opening Inventory Balance GL Journal (DR 1040 Merchandise Inventory / CR 3010 Opening Equity)
+              Catat Saldo Awal Persediaan ke Pembukuan Otomatis
             </span>
           </label>
           {canViewValuation && validRows.length > 0 && (

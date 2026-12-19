@@ -9,6 +9,7 @@ import type {
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
+import { InfoTooltip } from '../InfoTooltip';
 import {
   organizePickListByZone,
   detectCrossContaminationRisks,
@@ -323,21 +324,12 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0F4C3A] text-white tracking-wide uppercase">
-                Fulfillment Terminal
-              </span>
-              <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-300'}`}>
-                Aisle-Optimized Barcode &amp; Catch-Weight Operations
-              </span>
+            <div className="flex items-center gap-2">
+              <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                Picking &amp; Penyiapan Pesanan
+              </h2>
+              <InfoTooltip text="Alur ambil barang per zona dengan verifikasi barcode, timbangan digital, dan substitusi item." />
             </div>
-            <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-              In-Store Fulfillment &amp; Quick Substitution
-            </h2>
-            <p className={`text-xs sm:text-sm mt-1 max-w-2xl ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              High-velocity picking workflow with EAN-13 barcode verification, digital catch-weight scales,
-              and real-time customer WhatsApp substitution prompts with FIFO batch reconciliation.
-            </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -351,13 +343,13 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              Refresh Queue
+              Muat Ulang Antrean
             </button>
           </div>
         </div>
 
-        {/* View Switcher Tabs (Module 2 Integration) */}
-        <div className="flex items-center gap-2 mt-5 pt-4 border-t border-gray-200/80 dark:border-emerald-800/50 flex-wrap">
+        {/* View Switcher Tabs */}
+        <div className="flex items-center gap-2 mt-4 pt-4 border-t border-gray-200/80 dark:border-emerald-800/50 flex-wrap">
           <button
             onClick={() => setActiveView('queue')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
@@ -369,7 +361,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
             }`}
           >
             <Scan className="w-3.5 h-3.5" />
-            Active Picking Orders &amp; Scales ({orders.length})
+            Antrean Picking &amp; Timbangan ({orders.length})
           </button>
 
           <button
@@ -383,7 +375,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
             }`}
           >
             <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
-            Module 2: Real-Time Substitution &amp; Buyer Prompts ({substitutionPrompts.length})
+            Substitusi &amp; Konfirmasi Pembeli ({substitutionPrompts.length})
           </button>
         </div>
       </div>
@@ -1127,8 +1119,8 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                   <Sparkles className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base">Module 2: Quick Substitution</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Real-Time Buyer WhatsApp / Push Notification</p>
+                  <h3 className="font-bold text-base">Substitusi Cepat Item</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Kirim konfirmasi penggantian barang ke pembeli</p>
                 </div>
               </div>
               <button onClick={() => setSubItem(null)} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">

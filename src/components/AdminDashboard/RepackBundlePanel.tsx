@@ -129,10 +129,10 @@ export const RepackBundlePanel: React.FC<RepackBundlePanelProps> = ({
         <div>
           <h3 className="text-sm font-bold flex items-center gap-2 text-slate-900 dark:text-slate-100">
             <Layers className="w-4 h-4 text-[#164E29] dark:text-emerald-400" />
-            <span>Warehouse Repacking (Break-Bulk) &amp; Bundle Assembly</span>
+            <span>Kemas Ulang (Break-Bulk) &amp; Perakitan Paket</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Converts bulk SKUs into retail packs or assembles hampers while inheriting parent/earliest expiry dates and posting balanced #1040 GL.
+            Pecah stok curah menjadi kemasan ritel atau rakit paket hampers dengan mewarisi tanggal kedaluwarsa tercepat.
           </p>
         </div>
 

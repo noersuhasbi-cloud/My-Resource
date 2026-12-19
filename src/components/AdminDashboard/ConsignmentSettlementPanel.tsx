@@ -116,10 +116,10 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
         <div>
           <h3 className="text-sm font-bold flex items-center gap-2">
             <Handshake className="w-4 h-4 text-emerald-500" />
-            <span>Consignment (Titip Jual UMKM) Stock &amp; Sales-Based Settlement</span>
+            <span>Stok Konsinyasi (Titip Jual UMKM) &amp; Rekonsiliasi Penjualan</span>
           </h3>
           <p className={`text-xs ${isLight ? 'text-stone-500' : 'text-slate-400'}`}>
-            Zero balance-sheet #1040/#2010 posting on receipt; Payable (#2015) accrues only when sold at POS/B2B and clears into Vendor Bills (#2010).
+            Stok titip jual tidak menambah hutang saat diterima; kewajiban ke pemasok dihitung otomatis saat barang terjual di kasir atau B2B.
           </p>
         </div>
         <button
@@ -138,7 +138,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-white border-stone-200' : 'bg-[#12141C] border-slate-800/80'}`}>
-          <div className="text-[11px] opacity-70">Unsettled Payable (#2015)</div>
+          <div className="text-[11px] opacity-70">Kewajiban Konsinyasi Belum Dibayar</div>
           <div className="text-base font-black font-mono text-amber-500 mt-0.5">
             {formatIDR(data.summary.unsettledPayableIDR)}
           </div>

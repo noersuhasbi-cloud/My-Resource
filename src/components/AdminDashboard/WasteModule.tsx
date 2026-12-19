@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { InfoTooltip } from '../InfoTooltip';
 import type {
   WasteRecord,
   InventoryItem,
@@ -204,11 +205,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         });
 
         onShowToast(
-          'Customer Return Restocked',
-          `Restocked ${modalQty} units of ${selectedItem?.productName || modalSku} back to store inventory (${rmaRes.rma.notaReturNumber}). Inventory asset debited #1040.`
+          'Retur Pelanggan Masuk Stok',
+          `${modalQty} unit ${selectedItem?.productName || modalSku} dikembalikan ke stok toko (${rmaRes.rma.notaReturNumber}).`
         );
       } else {
-        // Unsalvageable Scrap Workflow: Route to waste cages/bio-compost
         const res = await apiClient.logWaste({
           sku: modalSku,
           storeId: modalStoreId,
@@ -221,10 +221,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
         onShowToast(
           modalReason === 'NATURAL_MOISTURE_SHRINKAGE'
-            ? 'Susut Timbang Alami Recorded'
-            : 'Waste Logged & Routed to Scrap Cage',
+            ? 'Susut Timbang Dicatat'
+            : 'Waste Berhasil Dicatat',
           res.message ||
-            `Recorded ${modalQty} units of ${res.wasteRecord.productName}. Disposed via ${modalAction.replace(/_/g, ' ')}. GL shrinkage debited #${modalReason === 'NATURAL_MOISTURE_SHRINKAGE' ? '5020' : '6030'}.`
+            `${modalQty} unit ${res.wasteRecord.productName} berhasil dicatat dan stok diperbarui.`
         );
       }
 
@@ -323,23 +323,11 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         }`}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-600 text-white tracking-wide uppercase">
-                Shrinkage Accounting
-              </span>
-              <span className={`text-xs ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-                Audit-Compliant Waste &amp; Natural Moisture Loss
-              </span>
-            </div>
+          <div className="flex items-center gap-2">
             <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-              Waste &amp; Shrinkage Management
+              Waste &amp; Susut Stok
             </h2>
-            <p className={`text-xs sm:text-sm mt-1 max-w-2xl ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-              Manage physical product write-offs and physiological moisture transpiration loss.
-              Automatic GL postings debit Account #6030 (Inventory Shrinkage Expense) and credit Account #1040 (Merchandise Inventory Asset)
-              without triggering anomalous theft auditing red flags.
-            </p>
+            <InfoTooltip text="Mencatat pemusnahan barang rusak/kedaluwarsa, retur vendor (RTV), dan susut timbang produk segar." />
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -352,7 +340,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition-all"
               >
                 <Plus className="w-4 h-4" />
-                Log In-Store Scrap
+                Catat Waste
               </button>
             ) : activeView === 'rtv' ? (
               <button
@@ -363,7 +351,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-all"
               >
                 <RotateCcw className="w-4 h-4" />
-                Issue Return-to-Vendor (RTV)
+                Buat Retur Vendor (RTV)
               </button>
             ) : (
               <button
@@ -371,7 +359,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#0F4C3A] hover:bg-[#0F4C3A]/90 text-white shadow-sm transition-all"
               >
                 <Scale className="w-4 h-4" />
-                Audit Natural Moisture Loss
+                Catat Susut Timbang
               </button>
             )}
             <button
@@ -383,13 +371,13 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              Refresh
+              Muat Ulang
             </button>
           </div>
         </div>
 
-        {/* View Switcher Tabs (Module 1 + Grocery RTV Integration) */}
-        <div className="flex items-center gap-2 mt-5 pt-4 border-t border-gray-200/80 dark:border-slate-800/80 flex-wrap">
+        {/* View Switcher Tabs */}
+        <div className="flex items-center gap-2 mt-4 pt-4 border-t border-gray-200/80 dark:border-slate-800/80 flex-wrap">
           <button
             onClick={() => setActiveView('spoilage')}
             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
@@ -401,7 +389,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             }`}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            General Spoilage &amp; Damaged Scrap
+            Barang Rusak &amp; Kedaluwarsa
           </button>
 
           <button
@@ -415,7 +403,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
-            Return-to-Vendor (RTV) &amp; Credit Notes ({vendorCreditNotes.length})
+            Retur Vendor / RTV ({vendorCreditNotes.length})
           </button>
 
           <button
@@ -429,7 +417,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             }`}
           >
             <Droplets className="w-3.5 h-3.5 text-sky-400" />
-            Module 1: Natural Moisture Evaporation Loss (Tolerance Matrix)
+            Toleransi Susut Timbang
           </button>
         </div>
       </div>
@@ -445,7 +433,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-              Total Shrinkage Expense MTD
+              Total Nilai Waste Bulan Ini
             </span>
             <div className="p-2 rounded-lg bg-rose-500/10 text-rose-600">
               <TrendingDown className="w-4 h-4" />
@@ -454,7 +442,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
           <div className="text-xl sm:text-2xl font-bold mt-2 text-rose-600">
             {formatIDR(metrics.totalShrinkageCost)}
           </div>
-          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Debited to GL Account #6030</p>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Dicatat otomatis ke beban susut</p>
         </div>
 
         <div
@@ -678,7 +666,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               <div className="text-xl sm:text-2xl font-bold mt-2 text-amber-600 font-mono">
                 {formatIDR(vendorCreditNotes.reduce((acc, c) => acc + c.totalCreditIDR, 0))}
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Credited to AP Offset (#2010)</p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Mengurangi saldo tagihan vendor</p>
             </div>
 
             <div
@@ -881,14 +869,11 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             }`}
           >
             <div className="flex items-center justify-between mb-4">
-              <div>
+              <div className="flex items-center gap-2">
                 <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  Configurable Natural Moisture Evaporation Tolerances (By SKU Category)
+                  Batas Toleransi Susut Timbang per Kategori
                 </h3>
-                <p className="text-xs text-slate-400">
-                  When goods are re-weighed during warehouse audits and show mass reduction within these thresholds,
-                  the system automatically classifies the difference as natural transpiration and books it to GL #6030 without theft auditing flags.
-                </p>
+                <InfoTooltip text="Selisih timbang dalam batas ini diproses otomatis tanpa antrean persetujuan khusus." />
               </div>
             </div>
 
@@ -1202,7 +1187,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0F4C3A] text-white hover:bg-[#0F4C3A]/90 disabled:opacity-50"
                 >
                   {isSubmittingNatural ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  Confirm Audit &amp; Post to GL #6030
+                  Simpan Audit Susut
                 </button>
               </div>
             </form>
@@ -1276,9 +1261,9 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   <Trash2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base">Log In-Store Waste &amp; Shrinkage</h3>
+                  <h3 className="font-bold text-base">Catat Waste &amp; Susut Stok</h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400">
-                    Immediately credits inventory asset &amp; debits GL shrinkage expense #6030
+                    Mengurangi stok gudang dan mencatat beban susut otomatis
                   </p>
                 </div>
               </div>
@@ -1294,7 +1279,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               {/* 3-WAY DISPOSITION ROUTING */}
               <div>
                 <label className="block text-xs font-bold mb-1.5 text-slate-800 dark:text-slate-200">
-                  Item Routing &amp; Disposition Classification *
+                  Jenis Penanganan Barang *
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
@@ -1313,10 +1298,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   >
                     <div className="flex items-center gap-1.5 font-bold text-xs text-rose-600 dark:text-rose-400">
                       <Trash2 className="w-3.5 h-3.5" />
-                      Scrap Cage
+                      Pemusnahan (Scrap)
                     </div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                      Unsalvageable waste &rarr; GL #6030 Expense
+                      Barang tidak layak jual dicatat sebagai beban susut
                     </div>
                   </button>
 
@@ -1482,7 +1467,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   </div>
 
                   <div className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 p-2.5 rounded-lg border border-amber-200 dark:border-amber-800/50">
-                    <span className="font-bold">Accounting Offset Impact:</span> Generates an official RMA number and posts Dr 2010 (Accounts Payable Offset) &amp; Cr 1040 (Inventory Asset) for {formatIDR(calculatedLoss)} available to automatically deduct against future vendor bills.
+                    <span className="font-bold">Dampak Retur Vendor:</span> Membuat dokumen RMA dan nota kredit sebesar {formatIDR(calculatedLoss)} untuk memotong tagihan vendor terkait.
                   </div>
                 </div>
               ) : modalDisposition === 'customer_return_restock' ? (
@@ -1533,8 +1518,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
                   {modalReason === 'NATURAL_MOISTURE_SHRINKAGE' && (
                     <div className="col-span-2 text-[11px] text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 p-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/40">
-                      <strong>Indonesian Commodity Tolerance (&le; 2.5%):</strong> Moisture loss within 2.5% posts directly to{' '}
-                      <span className="font-mono font-bold">DR #5020 / CR #1040</span> without executive penalty. Any excess above 2.5% routes to Approval Matrix &amp; COA #6030.
+                      <strong>Toleransi Susut Timbang:</strong> Susut di dalam batas toleransi diproses langsung; kelebihan di atas batas otomatis dikirim ke antrean Persetujuan.
                     </div>
                   )}
                 </div>
@@ -1696,7 +1680,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400">
                     {formatIDR(selectedRmaForDetail.totalCreditIDR)}
                   </div>
-                  <div className="text-[10px] text-slate-400">AP Offset #2010</div>
+                  <div className="text-[10px] text-slate-400">Pemotongan Tagihan Vendor</div>
                 </div>
               </div>
 

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { DivisionRoleCode, StaffShiftSession, StorageZoneType, SystemUserAccount, UserRole } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { isOwnerRoleCode, MODULE_PERMISSION_META } from '../../utils/rbac';
+import { InfoTooltip } from '../InfoTooltip';
 import {
   Shield,
   ShieldCheck,
@@ -174,22 +175,12 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0F4C3A] text-white tracking-wide uppercase">
-                Module 3 • Security &amp; Compliance
-              </span>
-              <span className={`text-xs ${isLight ? 'text-zinc-500' : 'text-emerald-200/80'}`}>
-                Granular Shift, Zone &amp; Outlet Authorization Matrix
-              </span>
+            <div className="flex items-center gap-2">
+              <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                Peran &amp; Shift Kerja
+              </h2>
+              <InfoTooltip text="Kontrol akses zona gudang, cabang, dan serah terima shift operasional staf." />
             </div>
-            <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-              Role-Based Access Control (RBAC) &amp; Shift Management
-            </h2>
-            <p className={`text-xs sm:text-sm mt-1 max-w-3xl ${isLight ? 'text-slate-600' : 'text-emerald-100/80'}`}>
-              Enforce least-privilege administrative governance. Cashiers and Pickers are bounded by physical warehouse zones
-              (Ambient, Cold Chilled, Freezer) and active shifts, while Store Managers and Company Executives hold cryptographic override
-              and consolidated financial audit signing keys.
-            </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -198,7 +189,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
               className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#0F4C3A] hover:bg-[#0F4C3A]/90 text-white shadow-sm transition-all"
             >
               <BadgeCheck className="w-4 h-4" />
-              Sign Off Shift Handover
+              Serah Terima Shift
             </button>
             <button
               onClick={loadRbacData}
@@ -210,7 +201,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              Refresh
+              Muat Ulang
             </button>
           </div>
         </div>

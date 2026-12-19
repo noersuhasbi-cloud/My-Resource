@@ -552,7 +552,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
       const recordedAmt = Number(res.effectivePaidIDR ?? Math.min(Math.round(collectAmountIDR), collectTarget.outstandingBalanceIDR));
       onShowToast(
         'Pelunasan Kasbon Tercatat',
-        `${collectTarget.warungName}: ${formatIDR(recordedAmt)} dibukukan ke Kas (#1010) & Piutang (#1200).`
+        `${collectTarget.warungName}: ${formatIDR(recordedAmt)} berhasil dibukukan sebagai pelunasan piutang.`
       );
       if (res.ledger) {
         setKanvasLedger(res.ledger);
@@ -1585,7 +1585,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
               <p className="text-2xl font-extrabold font-mono mt-1.5 text-emerald-600 dark:text-emerald-400">
                 {formatIDR(kanvasLedger?.summary.totalCollectedTodayIDR ?? 0)}
               </p>
-              <p className={`text-[11px] mt-1 ${textMuted}`}>Setoran tunai kanvas (COA #1010)</p>
+              <p className={`text-[11px] mt-1 ${textMuted}`}>Setoran tunai kanvas hari ini</p>
             </div>
 
             <div className={`${cardClass} p-4`}>
@@ -1598,7 +1598,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
               <p className="text-2xl font-extrabold font-mono mt-1.5 text-amber-600 dark:text-amber-400">
                 {formatIDR(kanvasLedger?.summary.totalOutstandingKasbonIDR ?? 0)}
               </p>
-              <p className={`text-[11px] mt-1 ${textMuted}`}>Piutang warung berjalan (COA #1200)</p>
+              <p className={`text-[11px] mt-1 ${textMuted}`}>Piutang warung berjalan</p>
             </div>
 
             <div className={`${cardClass} p-4`}>
@@ -1761,7 +1761,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                   Buku Kasbon Warung &amp; Toko Kelontong (Aging &amp; Tagih WhatsApp)
                 </h3>
                 <p className={`text-[11px] ${textMuted}`}>
-                  Catat pelunasan cicilan ke GL Kas (#1010) &amp; Piutang (#1200) atau kirim surat tagih WhatsApp 1-klik.
+                  Catat pelunasan cicilan warung atau kirim pengingat tagihan WhatsApp 1-klik.
                 </p>
               </div>
               <button
@@ -1856,7 +1856,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                     Catat Pelunasan Kasbon: {collectTarget.warungName} ({collectTarget.ownerName})
                   </span>
                   <span className={`block text-[11px] ${textMuted}`}>
-                    Sisa Piutang: {formatIDR(collectTarget.outstandingBalanceIDR)} · GL otomatis DR #1010 Kas / CR #1200 Piutang
+                    Sisa Piutang: {formatIDR(collectTarget.outstandingBalanceIDR)} · Jurnal kas &amp; piutang tercatat otomatis
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1999,7 +1999,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
               </p>
             </div>
             <div className={`${cardClass} p-3.5`}>
-              <span className={`text-[11px] font-bold uppercase ${textMuted}`}>Pre-Order DP Held (#2130)</span>
+              <span className={`text-[11px] font-bold uppercase ${textMuted}`}>Uang Muka Pre-Order</span>
               <p className="text-xl font-extrabold font-mono mt-1 text-emerald-600 dark:text-emerald-400">
                 {formatIDR(standingSummary.totalDpLiabilityIDR)}
               </p>
@@ -2009,10 +2009,10 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
           <div className={`${cardClass} p-4 flex flex-wrap items-center justify-between gap-3`}>
             <div>
               <h3 className={`text-sm font-extrabold ${textTitle}`}>
-                Langganan Mingguan &amp; Seasonal Pre-Order DP
+                Langganan Mingguan &amp; Pre-Order Musiman
               </h3>
               <p className={`text-xs ${textMuted}`}>
-                Konversi jadwal langganan/pre-order menjadi order Fulfillment dengan penguncian ATP otomatis &amp; pembukuan DP ke COA #2130.
+                Konversi jadwal langganan dan pre-order menjadi pesanan siap kirim dengan pencatatan uang muka otomatis.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -2048,7 +2048,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                     <th className="py-2.5 px-3">Items</th>
                     <th className="py-2.5 px-3">Schedule / Target</th>
                     <th className="py-2.5 px-3 text-right">Est. Total</th>
-                    <th className="py-2.5 px-3 text-right">DP (#2130)</th>
+                    <th className="py-2.5 px-3 text-right">Uang Muka (DP)</th>
                     <th className="py-2.5 px-3 text-center">Status</th>
                     <th className="py-2.5 px-3 text-right">Action</th>
                   </tr>
@@ -2751,7 +2751,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                     className={`w-full px-3 py-2 rounded-xl ${inputClass}`}
                   >
                     <option value="WEEKLY_SUBSCRIPTION">Langganan Mingguan (Weekly Standing Order)</option>
-                    <option value="SEASONAL_PREORDER">Seasonal Pre-Order (with Customer DP #2130)</option>
+                    <option value="SEASONAL_PREORDER">Pre-Order Musiman (dengan Uang Muka)</option>
                   </select>
                 </div>
                 <div>
@@ -2815,7 +2815,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block font-bold mb-1">Customer DP (IDR · CR #2130)</label>
+                      <label className="block font-bold mb-1">Uang Muka Pelanggan (IDR)</label>
                       <input
                         type="number"
                         min={0}

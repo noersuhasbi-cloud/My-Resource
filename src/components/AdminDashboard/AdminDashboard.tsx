@@ -37,6 +37,7 @@ import type {
   ProcurementFocusTarget,
   VendorBillBridgeTarget,
   CompanyPublicBranding,
+  SystemSettingsSnapshot,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
@@ -109,6 +110,8 @@ import { LogisticsDocsModal } from './LogisticsDocsModal';
 import { ApprovalMatrixModule } from './ApprovalMatrixModule';
 import { GroceryReportsModule } from './GroceryReportsModule';
 import { SettingsModule } from './SettingsModule';
+import { SystemSettingsModule } from './SystemSettingsModule';
+import { InfoTooltip } from '../InfoTooltip';
 import { EnterpriseInventoryView } from './EnterpriseInventoryView';
 import { QuotationsModule } from './QuotationsModule';
 import { CrmLoyaltyModule } from './CrmLoyaltyModule';
@@ -127,6 +130,10 @@ import {
   canSessionViewValuation,
   isRoleTabAllowed,
   isOwnerRoleCode,
+  isSuperAdminSession,
+  canViewExecutiveTicker,
+  canSelectAllOutlets,
+  DEFAULT_ACTIVE_MODULES_FLAGS,
 } from '../../utils/rbac';
 import { isSubRoleAllowedByGovernance } from '../../utils/trialGovernance';
 
@@ -216,8 +223,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return canonicalRole === 'store_manager' || canonicalRole === 'admin' || canonicalRole === 'coo' || canonicalRole === 'super_admin';
   })();
 
-  // Climate-Adaptive Cold Chain State (Module 4)
+  // Cold-Chain State & Manual Temperature Logs
   const [climateConfigs, setClimateConfigs] = useState<ClimateAdaptiveThresholdConfig[]>([]);
+  const [manualColdLogs, setManualColdLogs] = useState<Array<{
+    id: string;
+    zone: string;
+    tempCelsius: number;
+    recordedBy: string;
+    recordedAt: string;
+    note: string;
+  }>>([
+    {
+      id: 'LOG-COLD-01',
+      zone: 'Chiller Sayur & Susu (2–6°C)',
+      tempCelsius: 4.1,
+      recordedBy: 'Staf Gudang',
+      recordedAt: new Date(Date.now() - 3600000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      note: 'Kondisi normal',
+    },
+    {
+      id: 'LOG-COLD-02',
+      zone: 'Freezer Daging & Beku (-18°C)',
+      tempCelsius: -18.2,
+      recordedBy: 'Staf Gudang',
+      recordedAt: new Date(Date.now() - 3600000).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+      note: 'Suhu stabil',
+    },
+  ]);
+  const [manualColdZone, setManualColdZone] = useState('Chiller Sayur & Susu (2–6°C)');
+  const [manualColdTemp, setManualColdTemp] = useState('4.0');
+  const [manualColdNote, setManualColdNote] = useState('');
 
   // Active sub-item for Accounting deep-linking
   const [accountingDeepSubTab, setAccountingDeepSubTab] = useState<AccountingSubTab>(() =>
@@ -263,8 +298,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [activeStaffSession?.userId, handleTrialGovernanceUpdated]);
 
-  // Enterprise settings (declared before route guard effect)
+  // Enterprise & System Settings (Feature Flags, RBAC, COA Mapping, Business Rules)
   const [enterpriseSettings, setEnterpriseSettings] = useState<EnterpriseSettingsConfig | null>(null);
+  const [systemSettings, setSystemSettings] = useState<SystemSettingsSnapshot | null>(null);
+  const activeModulesFlags = systemSettings?.activeModules || DEFAULT_ACTIVE_MODULES_FLAGS;
+  const coldStorageMode = systemSettings?.coldStorageMode || 'manual_log';
+  const showExecutiveTicker = canViewExecutiveTicker(activeStaffSession);
+  const allowAllOutletsSelector = canSelectAllOutlets(activeStaffSession);
 
   // Synchronize API operator context & strictly guard activeTab/subTab redirects
   useEffect(() => {
@@ -279,7 +319,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         propEnableB2BPortal
     );
 
-    if (!isDashboardTabAllowed(activeStaffSession, activeTab, trialGovernance, portalEnabled)) {
+    if (!isDashboardTabAllowed(activeStaffSession, activeTab, trialGovernance, portalEnabled, activeModulesFlags)) {
       const preferredDefault = getDefaultTabForSession(activeStaffSession);
       const fallbackCandidates: AdminDashboardTab[] = [
         preferredDefault,
@@ -301,9 +341,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         'reports',
         'audit',
         'settings',
+        'system_settings',
       ];
       const nextAllowedTab = fallbackCandidates.find((tab) =>
-        isDashboardTabAllowed(activeStaffSession, tab, trialGovernance, portalEnabled)
+        isDashboardTabAllowed(activeStaffSession, tab, trialGovernance, portalEnabled, activeModulesFlags)
       );
       if (nextAllowedTab && nextAllowedTab !== activeTab) {
         setActiveTab(nextAllowedTab);
@@ -318,7 +359,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         setAccountingDeepSubTab('pnl');
       }
     }
-  }, [activeStaffSession, activeTab, accountingDeepSubTab, trialGovernance, enterpriseSettings?.erpSettings?.enableB2BFeatures, enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal, propEnableB2BPortal]);
+  }, [activeStaffSession, activeTab, accountingDeepSubTab, trialGovernance, activeModulesFlags, enterpriseSettings?.erpSettings?.enableB2BFeatures, enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal, propEnableB2BPortal]);
 
   useEffect(() => {
     if (!activeStaffSession) return;
@@ -566,6 +607,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         vendorBillsRes,
         enterpriseSettingsRes,
         notifRes,
+        systemSettingsRes,
       ] = await Promise.all([
         allowOmzetReads ? apiClient.getOmzetAnalytics().catch(() => null) : Promise.resolve(null),
         apiClient.getStoreStatus().catch(() => null),
@@ -586,7 +628,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         allowAccountingReads ? apiClient.getCashFlow(targetFinStore).catch(() => null) : Promise.resolve(null),
         allowAuditReads ? apiClient.getAuditTrail().catch(() => []) : Promise.resolve([]),
         apiClient.getRbacSession().catch(() => null),
-        allowInventoryReads ? apiClient.getClimateThresholds().catch(() => []) : Promise.resolve([]),
+        allowInventoryReads && (systemSettings?.activeModules?.iotColdChain === true)
+          ? apiClient.getClimateThresholds().catch(() => [])
+          : Promise.resolve([]),
         allowFefoReads ? apiClient.getInventoryBatches().catch(() => []) : Promise.resolve([]),
         allowInventoryReads ? apiClient.getWarehouseBins().catch(() => []) : Promise.resolve([]),
         allowQcReads ? apiClient.getQCInspections().catch(() => []) : Promise.resolve([]),
@@ -599,7 +643,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         allowVendorBillReads ? apiClient.getVendorBills().catch(() => []) : Promise.resolve([]),
         apiClient.getEnterpriseSettings().catch(() => null),
         apiClient.getAdminNotifications().catch(() => ({ notifications: [], unreadCount: 0 })),
+        apiClient.getSystemSettings().catch(() => null),
       ]);
+      if (systemSettingsRes?.settings) {
+        setSystemSettings(systemSettingsRes.settings);
+        if (systemSettingsRes.settings.activeModules?.iotColdChain && allowInventoryReads && climateRes.length === 0) {
+          apiClient.getClimateThresholds().then((cfg) => {
+            if (Array.isArray(cfg)) setClimateConfigs(cfg);
+          }).catch(() => {});
+        }
+      }
 
       if (rbacRes) {
         const currentTarget = effectiveSession || rbacRes.currentSession;
@@ -971,51 +1024,58 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const currentModuleTitle = (() => {
     switch (activeTab) {
       case 'overview':
-        return 'Executive Omzet & Key Metrics';
+        return 'Ringkasan Operasional';
       case 'pos':
-        return 'POS Cashier Station & Terminal';
+        return 'Kasir POS';
       case 'crm':
-        return 'CRM & Loyalty 360°';
+        return 'Pelanggan & CRM';
       case 'operations':
-        return 'Store & Multi-Outlet Operations';
+        return 'Cabang & Toko';
       case 'inventory':
-        return 'Inventory & Multi-Warehouse Matrix';
+        return 'Stok & Gudang';
       case 'fefo':
-        return 'FEFO & Batch Expiry Traceability';
+        return 'Batch & FEFO';
       case 'waste':
-        return 'Waste & Shrinkage Adjustments';
+        return 'Waste & Susut';
       case 'picker':
-        return 'Fulfillment & Catch-Weight Terminal';
+        return 'Picking & Timbang';
       case 'procurement':
-        return 'Procurement & Supply Chain (PR/PO/GR)';
+        return 'Pembelian (PO/GR)';
       case 'quotations':
-        return 'B2B Quotations & Pro Forma Invoices';
+        return 'Penawaran B2B';
       case 'qc':
-        return 'Quality Control (QC) & HACCP Inspections';
+        return 'Kontrol Kualitas';
       case 'logistics':
-        return 'Logistics & Shipping Documents (Surat Jalan)';
+        return 'Logistik & Armada';
       case 'transfers':
-        return 'Inter-Warehouse Stock Transfers';
+        return 'Transfer Gudang';
       case 'approvals':
-        return 'Approval Matrix & Authorization Queue';
+        return 'Persetujuan';
       case 'reports':
-        return 'Grocery Analytics & FIFO Aging Reports';
+        return 'Laporan & Analitik';
       case 'settings':
-        return 'Enterprise Settings Hub';
+        return 'Pengaturan Usaha';
+      case 'system_settings':
+        return 'Pengaturan Sistem';
       case 'accounting':
-        return 'Financial Accounting & Multi-Store COA';
+        return 'Akuntansi & COA';
       case 'openapi':
-        return 'QRIS Bank Indonesia Open API Specs';
+        return 'API Pembayaran';
       case 'erd':
-        return 'System Architecture & ERD Specifications';
+        return 'Skema Data';
       case 'rbac':
-        return 'Roles & Shifts Access Control (RBAC)';
+        return 'Peran & Shift';
       case 'audit':
-        return 'Security & Administrative Audit Logs';
+        return 'Log Audit';
       default:
-        return 'Enterprise Management';
+        return 'Operasional Toko';
     }
   })();
+
+  const lockedBranchName =
+    storeOutlets.find((o) => o.storeId === lockedBranchId)?.storeName ||
+    activeStaffSession?.storeName ||
+    lockedBranchId;
 
   return (
     <div className={`min-h-screen ${theme === 'dark' ? 'dark' : ''} gm-erp-shell gm-surface gm-daylight-canvas bg-slate-50 dark:bg-[#090A0F] text-slate-900 dark:text-slate-100 flex font-sans overflow-x-hidden`}>
@@ -1047,6 +1107,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             propEnableB2BPortal
         )}
         companyBranding={companyBranding}
+        activeModules={activeModulesFlags}
       />
 
       {/* 2. Main Content Wrapper with Dynamic Left Margin corresponding to Sidebar */}
@@ -1062,7 +1123,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="flex items-center justify-between gap-4 flex-wrap">
             {/* Left: Mobile Hamburger Toggle + Current Module Breadcrumb */}
             <div className="flex items-center gap-3.5">
-              {/* Mobile Hamburger Trigger */}
               <button
                 onClick={() => setIsMobileSidebarOpen(true)}
                 className={`lg:hidden p-2 rounded-xl border text-xs transition-colors flex items-center justify-center ${
@@ -1070,7 +1130,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-200'
                 }`}
-                aria-label="Open navigation sidebar"
+                aria-label="Buka menu navigasi"
               >
                 <Menu className="w-4 h-4" />
               </button>
@@ -1085,118 +1145,85 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {currentModuleTitle}
                   </h1>
                 </div>
-                <div className="flex items-center gap-2.5 mt-0.5 hidden sm:flex">
-                  <span className={`text-[12px] font-medium ${isLight ? 'text-emerald-800' : 'text-emerald-400'}`}>
-                    Supply Chain Suite
-                  </span>
-                  <span className="text-[11px] text-slate-400">·</span>
-                  <span className={`text-[12px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                    Multi-Warehouse Cold Chain, FEFO &amp; Consolidated COA
-                  </span>
-                </div>
               </div>
             </div>
 
-            {/* Right: Active Staff Session + Consolidated Store Selector + Dark/Light Toggle + Sync Button */}
+            {/* Right: Active Staff Session + Branch Scope (RBAC-enforced) + Controls */}
             <div className="flex items-center gap-2 flex-wrap ml-auto">
-              {/* Active Operator RBAC Session Identity Pill (Strictly Locked Post-Login) */}
               {activeStaffSession && (
                 <div
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-semibold ${
                     isLight ? 'bg-emerald-500/10 border-emerald-500/25 text-[#0F4C3A]' : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300'
                   }`}
-                  title="Operator identity, role, and branch are strictly locked. Use Lock ERP / Sign Out to switch accounts."
+                  title="Identitas dan cabang pengguna terkunci sesuai hak akses."
                 >
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
-                  <span className="hidden xl:inline text-[11px] text-gray-500 dark:text-slate-400 font-normal">Operator:</span>
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
                   <span className="font-bold truncate max-w-[140px]">{activeStaffSession.userName}</span>
                   <span className="inline-flex items-center whitespace-nowrap text-[10px] px-1.5 py-0.2 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono">
-                    {activeStaffSession.userRole.replace(/_/g, ' ')}
-                  </span>
-                  <span
-                    className={`hidden sm:inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-medium px-1.5 py-0.5 rounded-md border ${
-                      isLight
-                        ? 'bg-white/70 border-emerald-500/20 text-[#0F4C3A]'
-                        : 'bg-[#090A0F]/80 border-emerald-800/50 text-emerald-300'
-                    }`}
-                  >
-                    <Lock className="w-2.5 h-2.5 flex-shrink-0" />
-                    <span>Session Locked • Assigned by Super Admin</span>
+                    {activeStaffSession.divisionLabel || activeStaffSession.userRole.replace(/_/g, ' ')}
                   </span>
                 </div>
               )}
 
-              {/* Global Outlet Selector Dropdown (Locked for branch-scoped roles) */}
-              <div className="flex items-center gap-1.5">
-                <span className={`text-[11px] font-medium hidden md:inline ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Outlet Scope:
-                </span>
-                <select
-                  disabled={isCurrentRoleBranchScoped}
-                  value={isCurrentRoleBranchScoped ? lockedBranchId : selectedGlobalStore}
-                  onChange={(e) => {
-                    if (isCurrentRoleBranchScoped) return;
-                    const val = e.target.value;
-                    setSelectedGlobalStore(val);
-                    setSelectedOutletFilter(val);
-                    setSelectedFinanceStore(val);
-                    onShowToast(
-                      'Store Filter Applied',
-                      val === 'CONSOLIDATED' ? 'Showing Consolidated Network Data' : `Filtered to ${val}`
-                    );
-                  }}
-                  title={
-                    isCurrentRoleBranchScoped
-                      ? `Outlet scope locked to assigned branch (${lockedBranchId})`
-                      : 'Select outlet or consolidated network scope'
-                  }
-                  className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                    isCurrentRoleBranchScoped
-                      ? isLight
-                        ? 'bg-slate-100 border-slate-200 text-slate-600 cursor-not-allowed'
-                        : 'bg-[#12141C] border-slate-800/80 text-slate-400 cursor-not-allowed'
-                      : isLight
-                      ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50 focus:border-[#0F4C3A]'
-                      : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
-                  }`}
-                >
-                  {!isCurrentRoleBranchScoped && (
-                    <option value="CONSOLIDATED">All Outlets (Consolidated Network)</option>
-                  )}
-                  {storeOutlets.length > 0 ? (
-                    storeOutlets
-                      .filter((st) => st.isActive !== false || st.storeId === lockedBranchId)
-                      .map((st) => (
-                        <option key={st.storeId} value={st.storeId}>
-                          {st.storeName} ({st.city})
-                        </option>
-                      ))
-                  ) : (
-                    <>
-                      <option value="store-jkt-senopati">Senopati Flagship (Jakarta)</option>
-                      <option value="store-jkt-pik">PIK 2 The Avenue (Jakarta)</option>
-                      <option value="store-jkt-menteng">Menteng Heritage (Jakarta)</option>
-                      <option value="store-bdg-dago">Dago Green Market (Bandung)</option>
-                      <option value="store-sby-gubeng">Gubeng Central Hub (Surabaya)</option>
-                      <option value="store-bali-canggu">Batu Bolong Organic (Bali)</option>
-                    </>
-                  )}
-                  <option value="WH-CDC-01">Central Distribution Center (WH-CDC-01)</option>
-                </select>
-                {isCurrentRoleBranchScoped && (
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border whitespace-nowrap ${
-                      isLight
-                        ? 'bg-amber-50 border-amber-200 text-amber-800'
-                        : 'bg-amber-950/50 border-amber-800/50 text-amber-300'
-                    }`}
-                    title={`Restricted to assigned branch: ${activeStaffSession?.storeName || lockedBranchId}`}
-                  >
-                    <Lock className="w-3 h-3" />
-                    <span className="hidden sm:inline">Locked</span>
+              {/* Global Outlet Selector: ONLY visible for Owner & Finance; Branch Staff strictly locked to single branch */}
+              {allowAllOutletsSelector ? (
+                <div className="flex items-center gap-1.5">
+                  <span className={`text-[11px] font-medium hidden md:inline ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                    Cabang:
                   </span>
-                )}
-              </div>
+                  <select
+                    value={selectedGlobalStore}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSelectedGlobalStore(val);
+                      setSelectedOutletFilter(val);
+                      setSelectedFinanceStore(val);
+                      onShowToast(
+                        'Filter Cabang Aktif',
+                        val === 'CONSOLIDATED' ? 'Menampilkan data seluruh cabang' : `Difilter ke cabang ${val}`
+                      );
+                    }}
+                    className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                      isLight
+                        ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50 focus:border-[#0F4C3A]'
+                        : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
+                    }`}
+                  >
+                    <option value="CONSOLIDATED">Semua Cabang</option>
+                    {storeOutlets.length > 0 ? (
+                      storeOutlets
+                        .filter((st) => st.isActive !== false)
+                        .map((st) => (
+                          <option key={st.storeId} value={st.storeId}>
+                            {st.storeName} ({st.city})
+                          </option>
+                        ))
+                    ) : (
+                      <>
+                        <option value="store-jkt-senopati">Senopati Flagship (Jakarta)</option>
+                        <option value="store-jkt-pik">PIK 2 The Avenue (Jakarta)</option>
+                        <option value="store-jkt-menteng">Menteng Heritage (Jakarta)</option>
+                        <option value="store-bdg-dago">Dago Green Market (Bandung)</option>
+                        <option value="store-sby-gubeng">Gubeng Central Hub (Surabaya)</option>
+                        <option value="store-bali-canggu">Batu Bolong Organic (Bali)</option>
+                      </>
+                    )}
+                    <option value="WH-CDC-01">Gudang Pusat (WH-CDC-01)</option>
+                  </select>
+                </div>
+              ) : (
+                <div
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border ${
+                    isLight
+                      ? 'bg-slate-100 border-slate-200 text-slate-700'
+                      : 'bg-[#12141C] border-slate-800/80 text-slate-300'
+                  }`}
+                  title={`Akses terkunci pada cabang ${lockedBranchName}`}
+                >
+                  <Lock className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+                  <span className="truncate max-w-[180px]">{lockedBranchName}</span>
+                </div>
+              )}
 
               {/* Dark / Light Mode Instant Toggle Switch */}
               <button
@@ -1240,10 +1267,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 }}
                 onNavigate={(targetTab, targetSubTab) => {
                   const nextTab = targetTab as AdminDashboardTab;
-                  if (activeStaffSession && !isDashboardTabAllowed(activeStaffSession, nextTab)) {
+                  const portalEnabled = Boolean(
+                    enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ?? propEnableB2BPortal
+                  );
+                  if (activeStaffSession && !isDashboardTabAllowed(activeStaffSession, nextTab, trialGovernance, portalEnabled, activeModulesFlags)) {
                     onShowToast(
-                      'Role Access Restricted',
-                      `Current role (${activeStaffSession.userRole.replace(/_/g, ' ')}) cannot open this target module.`
+                      'Akses Dibatasi',
+                      `Peran aktif tidak memiliki izin untuk membuka modul ini.`
                     );
                     return;
                   }
@@ -1273,10 +1303,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ? 'bg-[#0F4C3A] hover:bg-[#0b382b] border-[#0F4C3A] text-white shadow-2xs'
                       : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow-2xs'
                   }`}
-                  title="Print or Export Executive Dashboard as Clean A4 PDF Report"
+                  title="Cetak Laporan Ringkasan (PDF A4)"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>Print PDF Report</span>
+                  <span>Cetak PDF</span>
                 </button>
               )}
 
@@ -1289,10 +1319,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700 shadow-2xs'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-300'
                 }`}
-                title="Refresh Backend Data"
+                title="Muat Ulang Data"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Sync Data</span>
+                <span className="hidden sm:inline">Muat Ulang</span>
               </button>
 
               {/* Lock / Sign Out Button */}
@@ -1304,10 +1334,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ? 'bg-red-50 hover:bg-red-100 border-red-200 text-red-700 shadow-2xs'
                       : 'bg-red-950/40 hover:bg-red-900/50 border-red-800/40 text-red-300'
                   }`}
-                  title="Lock / Sign Out ERP Workstation"
+                  title="Keluar / Kunci Layar"
                 >
                   <LogOut className="w-3.5 h-3.5 text-red-500" />
-                  <span className="hidden md:inline">Lock / Sign Out</span>
+                  <span className="hidden md:inline">Keluar</span>
                 </button>
               )}
             </div>
@@ -1388,29 +1418,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         ) : (
         <>
-        {/* Executive Stock Ticker (Top Bar Status Widget) */}
-        <ExecutiveStockTicker
-          selectedStore={selectedGlobalStore}
-          omzetData={omzetData}
-          batches={inventoryBatches}
-          storeOutlets={storeOutlets}
-          lowStockCount={inventoryMetrics.lowStockCount}
-          totalStockCount={inventoryMetrics.totalStockCount}
-          onNavigateTab={(tab) => {
-            const portalEnabled = Boolean(
-              enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ?? propEnableB2BPortal
-            );
-            if (isDashboardTabAllowed(activeStaffSession, tab, trialGovernance, portalEnabled)) {
-              setActiveTab(tab);
-            }
-          }}
-        />
+        {/* Executive Stock Ticker — strictly Owner & Finance only */}
+        {showExecutiveTicker && (
+          <ExecutiveStockTicker
+            selectedStore={selectedGlobalStore}
+            omzetData={omzetData}
+            batches={inventoryBatches}
+            storeOutlets={storeOutlets}
+            lowStockCount={inventoryMetrics.lowStockCount}
+            totalStockCount={inventoryMetrics.totalStockCount}
+            onNavigateTab={(tab) => {
+              const portalEnabled = Boolean(
+                enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ?? propEnableB2BPortal
+              );
+              if (isDashboardTabAllowed(activeStaffSession, tab, trialGovernance, portalEnabled, activeModulesFlags)) {
+                setActiveTab(tab);
+              }
+            }}
+          />
+        )}
 
         {/* 3. Main Content Area */}
         <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div key={activeTab} className="gm-view-enter">
           {/* ========================================================================= */}
-          {/* TAB: POS (POINT OF SALE) / CASHIER STATION */}
+          {/* TAB: POS (POINT OF SALE) / KASIR */}
           {/* ========================================================================= */}
           {activeTab === 'pos' && (
             <PosModule
@@ -1418,93 +1450,119 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               selectedStore={selectedGlobalStore}
               storeOutlets={storeOutlets}
               activeStaffSession={activeStaffSession}
+              posBlindClose={systemSettings?.businessRules?.pos_blind_close ?? true}
               onShowToast={onShowToast}
               onInventoryUpdated={refreshAllData}
             />
           )}
 
           {/* ========================================================================= */}
-          {/* TAB 1: EXECUTIVE OMZET & OVERVIEW */}
+          {/* TAB 1: RINGKASAN OPERASIONAL (Synchronized Live Data — Zero Dummy Fallbacks) */}
           {/* ========================================================================= */}
-        {activeTab === 'overview' && (
+        {activeTab === 'overview' && (() => {
+          const isConsolidatedScope = !selectedGlobalStore || selectedGlobalStore === 'CONSOLIDATED' || selectedGlobalStore === 'ALL';
+          const scopedStoreRow = !isConsolidatedScope
+            ? omzetData?.storeBreakdown?.find((s) => s.storeId === selectedGlobalStore)
+            : undefined;
+          const liveOmzetMTD = scopedStoreRow ? scopedStoreRow.omzet : omzetData?.totalRevenueMTD ?? 0;
+          const liveDailyTurnover = Math.round(liveOmzetMTD / 30);
+          const liveOrders = scopedStoreRow ? scopedStoreRow.orderCount : omzetData?.totalOrders ?? 0;
+          const liveAvgBasket = liveOrders > 0 ? Math.round(liveOmzetMTD / liveOrders) : omzetData?.averageBasketValue ?? 0;
+          const liveMom = omzetData?.momGrowthPercent ?? 0;
+          const liveWow = omzetData?.wowGrowthPercent ?? 0;
+          const liveQrisRate = omzetData?.qrisMetrics?.conversionRatePercent ?? 0;
+          const liveQrisPaid = omzetData?.qrisMetrics?.settledCount ?? 0;
+          const liveQrisAttempts = omzetData?.qrisMetrics?.totalAttempts ?? 0;
+          const liveQrisAvgSec = omzetData?.qrisMetrics?.averageSettlementSeconds ?? 0;
+          const scopedBreakdown = isConsolidatedScope
+            ? omzetData?.storeBreakdown || []
+            : (omzetData?.storeBreakdown || []).filter((s) => s.storeId === selectedGlobalStore);
+          const openOutletsCount = scopedBreakdown.filter((s) => s.status !== 'Closed').length;
+
+          return (
           <div className="space-y-6">
             {/* KPI Stat Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className={`${cardClass} p-5`}>
                 <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>Gross Omzet (October MTD)</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    Omzet Kotor (Bulan Ini)
+                    <InfoTooltip text="Total penjualan berjalan sesuai filter cabang aktif, sinkron dengan ringkasan harian." />
+                  </span>
                   <span className="p-1.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-lg">
                     <TrendingUp className="w-4 h-4" />
                   </span>
                 </div>
-                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight`}>
-                  {formatIDR(omzetData?.totalRevenueMTD || 388500000)}
+                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                  {formatIDR(liveOmzetMTD)}
                 </div>
                 <div className="mt-2 flex items-center gap-2 text-xs">
-                  <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold">
+                  <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
                     <ArrowUpRight className="w-3.5 h-3.5" />
-                    +{omzetData?.momGrowthPercent || 18.2}% MoM
+                    {formatIDR(liveDailyTurnover)}/hari
                   </span>
                   <span className={textMuted}>•</span>
-                  <span className={textMuted}>+{omzetData?.wowGrowthPercent || 12.4}% WoW</span>
+                  <span className={textMuted}>
+                    {liveMom >= 0 ? `+${liveMom}%` : `${liveMom}%`} MoM / {liveWow >= 0 ? `+${liveWow}%` : `${liveWow}%`} WoW
+                  </span>
                 </div>
               </div>
 
               <div className={`${cardClass} p-5`}>
                 <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>Total Settled Orders</span>
+                  <span>Transaksi Lunas</span>
                   <span className="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg">
                     <Package className="w-4 h-4" />
                   </span>
                 </div>
-                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight`}>
-                  {(omzetData?.totalOrders || 1311).toLocaleString('id-ID')}
+                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                  {liveOrders.toLocaleString('id-ID')}
                 </div>
                 <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
-                  <span>Avg Basket:</span>
-                  <span className={`font-semibold ${textTitle}`}>
-                    {formatIDR(omzetData?.averageBasketValue || 296338)}
+                  <span>Rata-rata Struk:</span>
+                  <span className={`font-semibold font-mono ${textTitle}`}>
+                    {formatIDR(liveAvgBasket)}
                   </span>
                 </div>
               </div>
 
               <div className={`${cardClass} p-5`}>
                 <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>QRIS Conversion Rate</span>
+                  <span>Keberhasilan QRIS</span>
                   <span className="p-1.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-lg">
                     <QrCode className="w-4 h-4" />
                   </span>
                 </div>
-                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight`}>
-                  {omzetData?.qrisMetrics.conversionRatePercent || 96.8}%
+                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                  {liveQrisRate}%
                 </div>
                 <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
-                  <span className="text-purple-600 dark:text-purple-400 font-medium">
-                    {omzetData?.qrisMetrics.settledCount || 1336} / {omzetData?.qrisMetrics.totalAttempts || 1380} paid
+                  <span className="text-purple-600 dark:text-purple-400 font-medium font-mono">
+                    {liveQrisPaid} / {liveQrisAttempts} lunas
                   </span>
                   <span>•</span>
-                  <span>Avg {omzetData?.qrisMetrics.averageSettlementSeconds || 6.2}s</span>
+                  <span>Rata-rata {liveQrisAvgSec} dtk</span>
                 </div>
               </div>
 
               <div className={`${cardClass} p-5`}>
                 <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>Inventory Health</span>
+                  <span>Kesehatan Stok</span>
                   <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg">
                     <AlertTriangle className="w-4 h-4" />
                   </span>
                 </div>
-                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight`}>
+                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
                   {canViewValuation
-                    ? formatIDR(inventoryMetrics.totalValuationWAC || 48200000)
-                    : `${inventoryMetrics.totalStockCount.toLocaleString('id-ID')} Units`}
+                    ? formatIDR(inventoryMetrics.totalValuationWAC)
+                    : `${inventoryMetrics.totalStockCount.toLocaleString('id-ID')} Unit`}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                   <span className={`font-semibold ${inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
-                    {inventoryMetrics.lowStockCount} items low stock
+                    {inventoryMetrics.lowStockCount} stok menipis
                   </span>
                   <span className={textMuted}>•</span>
-                  <span className={textMuted}>{inventoryMetrics.totalStockCount} units in bins</span>
+                  <span className={textMuted}>{inventoryMetrics.totalStockCount.toLocaleString('id-ID')} unit</span>
                   {(() => {
                     const warnDays = Math.max(1, Number(enterpriseSettings?.erpSettings?.halalCertExpiryWarningDays ?? 30));
                     const nowMs = Date.now();
@@ -1529,10 +1587,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     if (skuLabels.size === 0) return null;
                     return (
                       <span
-                        title={`BPJPH Halal / BPOM Expiry Alert (≤${warnDays}d): ${Array.from(skuLabels.values()).join(' • ')}`}
+                        title={`Peringatan kedaluwarsa sertifikat/batch (≤${warnDays} hari): ${Array.from(skuLabels.values()).join(' • ')}`}
                         className="inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
                       >
-                        BPJPH/BPOM ≤{warnDays}d: {skuLabels.size} SKU
+                        BPJPH/BPOM ≤{warnDays}h: {skuLabels.size} SKU
                       </span>
                     );
                   })()}
@@ -1540,17 +1598,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {/* Omzet by Store Outlet & Category Breakdown */}
+            {/* Omzet per Cabang & Kategori */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Store Outlet Breakdown */}
               <div className={`lg:col-span-2 ${cardClass} p-5`}>
                 <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h2 className={`text-base font-bold ${textTitle}`}>Omzet per Outlet Store</h2>
-                    <p className={`text-xs ${textMuted}`}>Granular performance across Indonesian physical hubs</p>
+                  <div className="flex items-center gap-2">
+                    <h2 className={`text-base font-bold ${textTitle}`}>Omzet per Cabang</h2>
+                    <InfoTooltip text="Perbandingan transaksi dan pendapatan harian per cabang aktif." />
                   </div>
                   <span className="inline-flex items-center whitespace-nowrap text-xs font-semibold px-2.5 py-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 rounded-lg border border-emerald-500/20">
-                    {(omzetData?.storeBreakdown || []).filter((s) => s.status !== 'Closed').length} / {(omzetData?.storeBreakdown || []).length || 6} Open Outlets
+                    {openOutletsCount} / {scopedBreakdown.length} Cabang Buka
                   </span>
                 </div>
 
@@ -1558,22 +1615,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className={tableHeaderClass}>
-                        <th className="py-2.5 px-3">Store Location</th>
-                        <th className="py-2.5 px-3">City</th>
-                        <th className="py-2.5 px-3">Orders</th>
-                        <th className="py-2.5 px-3">Revenue (IDR)</th>
-                        <th className="py-2.5 px-3">Contribution</th>
+                        <th className="py-2.5 px-3">Cabang</th>
+                        <th className="py-2.5 px-3">Kota</th>
+                        <th className="py-2.5 px-3">Transaksi</th>
+                        <th className="py-2.5 px-3">Omzet (IDR)</th>
+                        <th className="py-2.5 px-3">Kontribusi</th>
                         <th className="py-2.5 px-3 text-right">Status</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800/80'}`}>
-                      {(omzetData?.storeBreakdown || []).map((store) => (
+                      {scopedBreakdown.map((store) => (
                         <tr key={store.storeId} className={`transition-colors ${isLight ? 'hover:bg-slate-50/80' : 'hover:bg-slate-900/60'}`}>
                           <td className={`py-3 px-3 font-semibold ${textTitle}`}>
                             {store.storeName}
                           </td>
                           <td className={`py-3 px-3 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>{store.city}</td>
-                          <td className={`py-3 px-3 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>{store.orderCount}</td>
+                          <td className={`py-3 px-3 font-mono ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>{store.orderCount}</td>
                           <td className="py-3 px-3 font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400">
                             {formatIDR(store.omzet)}
                           </td>
@@ -1594,12 +1651,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {store.status === 'Closed' ? (
                               <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                Closed
+                                Tutup
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Open
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                Buka
                               </span>
                             )}
                           </td>
@@ -1610,11 +1667,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Category Share */}
+              {/* Distribusi Kategori */}
               <div className={`${cardClass} p-5 space-y-4`}>
-                <div>
-                  <h2 className={`text-base font-bold ${textTitle}`}>Category Distribution</h2>
-                  <p className={`text-xs ${textMuted}`}>Share of revenue by grocery department</p>
+                <div className="flex items-center gap-2">
+                  <h2 className={`text-base font-bold ${textTitle}`}>Penjualan per Kategori</h2>
+                  <InfoTooltip text="Proporsi omzet berdasarkan kategori produk." />
                 </div>
 
                 <div className="space-y-3">
@@ -1631,39 +1688,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         />
                       </div>
                       <div className={`flex justify-between text-[11px] ${textMuted}`}>
-                        <span>{cat.unitsSold.toLocaleString('id-ID')} units sold</span>
-                        <span>{formatIDR(cat.omzet)}</span>
+                        <span>{cat.unitsSold.toLocaleString('id-ID')} terjual</span>
+                        <span className="font-mono">{formatIDR(cat.omzet)}</span>
                       </div>
                     </div>
                   ))}
                 </div>
-
-                <div className={`pt-2 border-t ${isLight ? 'border-slate-200' : 'border-slate-800/80'}`}>
-                  <div className={`p-3 ${isLight ? 'bg-emerald-50/80 border border-emerald-200 text-slate-800' : 'bg-emerald-950/80 border border-emerald-800/50 text-slate-200'} rounded-xl text-xs flex items-start gap-2.5`}>
-                    <Sparkles className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 flex-shrink-0 mt-0.5" />
-                    <div>
-                      <p className={`font-semibold ${textTitle}`}>Cold-Chain Priority</p>
-                      <p className={`${textMuted} text-[11px] mt-0.5`}>
-                        Fresh Produce &amp; Chilled Dairy represent 61.4% of retail volume, requiring active temperature verification at Goods Receipt.
-                      </p>
-                    </div>
-                  </div>
-                </div>
               </div>
             </div>
 
-            {/* Top Revenue SKUs */}
+            {/* Produk Terlaris */}
             <div className={`${cardClass} p-5`}>
               <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className={`text-base font-bold ${textTitle}`}>Top-Selling SKUs by Revenue</h2>
-                  <p className={`text-xs ${textMuted}`}>Fastest-moving items generating maximum gross margin</p>
+                <div className="flex items-center gap-2">
+                  <h2 className={`text-base font-bold ${textTitle}`}>Produk Terlaris</h2>
+                  <InfoTooltip text="Daftar produk dengan nilai penjualan tertinggi." />
                 </div>
                 <button
                   onClick={() => setActiveTab('inventory')}
                   className="text-xs text-[#0F4C3A] dark:text-emerald-400 hover:underline font-semibold flex items-center gap-1"
                 >
-                  View Inventory Matrix
+                  Lihat Stok &amp; Gudang
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -1673,14 +1718,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div key={sku.sku} className={`${subCardClass} p-3.5 space-y-1.5`}>
                     <span className={`text-[10px] font-mono ${textMuted}`}>{sku.sku}</span>
                     <h3 className={`text-xs font-bold ${textTitle} line-clamp-1`}>{sku.productName}</h3>
-                    <p className={`text-[11px] ${textMuted}`}>{sku.unitsSold} units sold</p>
+                    <p className={`text-[11px] ${textMuted}`}>{sku.unitsSold} terjual</p>
                     <p className="text-xs font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{formatIDR(sku.revenue)}</p>
                   </div>
                 ))}
               </div>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* ========================================================================= */}
         {/* TAB 2: STORE OPERATIONS & OPERATING HOURS */}
@@ -1961,171 +2007,226 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* ========================================================================= */}
         {activeTab === 'inventory' && (
           <div className="space-y-6">
-            {/* MODULE 4: Climate-Adaptive Cold-Chain Monitoring & Dynamic IoT Thresholds */}
-            <div className={`${cardClass} p-5 border transition-all`}>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-slate-800/80">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0F4C3A] text-white uppercase tracking-wider">
-                      Module 4 • Cold-Chain Climate
-                    </span>
-                    <span className={`text-xs ${textMuted}`}>
-                      Climate-Adaptive IoT Cold-Chain Engine
-                    </span>
+            {/* Cold Storage Temperature Monitoring — Hidden when IoT Cold-Chain Feature Flag is OFF */}
+            {activeModulesFlags.iotColdChain && (
+              <div className={`${cardClass} p-5 border transition-all`}>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-slate-800/80">
+                  <div className="flex items-center gap-2">
+                    <h3 className={`text-base font-bold ${textTitle}`}>
+                      Pemantauan Suhu Cold Storage
+                    </h3>
+                    <InfoTooltip text="Mencatat suhu ruang pendingin harian secara manual atau melalui sensor IoT." />
                   </div>
-                  <h3 className={`text-base font-bold ${textTitle}`}>
-                    Climate-Adaptive Chiller &amp; Sub-Zero Storage Thresholds
-                  </h3>
-                  <p className={`text-xs ${textMuted} mt-0.5`}>
-                    Dynamically adjusts IoT alert baselines based on Indonesian regional ambient profiles (e.g. Jakarta/Bali tropical humid heat vs Bandung highland) to trigger early cooling alerts before spoilage occurs.
-                  </p>
-                </div>
 
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-500/20">
                     <Thermometer className="w-3.5 h-3.5" />
-                    IoT Telemetry Active
+                    {coldStorageMode === 'manual_log' ? 'Mode: Log Suhu Manual' : 'Mode: Sensor IoT'}
                   </span>
                 </div>
-              </div>
 
-              {/* Climate Zones Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 mt-4">
-                {climateConfigs.map((cfg) => {
-                  const isBreached = cfg.isTempAlertActive;
-                  const isCritical = cfg.alertSeverity === 'CRITICAL_BREACH';
-
-                  return (
-                    <div
-                      key={cfg.warehouseZoneId}
-                      className={`p-4 rounded-xl border flex flex-col justify-between transition-all ${
-                        isCritical
-                          ? 'border-rose-500 bg-rose-500/5 shadow-xs'
-                          : isBreached
-                          ? 'border-amber-500 bg-amber-500/5'
-                          : isLight
-                          ? 'border-gray-200 bg-gray-50/70'
-                          : 'border-slate-800/80 bg-[#090A0F]/80'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="font-bold text-xs truncate text-gray-900 dark:text-slate-100">
-                            {cfg.zoneName}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
-                              isCritical
-                                ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300 animate-pulse'
-                                : isBreached
-                                ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                            }`}
-                          >
-                            {cfg.alertSeverity.replace(/_/g, ' ')}
-                          </span>
-                        </div>
-
-                        <div className="text-[11px] text-gray-500 dark:text-slate-400 mb-3 flex items-center gap-1.5">
-                          <Globe2 className="w-3 h-3 text-sky-500" />
-                          <span>{cfg.regionalClimateProfile}</span>
-                        </div>
-
-                        {/* Ambient Weather vs Actual Zone Temp */}
-                        <div className="grid grid-cols-2 gap-2 text-xs mb-3">
-                          <div className={`p-2.5 rounded-lg border ${isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80'}`}>
-                            <span className="text-[10px] text-gray-400 dark:text-slate-400 block">External Weather:</span>
-                            <div className="font-bold mt-0.5 flex items-center gap-1">
-                              <Sun className="w-3 h-3 text-amber-500" />
-                              {cfg.ambientExternalTempCelsius}°C ({cfg.externalHumidityPercent}%)
-                            </div>
-                          </div>
-
-                          <div className={`p-2.5 rounded-lg border ${isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80'}`}>
-                            <span className="text-[10px] text-gray-400 dark:text-slate-400 block">Current IoT Sensor:</span>
-                            <div className={`font-mono font-bold mt-0.5 ${isBreached ? 'text-rose-600' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                              {cfg.currentActualTempCelsius}°C
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5 text-[11px] text-gray-500 dark:text-slate-400">
-                          <div className="flex justify-between">
-                            <span>Standard Safe Range:</span>
-                            <span className="font-mono font-semibold text-gray-700 dark:text-slate-300">
-                              {cfg.standardTempMinCelsius}°C to {cfg.standardTempMaxCelsius}°C
-                            </span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span>Adaptive Offset (Heatwave):</span>
-                            <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">
-                              {cfg.adaptiveOffsetCelsius > 0 ? `+${cfg.adaptiveOffsetCelsius}` : cfg.adaptiveOffsetCelsius}°C
-                            </span>
-                          </div>
-                          <div className="flex justify-between font-bold text-gray-800 dark:text-slate-200 pt-1 border-t border-gray-200 dark:border-slate-800/80">
-                            <span>Active IoT Breach Trigger:</span>
-                            <span className="font-mono text-rose-600 dark:text-rose-400">
-                              &gt; {cfg.activeAlertThresholdCelsius}°C
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Interactive Threshold Offset Tweak */}
-                      <div className="mt-3.5 pt-2.5 border-t border-gray-200 dark:border-slate-800/80 flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-semibold text-gray-400 dark:text-slate-400">
-                          Adjust Adaptive Margin:
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            disabled={!canMutateClimateThresholds}
-                            onClick={async () => {
-                              const newOffset = Number((cfg.adaptiveOffsetCelsius - 0.5).toFixed(1));
-                              try {
-                                const res = await apiClient.updateClimateThreshold(cfg.warehouseZoneId, {
-                                  adaptiveOffsetCelsius: newOffset,
-                                });
-                                setClimateConfigs((prev) =>
-                                  prev.map((c) => (c.warehouseZoneId === cfg.warehouseZoneId ? res.config : c))
-                                );
-                                onShowToast('Threshold Updated', `Adaptive offset reduced to ${newOffset}°C`);
-                              } catch (e) {
-                                onShowToast('Error', String(e));
-                              }
-                            }}
-                            className="px-2 py-0.5 rounded border border-gray-300 dark:border-slate-800/80 text-xs font-bold hover:bg-gray-100 dark:hover:bg-slate-800/80 disabled:opacity-40 disabled:cursor-not-allowed"
-                            title={canMutateClimateThresholds ? 'Tighter threshold (-0.5°C)' : 'Read-Only for your role'}
-                          >
-                            -0.5°
-                          </button>
-                          <button
-                            disabled={!canMutateClimateThresholds}
-                            onClick={async () => {
-                              const newOffset = Number((cfg.adaptiveOffsetCelsius + 0.5).toFixed(1));
-                              try {
-                                const res = await apiClient.updateClimateThreshold(cfg.warehouseZoneId, {
-                                  adaptiveOffsetCelsius: newOffset,
-                                });
-                                setClimateConfigs((prev) =>
-                                  prev.map((c) => (c.warehouseZoneId === cfg.warehouseZoneId ? res.config : c))
-                                );
-                                onShowToast('Threshold Updated', `Adaptive offset increased to ${newOffset}°C`);
-                              } catch (e) {
-                                onShowToast('Error', String(e));
-                              }
-                            }}
-                            className="px-2 py-0.5 rounded border border-gray-300 dark:border-slate-800/80 text-xs font-bold hover:bg-gray-100 dark:hover:bg-slate-800/80 disabled:opacity-40 disabled:cursor-not-allowed"
-                            title={canMutateClimateThresholds ? 'Looser threshold (+0.5°C)' : 'Read-Only for your role'}
-                          >
-                            +0.5°
-                          </button>
-                        </div>
-                      </div>
+                {coldStorageMode === 'manual_log' ? (
+                  <div className="mt-4 space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                      <select
+                        value={manualColdZone}
+                        onChange={(e) => setManualColdZone(e.target.value)}
+                        className={`px-3 py-2 text-xs rounded-xl ${inputClass}`}
+                      >
+                        <option value="Chiller Sayur & Susu (2–6°C)">Chiller Sayur &amp; Susu (2–6°C)</option>
+                        <option value="Freezer Daging & Beku (-18°C)">Freezer Daging &amp; Beku (-18°C)</option>
+                        <option value="Ruang Kering (20–25°C)">Ruang Kering (20–25°C)</option>
+                      </select>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={manualColdTemp}
+                        onChange={(e) => setManualColdTemp(e.target.value)}
+                        placeholder="Suhu (°C)"
+                        className={`px-3 py-2 text-xs rounded-xl ${inputClass}`}
+                      />
+                      <input
+                        type="text"
+                        value={manualColdNote}
+                        onChange={(e) => setManualColdNote(e.target.value)}
+                        placeholder="Catatan pemeriksaan"
+                        className={`px-3 py-2 text-xs rounded-xl ${inputClass}`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const parsed = Number(manualColdTemp);
+                          if (!Number.isFinite(parsed)) return;
+                          setManualColdLogs((prev) => [
+                            {
+                              id: `LOG-COLD-${Date.now().toString().slice(-4)}`,
+                              zone: manualColdZone,
+                              tempCelsius: parsed,
+                              recordedBy: activeStaffSession?.userName || 'Staf Gudang',
+                              recordedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
+                              note: manualColdNote.trim() || 'Pemeriksaan rutin',
+                            },
+                            ...prev,
+                          ]);
+                          setManualColdNote('');
+                          onShowToast('Log Suhu Tersimpan', `${manualColdZone}: ${parsed}°C dicatat.`);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold transition-colors"
+                      >
+                        Catat Suhu
+                      </button>
                     </div>
-                  );
-                })}
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className={tableHeaderClass}>
+                            <th className="py-2 px-3">Waktu</th>
+                            <th className="py-2 px-3">Zona Penyimpanan</th>
+                            <th className="py-2 px-3">Suhu</th>
+                            <th className="py-2 px-3">Petugas</th>
+                            <th className="py-2 px-3">Catatan</th>
+                          </tr>
+                        </thead>
+                        <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800/80'}`}>
+                          {manualColdLogs.map((log) => (
+                            <tr key={log.id}>
+                              <td className="py-2.5 px-3 font-mono">{log.recordedAt}</td>
+                              <td className={`py-2.5 px-3 font-semibold ${textTitle}`}>{log.zone}</td>
+                              <td className="py-2.5 px-3 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
+                                {log.tempCelsius}°C
+                              </td>
+                              <td className="py-2.5 px-3">{log.recordedBy}</td>
+                              <td className={`py-2.5 px-3 ${textMuted}`}>{log.note}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 mt-4">
+                    {climateConfigs.map((cfg) => {
+                      const isBreached = cfg.isTempAlertActive;
+                      const isCritical = cfg.alertSeverity === 'CRITICAL_BREACH';
+
+                      return (
+                        <div
+                          key={cfg.warehouseZoneId}
+                          className={`p-4 rounded-xl border flex flex-col justify-between transition-all ${
+                            isCritical
+                              ? 'border-rose-500 bg-rose-500/5 shadow-xs'
+                              : isBreached
+                              ? 'border-amber-500 bg-amber-500/5'
+                              : isLight
+                              ? 'border-gray-200 bg-gray-50/70'
+                              : 'border-slate-800/80 bg-[#090A0F]/80'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <span className="font-bold text-xs truncate text-gray-900 dark:text-slate-100">
+                                {cfg.zoneName}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
+                                  isCritical
+                                    ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                                    : isBreached
+                                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                }`}
+                              >
+                                {isCritical ? 'KRITIS' : isBreached ? 'WASPADA' : 'NORMAL'}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2 text-xs mb-3">
+                              <div className={`p-2.5 rounded-lg border ${isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80'}`}>
+                                <span className="text-[10px] text-gray-400 block">Suhu Luar:</span>
+                                <div className="font-bold mt-0.5 flex items-center gap-1">
+                                  <Sun className="w-3 h-3 text-amber-500" />
+                                  {cfg.ambientExternalTempCelsius}°C ({cfg.externalHumidityPercent}%)
+                                </div>
+                              </div>
+
+                              <div className={`p-2.5 rounded-lg border ${isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80'}`}>
+                                <span className="text-[10px] text-gray-400 block">Suhu Sensor:</span>
+                                <div className={`font-mono font-bold mt-0.5 ${isBreached ? 'text-rose-600' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                                  {cfg.currentActualTempCelsius}°C
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1.5 text-[11px] text-gray-500 dark:text-slate-400">
+                              <div className="flex justify-between">
+                                <span>Rentang Aman:</span>
+                                <span className="font-mono font-semibold text-gray-700 dark:text-slate-300">
+                                  {cfg.standardTempMinCelsius}°C s/d {cfg.standardTempMaxCelsius}°C
+                                </span>
+                              </div>
+                              <div className="flex justify-between font-bold text-gray-800 dark:text-slate-200 pt-1 border-t border-gray-200 dark:border-slate-800/80">
+                                <span>Batas Alarm:</span>
+                                <span className="font-mono text-rose-600 dark:text-rose-400">
+                                  &gt; {cfg.activeAlertThresholdCelsius}°C
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="mt-3.5 pt-2.5 border-t border-gray-200 dark:border-slate-800/80 flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-semibold text-gray-400">
+                              Atur Batas Suhu:
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                disabled={!canMutateClimateThresholds}
+                                onClick={async () => {
+                                  const newOffset = Number((cfg.adaptiveOffsetCelsius - 0.5).toFixed(1));
+                                  try {
+                                    const res = await apiClient.updateClimateThreshold(cfg.warehouseZoneId, {
+                                      adaptiveOffsetCelsius: newOffset,
+                                    });
+                                    setClimateConfigs((prev) =>
+                                      prev.map((c) => (c.warehouseZoneId === cfg.warehouseZoneId ? res.config : c))
+                                    );
+                                    onShowToast('Batas Diperbarui', `Penyesuaian suhu diatur ke ${newOffset}°C`);
+                                  } catch (e) {
+                                    onShowToast('Gagal', String(e));
+                                  }
+                                }}
+                                className="px-2 py-0.5 rounded border border-gray-300 dark:border-slate-800/80 text-xs font-bold hover:bg-gray-100 dark:hover:bg-slate-800/80 disabled:opacity-40"
+                              >
+                                -0.5°
+                              </button>
+                              <button
+                                disabled={!canMutateClimateThresholds}
+                                onClick={async () => {
+                                  const newOffset = Number((cfg.adaptiveOffsetCelsius + 0.5).toFixed(1));
+                                  try {
+                                    const res = await apiClient.updateClimateThreshold(cfg.warehouseZoneId, {
+                                      adaptiveOffsetCelsius: newOffset,
+                                    });
+                                    setClimateConfigs((prev) =>
+                                      prev.map((c) => (c.warehouseZoneId === cfg.warehouseZoneId ? res.config : c))
+                                    );
+                                    onShowToast('Batas Diperbarui', `Penyesuaian suhu diatur ke ${newOffset}°C`);
+                                  } catch (e) {
+                                    onShowToast('Gagal', String(e));
+                                  }
+                                }}
+                                className="px-2 py-0.5 rounded border border-gray-300 dark:border-slate-800/80 text-xs font-bold hover:bg-gray-100 dark:hover:bg-slate-800/80 disabled:opacity-40"
+                              >
+                                +0.5°
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-            </div>
+            )}
 
             {/* Warehouse Storage Zones Summary */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -2272,13 +2373,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                   <div>
                     <label className={`flex items-center gap-1.5 text-[13px] font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
-                      <span>Item Classification (POS &amp; COA Routing)</span>
-                      <span
-                        title="Determines whether the SKU is sellable at POS (#1040 Merchandise) or blocked for internal assets/consumables"
-                        className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-help"
-                      >
-                        ?
-                      </span>
+                      <span>Klasifikasi Barang</span>
+                      <InfoTooltip text="Menentukan apakah barang dapat dijual di kasir POS atau hanya untuk pemakaian internal." />
                     </label>
                     <select
                       value={editingTier.itemClassification || 'MERCHANDISE'}
@@ -2290,9 +2386,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       }
                       className={`w-full px-3 py-2 text-[13px] rounded-xl ${inputClass}`}
                     >
-                      <option value="MERCHANDISE">MERCHANDISE — Barang Dagangan (Sellable at POS · COA #1040)</option>
-                      <option value="FIXED_ASSET">FIXED_ASSET — Aset Tetap / Peralatan Toko (Blocked at POS · COA #1510)</option>
-                      <option value="CONSUMABLE">CONSUMABLE — Bahan Habis Pakai Internal (Blocked at POS · COA #1050)</option>
+                      <option value="MERCHANDISE">Barang Dagangan (Dapat Dijual di Kasir POS)</option>
+                      <option value="FIXED_ASSET">Aset Tetap / Peralatan Toko (Tidak Dijual di POS)</option>
+                      <option value="CONSUMABLE">Bahan Habis Pakai Internal (Tidak Dijual di POS)</option>
                     </select>
                   </div>
 
@@ -2763,8 +2859,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           />
         )}
 
+        {activeTab === 'system_settings' && (
+          <SystemSettingsModule
+            activeStaffSession={activeStaffSession}
+            systemSettings={systemSettings}
+            chartOfAccounts={chartOfAccounts}
+            onSettingsUpdated={(updated) => {
+              setSystemSettings(updated);
+              void refreshAllData();
+            }}
+            onNotify={(message, type) => {
+              onShowToast(type === 'error' ? 'Gagal Menyimpan' : 'Pengaturan Sistem', message);
+            }}
+          />
+        )}
+
         {/* ========================================================================= */}
-        {/* TAB: ENTERPRISE SETTINGS HUB */}
+        {/* TAB: PENGATURAN USAHA */}
         {/* ========================================================================= */}
         {activeTab === 'settings' && (
           <SettingsModule

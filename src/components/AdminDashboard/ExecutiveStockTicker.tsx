@@ -36,13 +36,13 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
   const tickerMetrics = useMemo(() => {
     const isConsolidated = !selectedStore || selectedStore === 'CONSOLIDATED' || selectedStore === 'ALL';
 
-    // 1. Live Daily Turnover (scoped by store if filtered)
+    // 1. Live Daily Turnover (exact same calculation as overview KPI cards)
     const storeSlice = !isConsolidated
       ? omzetData?.storeBreakdown?.find((s) => s.storeId === selectedStore)
       : undefined;
     const mtdOmzet = storeSlice
       ? storeSlice.omzet
-      : omzetData?.totalRevenueMTD || 0;
+      : omzetData?.totalRevenueMTD ?? 0;
     const dailyTurnoverIDR = Math.round(mtdOmzet / 30);
     const dodGrowth = omzetData?.dodGrowthPercent ?? 0;
 
@@ -65,7 +65,7 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
       (b) => (b.markdownDiscountPercent || 0) > 0
     ).length;
 
-    // 3. Live Warehouse & Hub Operational Status
+    // 3. Live Outlet Operational Status (zero hardcoded fallbacks)
     const scopedOutlets = isConsolidated
       ? storeOutlets
       : storeOutlets.filter((o) => o.storeId === selectedStore);
@@ -97,14 +97,13 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
   return (
     <div
       className="w-full bg-emerald-50 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 border-b border-emerald-200/80 dark:border-emerald-800/50 transition-colors"
-      aria-label="Executive Stock Ticker"
+      aria-label="Ringkasan Harian Eksekutif"
     >
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5 text-xs">
-        {/* Ticker Identity + Total Daily Turnover */}
         <div className="flex items-center gap-3 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 font-extrabold tracking-tight text-[#164E29] dark:text-[#22C55E]">
+          <span className="inline-flex items-center gap-1.5 font-extrabold tracking-tight text-[#0F4C3A] dark:text-[#22C55E]">
             <TrendingUp className="w-3.5 h-3.5" />
-            <span>Executive Ticker</span>
+            <span>Ringkasan Harian</span>
           </span>
 
           <span className="text-emerald-400 dark:text-emerald-700" aria-hidden="true">
@@ -112,27 +111,26 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
           </span>
 
           <div className="inline-flex items-center gap-1.5">
-            <span className="opacity-80 font-medium">Total Daily Turnover:</span>
-            <strong className="font-mono tabular-nums font-bold text-[#164E29] dark:text-emerald-100">
+            <span className="opacity-80 font-medium">Omzet Harian:</span>
+            <strong className="font-mono tabular-nums font-bold text-[#0F4C3A] dark:text-emerald-100">
               {formatIDR(tickerMetrics.dailyTurnoverIDR)}/hari
             </strong>
             <span className="inline-flex items-center text-[11px] font-mono font-bold text-emerald-700 dark:text-[#22C55E]">
               <ArrowUpRight className="w-3 h-3" />
-              {tickerMetrics.dodGrowth >= 0 ? `+${tickerMetrics.dodGrowth}%` : `${tickerMetrics.dodGrowth}%`} DoD
+              {tickerMetrics.dodGrowth >= 0 ? `+${tickerMetrics.dodGrowth}%` : `${tickerMetrics.dodGrowth}%`}
             </span>
           </div>
         </div>
 
-        {/* Potential Waste Risk + Warehouse Status */}
         <div className="flex items-center gap-3 sm:gap-5 flex-wrap">
           <button
             type="button"
             onClick={() => onNavigateTab('fefo')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] hover:opacity-95 cursor-pointer ${wasteBadgeClass}`}
-            title="Klik untuk membuka FEFO & Obrar Kilat 50%"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold transition-all duration-200 ease-out hover:opacity-95 cursor-pointer ${wasteBadgeClass}`}
+            title="Buka Batch & FEFO"
           >
             <AlertTriangle className="w-3 h-3 shrink-0" />
-            <span>Potensi Risiko Waste:</span>
+            <span>Risiko Waste:</span>
             <strong className="font-mono tabular-nums">
               {formatIDR(tickerMetrics.wasteRiskIDR)}
             </strong>
@@ -144,33 +142,33 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
           <button
             type="button"
             onClick={() => onNavigateTab('inventory')}
-            className="inline-flex items-center gap-2 text-[11px] font-medium hover:underline transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-            title="Buka Multi-Warehouse & Stock Matrix"
+            className="inline-flex items-center gap-2 text-[11px] font-medium hover:underline transition-all duration-200 ease-out cursor-pointer"
+            title="Buka Stok & Gudang"
           >
-            <Warehouse className="w-3.5 h-3.5 text-[#164E29] dark:text-[#22C55E] shrink-0" />
+            <Warehouse className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-[#22C55E] shrink-0" />
             <span>
-              Warehouse:{' '}
+              Cabang Aktif:{' '}
               <strong className="font-mono tabular-nums">
-                {tickerMetrics.openOutlets}/{tickerMetrics.totalOutlets || 5} Hub Aktif
+                {tickerMetrics.openOutlets}/{tickerMetrics.totalOutlets}
               </strong>
             </span>
             <span className="opacity-60" aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-              <Boxes className="w-3 h-3 text-[#164E29] dark:text-[#22C55E]" />
+              <Boxes className="w-3 h-3 text-[#0F4C3A] dark:text-[#22C55E]" />
               {totalStockCount.toLocaleString('id-ID')} unit ({tickerMetrics.activeBatchesCount} lot)
             </span>
             {lowStockCount > 0 && (
               <>
                 <span className="opacity-60" aria-hidden="true">·</span>
                 <span className="font-semibold text-amber-700 dark:text-amber-300">
-                  {lowStockCount} low stock
+                  {lowStockCount} stok menipis
                 </span>
               </>
             )}
             {tickerMetrics.activeDiscountCount > 0 && (
               <>
                 <span className="opacity-60" aria-hidden="true">·</span>
-                <span className="font-semibold text-[#164E29] dark:text-[#22C55E]">
+                <span className="font-semibold text-[#0F4C3A] dark:text-[#22C55E]">
                   {tickerMetrics.activeDiscountCount} promo aktif
                 </span>
               </>
