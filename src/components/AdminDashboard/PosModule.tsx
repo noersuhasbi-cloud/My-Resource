@@ -3337,7 +3337,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         <a
                           href={waReceiptFeedback.waMeUrl}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="font-bold underline shrink-0"
                         >
                           wa.me

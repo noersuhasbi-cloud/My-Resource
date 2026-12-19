@@ -357,6 +357,24 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
   throw lastError instanceof Error ? lastError : new Error('Backend API request failed');
 }
 
+async function parseJsonOrThrow<T>(res: Response, fallbackMessage?: string): Promise<T> {
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg =
+      (data && typeof data === 'object' && ((data as any).error || (data as any).message)) ||
+      fallbackMessage ||
+      `Request failed (HTTP ${res.status})`;
+    throw new Error(String(msg));
+  }
+  return data as T;
+}
+
+async function parseArrayOrEmpty<T>(res: Response): Promise<T[]> {
+  if (!res.ok) return [];
+  const data = await res.json().catch(() => []);
+  return Array.isArray(data) ? (data as T[]) : [];
+}
+
 export const apiClient = {
   // -------------------------------------------------------------
   // QRIS Payment APIs
@@ -376,7 +394,7 @@ export const apiClient = {
 
   async getQRISStatus(orderId: string): Promise<{ orderId: string; status: 'unpaid' | 'paid' | 'expired'; amount: number }> {
     const res = await fetchApi(`/api/qris/status/${encodeURIComponent(orderId)}`);
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to fetch QRIS payment status');
   },
 
   async simulateQRISPayment(payload: {
@@ -407,7 +425,7 @@ export const apiClient = {
   // -------------------------------------------------------------
   async getStoreStatus(): Promise<StoreOperationalStatus> {
     const res = await fetchApi('/api/admin/store-status');
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to fetch store operational status');
   },
 
   async updateStoreStatus(update: Partial<StoreOperationalStatus> & { forceOverride?: boolean }): Promise<{
@@ -429,7 +447,7 @@ export const apiClient = {
 
   async getStoreOutlets(): Promise<StoreOutletSchedule[]> {
     const res = await fetchApi('/api/admin/store-outlets');
-    return res.json();
+    return parseArrayOrEmpty<StoreOutletSchedule>(res);
   },
 
   async updateStoreOutlet(storeId: string, update: Partial<StoreOutletSchedule> & { forceOverride?: boolean }): Promise<{
@@ -476,7 +494,7 @@ export const apiClient = {
     };
   }> {
     const res = await fetchApi('/api/admin/inventory');
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to fetch inventory');
   },
 
   async getInventoryMatrix(): Promise<{
@@ -485,7 +503,7 @@ export const apiClient = {
     outlets: StoreOutletSchedule[];
   }> {
     const res = await fetchApi('/api/admin/inventory/matrix');
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to fetch inventory matrix');
   },
 
   async updateStockTier(id: string, update: Partial<StoreInventoryStock>): Promise<{ success: boolean; stockTier: StoreInventoryStock }> {
@@ -494,7 +512,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(update),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to update stock tier');
   },
 
   async updateThreshold(sku: string, minimumThreshold: number, reorderQuantity?: number): Promise<{ success: boolean; item: InventoryItem }> {
@@ -503,7 +521,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sku, minimumThreshold, reorderQuantity }),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to update stock threshold');
   },
 
   async adjustStock(sku: string, adjustmentQty: number, reason: string, storeId?: string): Promise<{ success: boolean; item: InventoryItem; gleId: string }> {
@@ -512,7 +530,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sku, adjustmentQty, reason, storeId }),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to adjust stock');
   },
 
   async getRemovalStrategies(): Promise<RemovalStrategyConfig> {
@@ -555,7 +573,7 @@ export const apiClient = {
   // -------------------------------------------------------------
   async getPurchaseRequests(): Promise<PurchaseRequest[]> {
     const res = await fetchApi('/api/admin/procurement/requests');
-    return res.json();
+    return parseJsonOrThrow<PurchaseRequest[]>(res, 'Failed to load purchase requests');
   },
 
   async createPurchaseRequest(payload: {
@@ -571,7 +589,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to create purchase request');
   },
 
   async approvePurchaseRequest(id: string): Promise<{ success: boolean; purchaseRequest: PurchaseRequest; purchaseOrder: PurchaseOrder }> {
@@ -611,7 +629,7 @@ export const apiClient = {
 
   async getPurchaseOrders(): Promise<PurchaseOrder[]> {
     const res = await fetchApi('/api/admin/procurement/orders');
-    return res.json();
+    return parseJsonOrThrow<PurchaseOrder[]>(res, 'Failed to load purchase orders');
   },
 
   async updatePurchaseOrderStatus(
@@ -638,7 +656,7 @@ export const apiClient = {
 
   async getGoodsReceipts(): Promise<GoodsReceiptRecord[]> {
     const res = await fetchApi('/api/admin/procurement/gr');
-    return res.json();
+    return parseJsonOrThrow<GoodsReceiptRecord[]>(res, 'Failed to load goods receipts');
   },
 
   async receivePartialGoods(payload: {
@@ -722,7 +740,7 @@ export const apiClient = {
 
     const qs = params.toString() ? `?${params.toString()}` : '';
     const res = await fetchApi(`/api/admin/procurement/vendor-bills${qs}`);
-    return res.json();
+    return parseJsonOrThrow<VendorBill[]>(res, 'Failed to load vendor bills');
   },
 
   async getPoBillingPreview(poId: string): Promise<PoBillingPreviewResponse> {
@@ -859,7 +877,7 @@ export const apiClient = {
   },
   async getChartOfAccounts(): Promise<ChartOfAccount[]> {
     const res = await fetchApi('/api/admin/accounting/coa');
-    return res.json();
+    return parseJsonOrThrow<ChartOfAccount[]>(res, 'Failed to load Chart of Accounts');
   },
 
   async getGeneralLedger(storeId?: string): Promise<GeneralLedgerEntry[]> {
@@ -867,7 +885,7 @@ export const apiClient = {
       ? `/api/admin/accounting/general-ledger?storeId=${encodeURIComponent(storeId)}`
       : '/api/admin/accounting/general-ledger';
     const res = await fetchApi(url);
-    return res.json();
+    return parseJsonOrThrow<GeneralLedgerEntry[]>(res, 'Failed to load General Ledger');
   },
 
   async getPnLReport(storeId?: string): Promise<ProfitAndLossReport> {
@@ -875,7 +893,7 @@ export const apiClient = {
       ? `/api/admin/accounting/pnl?storeId=${encodeURIComponent(storeId)}`
       : '/api/admin/accounting/pnl';
     const res = await fetchApi(url);
-    return res.json();
+    return parseJsonOrThrow<ProfitAndLossReport>(res, 'Failed to load P&L report');
   },
 
   async getBalanceSheet(storeId?: string): Promise<BalanceSheetReport> {
@@ -883,7 +901,7 @@ export const apiClient = {
       ? `/api/admin/accounting/balance-sheet?storeId=${encodeURIComponent(storeId)}`
       : '/api/admin/accounting/balance-sheet';
     const res = await fetchApi(url);
-    return res.json();
+    return parseJsonOrThrow<BalanceSheetReport>(res, 'Failed to load Balance Sheet');
   },
 
   async getCashFlow(storeId?: string): Promise<CashFlowStatementReport> {
@@ -891,17 +909,17 @@ export const apiClient = {
       ? `/api/admin/accounting/cash-flow?storeId=${encodeURIComponent(storeId)}`
       : '/api/admin/accounting/cash-flow';
     const res = await fetchApi(url);
-    return res.json();
+    return parseJsonOrThrow<CashFlowStatementReport>(res, 'Failed to load Cash Flow report');
   },
 
   async getOmzetAnalytics(): Promise<OmzetAnalyticsReport> {
     const res = await fetchApi('/api/admin/analytics/omzet');
-    return res.json();
+    return parseJsonOrThrow<OmzetAnalyticsReport>(res, 'Failed to load revenue analytics');
   },
 
   async getAuditTrail(): Promise<TransactionAuditRecord[]> {
     const res = await fetchApi('/api/admin/accounting/audit-trail');
-    return res.json();
+    return parseJsonOrThrow<TransactionAuditRecord[]>(res, 'Failed to load audit trail');
   },
 
   async reverseGeneralLedgerEntry(id: string, reason?: string): Promise<{
@@ -967,7 +985,7 @@ export const apiClient = {
     if (status && status !== 'ALL') params.append('status', status);
     const query = params.toString() ? `?${params.toString()}` : '';
     const res = await fetchApi(`/api/admin/inventory/batches${query}`);
-    return res.json();
+    return parseJsonOrThrow<InventoryBatch[]>(res, 'Failed to load inventory batches');
   },
 
   async allocateFEFO(sku: string, quantity: number, storeId?: string): Promise<{ success: boolean; result: FEFOAllocationResult }> {
@@ -999,7 +1017,7 @@ export const apiClient = {
       ? `/api/admin/waste?storeId=${encodeURIComponent(storeId)}`
       : '/api/admin/waste';
     const res = await fetchApi(url);
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to load waste records');
   },
 
   async logWaste(payload: {
@@ -1045,7 +1063,7 @@ export const apiClient = {
     if (pickerStatus && pickerStatus !== 'ALL') params.append('pickerStatus', pickerStatus);
     const query = params.toString() ? `?${params.toString()}` : '';
     const res = await fetchApi(`/api/admin/picker/orders${query}`);
-    return res.json();
+    return parseJsonOrThrow<PickerOrder[]>(res, 'Failed to load picker orders');
   },
 
   async pickOrderItem(orderId: string, itemId: string, barcode?: string): Promise<{ success: boolean; order: PickerOrder; item: PickerOrderItem }> {
@@ -1249,7 +1267,7 @@ export const apiClient = {
   // -------------------------------------------------------------
   async getWeightTolerances(): Promise<WeightToleranceConfig[]> {
     const res = await fetchApi('/api/admin/shrinkage/tolerances');
-    return res.json();
+    return parseArrayOrEmpty<WeightToleranceConfig>(res);
   },
 
   async updateWeightTolerance(category: string, update: { maxEvaporationTolerancePercent?: number; auditIntervalHours?: number }): Promise<{
@@ -1261,7 +1279,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(update),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to update weight tolerance');
   },
 
   async getNaturalShrinkageAdjustments(storeId?: string, category?: string): Promise<NaturalShrinkageAdjustment[]> {
@@ -1269,7 +1287,7 @@ export const apiClient = {
     if (storeId) params.append('storeId', storeId);
     if (category) params.append('category', category);
     const res = await fetchApi(`/api/admin/shrinkage/adjustments?${params.toString()}`);
-    return res.json();
+    return parseArrayOrEmpty<NaturalShrinkageAdjustment>(res);
   },
 
   async logNaturalShrinkage(payload: {
@@ -1305,7 +1323,7 @@ export const apiClient = {
     if (status) params.append('status', status);
     if (storeId) params.append('storeId', storeId);
     const res = await fetchApi(`/api/admin/substitutions/prompts?${params.toString()}`);
-    return res.json();
+    return parseArrayOrEmpty<SubstitutionPromptRecord>(res);
   },
 
   async requestSubstitutionPrompt(payload: {
@@ -1360,7 +1378,7 @@ export const apiClient = {
     availableProfiles: StaffShiftSession[];
   }> {
     const res = await fetchApi('/api/admin/rbac/current-session');
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to load current RBAC session');
   },
 
   getOperatorContext() {
@@ -1460,7 +1478,7 @@ export const apiClient = {
     if (storeId) params.append('storeId', storeId);
     if (actionType) params.append('actionType', actionType);
     const res = await fetchApi(`/api/admin/rbac/security-audit-trail?${params.toString()}`);
-    return res.json();
+    return parseArrayOrEmpty<SecurityAuditTrailRecord>(res);
   },
 
   async checkZoneAccess(zoneType: string): Promise<{
@@ -1501,7 +1519,7 @@ export const apiClient = {
     const params = new URLSearchParams();
     if (storeId) params.append('storeId', storeId);
     const res = await fetchApi(`/api/admin/scalability/climate-thresholds?${params.toString()}`);
-    return res.json();
+    return parseArrayOrEmpty<ClimateAdaptiveThresholdConfig>(res);
   },
 
   async updateClimateThreshold(zoneId: string, update: Partial<ClimateAdaptiveThresholdConfig>): Promise<{
@@ -1513,7 +1531,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(update),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to update climate threshold');
   },
 
   async getMultiCurrencyPnL(storeId?: string, currency?: SupportedCurrency): Promise<any> {
@@ -1521,7 +1539,7 @@ export const apiClient = {
     if (storeId) params.append('storeId', storeId);
     if (currency) params.append('currency', currency);
     const res = await fetchApi(`/api/admin/accounting/pnl-multicurrency?${params.toString()}`);
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to load multi-currency P&L');
   },
 
   // -------------------------------------------------------------
@@ -1794,7 +1812,7 @@ export const apiClient = {
     const params = new URLSearchParams();
     if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
     const res = await fetchApi(`/api/admin/inventory/transfer?${params.toString()}`);
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<StockTransferRecord>(res);
   },
 
   async receiveStockTransfer(id: string): Promise<{
@@ -1838,7 +1856,7 @@ export const apiClient = {
   // -------------------------------------------------------------
   async getApprovalRules(): Promise<ApprovalTierRule[]> {
     const res = await fetchApi('/api/admin/approvals/rules');
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<ApprovalTierRule>(res);
   },
 
   async updateApprovalRules(rules: ApprovalTierRule[]): Promise<{ success: boolean; rules: ApprovalTierRule[]; message: string }> {
@@ -1859,7 +1877,7 @@ export const apiClient = {
     if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
     if (status && status !== 'ALL') params.append('status', status);
     const res = await fetchApi(`/api/admin/approvals/queue?${params.toString()}`);
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<ApprovalRequest>(res);
   },
 
   async decideApprovalRequest(
@@ -1914,7 +1932,7 @@ export const apiClient = {
     const params = new URLSearchParams();
     if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
     const res = await fetchApi(`/api/admin/logistics/surat-jalan?${params.toString()}`);
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<SuratJalanDocument>(res);
   },
 
   async createSuratJalan(doc: Partial<SuratJalanDocument>): Promise<{
@@ -1936,7 +1954,7 @@ export const apiClient = {
 
   async getDeliveryOrders(): Promise<DeliveryOrderDocument[]> {
     const res = await fetchApi('/api/admin/logistics/delivery-orders');
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<DeliveryOrderDocument>(res);
   },
 
   async createDeliveryOrder(doc: Partial<DeliveryOrderDocument>): Promise<{
@@ -1949,12 +1967,12 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(doc),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to create delivery order');
   },
 
   async getShipments(): Promise<ShipmentQuotaTracking[]> {
     const res = await fetchApi('/api/admin/logistics/shipments');
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<ShipmentQuotaTracking>(res);
   },
 
   async getShipmentQuotaTracking(): Promise<ShipmentQuotaTracking[]> {
@@ -1971,7 +1989,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to create shipment');
   },
 
   async createLogisticsTrip(payload: {
@@ -2056,7 +2074,7 @@ export const apiClient = {
     if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
     if (disposition && disposition !== 'ALL') params.append('disposition', disposition);
     const res = await fetchApi(`/api/admin/qc/inspections?${params.toString()}`);
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<QCInspectionRecord>(res);
   },
 
   async submitQCInspection(payload: Partial<QCInspectionRecord>): Promise<{
@@ -2146,7 +2164,7 @@ export const apiClient = {
     if (zoneId && zoneId !== 'ALL') params.append('zoneId', zoneId);
     if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
     const res = await fetchApi(`/api/admin/cold-chain/logs?${params.toString()}`);
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<ColdChainLogEntry>(res);
   },
 
   async recordColdChainTelemetry(payload: Partial<ColdChainLogEntry>): Promise<{
@@ -2232,7 +2250,7 @@ export const apiClient = {
   // -------------------------------------------------------------
   async getHardwareStatus(): Promise<POSHardwarePeripheralStatus> {
     const res = await fetchApi('/api/admin/hardware/status');
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to load hardware status');
   },
 
   async kickCashDrawer(pulseMs?: number, cashierName?: string): Promise<{
@@ -2245,12 +2263,12 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pulseMs, cashierName }),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to kick cash drawer');
   },
 
   async closeCashDrawer(): Promise<{ success: boolean; status: POSHardwarePeripheralStatus }> {
     const res = await fetchApi('/api/admin/hardware/close-drawer', { method: 'POST' });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to close cash drawer');
   },
 
   async testPrintThermalReceipt(
@@ -2267,7 +2285,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ paperWidthMm, storeName }),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to test print thermal receipt');
   },
 
   async scaleTare(tareGrams: number): Promise<{ success: boolean; status: POSHardwarePeripheralStatus }> {
@@ -2276,12 +2294,12 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tareGrams }),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to tare scale');
   },
 
   async scaleZero(): Promise<{ success: boolean; status: POSHardwarePeripheralStatus }> {
     const res = await fetchApi('/api/admin/hardware/scale/zero', { method: 'POST' });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to zero scale');
   },
 
   async scaleWeigh(
@@ -2293,7 +2311,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ weightGrams, isStable }),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to weigh on scale');
   },
 
   async simulateScannerBarcode(barcode: string): Promise<{
@@ -2307,7 +2325,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ barcode }),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to simulate barcode scan');
   },
 
   // -------------------------------------------------------------
@@ -2317,12 +2335,12 @@ export const apiClient = {
     const params = new URLSearchParams();
     if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
     const res = await fetchApi(`/api/admin/returns?${params.toString()}`);
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<POSReturnRecord>(res);
   },
 
   async lookupReturnReceipt(query: string): Promise<any> {
     const res = await fetchApi(`/api/admin/returns/lookup-receipt/${encodeURIComponent(query)}`);
-    return res.json();
+    return parseJsonOrThrow(res, 'Receipt lookup failed');
   },
 
   async processPosReturn(payload: {
@@ -2359,7 +2377,7 @@ export const apiClient = {
   // -------------------------------------------------------------
   async getPromotions(): Promise<PromotionRule[]> {
     const res = await fetchApi('/api/admin/promotions');
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<PromotionRule>(res);
   },
 
   async createPromotion(rule: Partial<PromotionRule>): Promise<{
@@ -2400,8 +2418,8 @@ export const apiClient = {
   },
 
   async deletePromotion(id: string): Promise<{ success: boolean; message: string }> {
-    const res = await fetchApi(`/api/admin/promotions/${id}`, { method: 'DELETE' });
-    return res.json();
+    const res = await fetchApi(`/api/admin/promotions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    return parseJsonOrThrow(res, 'Failed to delete promotion');
   },
 
   async evaluatePromotions(payload: {
@@ -2415,7 +2433,7 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to evaluate promotions');
   },
 
   // -------------------------------------------------------------
@@ -2425,7 +2443,7 @@ export const apiClient = {
     const params = new URLSearchParams();
     if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
     const res = await fetchApi(`/api/admin/replenishment/plan?${params.toString()}`);
-    return res.json();
+    return parseJsonOrThrow(res, 'Failed to load replenishment plan');
   },
 
   async generateReplenishmentPO(payload: {
@@ -2506,7 +2524,7 @@ export const apiClient = {
 
   async getLandedCosts(): Promise<LandedCostRecord[]> {
     const res = await fetchApi('/api/admin/valuation/landed-costs');
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<LandedCostRecord>(res);
   },
 
   async createLandedCost(payload: {
@@ -2547,7 +2565,7 @@ export const apiClient = {
     if (zoneId && zoneId !== 'ALL') params.append('zoneId', zoneId);
     if (status && status !== 'ALL') params.append('status', status);
     const res = await fetchApi(`/api/admin/warehouse/bins?${params.toString()}`);
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<WarehouseBinLocation>(res);
   },
 
   async createWarehouseBin(bin: Partial<WarehouseBinLocation>): Promise<{
@@ -2586,7 +2604,7 @@ export const apiClient = {
 
   async getWarehouseRoutes(): Promise<WarehouseMultiStepRoute[]> {
     const res = await fetchApi('/api/admin/warehouse/routes');
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<WarehouseMultiStepRoute>(res);
   },
 
   async updateWarehouseRoute(id: string, updates: Partial<WarehouseMultiStepRoute>): Promise<{
@@ -2624,7 +2642,7 @@ export const apiClient = {
 
   async getAnalyticDepartments(): Promise<AnalyticDepartment[]> {
     const res = await fetchApi('/api/admin/accounting/analytic-departments');
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<AnalyticDepartment>(res);
   },
 
   async createAnalyticDepartment(payload: {
@@ -2671,12 +2689,12 @@ export const apiClient = {
 
   async getMarginAnalysis(): Promise<ProductMarginRecord[]> {
     const res = await fetchApi('/api/admin/accounting/margin-analysis');
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<ProductMarginRecord>(res);
   },
 
   async getEnterpriseQuotations(): Promise<EnterpriseQuotation[]> {
     const res = await fetchApi('/api/admin/sales/quotations');
-    return res.json().catch(() => []);
+    return parseArrayOrEmpty<EnterpriseQuotation>(res);
   },
 
   async createEnterpriseQuotation(payload: Partial<EnterpriseQuotation>): Promise<{
@@ -2871,6 +2889,9 @@ export const apiClient = {
 
   async getB2BProducts(): Promise<WholesaleProduct[]> {
     const res = await fetchApi('/api/b2b/products');
+    if (res.status === 401 || res.status === 403) {
+      return [];
+    }
     if (!res.ok) {
       const { WHOLESALE_PRODUCTS } = await import('../data/b2bWholesaleData.ts');
       return WHOLESALE_PRODUCTS;
@@ -2883,6 +2904,9 @@ export const apiClient = {
 
   async getPWPRules(): Promise<PWPRule[]> {
     const res = await fetchApi('/api/b2b/pwp-rules');
+    if (res.status === 401 || res.status === 403) {
+      return [];
+    }
     if (!res.ok) {
       const { INITIAL_PWP_RULES } = await import('../data/b2bWholesaleData.ts');
       return INITIAL_PWP_RULES;
@@ -2895,6 +2919,9 @@ export const apiClient = {
 
   async getB2BOrders(): Promise<B2BWholesaleOrder[]> {
     const res = await fetchApi('/api/b2b/orders');
+    if (res.status === 401 || res.status === 403) {
+      return [];
+    }
     if (!res.ok) {
       const { INITIAL_B2B_ORDERS } = await import('../data/b2bWholesaleData.ts');
       return INITIAL_B2B_ORDERS;
@@ -2938,6 +2965,9 @@ export const apiClient = {
 
   async getGiroRecords(): Promise<GiroPaymentRecord[]> {
     const res = await fetchApi('/api/b2b/giro-records');
+    if (res.status === 401 || res.status === 403) {
+      return [];
+    }
     if (!res.ok) {
       const { INITIAL_GIRO_RECORDS } = await import('../data/b2bWholesaleData.ts');
       return INITIAL_GIRO_RECORDS;

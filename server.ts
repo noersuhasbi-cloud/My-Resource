@@ -9088,6 +9088,31 @@ hydrateStateFromSnapshot();
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+
+  // Express 4 async route safety wrapper: forwards any unhandled Promise rejection to error middleware
+  (['get', 'post', 'put', 'patch', 'delete'] as const).forEach((httpMethod) => {
+    const orig = (app as any)[httpMethod].bind(app);
+    (app as any)[httpMethod] = (routePath: any, ...handlers: any[]) => {
+      if (httpMethod === 'get' && handlers.length === 0) {
+        return orig(routePath);
+      }
+      const wrapped = handlers.map((fn) => {
+        if (typeof fn !== 'function' || fn.length >= 4) return fn;
+        return function asyncSafeRouteWrapper(req: Request, res: Response, next: express.NextFunction) {
+          try {
+            const ret = fn(req, res, next);
+            if (ret && typeof ret.then === 'function') {
+              ret.catch(next);
+            }
+            return ret;
+          } catch (syncErr) {
+            return next(syncErr);
+          }
+        };
+      });
+      return orig(routePath, ...wrapped);
+    };
+  });
   const portArgIdx = process.argv.findIndex((arg) => arg === '--port' || arg === '-p');
   const portArgEq = process.argv.find((arg) => arg.startsWith('--port='));
   const cliPort = portArgEq
@@ -9175,6 +9200,12 @@ async function startServer() {
   });
 
   app.use(express.json({ limit: '25mb' }));
+  app.use((req: Request, _res: Response, next) => {
+    if (req.body === undefined || req.body === null) {
+      req.body = {};
+    }
+    next();
+  });
 
   // 7-Role Enterprise RBAC & Branch-Scope Express Guard Middleware
   app.use('/api', (req: Request, res: Response, next) => {
@@ -9237,20 +9268,24 @@ async function startServer() {
       });
     };
 
-    // Public / auth / health / storefront lookup exceptions
+    // Public / auth / health / read-only storefront lookup exceptions
+    const isPublicReadOnlyLookup =
+      method === 'GET' &&
+      (urlPath === '/health' ||
+        urlPath === '/auth/session' ||
+        urlPath === '/auth/demo-accounts' ||
+        urlPath === '/admin/auth/session' ||
+        urlPath === '/admin/store-status' ||
+        urlPath === '/admin/store-outlets' ||
+        urlPath === '/store-status' ||
+        urlPath === '/store/status' ||
+        urlPath === '/store/outlets' ||
+        urlPath === '/settings/invoice-tracking');
     if (
-      urlPath === '/health' ||
+      isPublicReadOnlyLookup ||
       urlPath === '/auth/login' ||
-      urlPath === '/auth/session' ||
-      urlPath === '/auth/demo-accounts' ||
       urlPath === '/admin/auth/login' ||
-      urlPath === '/admin/auth/session' ||
-      urlPath === '/admin/auth/logout' ||
-      urlPath === '/admin/store-status' ||
-      urlPath === '/store-status' ||
-      urlPath === '/store/status' ||
-      urlPath === '/store/outlets' ||
-      urlPath === '/settings/invoice-tracking'
+      urlPath === '/admin/auth/logout'
     ) {
       return next();
     }
@@ -11015,11 +11050,12 @@ async function startServer() {
       allowCatalogBrowsing: allowCatalogBrowsing !== undefined ? !!allowCatalogBrowsing : storeStatus.allowCatalogBrowsing,
       updatedAt: new Date().toISOString(),
     };
+    scheduleStateSave();
     res.json({ success: true, storeStatus });
   });
 
   // Outlets operational schedules
-  app.get('/api/admin/store-outlets', (req: Request, res: Response) => {
+  app.get(['/api/admin/store-outlets', '/api/store/outlets'], (req: Request, res: Response) => {
     const activeOnly = String(req.query?.activeOnly || '').toLowerCase() === 'true';
     const enriched = storeSchedules.map((st, idx) => enrichOutletSchedule(st, idx));
     res.json(activeOnly ? enriched.filter((o) => o.isActive !== false) : enriched);
@@ -37915,17 +37951,35 @@ async function startServer() {
   // -------------------------------------------------------------
   app.use('/api', (req: Request, res: Response) => {
     res.status(404).json({
+      success: false,
+      code: 'API_NOT_FOUND',
       error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
     });
   });
 
   app.use('/api', (err: any, _req: Request, res: Response, _next: express.NextFunction) => {
     console.error('[GroceMart Backend API Error]', err);
-    if (!res.headersSent) {
-      res.status(err?.status || 500).json({
-        error: err?.message || 'Internal server error',
+    if (res.headersSent) return;
+    if (err?.type === 'entity.too.large') {
+      return res.status(413).json({
+        success: false,
+        code: 'PAYLOAD_TOO_LARGE',
+        error: 'Request payload exceeds the maximum allowed size.',
       });
     }
+    if (err instanceof SyntaxError && (err as any).status === 400 && 'body' in err) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_JSON',
+        error: 'Malformed JSON request body.',
+      });
+    }
+    const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+    return res.status(status).json({
+      success: false,
+      code: status >= 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_ERROR',
+      error: status >= 500 ? 'Internal server error' : err?.message || 'Request failed',
+    });
   });
 
   // -------------------------------------------------------------

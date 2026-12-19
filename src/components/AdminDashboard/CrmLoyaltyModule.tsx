@@ -2692,7 +2692,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                   <a
                     href={lastWaMeUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="font-mono font-bold underline text-emerald-700 dark:text-emerald-300 shrink-0"
                   >
                     Open wa.me
@@ -2950,7 +2950,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                   <div className="font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-between">
                     <span>Live Voucher Code: {lastIssuedClaim.voucherCode}</span>
                     {lastIssuedClaim.waMeUrl && (
-                      <a href={lastIssuedClaim.waMeUrl} target="_blank" rel="noreferrer" className="underline font-mono">
+                      <a href={lastIssuedClaim.waMeUrl} target="_blank" rel="noopener noreferrer" className="underline font-mono">
                         Open wa.me
                       </a>
                     )}

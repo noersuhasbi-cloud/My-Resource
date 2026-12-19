@@ -55,8 +55,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const handleApplyVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!voucherInput.trim()) return;
-    const res = await onApplyVoucher(voucherInput.trim().toUpperCase());
-    setVoucherFeedback(res.message);
+    try {
+      const res = await onApplyVoucher(voucherInput.trim().toUpperCase());
+      setVoucherFeedback(res.message);
+    } catch (err: any) {
+      setVoucherFeedback(err?.message || 'Unable to verify voucher code right now.');
+    }
   };
 
   return (

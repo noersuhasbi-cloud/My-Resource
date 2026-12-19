@@ -200,7 +200,11 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
 
   const handleNotificationClick = async (n: EnterpriseNotification) => {
     if (!n.isRead) {
-      await onMarkRead(n.id);
+      try {
+        await onMarkRead(n.id);
+      } catch {
+        // Proceed with navigation even if mark-read request fails
+      }
     }
     setIsOpen(false);
     onNavigate(n.targetTab, n.targetSubTab);

@@ -1729,8 +1729,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       onShowToast('Invalid CSV', 'Paste a header row plus at least 1 data row first.');
       return;
     }
-    const matrix = lines.map(parseCsvLineQuoted);
-    await stageRowsAsServerDraft(parseTabularRowsToDraftInput(matrix), lastImportFilename || 'pasted_csv_import.csv');
+    try {
+      const matrix = lines.map(parseCsvLineQuoted);
+      await stageRowsAsServerDraft(parseTabularRowsToDraftInput(matrix), lastImportFilename || 'pasted_csv_import.csv');
+    } catch (err: any) {
+      onShowToast('CSV Staging Failed', err?.message || 'Failed to parse or stage pasted CSV rows.');
+    }
   };
 
   const revalidateDraftRowLocal = (row: InventoryImportDraftRow): InventoryImportDraftRow => {

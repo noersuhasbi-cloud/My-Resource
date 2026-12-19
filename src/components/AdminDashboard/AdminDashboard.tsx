@@ -500,15 +500,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     const allowAuditReads = allowAccountingReads;
     const allowInventoryReads = hasMod('inventory');
     const allowFefoReads = hasMod('fefoBatches') || hasMod('inventory');
+    const isB2bFeatureEnabled = Boolean(
+      enterpriseSettings?.erpSettings?.enableB2BFeatures ??
+        enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ??
+        propEnableB2BPortal
+    );
     const allowB2bOrderReads =
-      hasMod('crm') ||
-      hasMod('quotations') ||
-      Boolean(
-        !effectiveSession?.modulePermissions ||
-          isOwnerRoleCode(effectiveSession.roleCode) ||
-          (effectiveSession.modulePermissions.accounting?.view &&
-            effectiveSession.modulePermissions.accounting?.canAccessAR)
-      );
+      isB2bFeatureEnabled &&
+      (hasMod('crm') ||
+        hasMod('quotations') ||
+        Boolean(
+          !effectiveSession?.modulePermissions ||
+            isOwnerRoleCode(effectiveSession.roleCode) ||
+            (effectiveSession.modulePermissions.accounting?.view &&
+              effectiveSession.modulePermissions.accounting?.canAccessAR)
+        ));
     const allowProcurementReads =
       hasMod('procurement') ||
       Boolean(effectiveSession?.modulePermissions?.accounting?.view && effectiveSession?.modulePermissions?.accounting?.canAccessAP);
@@ -587,7 +593,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         allowTransferReads ? apiClient.getStockTransfers().catch(() => []) : Promise.resolve([]),
         allowPickerReads ? apiClient.getPickerOrders().catch(() => []) : Promise.resolve([]),
         allowB2bOrderReads ? apiClient.getB2BOrders().catch(() => []) : Promise.resolve([]),
-        apiClient.getB2BProducts().catch(() => []),
+        isB2bFeatureEnabled ? apiClient.getB2BProducts().catch(() => []) : Promise.resolve([]),
         allowWasteReads ? apiClient.getWasteRecords().catch(() => ({ records: [] })) : Promise.resolve({ records: [] }),
         allowInventoryReads ? apiClient.getRemovalStrategies().catch(() => null) : Promise.resolve(null),
         allowVendorBillReads ? apiClient.getVendorBills().catch(() => []) : Promise.resolve([]),
@@ -633,7 +639,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           apiClient.setOperatorContext(rbacRes.currentSession);
         }
       }
-      setClimateConfigs(climateRes || []);
+      setClimateConfigs(Array.isArray(climateRes) ? climateRes : []);
 
       setOmzetData(omzetRes);
       if (statusRes) {
@@ -641,49 +647,51 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         setBannerInput(statusRes.noticeBanner || '');
         setReopenInput(statusRes.reopenEstimated || '07:00 - 22:00 Daily');
       }
-      setStoreOutlets(outletsRes);
+      setStoreOutlets(Array.isArray(outletsRes) ? outletsRes : []);
 
-      setInventory(invRes.items);
-      setInventoryMetrics(invRes.metrics);
-      setWarehouseZones(matrixRes.warehouseZones || []);
-      setInventoryTiers(matrixRes.storeInventoryTiers || []);
+      setInventory(Array.isArray(invRes?.items) ? invRes.items : []);
+      setInventoryMetrics(
+        invRes?.metrics || { totalStockCount: 0, totalValuationWAC: 0, lowStockCount: 0, totalSkus: 0 }
+      );
+      setWarehouseZones(Array.isArray(matrixRes?.warehouseZones) ? matrixRes.warehouseZones : []);
+      setInventoryTiers(Array.isArray(matrixRes?.storeInventoryTiers) ? matrixRes.storeInventoryTiers : []);
 
-      setPurchaseRequests(prRes);
-      setPurchaseOrders(poRes);
-      setGoodsReceipts(grRes);
-      setVendorBills(vendorBillsRes || []);
+      setPurchaseRequests(Array.isArray(prRes) ? prRes : []);
+      setPurchaseOrders(Array.isArray(poRes) ? poRes : []);
+      setGoodsReceipts(Array.isArray(grRes) ? grRes : []);
+      setVendorBills(Array.isArray(vendorBillsRes) ? vendorBillsRes : []);
       if (enterpriseSettingsRes) {
         setEnterpriseSettings(enterpriseSettingsRes);
       }
 
-      setChartOfAccounts(coaRes);
-      setLedgerEntries(glRes);
+      setChartOfAccounts(Array.isArray(coaRes) ? coaRes : []);
+      setLedgerEntries(Array.isArray(glRes) ? glRes : []);
       setPnlReport(pnlRes);
       setBalanceSheet(bsRes);
       setCashFlow(cfRes);
-      setAuditRecords(auditRes);
+      setAuditRecords(Array.isArray(auditRes) ? auditRes : []);
 
-      setInventoryBatches(batchesRes || []);
-      setWarehouseBins(binsRes || []);
-      setQcInspections(qcRes || []);
-      setStockTransfers(transfersRes || []);
-      setPickerOrders(pickerRes || []);
-      setB2bOrders(b2bOrdersRes || []);
-      setWholesaleProducts(b2bProdsRes || []);
-      setWasteRecords((wasteRes as { records?: WasteRecord[] })?.records || []);
+      setInventoryBatches(Array.isArray(batchesRes) ? batchesRes : []);
+      setWarehouseBins(Array.isArray(binsRes) ? binsRes : []);
+      setQcInspections(Array.isArray(qcRes) ? qcRes : []);
+      setStockTransfers(Array.isArray(transfersRes) ? transfersRes : []);
+      setPickerOrders(Array.isArray(pickerRes) ? pickerRes : []);
+      setB2bOrders(Array.isArray(b2bOrdersRes) ? b2bOrdersRes : []);
+      setWholesaleProducts(Array.isArray(b2bProdsRes) ? b2bProdsRes : []);
+      setWasteRecords(Array.isArray((wasteRes as { records?: WasteRecord[] })?.records) ? (wasteRes as { records: WasteRecord[] }).records : []);
       if (strategyRes) {
         setRemovalStrategies(strategyRes);
       }
       if (notifRes) {
-        setNotifications(notifRes.notifications || []);
-        setUnreadNotificationsCount(notifRes.unreadCount || 0);
+        setNotifications(Array.isArray(notifRes.notifications) ? notifRes.notifications : []);
+        setUnreadNotificationsCount(Number(notifRes.unreadCount) || 0);
       }
     } catch (err) {
       console.error('Failed to load dashboard data from backend:', err);
     } finally {
       setIsLoading(false);
     }
-  }, [initialStaffSession]);
+  }, [initialStaffSession, propEnableB2BPortal, enterpriseSettings?.erpSettings?.enableB2BFeatures, enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal]);
 
   const handleRefreshData = useCallback(() => {
     void refreshAllData();
@@ -2538,7 +2546,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <a
                   href="/api/qris/openapi.json"
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className={`px-3 py-1.5 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-all border ${
                     isLight
                       ? 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
