@@ -45,7 +45,7 @@ import {
 import { AdminDashboard } from './components/AdminDashboard/AdminDashboard';
 import { AdminLogin } from './components/AdminLogin';
 import { apiClient } from './services/apiClient';
-import { I18nProvider } from './i18n/I18nContext';
+import { I18nProvider, useTranslation } from './i18n/I18nContext';
 
 type PortalView = 'customer' | 'admin_login' | 'admin_erp';
 
@@ -77,9 +77,13 @@ function AppInner() {
 
   const [portalView, setPortalView] = useState<PortalView>('admin_login');
 
+  const { setActiveUserId } = useTranslation();
+
   useEffect(() => {
     adminSessionRef.current = adminSession;
-  }, [adminSession]);
+    const scopedUserKey = adminSession?.userId || adminSession?.email || null;
+    setActiveUserId(scopedUserKey);
+  }, [adminSession, setActiveUserId]);
 
   // Bootstrap verified session from server HttpOnly cookie on mount (eliminates stale localStorage 401 kickout loops)
   useEffect(() => {

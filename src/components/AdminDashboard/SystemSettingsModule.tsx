@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Sliders,
   ShieldCheck,
@@ -12,6 +13,7 @@ import {
   Thermometer,
   Building2,
   Globe,
+  X,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient.ts';
 import type {
@@ -29,13 +31,16 @@ import type {
 import { DEFAULT_ACTIVE_MODULES_FLAGS, isSuperAdminSession } from '../../utils/rbac.ts';
 import { InfoTooltip } from '../InfoTooltip.tsx';
 import { useTranslation } from '../../i18n/I18nContext.tsx';
+import { idDictionary } from '../../i18n/id.ts';
+import { enDictionary } from '../../i18n/en.ts';
 import type { AppLanguage } from '../../i18n/types.ts';
 
 interface SystemSettingsModuleProps {
   activeStaffSession: StaffShiftSession | null;
   systemSettings: SystemSettingsSnapshot | null;
   chartOfAccounts: ChartOfAccount[];
-  onSettingsUpdated: (updated: SystemSettingsSnapshot) => void;
+  focusModulesNonce?: number;
+  onSettingsUpdated: (updated: SystemSettingsSnapshot, meta?: { languageOnly?: boolean }) => void;
   onNotify?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -67,17 +72,50 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   activeStaffSession,
   systemSettings,
   chartOfAccounts,
+  focusModulesNonce = 0,
   onSettingsUpdated,
   onNotify,
 }) => {
-  const { language, setLanguage, dict, getRoleLabel } = useTranslation();
+  const { language, setSystemDefaultLanguage, syncSystemDefaultLanguage, dict, getRoleLabel } =
+    useTranslation();
   const t = dict.settings;
   const isAllowed = isSuperAdminSession(activeStaffSession);
 
   const [activeSubTab, setActiveSubTab] = useState<SettingsTabId>('modules');
+
+  useEffect(() => {
+    if (focusModulesNonce > 0) {
+      setActiveSubTab('modules');
+    }
+  }, [focusModulesNonce]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [statusBanner, setStatusBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [floatingToast, setFloatingToast] = useState<{
+    id: number;
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const langRequestSeqRef = useRef<number>(0);
+
+  const triggerFloatingToast = useCallback((type: 'success' | 'error', text: string) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setFloatingToast({ id: Date.now(), type, text });
+    toastTimerRef.current = setTimeout(() => {
+      setFloatingToast(null);
+      toastTimerRef.current = null;
+    }, 2500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const [selectedLang, setSelectedLang] = useState<AppLanguage>(
     systemSettings?.language === 'en' ? 'en' : language
@@ -127,30 +165,33 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
     systemSettings?.weightTolerances || []
   );
 
-  const hydrateFromSnapshot = (snap: SystemSettingsSnapshot) => {
-    setActiveModules({ ...DEFAULT_ACTIVE_MODULES_FLAGS, ...snap.activeModules });
-    setColdStorageMode(snap.coldStorageMode || 'manual_log');
-    setRbacMatrix(Array.isArray(snap.rbacMatrix) ? snap.rbacMatrix : []);
-    if (snap.language === 'en' || snap.language === 'id') {
-      setSelectedLang(snap.language);
-      setLanguage(snap.language);
-    }
-    if (snap.coaMapping && snap.coaMapping.inventoryAssetAccountCode) {
-      setCoaMapping(snap.coaMapping);
-    }
-    if (snap.businessRules) {
-      setBusinessRules(snap.businessRules);
-    }
-    if (Array.isArray(snap.weightTolerances)) {
-      setWeightTolerances(snap.weightTolerances);
-    }
-  };
+  const hydrateFromSnapshot = useCallback(
+    (snap: SystemSettingsSnapshot) => {
+      setActiveModules({ ...DEFAULT_ACTIVE_MODULES_FLAGS, ...snap.activeModules });
+      setColdStorageMode(snap.coldStorageMode || 'manual_log');
+      setRbacMatrix(Array.isArray(snap.rbacMatrix) ? snap.rbacMatrix : []);
+      if (snap.language === 'en' || snap.language === 'id') {
+        setSelectedLang(snap.language);
+        syncSystemDefaultLanguage(snap.language);
+      }
+      if (snap.coaMapping && snap.coaMapping.inventoryAssetAccountCode) {
+        setCoaMapping(snap.coaMapping);
+      }
+      if (snap.businessRules) {
+        setBusinessRules(snap.businessRules);
+      }
+      if (Array.isArray(snap.weightTolerances)) {
+        setWeightTolerances(snap.weightTolerances);
+      }
+    },
+    [syncSystemDefaultLanguage]
+  );
 
   useEffect(() => {
     if (systemSettings) {
       hydrateFromSnapshot(systemSettings);
     }
-  }, [systemSettings]);
+  }, [systemSettings, hydrateFromSnapshot]);
 
   useEffect(() => {
     if (!isAllowed) return;
@@ -172,7 +213,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
     return () => {
       mounted = false;
     };
-  }, [isAllowed]);
+  }, [isAllowed, hydrateFromSnapshot]);
 
   const sortedCoaOptions = useMemo(() => {
     const list = [...(chartOfAccounts || [])];
@@ -186,19 +227,29 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   };
 
   const handleLanguageSwitch = async (nextLang: AppLanguage) => {
+    if (nextLang === selectedLang && nextLang === language) return;
+    const reqId = ++langRequestSeqRef.current;
+
+    // Instant in-memory switch (<16ms) with zero reload, zero layout shift
     setSelectedLang(nextLang);
-    setLanguage(nextLang);
+    setSystemDefaultLanguage(nextLang);
+
+    const immediateMsg =
+      nextLang === 'en'
+        ? enDictionary.settings.languageSwitchedToast
+        : idDictionary.settings.languageSwitchedToast;
+    triggerFloatingToast('success', immediateMsg);
+
     try {
       const response = await apiClient.updateSystemSettings({ language: nextLang });
+      if (reqId !== langRequestSeqRef.current) return;
       if (response.settings) {
-        onSettingsUpdated(response.settings);
+        onSettingsUpdated(response.settings, { languageOnly: true });
       }
-      const msg = nextLang === 'en' ? 'System language switched to English (EN).' : 'Bahasa sistem diubah ke Bahasa Indonesia (ID).';
-      setStatusBanner({ type: 'success', text: msg });
-      onNotify?.(msg, 'success');
     } catch (err: any) {
+      if (reqId !== langRequestSeqRef.current) return;
       const msg = err?.message || t.saveError;
-      setStatusBanner({ type: 'error', text: msg });
+      triggerFloatingToast('error', msg);
       onNotify?.(msg, 'error');
     }
   };
@@ -285,7 +336,6 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
   const handleSaveAll = async () => {
     setIsSaving(true);
-    setStatusBanner(null);
     try {
       const response = await apiClient.updateSystemSettings({
         language: selectedLang,
@@ -300,12 +350,12 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         hydrateFromSnapshot(response.settings);
         onSettingsUpdated(response.settings);
       }
-      const msg = response.message || t.savedSuccess;
-      setStatusBanner({ type: 'success', text: msg });
+      const msg = t.savedSuccess;
+      triggerFloatingToast('success', msg);
       onNotify?.(msg, 'success');
     } catch (err: any) {
       const msg = err?.message || t.saveError;
-      setStatusBanner({ type: 'error', text: msg });
+      triggerFloatingToast('error', msg);
       onNotify?.(msg, 'error');
     } finally {
       setIsSaving(false);
@@ -315,7 +365,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   const handleResetLocal = () => {
     if (systemSettings) {
       hydrateFromSnapshot(systemSettings);
-      setStatusBanner(null);
+      setFloatingToast(null);
     }
   };
 
@@ -361,22 +411,35 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* Bilingual Language Selector (ID / EN) — Super Admin Only inside System Settings */}
+          {/* Bilingual System Default Language Switcher (ID | EN) with Smooth Sliding Active Pill */}
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]">
             <Globe className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-            <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap">
+            <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap min-w-[96px]">
               {t.languageLabel}
             </span>
             <InfoTooltip text={t.languageTooltip} />
-            <div className="inline-flex rounded-lg border border-[#D1D5DB] dark:border-[#374151] overflow-hidden bg-white dark:bg-[#171A1C]">
+            <div
+              role="group"
+              aria-label={t.languageLabel}
+              className="relative inline-grid grid-cols-2 w-[88px] h-[28px] p-0.5 rounded-lg border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#171A1C] select-none shrink-0"
+            >
+              {/* Smooth Sliding Active Pill Indicator */}
+              <span
+                aria-hidden="true"
+                data-testid="lang-switch-pill"
+                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-[#0F4C3A] shadow-2xs transition-transform duration-200 ease-out ${
+                  selectedLang === 'en' ? 'translate-x-full' : 'translate-x-0'
+                }`}
+              />
               <button
                 type="button"
                 data-testid="lang-switch-id"
+                aria-pressed={selectedLang === 'id'}
                 onClick={() => handleLanguageSwitch('id')}
-                className={`px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 active:scale-95 cursor-pointer ${
                   selectedLang === 'id'
-                    ? 'bg-[#0F4C3A] text-white'
-                    : 'text-[#374151] dark:text-[#D1D5DB] hover:bg-[#F3F4F6] dark:hover:bg-[#2A2F33]'
+                    ? 'text-white'
+                    : 'text-[#374151] dark:text-[#D1D5DB] hover:text-[#0F4C3A] dark:hover:text-emerald-300'
                 }`}
               >
                 ID
@@ -384,11 +447,12 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
               <button
                 type="button"
                 data-testid="lang-switch-en"
+                aria-pressed={selectedLang === 'en'}
                 onClick={() => handleLanguageSwitch('en')}
-                className={`px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 active:scale-95 cursor-pointer ${
                   selectedLang === 'en'
-                    ? 'bg-[#0F4C3A] text-white'
-                    : 'text-[#374151] dark:text-[#D1D5DB] hover:bg-[#F3F4F6] dark:hover:bg-[#2A2F33]'
+                    ? 'text-white'
+                    : 'text-[#374151] dark:text-[#D1D5DB] hover:text-[#0F4C3A] dark:hover:text-emerald-300'
                 }`}
               >
                 EN
@@ -400,39 +464,22 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
             type="button"
             onClick={handleResetLocal}
             disabled={isSaving || isLoading}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#1F2427] text-xs font-semibold text-[#374151] dark:text-[#E5E7EB] hover:bg-[#F9FAFB] dark:hover:bg-[#2A2F33] transition-colors disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 min-w-[84px] px-3.5 py-2 rounded-xl border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#1F2427] text-xs font-semibold text-[#374151] dark:text-[#E5E7EB] hover:bg-[#F9FAFB] dark:hover:bg-[#2A2F33] transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            {t.resetButton}
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.resetButton}</span>
           </button>
           <button
             type="button"
             onClick={handleSaveAll}
             disabled={isSaving || isLoading}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 min-w-[152px] px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
           >
-            <Save className="w-3.5 h-3.5" />
-            {isSaving ? dict.common.saving : t.saveButton}
+            <Save className="w-3.5 h-3.5 shrink-0" />
+            <span>{isSaving ? dict.common.saving : t.saveButton}</span>
           </button>
         </div>
       </div>
-
-      {statusBanner && (
-        <div
-          className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium ${
-            statusBanner.type === 'success'
-              ? 'bg-[#ECFDF5] dark:bg-[#064E3B]/30 border-[#A7F3D0] dark:border-[#065F46] text-[#065F46] dark:text-[#6EE7B7]'
-              : 'bg-[#FEF2F2] dark:bg-[#7F1D1D]/30 border-[#FECACA] dark:border-[#991B1B] text-[#991B1B] dark:text-[#FCA5A5]'
-          }`}
-        >
-          {statusBanner.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-          )}
-          <span>{statusBanner.text}</span>
-        </div>
-      )}
 
       {/* Sub-Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-[#E5E7EB] dark:border-[#2C3135] pb-2">
@@ -840,6 +887,43 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
           </div>
         </div>
       )}
+
+      {/* Floating Auto-Dismissing Feedback Toast (CLS = 0, never shifts 4-tab layout downward) */}
+      {floatingToast &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="settings-floating-toast"
+            className="fixed top-20 right-5 z-[70] pointer-events-none max-w-sm w-auto"
+          >
+            <div
+              key={floatingToast.id}
+              className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border shadow-lg backdrop-blur-md text-xs font-semibold transition-all duration-200 ease-out gm-toast-enter ${
+                floatingToast.type === 'success'
+                  ? 'bg-white/95 dark:bg-[#12141C]/95 border-[#A7F3D0] dark:border-emerald-800/70 text-[#0F4C3A] dark:text-emerald-300'
+                  : 'bg-white/95 dark:bg-[#12141C]/95 border-[#FECACA] dark:border-rose-800/70 text-[#991B1B] dark:text-rose-300'
+              }`}
+            >
+              {floatingToast.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+              )}
+              <span className="leading-snug">{floatingToast.text}</span>
+              <button
+                type="button"
+                onClick={() => setFloatingToast(null)}
+                aria-label={dict.common.close}
+                className="p-0.5 rounded-md opacity-70 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

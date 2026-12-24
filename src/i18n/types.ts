@@ -66,6 +66,32 @@ export interface TranslationDictionary {
     showingAllBranches: string;
     filteredToBranch: string;
     lockedBranchTooltip: string;
+    sessionIdentityTooltip: string;
+    switchToDark: string;
+    switchToLight: string;
+    toggleThemeAria: string;
+    printPdf: string;
+    printPdfTitle: string;
+    refreshTitle: string;
+    signOutTitle: string;
+  };
+  notifications: {
+    title: string;
+    subtitle: string;
+    openAria: string;
+    newBadge: string;
+    markAllRead: string;
+    filterAll: string;
+    filterUnread: string;
+    filterCritical: string;
+    clearRead: string;
+    clearReadTitle: string;
+    emptyUnread: string;
+    emptyCritical: string;
+    emptyAll: string;
+    emptyHint: string;
+    openAction: string;
+    justNow: string;
   };
   routeGuard: {
     moduleDisabledTitle: string;
@@ -132,6 +158,11 @@ export interface TranslationDictionary {
     topProducts: string;
     topProductsTip: string;
     viewWarehouseStock: string;
+    stockHealth: string;
+    openBranchesUnit: string;
+    statusClosed: string;
+    colRevenueIdr: string;
+    grossRevenueTip: string;
   };
   sidebar: {
     sectionOverview: string;
@@ -209,6 +240,42 @@ export interface TranslationDictionary {
     erd: string;
     viewStorefront: string;
     logoutLock: string;
+    consignment: string;
+    groupHome: string;
+    groupWarehouseStock: string;
+    groupFreshWaste: string;
+    groupPurchasing: string;
+    groupPosCashier: string;
+    groupFinanceReports: string;
+    groupSystemSettings: string;
+    searchPlaceholder: string;
+    searchShortcutHint: string;
+    searchClear: string;
+    searchEmptyTitle: string;
+    searchEmptyHint: string;
+    openNavMenu: string;
+  };
+  appLauncher: {
+    buttonLabel: string;
+    title: string;
+    subtitle: string;
+    inactiveBadge: string;
+    inactiveTooltip: string;
+    manageModulesLink: string;
+    tiles: {
+      warehouse: { label: string; desc: string };
+      fefoWaste: { label: string; desc: string };
+      purchasing: { label: string; desc: string };
+      pos: { label: string; desc: string };
+      finance: { label: string; desc: string };
+      crm: { label: string; desc: string };
+      fleet: { label: string; desc: string };
+      settings: { label: string; desc: string };
+    };
+  };
+  trialBanner: {
+    manageButton: string;
+    dismissLabel: string;
   };
   ticker: {
     ariaLabel: string;
@@ -239,6 +306,8 @@ export interface TranslationDictionary {
     restrictedDesc: string;
     languageLabel: string;
     languageTooltip: string;
+    languageSwitchedToast: string;
+    languageDefaultHint: string;
     statusLabel: string;
     tabActiveModules: string;
     tabRolesAccess: string;
@@ -400,6 +469,9 @@ export interface TranslationDictionary {
     colStatus: string;
     colApprover: string;
     viewPhoto: string;
+    weightToleranceHeading: string;
+    weightToleranceTip: string;
+    saveWeightAuditBtn: string;
     reasons: Record<StandardWasteReasonCode, string>;
     statuses: Record<WasteApprovalStatusCode, string>;
   };

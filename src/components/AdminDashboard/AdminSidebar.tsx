@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ActiveModulesFlags,
   CompanyPublicBranding,
@@ -36,11 +36,12 @@ import {
   Database,
   ChevronDown,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   TrendingUp,
   Scale,
   DollarSign,
   Building2,
-  PanelLeftClose,
   X,
   Store as StoreIcon,
   ShieldCheck,
@@ -57,6 +58,8 @@ import {
   Sliders,
   Settings,
   HeartHandshake,
+  Search,
+  PackageCheck,
 } from 'lucide-react';
 
 export type AdminDashboardTab =
@@ -96,6 +99,35 @@ export type AccountingSubTab =
   | 'margin_analysis'
   | 'consignment';
 
+type AccordionGroupId =
+  | 'home'
+  | 'warehouse'
+  | 'fresh'
+  | 'purchasing'
+  | 'pos'
+  | 'finance'
+  | 'system';
+
+interface NavMenuItem {
+  id: string;
+  label: string;
+  tab: AdminDashboardTab;
+  accountingSubTab?: AccountingSubTab;
+  icon: React.FC<{ className?: string }>;
+  iconColorClass: string;
+  badgeCount?: number;
+  badgeTone?: 'amber' | 'sky';
+  allowed: boolean;
+}
+
+interface AccordionGroupDef {
+  id: AccordionGroupId;
+  label: string;
+  icon: React.FC<{ className?: string }>;
+  iconColorClass: string;
+  items: NavMenuItem[];
+}
+
 interface AdminSidebarProps {
   theme: 'light' | 'dark';
   isCollapsed: boolean;
@@ -104,10 +136,10 @@ interface AdminSidebarProps {
   onSelectTab: (tab: AdminDashboardTab) => void;
   accountingSubTab: AccountingSubTab;
   onSelectAccountingSubTab: (sub: AccountingSubTab) => void;
-  isFinanceMenuOpen: boolean;
-  onToggleFinanceMenu: () => void;
-  isSettingsMenuOpen: boolean;
-  onToggleSettingsMenu: () => void;
+  isFinanceMenuOpen?: boolean;
+  onToggleFinanceMenu?: () => void;
+  isSettingsMenuOpen?: boolean;
+  onToggleSettingsMenu?: () => void;
   emergencyClosedCount: number;
   lowStockCount: number;
   partialPoCount: number;
@@ -150,6 +182,50 @@ export function isDashboardTabAllowed(
   return true;
 }
 
+function getGroupForTab(tab: AdminDashboardTab): AccordionGroupId {
+  switch (tab) {
+    case 'overview':
+    case 'operations':
+    case 'approvals':
+      return 'home';
+    case 'inventory':
+    case 'picker':
+    case 'transfers':
+    case 'logistics':
+      return 'warehouse';
+    case 'fefo':
+    case 'waste':
+    case 'qc':
+      return 'fresh';
+    case 'procurement':
+    case 'quotations':
+      return 'purchasing';
+    case 'pos':
+    case 'crm':
+      return 'pos';
+    case 'reports':
+    case 'accounting':
+      return 'finance';
+    case 'system_settings':
+    case 'settings':
+    case 'rbac':
+    case 'audit':
+    case 'openapi':
+    case 'erd':
+      return 'system';
+    default:
+      return 'home';
+  }
+}
+
+function isEditableElement(el: EventTarget | Element | null): boolean {
+  if (!el || !(el instanceof HTMLElement)) return false;
+  const tag = el.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (el.isContentEditable) return true;
+  return Boolean(el.closest('[contenteditable="true"]'));
+}
+
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   theme,
   isCollapsed,
@@ -158,10 +234,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   onSelectTab,
   accountingSubTab,
   onSelectAccountingSubTab,
-  isFinanceMenuOpen,
-  onToggleFinanceMenu,
-  isSettingsMenuOpen,
-  onToggleSettingsMenu,
   emergencyClosedCount,
   lowStockCount,
   partialPoCount,
@@ -178,9 +250,72 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const { dict } = useTranslation();
   const s = dict.sidebar;
   const isLight = theme === 'light';
+
   const sidebarBrandName = companyBranding?.companyName || 'GroceMart';
   const sidebarLogo = isSafeLogoUrl(companyBranding?.logoUrl) ? companyBranding!.logoUrl! : '';
   const sidebarMonogram = getCompanyMonogram(sidebarBrandName);
+
+  // Single-open accordion group state — automatically follows active route
+  const [openGroupId, setOpenGroupId] = useState<AccordionGroupId | null>(() =>
+    getGroupForTab(activeTab)
+  );
+  const [searchQuery, setSearchQuery] = useState('');
+  const [railTooltip, setRailTooltip] = useState<{ label: string; top: number } | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingFocusSearchRef = useRef(false);
+
+  // Auto-expand matching parent group whenever route changes
+  useEffect(() => {
+    setOpenGroupId(getGroupForTab(activeTab));
+  }, [activeTab]);
+
+  // Focus search input after expanding from collapsed icon rail
+  useEffect(() => {
+    if (!isCollapsed && pendingFocusSearchRef.current) {
+      pendingFocusSearchRef.current = false;
+      requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+      });
+    }
+  }, [isCollapsed]);
+
+  // Clear tooltip when sidebar expands
+  useEffect(() => {
+    if (!isCollapsed) {
+      setRailTooltip(null);
+    }
+  }, [isCollapsed]);
+
+  // Safe global '/' shortcut for Quick Menu Search — strictly ignores active form fields
+  useEffect(() => {
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== '/' ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.defaultPrevented
+      ) {
+        return;
+      }
+      if (isEditableElement(event.target) || isEditableElement(document.activeElement)) {
+        return;
+      }
+
+      event.preventDefault();
+      if (isCollapsed && window.innerWidth >= 1024) {
+        pendingFocusSearchRef.current = true;
+        onToggleCollapse();
+        return;
+      }
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [isCollapsed, onToggleCollapse]);
+
   const allow = (tab: AdminDashboardTab) =>
     isDashboardTabAllowed(
       activeStaffSession,
@@ -189,825 +324,869 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       enableB2BAndStorefrontPortal,
       activeModules
     );
+
   const allowAccountingSub = (sub: AccountingSubTab) => {
-    if (!isTabEnabledByFeatureFlags('accounting', activeModules)) return false;
+    if (!allow('accounting')) return false;
     if (sub === 'b2b_ar' && !enableB2BAndStorefrontPortal) return false;
     if (!isAccountingSubTabAllowed(activeStaffSession, sub)) return false;
-    if (trialGovernance && activeStaffSession?.roleCode && !isOwnerRoleCode(activeStaffSession.roleCode)) {
+    if (
+      trialGovernance &&
+      activeStaffSession?.roleCode &&
+      !isOwnerRoleCode(activeStaffSession.roleCode)
+    ) {
       const area = mapAccountingSubTabToGovernanceArea(sub);
-      if (area && !isAccountingAreaAllowedByGovernance(trialGovernance, area, activeStaffSession.roleCode)) {
+      if (
+        area &&
+        !isAccountingAreaAllowedByGovernance(trialGovernance, area, activeStaffSession.roleCode)
+      ) {
         return false;
       }
     }
     return true;
   };
+
   const canViewStorefront =
     Boolean(enableB2BAndStorefrontPortal) &&
     (activeStaffSession ? hasModuleAccess(activeStaffSession, 'storefront', 'view') === true : true);
 
-  const handleTabClick = (tab: AdminDashboardTab) => {
-    onSelectTab(tab);
+  // 7 Parent Accordion Groups preserving 100% of existing 22 AdminDashboardTab + 11 AccountingSubTab routes
+  const visibleGroups = useMemo<AccordionGroupDef[]>(() => {
+    const allGroups: AccordionGroupDef[] = [
+      {
+        id: 'home',
+        label: s.groupHome,
+        icon: LayoutDashboard,
+        iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+        items: [
+          {
+            id: 'overview',
+            label: s.overview,
+            tab: 'overview',
+            icon: LayoutDashboard,
+            iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+            allowed: allow('overview'),
+          },
+          {
+            id: 'operations',
+            label: s.operations,
+            tab: 'operations',
+            icon: Store,
+            iconColorClass: 'text-blue-600 dark:text-blue-400',
+            badgeCount: emergencyClosedCount,
+            badgeTone: 'amber',
+            allowed: allow('operations'),
+          },
+          {
+            id: 'approvals',
+            label: s.approvals,
+            tab: 'approvals',
+            icon: ShieldCheck,
+            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            allowed: allow('approvals'),
+          },
+        ],
+      },
+      {
+        id: 'warehouse',
+        label: s.groupWarehouseStock,
+        icon: Boxes,
+        iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+        items: [
+          {
+            id: 'inventory',
+            label: s.inventory,
+            tab: 'inventory',
+            icon: Boxes,
+            iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+            badgeCount: lowStockCount,
+            badgeTone: 'amber',
+            allowed: allow('inventory'),
+          },
+          {
+            id: 'picker',
+            label: s.picker,
+            tab: 'picker',
+            icon: Scan,
+            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            allowed: allow('picker'),
+          },
+          {
+            id: 'transfers',
+            label: s.transfers,
+            tab: 'transfers',
+            icon: ArrowRightLeft,
+            iconColorClass: 'text-cyan-600 dark:text-cyan-400',
+            allowed: allow('transfers'),
+          },
+          {
+            id: 'logistics',
+            label: s.logistics,
+            tab: 'logistics',
+            icon: FileText,
+            iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+            allowed: allow('logistics'),
+          },
+        ],
+      },
+      {
+        id: 'fresh',
+        label: s.groupFreshWaste,
+        icon: Clock,
+        iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+        items: [
+          {
+            id: 'fefo',
+            label: s.fefo,
+            tab: 'fefo',
+            icon: Clock,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allow('fefo'),
+          },
+          {
+            id: 'waste',
+            label: s.waste,
+            tab: 'waste',
+            icon: Trash2,
+            iconColorClass: 'text-rose-600 dark:text-rose-400',
+            allowed: allow('waste'),
+          },
+          {
+            id: 'qc',
+            label: s.qc,
+            tab: 'qc',
+            icon: CheckSquare,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allow('qc'),
+          },
+        ],
+      },
+      {
+        id: 'purchasing',
+        label: s.groupPurchasing,
+        icon: Truck,
+        iconColorClass: 'text-sky-600 dark:text-sky-400',
+        items: [
+          {
+            id: 'procurement',
+            label: s.procurement,
+            tab: 'procurement',
+            icon: Truck,
+            iconColorClass: 'text-sky-600 dark:text-sky-400',
+            badgeCount: partialPoCount,
+            badgeTone: 'sky',
+            allowed: allow('procurement'),
+          },
+          {
+            id: 'quotations',
+            label: s.quotations,
+            tab: 'quotations',
+            icon: FileSpreadsheet,
+            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            allowed: allow('quotations'),
+          },
+        ],
+      },
+      {
+        id: 'pos',
+        label: s.groupPosCashier,
+        icon: CreditCard,
+        iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+        items: [
+          {
+            id: 'pos',
+            label: s.pos,
+            tab: 'pos',
+            icon: CreditCard,
+            iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+            allowed: allow('pos'),
+          },
+          {
+            id: 'crm',
+            label: s.crm,
+            tab: 'crm',
+            icon: HeartHandshake,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allow('crm'),
+          },
+        ],
+      },
+      {
+        id: 'finance',
+        label: s.groupFinanceReports,
+        icon: ReceiptText,
+        iconColorClass: 'text-teal-600 dark:text-teal-400',
+        items: [
+          {
+            id: 'reports',
+            label: s.reports,
+            tab: 'reports',
+            icon: BarChart3,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allow('reports'),
+          },
+          {
+            id: 'accounting-pnl',
+            label: s.pnl,
+            tab: 'accounting',
+            accountingSubTab: 'pnl',
+            icon: TrendingUp,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allowAccountingSub('pnl'),
+          },
+          {
+            id: 'accounting-balance_sheet',
+            label: s.balanceSheet,
+            tab: 'accounting',
+            accountingSubTab: 'balance_sheet',
+            icon: Scale,
+            iconColorClass: 'text-blue-600 dark:text-blue-400',
+            allowed: allowAccountingSub('balance_sheet'),
+          },
+          {
+            id: 'accounting-trial_balance',
+            label: s.trialBalance,
+            tab: 'accounting',
+            accountingSubTab: 'trial_balance',
+            icon: FileSpreadsheet,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allowAccountingSub('trial_balance'),
+          },
+          {
+            id: 'accounting-cash_flow',
+            label: s.cashFlow,
+            tab: 'accounting',
+            accountingSubTab: 'cash_flow',
+            icon: DollarSign,
+            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            allowed: allowAccountingSub('cash_flow'),
+          },
+          {
+            id: 'accounting-gl',
+            label: s.gl,
+            tab: 'accounting',
+            accountingSubTab: 'gl',
+            icon: ReceiptText,
+            iconColorClass: 'text-purple-600 dark:text-purple-400',
+            allowed: allowAccountingSub('gl'),
+          },
+          {
+            id: 'accounting-coa',
+            label: s.coa,
+            tab: 'accounting',
+            accountingSubTab: 'coa',
+            icon: Building2,
+            iconColorClass: 'text-teal-600 dark:text-teal-400',
+            allowed: allowAccountingSub('coa'),
+          },
+          {
+            id: 'accounting-vendor_bills',
+            label: s.vendorBills,
+            tab: 'accounting',
+            accountingSubTab: 'vendor_bills',
+            icon: FileCheck2,
+            iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+            allowed: allowAccountingSub('vendor_bills'),
+          },
+          {
+            id: 'accounting-b2b_ar',
+            label: s.b2bAr,
+            tab: 'accounting',
+            accountingSubTab: 'b2b_ar',
+            icon: CreditCard,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allowAccountingSub('b2b_ar'),
+          },
+          {
+            id: 'accounting-analytic_budgets',
+            label: s.budgets,
+            tab: 'accounting',
+            accountingSubTab: 'analytic_budgets',
+            icon: PieChart,
+            iconColorClass: 'text-purple-600 dark:text-purple-400',
+            allowed: allowAccountingSub('analytic_budgets'),
+          },
+          {
+            id: 'accounting-margin_analysis',
+            label: s.marginAnalysis,
+            tab: 'accounting',
+            accountingSubTab: 'margin_analysis',
+            icon: BarChart3,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allowAccountingSub('margin_analysis'),
+          },
+          {
+            id: 'accounting-consignment',
+            label: s.consignment,
+            tab: 'accounting',
+            accountingSubTab: 'consignment',
+            icon: PackageCheck,
+            iconColorClass: 'text-teal-600 dark:text-teal-400',
+            allowed: allowAccountingSub('consignment'),
+          },
+        ],
+      },
+      {
+        id: 'system',
+        label: s.groupSystemSettings,
+        icon: Sliders,
+        iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+        items: [
+          {
+            id: 'system_settings',
+            label: s.systemSettings,
+            tab: 'system_settings',
+            icon: Sliders,
+            iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+            allowed: allow('system_settings'),
+          },
+          {
+            id: 'settings',
+            label: s.businessSettings,
+            tab: 'settings',
+            icon: Settings,
+            iconColorClass: 'text-slate-500 dark:text-slate-300',
+            allowed: allow('settings'),
+          },
+          {
+            id: 'rbac',
+            label: s.rbac,
+            tab: 'rbac',
+            icon: Users,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allow('rbac'),
+          },
+          {
+            id: 'audit',
+            label: s.audit,
+            tab: 'audit',
+            icon: FileCheck2,
+            iconColorClass: 'text-blue-600 dark:text-blue-400',
+            allowed: allow('audit'),
+          },
+          {
+            id: 'openapi',
+            label: s.openapi,
+            tab: 'openapi',
+            icon: FileCode2,
+            iconColorClass: 'text-violet-600 dark:text-violet-400',
+            allowed: allow('openapi'),
+          },
+          {
+            id: 'erd',
+            label: s.erd,
+            tab: 'erd',
+            icon: Database,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allow('erd'),
+          },
+        ],
+      },
+    ];
+
+    return allGroups
+      .map((group) => ({
+        ...group,
+        items: group.items.filter((item) => item.allowed),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [
+    s,
+    activeStaffSession,
+    trialGovernance,
+    enableB2BAndStorefrontPortal,
+    activeModules,
+    emergencyClosedCount,
+    lowStockCount,
+    partialPoCount,
+  ]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  // Quick Search results strictly filtered from already RBAC + Feature-Flag authorized visibleGroups
+  const searchResults = useMemo(() => {
+    if (!normalizedQuery) return [];
+    const results: Array<{ groupLabel: string; groupId: AccordionGroupId; item: NavMenuItem }> = [];
+    for (const group of visibleGroups) {
+      const groupMatch = group.label.toLowerCase().includes(normalizedQuery);
+      for (const item of group.items) {
+        if (groupMatch || item.label.toLowerCase().includes(normalizedQuery)) {
+          results.push({ groupLabel: group.label, groupId: group.id, item });
+        }
+      }
+    }
+    return results;
+  }, [normalizedQuery, visibleGroups]);
+
+  const isItemActive = (item: NavMenuItem): boolean => {
+    if (item.accountingSubTab) {
+      return activeTab === 'accounting' && accountingSubTab === item.accountingSubTab;
+    }
+    return activeTab === item.tab;
+  };
+
+  const handleSelectItem = (item: NavMenuItem) => {
+    if (item.accountingSubTab) {
+      onSelectAccountingSubTab(item.accountingSubTab);
+      onSelectTab('accounting');
+    } else {
+      onSelectTab(item.tab);
+    }
+    setSearchQuery('');
     if (window.innerWidth < 1024) {
       onCloseMobile();
     }
   };
 
-  const handleAccountingSubClick = (sub: AccountingSubTab) => {
-    onSelectAccountingSubTab(sub);
-    onSelectTab('accounting');
-    if (window.innerWidth < 1024) {
-      onCloseMobile();
+  const handleGroupHeaderClick = (group: AccordionGroupDef, compactMode: boolean) => {
+    if (compactMode) {
+      if (group.items.length === 1) {
+        handleSelectItem(group.items[0]);
+        return;
+      }
+      setOpenGroupId(group.id);
+      onToggleCollapse();
+      return;
     }
+    // Single-open accordion toggle
+    setOpenGroupId((prev) => (prev === group.id ? null : group.id));
   };
 
-  const navBtnClass = (isActive: boolean, activeBg = 'bg-[#0F4C3A]') =>
-    `w-full flex items-center px-3.5 py-2 rounded-xl relative text-xs font-semibold group transition-colors ${
-      isActive
-        ? `${activeBg} text-white shadow-sm font-bold`
-        : isLight
-        ? 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/90'
-        : 'text-slate-300 hover:text-slate-100 hover:bg-slate-900/90'
-    }`;
-
-  const labelWrapClass = `flex-1 min-w-0 flex items-center justify-between gap-2 overflow-hidden whitespace-nowrap gm-sidebar-label ${
-    isCollapsed
-      ? 'ml-0 max-w-0 opacity-0 -translate-x-1.5 pointer-events-none'
-      : 'ml-3 max-w-[190px] opacity-100 translate-x-0'
-  }`;
-
-  const sectionHeaderClass = `px-3.5 flex items-center justify-between overflow-hidden whitespace-nowrap gm-sidebar-section-header ${
-    isCollapsed
-      ? 'mb-0 h-0 opacity-0 -translate-x-1.5 pointer-events-none'
-      : 'mb-2 h-4 opacity-100 translate-x-0'
-  }`;
-
-  const sidebarContent = (
+  const renderSidebarBody = (compact: boolean) => (
     <div className="flex flex-col h-full select-none overflow-x-hidden">
-      {/* Brand Header */}
+      {/* Brand Header + Collapse Toggle (<< / >>) */}
       <div
         className={`border-b flex-shrink-0 gm-sidebar-header overflow-hidden ${
-          isCollapsed
-            ? 'h-[92px] py-3 px-2 flex flex-col items-center justify-center gap-2'
-            : 'h-16 flex items-center justify-between px-4'
-        } ${
-          isLight ? 'border-slate-200 bg-white' : 'border-slate-800/80 bg-[#12141C]'
-        }`}
+          compact
+            ? 'h-[88px] py-2.5 px-2 flex flex-col items-center justify-center gap-2'
+            : 'h-16 flex items-center justify-between px-3.5'
+        } ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800/80 bg-[#12141C]'}`}
       >
-        <div className={`flex items-center min-w-0 overflow-hidden ${isCollapsed ? 'justify-center' : ''}`}>
+        <div className={`flex items-center min-w-0 overflow-hidden ${compact ? 'justify-center' : ''}`}>
           {sidebarLogo ? (
-            <div className="w-9 h-9 rounded-xl bg-white dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 flex items-center justify-center p-0.5 shadow-sm flex-shrink-0 overflow-hidden">
+            <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden">
               <img src={sidebarLogo} alt={sidebarBrandName} className="w-full h-full object-contain" />
             </div>
           ) : (
-            <div className="w-9 h-9 rounded-xl bg-[#0F4C3A] flex items-center justify-center shadow-md shadow-[#0F4C3A]/25 text-white font-extrabold text-sm tracking-wider flex-shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#0F4C3A] flex items-center justify-center text-white font-extrabold text-xs tracking-wider flex-shrink-0">
               {sidebarMonogram}
             </div>
           )}
-          <div
-            className={`min-w-0 overflow-hidden whitespace-nowrap gm-sidebar-label ${
-              isCollapsed
-                ? 'ml-0 max-w-0 opacity-0 -translate-x-1.5 pointer-events-none'
-                : 'ml-3 max-w-[165px] opacity-100 translate-x-0'
-            }`}
-          >
-            <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <span
-                className={`text-sm font-bold tracking-tight truncate max-w-[125px] whitespace-nowrap ${
-                  isLight ? 'text-slate-900' : 'text-slate-100'
-                }`}
-                title={sidebarBrandName}
-              >
-                {sidebarBrandName}
-              </span>
-              <span className="px-1.5 py-0.2 rounded text-[10px] font-extrabold bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/20 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50 whitespace-nowrap shrink-0">
-                ERP
-              </span>
+
+          {!compact && (
+            <div className="ml-2.5 min-w-0">
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <span
+                  className={`text-sm font-bold tracking-tight whitespace-nowrap ${
+                    isLight ? 'text-slate-900' : 'text-slate-100'
+                  }`}
+                >
+                  {sidebarBrandName}
+                </span>
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/20 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50 whitespace-nowrap shrink-0">
+                  ERP
+                </span>
+              </div>
+              <p className={`text-[11px] whitespace-nowrap ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                {companyBranding?.partnerName || s.brandSubtitle}
+              </p>
             </div>
-            <p className={`text-[11px] truncate whitespace-nowrap ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-              {companyBranding?.partnerName || s.brandSubtitle}
-            </p>
-          </div>
+          )}
         </div>
 
-        {/* Desktop Collapse / Expand Button */}
+        {/* Desktop Collapse / Expand Toggle (<< / >>) */}
         <button
+          type="button"
           onClick={onToggleCollapse}
-          title={isCollapsed ? s.expandSidebar : s.collapseSidebar}
-          aria-label={isCollapsed ? s.expandSidebar : s.collapseSidebar}
-          aria-expanded={!isCollapsed}
-          className={`hidden lg:flex items-center justify-center rounded-lg border text-xs shrink-0 cursor-pointer gm-sidebar-toggle ${
-            isCollapsed ? 'w-9 h-7' : 'p-1.5'
+          data-testid="sidebar-collapse-toggle"
+          title={compact ? s.expandSidebar : s.collapseSidebar}
+          aria-label={compact ? s.expandSidebar : s.collapseSidebar}
+          aria-expanded={!compact}
+          className={`hidden lg:flex items-center justify-center rounded-lg border text-xs shrink-0 cursor-pointer transition-colors ${
+            compact ? 'w-9 h-7' : 'w-7 h-7'
           } ${
             isLight
-              ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600'
+              ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-[#0F4C3A]'
               : 'bg-[#090A0F] hover:bg-slate-800/80 border-slate-800/80 text-slate-300'
           }`}
         >
-          <PanelLeftClose
-            className={`w-4 h-4 gm-sidebar-toggle-icon ${
-              isCollapsed ? 'rotate-180' : 'rotate-0'
-            }`}
-          />
+          {compact ? (
+            <ChevronsRight className="w-4 h-4" />
+          ) : (
+            <ChevronsLeft className="w-4 h-4" />
+          )}
         </button>
 
-        {/* Mobile Close Button */}
-        <button
-          onClick={onCloseMobile}
-          className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-800/80 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100"
-          aria-label={s.closeMenu}
-        >
-          <X className="w-5 h-5" />
-        </button>
+        {/* Mobile Drawer Close Button */}
+        {!compact && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-slate-800/80 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+            aria-label={s.closeMenu}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
-      {/* Navigation Scrollable Body */}
-      <nav
-        className={`flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 space-y-5 ${
-          isCollapsed
-            ? 'no-scrollbar'
-            : 'scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-slate-800'
-        }`}
+      {/* Quick Menu Search Input (Right below logo) */}
+      <div
+        className={`flex-shrink-0 border-b ${
+          compact ? 'px-2 py-2.5 flex justify-center' : 'px-3 py-2.5'
+        } ${isLight ? 'border-slate-100 bg-white' : 'border-slate-800/60 bg-[#12141C]'}`}
       >
-        {/* SECTION 1: OPERASIONAL UTAMA */}
-        {(allow('overview') || allow('pos') || allow('crm') || allow('operations') || allow('inventory')) && (
-          <div>
-            <div className={sectionHeaderClass} aria-hidden={isCollapsed}>
-              <span className="text-[10px] font-bold tracking-wider uppercase whitespace-nowrap text-slate-400">
-                {s.sectionMainOps}
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              {allow('overview') && (
-                <button
-                  onClick={() => handleTabClick('overview')}
-                  title={isCollapsed ? s.overview : undefined}
-                  className={navBtnClass(activeTab === 'overview')}
-                >
-                  <LayoutDashboard className={`w-4 h-4 flex-shrink-0 ${activeTab === 'overview' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.overview}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('pos') && (
-                <button
-                  onClick={() => handleTabClick('pos')}
-                  title={isCollapsed ? s.pos : undefined}
-                  className={navBtnClass(activeTab === 'pos', 'bg-[#0F4C3A]')}
-                >
-                  <CreditCard className={`w-4 h-4 flex-shrink-0 ${activeTab === 'pos' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.pos}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('crm') && (
-                <button
-                  onClick={() => handleTabClick('crm')}
-                  title={isCollapsed ? s.crm : undefined}
-                  className={navBtnClass(activeTab === 'crm')}
-                >
-                  <HeartHandshake className={`w-4 h-4 flex-shrink-0 ${activeTab === 'crm' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.crm}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('operations') && (
-                <button
-                  onClick={() => handleTabClick('operations')}
-                  title={isCollapsed ? s.operations : undefined}
-                  className={navBtnClass(activeTab === 'operations')}
-                >
-                  <Store className={`w-4 h-4 flex-shrink-0 ${activeTab === 'operations' ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.operations}</span>
-                    {emergencyClosedCount > 0 && (
-                      <span
-                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
-                          activeTab === 'operations'
-                            ? 'bg-white/15 text-amber-100 border-white/25'
-                            : 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/25'
-                        }`}
-                      >
-                        {emergencyClosedCount}
-                      </span>
-                    )}
-                  </span>
-                  {emergencyClosedCount > 0 && (
-                    <span
-                      className={`absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 text-[10px] font-bold rounded-full flex items-center justify-center bg-amber-400 text-[#090A0F] ring-2 ring-white dark:ring-[#12141C] transition-all duration-150 ${
-                        isCollapsed ? 'opacity-100 scale-100' : 'opacity-0 scale-75 pointer-events-none'
-                      }`}
-                    >
-                      {emergencyClosedCount}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {allow('inventory') && (
-                <button
-                  onClick={() => handleTabClick('inventory')}
-                  title={isCollapsed ? s.inventory : undefined}
-                  className={navBtnClass(activeTab === 'inventory')}
-                >
-                  <Boxes className={`w-4 h-4 flex-shrink-0 ${activeTab === 'inventory' ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.inventory}</span>
-                    {lowStockCount > 0 && (
-                      <span
-                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
-                          activeTab === 'inventory'
-                            ? 'bg-white/15 text-amber-100 border-white/25'
-                            : 'bg-amber-500/15 text-amber-700 border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/25'
-                        }`}
-                      >
-                        {lowStockCount}
-                      </span>
-                    )}
-                  </span>
-                  {lowStockCount > 0 && (
-                    <span
-                      className={`absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 text-[10px] font-bold rounded-full flex items-center justify-center bg-amber-400 text-[#090A0F] ring-2 ring-white dark:ring-[#12141C] transition-all duration-150 ${
-                        isCollapsed ? 'opacity-100 scale-100' : 'opacity-0 scale-75 pointer-events-none'
-                      }`}
-                    >
-                      {lowStockCount}
-                    </span>
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* SECTION 2: GUDANG & RANTAI PASOK */}
-        {(allow('fefo') ||
-          allow('waste') ||
-          allow('picker') ||
-          allow('procurement') ||
-          allow('quotations') ||
-          allow('qc') ||
-          allow('logistics') ||
-          allow('transfers') ||
-          allow('approvals') ||
-          allow('reports')) && (
-          <div>
-            <div className={sectionHeaderClass} aria-hidden={isCollapsed}>
-              <span className="text-[10px] font-bold tracking-wider uppercase whitespace-nowrap text-slate-400">
-                {s.sectionWarehouseSupply}
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              {allow('fefo') && (
-                <button
-                  onClick={() => handleTabClick('fefo')}
-                  title={isCollapsed ? s.fefo : undefined}
-                  className={navBtnClass(activeTab === 'fefo')}
-                >
-                  <Clock className={`w-4 h-4 flex-shrink-0 ${activeTab === 'fefo' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.fefo}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('waste') && (
-                <button
-                  onClick={() => handleTabClick('waste')}
-                  title={isCollapsed ? s.waste : undefined}
-                  className={navBtnClass(activeTab === 'waste')}
-                >
-                  <Trash2 className={`w-4 h-4 flex-shrink-0 ${activeTab === 'waste' ? 'text-white' : 'text-rose-600 dark:text-rose-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.waste}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('picker') && (
-                <button
-                  onClick={() => handleTabClick('picker')}
-                  title={isCollapsed ? s.picker : undefined}
-                  className={navBtnClass(activeTab === 'picker')}
-                >
-                  <Scan className={`w-4 h-4 flex-shrink-0 ${activeTab === 'picker' ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.picker}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('procurement') && (
-                <button
-                  onClick={() => handleTabClick('procurement')}
-                  title={isCollapsed ? s.procurement : undefined}
-                  className={navBtnClass(activeTab === 'procurement')}
-                >
-                  <Truck className={`w-4 h-4 flex-shrink-0 ${activeTab === 'procurement' ? 'text-white' : 'text-sky-600 dark:text-sky-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.procurement}</span>
-                    {partialPoCount > 0 && (
-                      <span
-                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
-                          activeTab === 'procurement'
-                            ? 'bg-white/15 text-sky-100 border-white/25'
-                            : 'bg-blue-500/15 text-blue-700 border-blue-500/25 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/25'
-                        }`}
-                      >
-                        {partialPoCount}
-                      </span>
-                    )}
-                  </span>
-                  {partialPoCount > 0 && (
-                    <span
-                      className={`absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 text-[10px] font-bold rounded-full flex items-center justify-center bg-sky-400 text-[#090A0F] ring-2 ring-white dark:ring-[#12141C] transition-all duration-150 ${
-                        isCollapsed ? 'opacity-100 scale-100' : 'opacity-0 scale-75 pointer-events-none'
-                      }`}
-                    >
-                      {partialPoCount}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {allow('quotations') && (
-                <button
-                  onClick={() => handleTabClick('quotations')}
-                  title={isCollapsed ? s.quotations : undefined}
-                  className={navBtnClass(activeTab === 'quotations')}
-                >
-                  <FileSpreadsheet className={`w-4 h-4 flex-shrink-0 ${activeTab === 'quotations' ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.quotations}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('qc') && (
-                <button
-                  onClick={() => handleTabClick('qc')}
-                  title={isCollapsed ? s.qc : undefined}
-                  className={navBtnClass(activeTab === 'qc')}
-                >
-                  <CheckSquare className={`w-4 h-4 flex-shrink-0 ${activeTab === 'qc' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.qc}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('logistics') && (
-                <button
-                  onClick={() => handleTabClick('logistics')}
-                  title={isCollapsed ? s.logistics : undefined}
-                  className={navBtnClass(activeTab === 'logistics')}
-                >
-                  <FileText className={`w-4 h-4 flex-shrink-0 ${activeTab === 'logistics' ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.logistics}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('transfers') && (
-                <button
-                  onClick={() => handleTabClick('transfers')}
-                  title={isCollapsed ? s.transfers : undefined}
-                  className={navBtnClass(activeTab === 'transfers')}
-                >
-                  <ArrowRightLeft className={`w-4 h-4 flex-shrink-0 ${activeTab === 'transfers' ? 'text-white' : 'text-cyan-600 dark:text-cyan-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.transfers}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('approvals') && (
-                <button
-                  onClick={() => handleTabClick('approvals')}
-                  title={isCollapsed ? s.approvals : undefined}
-                  className={navBtnClass(activeTab === 'approvals')}
-                >
-                  <ShieldCheck className={`w-4 h-4 flex-shrink-0 ${activeTab === 'approvals' ? 'text-white' : 'text-amber-600 dark:text-amber-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.approvals}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('reports') && (
-                <button
-                  onClick={() => handleTabClick('reports')}
-                  title={isCollapsed ? s.reports : undefined}
-                  className={navBtnClass(activeTab === 'reports')}
-                >
-                  <BarChart3 className={`w-4 h-4 flex-shrink-0 ${activeTab === 'reports' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.reports}</span>
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* SECTION 3: KEUANGAN & AKUNTANSI */}
-        {allow('accounting') && (
-          <div>
-            <div
-              onClick={() => {
-                if (!isCollapsed) onToggleFinanceMenu();
-              }}
-              className={`${sectionHeaderClass} ${isCollapsed ? '' : 'cursor-pointer group'}`}
-              aria-hidden={isCollapsed}
-            >
-              <span className={`text-[10px] font-bold tracking-wider uppercase whitespace-nowrap ${isLight ? 'text-slate-400 group-hover:text-slate-600' : 'text-slate-400 group-hover:text-slate-200'}`}>
-                {s.sectionFinance}
-              </span>
-              <span className="text-slate-400 shrink-0">
-                {isFinanceMenuOpen ? (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5" />
-                )}
-              </span>
-            </div>
-            <div
-              className={`border-t border-slate-200 dark:border-slate-800/80 mx-2 transition-all duration-200 ${
-                isCollapsed ? 'my-2 opacity-100' : 'my-0 h-0 opacity-0 border-t-0 pointer-events-none'
+        {compact ? (
+          <button
+            type="button"
+            onClick={() => {
+              pendingFocusSearchRef.current = true;
+              onToggleCollapse();
+            }}
+            onMouseEnter={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setRailTooltip({ label: `${s.searchPlaceholder} (/)`, top: rect.top + rect.height / 2 });
+            }}
+            onMouseLeave={() => setRailTooltip(null)}
+            aria-label={s.searchShortcutHint}
+            title={`${s.searchPlaceholder} (/)`}
+            className={`w-10 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+              isLight
+                ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-[#0F4C3A]'
+                : 'bg-[#090A0F] hover:bg-slate-800/80 border-slate-800 text-slate-300'
+            }`}
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        ) : (
+          <div className="relative">
+            <Search
+              className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${
+                isLight ? 'text-slate-400' : 'text-slate-500'
               }`}
             />
-
-            <div className="space-y-1">
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSearchQuery('');
+                  searchInputRef.current?.blur();
+                } else if (e.key === 'Enter' && searchResults.length > 0) {
+                  e.preventDefault();
+                  handleSelectItem(searchResults[0].item);
+                }
+              }}
+              data-testid="sidebar-menu-search"
+              placeholder={s.searchPlaceholder}
+              aria-label={s.searchShortcutHint}
+              className={`w-full pl-8 pr-8 py-1.5 rounded-lg border text-xs transition-colors outline-none ${
+                isLight
+                  ? 'bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-[#0F4C3A]'
+                  : 'bg-[#090A0F] border-slate-800 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
+              }`}
+            />
+            {searchQuery ? (
               <button
+                type="button"
                 onClick={() => {
-                  handleTabClick('accounting');
-                  if (isCollapsed) return;
-                  if (!isFinanceMenuOpen) onToggleFinanceMenu();
+                  setSearchQuery('');
+                  searchInputRef.current?.focus();
                 }}
-                title={isCollapsed ? s.accounting : undefined}
-                className={navBtnClass(activeTab === 'accounting')}
-              >
-                <ReceiptText className={`w-4 h-4 flex-shrink-0 ${activeTab === 'accounting' ? 'text-white' : 'text-teal-600 dark:text-teal-400'}`} />
-                <span className={labelWrapClass}>
-                  <span className="text-left whitespace-nowrap">{s.accounting}</span>
-                </span>
-              </button>
-
-              <div
-                aria-hidden={isCollapsed || !isFinanceMenuOpen}
-                className={`pl-5 pr-1 border-l-2 border-emerald-900/10 dark:border-emerald-500/20 ml-4 overflow-hidden gm-sidebar-submenu ${
-                  !isCollapsed && isFinanceMenuOpen
-                    ? 'max-h-[520px] py-1 space-y-1 opacity-100'
-                    : 'max-h-0 py-0 space-y-0 opacity-0 pointer-events-none border-l-0'
+                aria-label={s.searchClear}
+                className={`absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded transition-colors cursor-pointer ${
+                  isLight
+                    ? 'text-slate-400 hover:text-slate-700'
+                    : 'text-slate-500 hover:text-slate-200'
                 }`}
               >
-                {allowAccountingSub('pnl') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('pnl')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'pnl'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <TrendingUp className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.pnl}</span>
-                  </button>
-                )}
-
-                {allowAccountingSub('balance_sheet') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('balance_sheet')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'balance_sheet'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <Scale className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.balanceSheet}</span>
-                  </button>
-                )}
-
-                {allowAccountingSub('trial_balance') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('trial_balance')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'trial_balance'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.trialBalance}</span>
-                  </button>
-                )}
-
-                {allowAccountingSub('cash_flow') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('cash_flow')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'cash_flow'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <DollarSign className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.cashFlow}</span>
-                  </button>
-                )}
-
-                {allowAccountingSub('gl') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('gl')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'gl'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <ReceiptText className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.gl}</span>
-                  </button>
-                )}
-
-                {allowAccountingSub('coa') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('coa')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'coa'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <Building2 className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.coa}</span>
-                  </button>
-                )}
-
-                {allowAccountingSub('vendor_bills') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('vendor_bills')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'vendor_bills'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <FileCheck2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.vendorBills}</span>
-                  </button>
-                )}
-
-                {allowAccountingSub('b2b_ar') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('b2b_ar')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'b2b_ar'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <CreditCard className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.b2bAr}</span>
-                  </button>
-                )}
-
-                {allowAccountingSub('analytic_budgets') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('analytic_budgets')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'analytic_budgets'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <PieChart className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.budgets}</span>
-                  </button>
-                )}
-
-                {allowAccountingSub('margin_analysis') && (
-                  <button
-                    onClick={() => handleAccountingSubClick('margin_analysis')}
-                    tabIndex={isCollapsed || !isFinanceMenuOpen ? -1 : undefined}
-                    className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[12px] font-medium transition-all text-left whitespace-nowrap ${
-                      activeTab === 'accounting' && accountingSubTab === 'margin_analysis'
-                        ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                        : isLight
-                        ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <BarChart3 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span className="whitespace-nowrap">{s.marginAnalysis}</span>
-                  </button>
-                )}
-              </div>
-            </div>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className={`absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold pointer-events-none ${
+                  isLight
+                    ? 'bg-white border-slate-200 text-slate-400'
+                    : 'bg-slate-900 border-slate-700 text-slate-500'
+                }`}
+              >
+                /
+              </kbd>
+            )}
           </div>
         )}
+      </div>
 
-        {/* SECTION 4: SYSTEM & ACCESS */}
-        {(allow('system_settings') ||
-          allow('settings') ||
-          allow('rbac') ||
-          allow('audit') ||
-          allow('openapi') ||
-          allow('erd')) && (
-          <div>
-            <div
-              onClick={() => {
-                if (!isCollapsed) onToggleSettingsMenu();
-              }}
-              className={`${sectionHeaderClass} ${isCollapsed ? '' : 'cursor-pointer group'}`}
-              aria-hidden={isCollapsed}
-            >
-              <span className={`text-[10px] font-bold tracking-wider uppercase whitespace-nowrap ${isLight ? 'text-slate-400 group-hover:text-slate-600' : 'text-slate-400 group-hover:text-slate-200'}`}>
-                {s.sectionSystem}
-              </span>
-              <span className="text-slate-400 shrink-0">
-                {isSettingsMenuOpen ? (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronRight className="w-3.5 h-3.5" />
-                )}
-              </span>
-            </div>
-            <div
-              className={`border-t border-slate-200 dark:border-slate-800/80 mx-2 transition-all duration-200 ${
-                isCollapsed ? 'my-2 opacity-100' : 'my-0 h-0 opacity-0 border-t-0 pointer-events-none'
-              }`}
-            />
-
-            <div className="space-y-1">
-              {allow('system_settings') && (
-                <button
-                  onClick={() => handleTabClick('system_settings')}
-                  title={isCollapsed ? s.systemSettings : undefined}
-                  className={navBtnClass(activeTab === 'system_settings')}
-                >
-                  <Sliders className={`w-4 h-4 flex-shrink-0 ${activeTab === 'system_settings' ? 'text-white' : 'text-[#0F4C3A] dark:text-emerald-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.systemSettings}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('settings') && (
-                <button
-                  onClick={() => handleTabClick('settings')}
-                  title={isCollapsed ? s.businessSettings : undefined}
-                  className={navBtnClass(activeTab === 'settings')}
-                >
-                  <Settings className={`w-4 h-4 flex-shrink-0 ${activeTab === 'settings' ? 'text-white' : 'text-slate-500 dark:text-slate-300'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.businessSettings}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('rbac') && (
-                <button
-                  onClick={() => handleTabClick('rbac')}
-                  title={isCollapsed ? s.rbac : undefined}
-                  className={navBtnClass(activeTab === 'rbac')}
-                >
-                  <Users className={`w-4 h-4 flex-shrink-0 ${activeTab === 'rbac' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.rbac}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('audit') && (
-                <button
-                  onClick={() => handleTabClick('audit')}
-                  title={isCollapsed ? s.audit : undefined}
-                  className={navBtnClass(activeTab === 'audit')}
-                >
-                  <FileCheck2 className={`w-4 h-4 flex-shrink-0 ${activeTab === 'audit' ? 'text-white' : 'text-blue-600 dark:text-blue-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.audit}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('openapi') && (
-                <button
-                  onClick={() => handleTabClick('openapi')}
-                  title={isCollapsed ? s.openapi : undefined}
-                  className={navBtnClass(activeTab === 'openapi')}
-                >
-                  <FileCode2 className={`w-4 h-4 flex-shrink-0 ${activeTab === 'openapi' ? 'text-white' : 'text-violet-600 dark:text-violet-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.openapi}</span>
-                  </span>
-                </button>
-              )}
-
-              {allow('erd') && (
-                <button
-                  onClick={() => handleTabClick('erd')}
-                  title={isCollapsed ? s.erd : undefined}
-                  className={navBtnClass(activeTab === 'erd')}
-                >
-                  <Database className={`w-4 h-4 flex-shrink-0 ${activeTab === 'erd' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
-                  <span className={labelWrapClass}>
-                    <span className="text-left whitespace-nowrap">{s.erd}</span>
-                  </span>
-                </button>
-              )}
-            </div>
+      {/* Main Navigation Body: Search Results OR 7-Group Single-Open Accordion */}
+      <nav
+        aria-label="ERP Navigation"
+        className={`flex-1 overflow-y-auto overflow-x-hidden ${
+          compact
+            ? 'px-2 py-3 space-y-1.5 no-scrollbar'
+            : 'px-2.5 py-3 space-y-1 scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-slate-800'
+        }`}
+      >
+        {!compact && normalizedQuery ? (
+          <div className="space-y-1" data-testid="sidebar-search-results">
+            {searchResults.length > 0 ? (
+              searchResults.map(({ groupLabel, item }) => {
+                const ItemIcon = item.icon;
+                const active = isItemActive(item);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`sidebar-search-item-${item.id}`}
+                    onClick={() => handleSelectItem(item)}
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#0F4C3A] text-white font-semibold'
+                        : isLight
+                        ? 'text-slate-700 hover:bg-slate-100'
+                        : 'text-slate-200 hover:bg-slate-900/90'
+                    }`}
+                  >
+                    <ItemIcon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-white' : item.iconColorClass
+                      }`}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold whitespace-nowrap leading-tight">
+                        {item.label}
+                      </div>
+                      <div
+                        className={`text-[10px] whitespace-nowrap leading-tight mt-0.5 ${
+                          active
+                            ? 'text-emerald-100/85'
+                            : isLight
+                            ? 'text-slate-400'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {groupLabel}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="px-3 py-6 text-center">
+                <p className={`text-xs font-semibold ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                  {s.searchEmptyTitle}
+                </p>
+                <p className={`text-[11px] mt-1 ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {s.searchEmptyHint}
+                </p>
+              </div>
+            )}
           </div>
+        ) : (
+          visibleGroups.map((group) => {
+            const GroupIcon = group.icon;
+            const hasActiveChild = group.items.some((item) => isItemActive(item));
+            const isExpanded = openGroupId === group.id;
+            const totalGroupBadges = group.items.reduce(
+              (sum, item) => sum + (item.badgeCount || 0),
+              0
+            );
+
+            if (compact) {
+              return (
+                <div key={group.id} className="relative flex justify-center">
+                  <button
+                    type="button"
+                    data-testid={`sidebar-rail-group-${group.id}`}
+                    onClick={() => handleGroupHeaderClick(group, true)}
+                    onMouseEnter={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setRailTooltip({ label: group.label, top: rect.top + rect.height / 2 });
+                    }}
+                    onMouseLeave={() => setRailTooltip(null)}
+                    aria-label={group.label}
+                    title={group.label}
+                    className={`relative w-10 h-10 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                      hasActiveChild
+                        ? 'bg-[#0F4C3A] text-white shadow-xs'
+                        : isLight
+                        ? 'text-slate-600 hover:bg-slate-100 hover:text-[#0F4C3A]'
+                        : 'text-slate-300 hover:bg-slate-900 hover:text-emerald-300'
+                    }`}
+                  >
+                    <GroupIcon
+                      className={`w-4 h-4 ${
+                        hasActiveChild ? 'text-white' : group.iconColorClass
+                      }`}
+                    />
+                    {totalGroupBadges > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-[#090A0F] text-[10px] font-bold font-mono tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-[#12141C]">
+                        {totalGroupBadges}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={group.id}
+                data-testid={`sidebar-accordion-group-${group.id}`}
+                className="rounded-lg"
+              >
+                {/* Accordion Parent Header */}
+                <button
+                  type="button"
+                  data-testid={`sidebar-accordion-trigger-${group.id}`}
+                  aria-expanded={isExpanded}
+                  onClick={() => handleGroupHeaderClick(group, false)}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    hasActiveChild
+                      ? isLight
+                        ? 'bg-emerald-50/90 text-[#0F4C3A] font-bold'
+                        : 'bg-emerald-950/60 text-emerald-300 font-bold'
+                      : isLight
+                      ? 'text-slate-700 hover:bg-slate-100/90 hover:text-slate-900'
+                      : 'text-slate-300 hover:bg-slate-900/80 hover:text-slate-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <GroupIcon
+                      className={`w-4 h-4 flex-shrink-0 ${
+                        hasActiveChild
+                          ? 'text-[#0F4C3A] dark:text-emerald-300'
+                          : group.iconColorClass
+                      }`}
+                    />
+                    <span className="whitespace-nowrap text-left">{group.label}</span>
+                  </span>
+
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {!isExpanded && totalGroupBadges > 0 && (
+                      <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold tabular-nums">
+                        {totalGroupBadges}
+                      </span>
+                    )}
+                    {isExpanded ? (
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                  </span>
+                </button>
+
+                {/* Accordion Sub-Menu Items */}
+                {isExpanded && (
+                  <div
+                    data-testid={`sidebar-accordion-panel-${group.id}`}
+                    className={`mt-1 ml-4 pl-2.5 border-l space-y-0.5 py-0.5 ${
+                      isLight ? 'border-slate-200' : 'border-slate-800'
+                    }`}
+                  >
+                    {group.items.map((item) => {
+                      const ItemIcon = item.icon;
+                      const active = isItemActive(item);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          data-testid={`sidebar-nav-item-${item.id}`}
+                          onClick={() => handleSelectItem(item)}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#0F4C3A] text-white font-semibold shadow-2xs'
+                              : isLight
+                              ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium'
+                              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80 font-medium'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <ItemIcon
+                              className={`w-3.5 h-3.5 flex-shrink-0 ${
+                                active ? 'text-white' : item.iconColorClass
+                              }`}
+                            />
+                            <span className="whitespace-nowrap text-left">{item.label}</span>
+                          </span>
+
+                          {item.badgeCount !== undefined && item.badgeCount > 0 && (
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[10px] font-bold tabular-nums shrink-0 ${
+                                active
+                                  ? 'bg-white/20 text-white'
+                                  : item.badgeTone === 'sky'
+                                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              }`}
+                            >
+                              {item.badgeCount}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </nav>
 
-      {/* Footer / Exit Links */}
+      {/* Footer / Exit Links (Preserved) */}
       <div
-        className={`px-3 py-3 border-t border-slate-200 dark:border-slate-800/80 flex-shrink-0 transition-colors ${
+        className={`px-2.5 py-2.5 border-t border-slate-200 dark:border-slate-800/80 flex-shrink-0 transition-colors ${
           isLight ? 'bg-slate-50/70' : 'bg-[#090A0F]'
         }`}
       >
         <div className="space-y-1.5">
           {canViewStorefront && (
             <button
+              type="button"
               onClick={onCloseToStorefront}
-              title={isCollapsed ? s.viewStorefront : undefined}
-              className={`w-full flex items-center justify-center px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer overflow-hidden ${
+              onMouseEnter={(e) => {
+                if (!compact) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                setRailTooltip({ label: s.viewStorefront, top: rect.top + rect.height / 2 });
+              }}
+              onMouseLeave={() => setRailTooltip(null)}
+              title={compact ? s.viewStorefront : undefined}
+              className={`w-full flex items-center justify-center ${
+                compact ? 'px-2' : 'px-3'
+              } py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                 isLight
-                  ? 'bg-white hover:bg-slate-100 border border-slate-200 text-gray-800 shadow-2xs'
+                  ? 'bg-white hover:bg-slate-100 border border-slate-200 text-slate-800'
                   : 'bg-[#12141C] hover:bg-slate-900/90 border border-slate-800/80 text-slate-200'
               }`}
             >
-              <StoreIcon className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-              <span
-                className={`whitespace-nowrap overflow-hidden gm-sidebar-label ${
-                  isCollapsed
-                    ? 'ml-0 max-w-0 opacity-0 -translate-x-1.5 pointer-events-none'
-                    : 'ml-2 max-w-[160px] opacity-100 translate-x-0'
-                }`}
-              >
-                {s.viewStorefront}
-              </span>
+              <StoreIcon className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 flex-shrink-0" />
+              {!compact && <span className="ml-2 whitespace-nowrap">{s.viewStorefront}</span>}
             </button>
           )}
 
           {onLogout && (
             <button
+              type="button"
               onClick={onLogout}
-              title={isCollapsed ? s.logoutLock : undefined}
-              className={`w-full flex items-center justify-center px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer overflow-hidden ${
+              onMouseEnter={(e) => {
+                if (!compact) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                setRailTooltip({ label: s.logoutLock, top: rect.top + rect.height / 2 });
+              }}
+              onMouseLeave={() => setRailTooltip(null)}
+              title={compact ? s.logoutLock : undefined}
+              className={`w-full flex items-center justify-center ${
+                compact ? 'px-2' : 'px-3'
+              } py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                 isLight
-                  ? 'bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 shadow-2xs'
+                  ? 'bg-red-50 hover:bg-red-100 border border-red-200 text-red-700'
                   : 'bg-rose-950/40 hover:bg-rose-900/50 border border-rose-900/50 text-rose-400'
               }`}
             >
               <LogOut className={`w-4 h-4 shrink-0 ${isLight ? 'text-red-500' : 'text-rose-400'}`} />
-              <span
-                className={`whitespace-nowrap overflow-hidden gm-sidebar-label ${
-                  isCollapsed
-                    ? 'ml-0 max-w-0 opacity-0 -translate-x-1.5 pointer-events-none'
-                    : 'ml-2 max-w-[160px] opacity-100 translate-x-0'
-                }`}
-              >
-                {s.logoutLock}
-              </span>
+              {!compact && <span className="ml-2 whitespace-nowrap">{s.logoutLock}</span>}
             </button>
           )}
         </div>
@@ -1017,35 +1196,53 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   return (
     <>
+      {/* Desktop Fixed Collapsible Sidebar (264px Expanded <-> 72px Icon Rail) */}
       <aside
+        data-testid="admin-sidebar-desktop"
+        data-collapsed={isCollapsed ? 'true' : 'false'}
         className={`hidden lg:block print:hidden fixed inset-y-0 left-0 z-40 gm-sidebar-aside border-r gm-surface ${
-          isCollapsed ? 'w-20' : 'w-64'
+          isCollapsed ? 'w-[72px]' : 'w-[264px]'
         } ${
           isLight
             ? 'gm-chrome-surface border-slate-200 shadow-[4px_0_24px_rgba(15,35,24,0.04)]'
             : 'bg-[#12141C] border-slate-800/80'
         }`}
       >
-        {sidebarContent}
+        {renderSidebarBody(isCollapsed)}
       </aside>
 
-      {isMobileOpen && (
+      {/* Fixed Hover Tooltip for Collapsed Desktop Icon Rail (Never Clipped by Overflow) */}
+      {isCollapsed && railTooltip && (
         <div
-          className="lg:hidden print:hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs transition-opacity animate-fadeIn"
-          onClick={onCloseMobile}
-          aria-hidden="true"
-        />
+          role="tooltip"
+          style={{ top: railTooltip.top }}
+          className="hidden lg:block fixed left-[78px] -translate-y-1/2 z-50 pointer-events-none px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap bg-slate-900 text-white shadow-lg border border-slate-700"
+        >
+          {railTooltip.label}
+        </div>
       )}
 
-      <div
-        className={`lg:hidden print:hidden fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] transition-transform duration-300 ease-in-out shadow-2xl gm-surface ${
-          isMobileOpen ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none'
-        } ${
-          isLight ? 'gm-chrome-surface border-r border-slate-200' : 'bg-[#12141C] border-r border-slate-800/80'
-        }`}
-      >
-        {sidebarContent}
-      </div>
+      {/* Mobile Drawer Overlay */}
+      {isMobileOpen && (
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="ERP Navigation"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+            onClick={onCloseMobile}
+          />
+          <aside
+            className={`relative w-[272px] max-w-[85vw] h-full border-r shadow-2xl z-10 ${
+              isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800'
+            }`}
+          >
+            {renderSidebarBody(false)}
+          </aside>
+        </div>
+      )}
     </>
   );
 };

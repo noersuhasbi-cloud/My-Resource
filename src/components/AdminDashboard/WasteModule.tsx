@@ -1224,9 +1224,9 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  Batas Toleransi Susut Timbang per Kategori
+                  {dict.waste.weightToleranceHeading}
                 </h3>
-                <InfoTooltip text="Selisih timbang dalam batas ini diproses otomatis tanpa antrean persetujuan khusus." />
+                <InfoTooltip text={dict.waste.weightToleranceTip} />
               </div>
             </div>
 
@@ -1532,7 +1532,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   onClick={() => setIsNaturalModalOpen(false)}
                   className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800/80 text-xs font-semibold text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-slate-100"
                 >
-                  Cancel
+                  {dict.common.cancel}
                 </button>
                 <button
                   type="submit"
@@ -1540,7 +1540,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0F4C3A] text-white hover:bg-[#0F4C3A]/90 disabled:opacity-50"
                 >
                   {isSubmittingNatural ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  Simpan Audit Susut
+                  {dict.waste.saveWeightAuditBtn}
                 </button>
               </div>
             </form>

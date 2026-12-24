@@ -23,6 +23,7 @@ import type {
   EnterpriseNotificationCategory,
   EnterpriseNotificationSeverity,
 } from '../../types/index.ts';
+import { useTranslation } from '../../i18n/I18nContext';
 
 interface NotificationCenterPopoverProps {
   theme: 'light' | 'dark';
@@ -36,18 +37,18 @@ interface NotificationCenterPopoverProps {
 
 type NotificationFilter = 'ALL' | 'UNREAD' | 'CRITICAL';
 
-function formatRelativeTime(isoDate: string): string {
+function formatRelativeTime(isoDate: string, justNowLabel: string, locale: 'id' | 'en'): string {
   const ts = new Date(isoDate).getTime();
-  if (!Number.isFinite(ts)) return 'Just now';
+  if (!Number.isFinite(ts)) return justNowLabel;
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 45) return 'Just now';
+  if (diffSec < 45) return justNowLabel;
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
+  if (diffMin < 60) return locale === 'id' ? `${diffMin}m lalu` : `${diffMin}m ago`;
   const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffHours < 24) return locale === 'id' ? `${diffHours}j lalu` : `${diffHours}h ago`;
   const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return new Date(ts).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+  if (diffDays < 7) return locale === 'id' ? `${diffDays}h lalu` : `${diffDays}d ago`;
+  return new Date(ts).toLocaleDateString(locale === 'id' ? 'id-ID' : 'en-GB', { day: '2-digit', month: 'short' });
 }
 
 function getCategoryMeta(category: EnterpriseNotificationCategory): {
@@ -119,6 +120,8 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
   onClearRead,
   onNavigate,
 }) => {
+  const { dict, language } = useTranslation();
+  const nt = dict.notifications;
   const isLight = theme === 'light';
   const [isOpen, setIsOpen] = useState(false);
   const [filter, setFilter] = useState<NotificationFilter>('ALL');
@@ -225,8 +228,8 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
             ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700 shadow-2xs'
             : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-200'
         } ${isOpen ? (isLight ? 'ring-2 ring-[#0F4C3A]/30 border-[#0F4C3A]' : 'ring-2 ring-emerald-500/40 border-emerald-500') : ''}`}
-        title="Enterprise Alerts & Action Center"
-        aria-label="Open Enterprise Notifications"
+        title={nt.title}
+        aria-label={nt.openAria}
         aria-expanded={isOpen}
       >
         <Bell className={`w-4 h-4 ${unreadCount > 0 ? (isLight ? 'text-[#0F4C3A]' : 'text-emerald-400') : ''}`} />
@@ -257,16 +260,16 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-bold tracking-tight">
-                  Enterprise Alerts &amp; Action Center
+                  {nt.title}
                 </h3>
                 {unreadCount > 0 && (
                   <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:bg-rose-500/15 dark:text-rose-400">
-                    {unreadCount} new
+                    {unreadCount} {nt.newBadge}
                   </span>
                 )}
               </div>
               <p className={`text-[10px] mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Real-time FEFO, Stock, QC, Finance &amp; Logistics events
+                {nt.subtitle}
               </p>
             </div>
 
@@ -281,7 +284,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                 }`}
               >
                 <CheckCheck className="w-3.5 h-3.5" />
-                <span>Mark all as read</span>
+                <span>{nt.markAllRead}</span>
               </button>
             )}
           </div>
@@ -290,9 +293,9 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
           <div className={`px-4 py-2 border-b flex items-center justify-between gap-2 ${isLight ? 'border-slate-100 bg-white' : 'border-slate-800/80 bg-[#12141C]'}`}>
             <div className="flex items-center gap-1.5">
               {([
-                { id: 'ALL', label: `All (${notifications.length})` },
-                { id: 'UNREAD', label: `Unread (${unreadCount})` },
-                { id: 'CRITICAL', label: `Critical (${criticalCount})` },
+                { id: 'ALL', label: `${nt.filterAll} (${notifications.length})` },
+                { id: 'UNREAD', label: `${nt.filterUnread} (${unreadCount})` },
+                { id: 'CRITICAL', label: `${nt.filterCritical} (${criticalCount})` },
               ] as { id: NotificationFilter; label: string }[]).map((pill) => {
                 const active = filter === pill.id;
                 return (
@@ -323,10 +326,10 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer ${
                   isLight ? 'text-slate-500 hover:bg-slate-100 hover:text-slate-800' : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
                 }`}
-                title="Clear read notifications"
+                title={nt.clearReadTitle}
               >
                 <Trash2 className="w-3 h-3" />
-                <span>Clear read</span>
+                <span>{nt.clearRead}</span>
               </button>
             )}
           </div>
@@ -340,13 +343,13 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                 </div>
                 <p className="text-xs font-semibold">
                   {filter === 'UNREAD'
-                    ? 'All caught up — zero unread alerts'
+                    ? nt.emptyUnread
                     : filter === 'CRITICAL'
-                    ? 'No critical alerts active'
-                    : 'No operational alerts recorded'}
+                    ? nt.emptyCritical
+                    : nt.emptyAll}
                 </p>
                 <p className={`text-[11px] mt-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                  Live ERP exceptions will appear here automatically.
+                  {nt.emptyHint}
                 </p>
               </div>
             ) : (
@@ -388,7 +391,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className={`text-[10px] tabular-nums ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
-                            {formatRelativeTime(item.updatedAt || item.createdAt)}
+                            {formatRelativeTime(item.updatedAt || item.createdAt, nt.justNow, language)}
                           </span>
                           {!item.isRead && (
                             <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
@@ -413,7 +416,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                           <span className={`inline-flex items-center gap-0.5 text-[10px] font-semibold opacity-0 group-hover:opacity-100 transition-opacity ${
                             isLight ? 'text-[#0F4C3A]' : 'text-emerald-400'
                           }`}>
-                            <span>Open</span>
+                            <span>{nt.openAction}</span>
                             <ChevronRight className="w-3 h-3" />
                           </span>
                         </div>

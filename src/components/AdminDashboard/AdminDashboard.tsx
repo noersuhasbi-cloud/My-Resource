@@ -116,6 +116,7 @@ import { EnterpriseInventoryView } from './EnterpriseInventoryView';
 import { QuotationsModule } from './QuotationsModule';
 import { CrmLoyaltyModule } from './CrmLoyaltyModule';
 import { NotificationCenterPopover } from './NotificationCenterPopover';
+import { OwnerAppLauncherPopover } from './OwnerAppLauncherPopover';
 import { ExecutiveStockTicker } from './ExecutiveStockTicker';
 import { useTranslation } from '../../i18n/I18nContext';
 import {
@@ -183,6 +184,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
   const [isFinanceMenuOpen, setIsFinanceMenuOpen] = useState<boolean>(true);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState<boolean>(true);
+  const [isTrialBannerDismissed, setIsTrialBannerDismissed] = useState<boolean>(false);
+  const [settingsModulesFocusNonce, setSettingsModulesFocusNonce] = useState<number>(0);
 
   const toggleSidebarCollapse = () => {
     setIsSidebarCollapsed((prev) => {
@@ -299,7 +302,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [activeStaffSession?.userId, handleTrialGovernanceUpdated]);
 
-  const { dict, setLanguage } = useTranslation();
+  const { dict, t, syncSystemDefaultLanguage } = useTranslation();
   const [blockedRouteGuard, setBlockedRouteGuard] = useState<'ACCESS_DENIED' | 'MODULE_DISABLED' | null>(null);
 
   // Enterprise & System Settings (Feature Flags, RBAC, COA Mapping, Business Rules)
@@ -310,12 +313,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const showExecutiveTicker = canViewExecutiveTicker(activeStaffSession);
   const allowAllOutletsSelector = canSelectAllOutlets(activeStaffSession);
 
-  // Sync persisted server language into I18nContext
+  // Non-disruptive sync of persisted tenant default language into I18nContext
   useEffect(() => {
     if (systemSettings?.language === 'id' || systemSettings?.language === 'en') {
-      setLanguage(systemSettings.language);
+      syncSystemDefaultLanguage(systemSettings.language);
     }
-  }, [systemSettings?.language, setLanguage]);
+  }, [systemSettings?.language, syncSystemDefaultLanguage]);
 
   // Direct URL path route guard (/settings, /crm, /logistics, /pos, /inventory, /fefo, /waste, /purchasing, /accounting)
   useEffect(() => {
@@ -1179,7 +1182,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* 2. Main Content Wrapper with Dynamic Left Margin corresponding to Sidebar */}
       <div
         className={`flex-1 flex flex-col min-w-0 gm-sidebar-main ${
-          isSidebarCollapsed ? 'lg:pl-20 print:pl-0' : 'lg:pl-64 print:pl-0'
+          isSidebarCollapsed ? 'lg:pl-[72px] print:pl-0' : 'lg:pl-[264px] print:pl-0'
         }`}
       >
         {/* Top Utility Header Bar */}
@@ -1187,27 +1190,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           className="print:hidden gm-chrome-surface bg-white/95 dark:bg-[#090A0F]/95 border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 px-5 sm:px-7 py-3"
         >
           <div className="flex items-center justify-between gap-4 flex-wrap">
-            {/* Left: Mobile Hamburger Toggle + Current Module Breadcrumb */}
-            <div className="flex items-center gap-3.5">
+            {/* Left: Mobile Hamburger Toggle + Owner 9-Dot App Switcher + Current Module Breadcrumb */}
+            <div className="flex items-center gap-3">
               <button
                 onClick={() => setIsMobileSidebarOpen(true)}
-                className={`lg:hidden p-2 rounded-xl border text-xs transition-colors flex items-center justify-center ${
+                className={`lg:hidden p-2 rounded-xl border text-xs transition-colors flex items-center justify-center cursor-pointer ${
                   isLight
                     ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-200'
                 }`}
-                aria-label="Buka menu navigasi"
+                aria-label={dict.sidebar.openNavMenu}
               >
                 <Menu className="w-4 h-4" />
               </button>
 
+              {/* Owner / Super Admin ONLY 9-Dot Modular App Switcher */}
+              <OwnerAppLauncherPopover
+                theme={theme}
+                activeTab={activeTab}
+                activeStaffSession={activeStaffSession}
+                activeModules={activeModulesFlags}
+                onSelectTab={(tab) => setActiveTab(tab)}
+                onOpenActiveModulesSettings={() => {
+                  setSettingsModulesFocusNonce((n) => n + 1);
+                  setActiveTab('system_settings');
+                }}
+              />
+
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`text-[12px] font-medium ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                  <span className={`text-[12px] font-medium whitespace-nowrap ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                     GroceMart ERP
                   </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                  <h1 className={`text-[17px] sm:text-[18px] font-semibold tracking-[-0.01em] ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <h1 className={`text-[17px] sm:text-[18px] font-semibold tracking-[-0.01em] whitespace-nowrap ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                     {currentModuleTitle}
                   </h1>
                 </div>
@@ -1221,7 +1237,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-semibold ${
                     isLight ? 'bg-emerald-500/10 border-emerald-500/25 text-[#0F4C3A]' : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300'
                   }`}
-                  title="Identitas dan cabang pengguna terkunci sesuai hak akses."
+                  title={t('header.sessionIdentityTooltip')}
                 >
                   <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
                   <span className="font-bold truncate max-w-[140px]">{activeStaffSession.userName}</span>
@@ -1294,13 +1310,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {/* Dark / Light Mode Instant Toggle Switch */}
               <button
                 onClick={toggleTheme}
-                className={`p-2 rounded-xl border text-xs font-medium transition-all flex items-center justify-center ${
+                className={`p-2 rounded-xl border text-xs font-medium transition-all flex items-center justify-center cursor-pointer ${
                   isLight
                     ? 'bg-white hover:bg-gray-100 border-gray-200 text-gray-700 shadow-2xs'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-amber-400'
                 }`}
-                title={isLight ? 'Switch to Dark Mode' : 'Switch to Clean Light Mode'}
-                aria-label="Toggle theme"
+                title={isLight ? t('header.switchToDark') : t('header.switchToLight')}
+                aria-label={t('header.toggleThemeAria')}
               >
                 {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
               </button>
@@ -1338,8 +1354,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   );
                   if (activeStaffSession && !isDashboardTabAllowed(activeStaffSession, nextTab, trialGovernance, portalEnabled, activeModulesFlags)) {
                     onShowToast(
-                      'Akses Dibatasi',
-                      `Peran aktif tidak memiliki izin untuk membuka modul ini.`
+                      t('routeGuard.accessDeniedTitle'),
+                      t('routeGuard.accessDeniedDesc')
                     );
                     return;
                   }
@@ -1364,15 +1380,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       inventoryMetrics,
                     })
                   }
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 min-w-[96px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer whitespace-nowrap ${
                     isLight
                       ? 'bg-[#0F4C3A] hover:bg-[#0b382b] border-[#0F4C3A] text-white shadow-2xs'
                       : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow-2xs'
                   }`}
-                  title="Cetak Laporan Ringkasan (PDF A4)"
+                  title={t('header.printPdfTitle')}
                 >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Cetak PDF</span>
+                  <Printer className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t('header.printPdf')}</span>
                 </button>
               )}
 
@@ -1380,62 +1396,81 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 onClick={() => refreshAllData()}
                 disabled={isLoading}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-xl border transition-all disabled:opacity-50 cursor-pointer ${
+                data-testid="header-refresh-btn"
+                className={`inline-flex items-center justify-center gap-1.5 sm:min-w-[104px] px-3 py-1.5 text-xs font-medium rounded-xl border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap ${
                   isLight
                     ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700 shadow-2xs'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-300'
                 }`}
-                title="Muat Ulang Data"
+                title={t('header.refreshTitle')}
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Muat Ulang</span>
+                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">{t('common.refresh')}</span>
               </button>
 
               {/* Lock / Sign Out Button */}
               {onLogout && (
                 <button
                   onClick={onLogout}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
+                  data-testid="header-signout-btn"
+                  className={`inline-flex items-center justify-center gap-1.5 md:min-w-[88px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer whitespace-nowrap ${
                     isLight
                       ? 'bg-red-50 hover:bg-red-100 border-red-200 text-red-700 shadow-2xs'
                       : 'bg-red-950/40 hover:bg-red-900/50 border-red-800/40 text-red-300'
                   }`}
-                  title="Keluar / Kunci Layar"
+                  title={t('header.signOutTitle')}
                 >
-                  <LogOut className="w-3.5 h-3.5 text-red-500" />
-                  <span className="hidden md:inline">Keluar</span>
+                  <LogOut className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                  <span className="hidden md:inline">{t('sidebar.signOut')}</span>
                 </button>
               )}
             </div>
           </div>
         </header>
 
-        {/* Non-Intrusive Trial / Demo Governance Status Notice (Only shown when Expiring Soon or Locked) */}
-        {trialGovernance && (trialGovernance.isExpiringSoon || trialGovernance.isOperationalLocked) && (
-          <div
-            className={`print:hidden px-4 sm:px-6 py-2 text-xs border-b flex flex-wrap items-center justify-between gap-2 ${
-              trialGovernance.isOperationalLocked
-                ? 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/40 dark:border-rose-900/60 dark:text-rose-200'
-                : 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-900/60 dark:text-amber-200'
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span className="font-semibold">
-                [{trialGovernance.effectiveStatus.replace(/_/g, ' ')}] {trialGovernance.statusMessage}
-              </span>
+        {/* Passive Dismissible Subscription / Trial Governance Banner Slot (Strictly hidden unless real expiry/lockout threshold is active) */}
+        {trialGovernance &&
+          (trialGovernance.isOperationalLocked ||
+            (trialGovernance.isExpiringSoon && !isTrialBannerDismissed)) && (
+            <div
+              data-testid="passive-trial-banner"
+              className={`print:hidden px-4 sm:px-6 py-2 text-xs border-b flex flex-wrap items-center justify-between gap-2 ${
+                trialGovernance.isOperationalLocked
+                  ? 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/40 dark:border-rose-900/60 dark:text-rose-200'
+                  : 'bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-950/40 dark:border-amber-900/60 dark:text-amber-200'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span className="font-semibold">
+                  [{trialGovernance.effectiveStatus.replace(/_/g, ' ')}] {trialGovernance.statusMessage}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {canonicalRole === 'super_admin' && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('settings')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0F4C3A] text-white hover:bg-[#0b382b] cursor-pointer whitespace-nowrap"
+                  >
+                    {dict.trialBanner.manageButton}
+                  </button>
+                )}
+                {!trialGovernance.isOperationalLocked && (
+                  <button
+                    type="button"
+                    data-testid="trial-banner-dismiss-btn"
+                    onClick={() => setIsTrialBannerDismissed(true)}
+                    aria-label={dict.trialBanner.dismissLabel}
+                    title={dict.trialBanner.dismissLabel}
+                    className="p-1 rounded-md hover:bg-black/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
-            {canonicalRole === 'super_admin' && (
-              <button
-                type="button"
-                onClick={() => setActiveTab('settings')}
-                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0F4C3A] text-white hover:bg-[#0b382b] cursor-pointer"
-              >
-                Manage Trial Governance
-              </button>
-            )}
-          </div>
-        )}
+          )}
 
         {/* Non-Destructive Operational Lock Gate for Non-Owner Sessions when Trial Expired/Suspended or Sub-Role Restricted */}
         {(() => {
@@ -1583,8 +1618,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className={`${cardClass} p-5`}>
                 <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
                   <span className="inline-flex items-center gap-1.5">
-                    Omzet Kotor (Bulan Ini)
-                    <InfoTooltip text="Total penjualan berjalan sesuai filter cabang aktif, sinkron dengan ringkasan harian." />
+                    {dict.overview.grossRevenueMtd}
+                    <InfoTooltip text={dict.overview.grossRevenueTip} />
                   </span>
                   <span className="p-1.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-lg">
                     <TrendingUp className="w-4 h-4" />
@@ -1596,7 +1631,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="mt-2 flex items-center gap-2 text-xs">
                   <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
                     <ArrowUpRight className="w-3.5 h-3.5" />
-                    {formatIDR(liveDailyTurnover)}/hari
+                    {formatIDR(liveDailyTurnover)}{dict.ticker.perDay}
                   </span>
                   <span className={textMuted}>•</span>
                   <span className={textMuted}>
@@ -1607,7 +1642,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className={`${cardClass} p-5`}>
                 <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>Transaksi Lunas</span>
+                  <span>{dict.overview.totalPaidTx}</span>
                   <span className="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg">
                     <Package className="w-4 h-4" />
                   </span>
@@ -1616,7 +1651,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {liveOrders.toLocaleString('id-ID')}
                 </div>
                 <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
-                  <span>Rata-rata Struk:</span>
+                  <span>{dict.overview.avgReceipt}</span>
                   <span className={`font-semibold font-mono ${textTitle}`}>
                     {formatIDR(liveAvgBasket)}
                   </span>
@@ -1625,7 +1660,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className={`${cardClass} p-5`}>
                 <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>Keberhasilan QRIS</span>
+                  <span>{dict.overview.qrisSuccess}</span>
                   <span className="p-1.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-lg">
                     <QrCode className="w-4 h-4" />
                   </span>
@@ -1635,16 +1670,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
                 <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
                   <span className="text-purple-600 dark:text-purple-400 font-medium font-mono">
-                    {liveQrisPaid} / {liveQrisAttempts} lunas
+                    {liveQrisPaid} / {liveQrisAttempts} {dict.overview.settled}
                   </span>
                   <span>•</span>
-                  <span>Rata-rata {liveQrisAvgSec} dtk</span>
+                  <span>{dict.overview.avgSeconds} {liveQrisAvgSec} {dict.overview.secUnit}</span>
                 </div>
               </div>
 
               <div className={`${cardClass} p-5`}>
                 <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>Kesehatan Stok</span>
+                  <span>{dict.overview.stockHealth}</span>
                   <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg">
                     <AlertTriangle className="w-4 h-4" />
                   </span>
@@ -1652,14 +1687,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
                   {canViewValuation
                     ? formatIDR(inventoryMetrics.totalValuationWAC)
-                    : `${inventoryMetrics.totalStockCount.toLocaleString('id-ID')} Unit`}
+                    : `${inventoryMetrics.totalStockCount.toLocaleString('id-ID')} ${dict.common.units}`}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                   <span className={`font-semibold ${inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
-                    {inventoryMetrics.lowStockCount} stok menipis
+                    {inventoryMetrics.lowStockCount} {dict.overview.lowStockCount}
                   </span>
                   <span className={textMuted}>•</span>
-                  <span className={textMuted}>{inventoryMetrics.totalStockCount.toLocaleString('id-ID')} unit</span>
+                  <span className={textMuted}>{inventoryMetrics.totalStockCount.toLocaleString('id-ID')} {dict.common.units}</span>
                   {(() => {
                     const warnDays = Math.max(1, Number(enterpriseSettings?.erpSettings?.halalCertExpiryWarningDays ?? 30));
                     const nowMs = Date.now();
@@ -1684,10 +1719,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     if (skuLabels.size === 0) return null;
                     return (
                       <span
-                        title={`Peringatan kedaluwarsa sertifikat/batch (≤${warnDays} hari): ${Array.from(skuLabels.values()).join(' • ')}`}
+                        title={`BPJPH/BPOM (≤${warnDays}d): ${Array.from(skuLabels.values()).join(' • ')}`}
                         className="inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
                       >
-                        BPJPH/BPOM ≤{warnDays}h: {skuLabels.size} SKU
+                        BPJPH/BPOM ≤{warnDays}d: {skuLabels.size} SKU
                       </span>
                     );
                   })()}
@@ -1695,16 +1730,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {/* Omzet per Cabang & Kategori */}
+            {/* Revenue by Branch & Category */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className={`lg:col-span-2 ${cardClass} p-5`}>
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-2">
-                    <h2 className={`text-base font-bold ${textTitle}`}>Omzet per Cabang</h2>
-                    <InfoTooltip text="Perbandingan transaksi dan pendapatan harian per cabang aktif." />
+                    <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.revenueByBranch}</h2>
+                    <InfoTooltip text={dict.overview.revenueByBranchTip} />
                   </div>
                   <span className="inline-flex items-center whitespace-nowrap text-xs font-semibold px-2.5 py-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 rounded-lg border border-emerald-500/20">
-                    {openOutletsCount} / {scopedBreakdown.length} Cabang Buka
+                    {openOutletsCount} / {scopedBreakdown.length} {dict.overview.openBranchesUnit}
                   </span>
                 </div>
 
@@ -1712,12 +1747,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className={tableHeaderClass}>
-                        <th className="py-2.5 px-3">Cabang</th>
-                        <th className="py-2.5 px-3">Kota</th>
-                        <th className="py-2.5 px-3">Transaksi</th>
-                        <th className="py-2.5 px-3">Omzet (IDR)</th>
-                        <th className="py-2.5 px-3">Kontribusi</th>
-                        <th className="py-2.5 px-3 text-right">Status</th>
+                        <th className="py-2.5 px-3">{dict.overview.colBranch}</th>
+                        <th className="py-2.5 px-3">{dict.overview.colCity}</th>
+                        <th className="py-2.5 px-3">{dict.overview.colTransactions}</th>
+                        <th className="py-2.5 px-3">{dict.overview.colRevenueIdr}</th>
+                        <th className="py-2.5 px-3">{dict.overview.colShare}</th>
+                        <th className="py-2.5 px-3 text-right">{dict.overview.colStatus}</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800/80'}`}>
@@ -1748,12 +1783,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {store.status === 'Closed' ? (
                               <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                Tutup
+                                {dict.overview.statusClosed}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                Buka
+                                {dict.overview.statusOpen}
                               </span>
                             )}
                           </td>
@@ -1764,11 +1799,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Distribusi Kategori */}
+              {/* Sales by Category */}
               <div className={`${cardClass} p-5 space-y-4`}>
                 <div className="flex items-center gap-2">
-                  <h2 className={`text-base font-bold ${textTitle}`}>Penjualan per Kategori</h2>
-                  <InfoTooltip text="Proporsi omzet berdasarkan kategori produk." />
+                  <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.salesByCategory}</h2>
+                  <InfoTooltip text={dict.overview.salesByCategoryTip} />
                 </div>
 
                 <div className="space-y-3">
@@ -1785,7 +1820,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         />
                       </div>
                       <div className={`flex justify-between text-[11px] ${textMuted}`}>
-                        <span>{cat.unitsSold.toLocaleString('id-ID')} terjual</span>
+                        <span>{cat.unitsSold.toLocaleString('id-ID')} {dict.overview.sold}</span>
                         <span className="font-mono">{formatIDR(cat.omzet)}</span>
                       </div>
                     </div>
@@ -1794,18 +1829,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {/* Produk Terlaris */}
+            {/* Top Selling Products */}
             <div className={`${cardClass} p-5`}>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
-                  <h2 className={`text-base font-bold ${textTitle}`}>Produk Terlaris</h2>
-                  <InfoTooltip text="Daftar produk dengan nilai penjualan tertinggi." />
+                  <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.topProducts}</h2>
+                  <InfoTooltip text={dict.overview.topProductsTip} />
                 </div>
                 <button
                   onClick={() => setActiveTab('inventory')}
-                  className="text-xs text-[#0F4C3A] dark:text-emerald-400 hover:underline font-semibold flex items-center gap-1"
+                  className="text-xs text-[#0F4C3A] dark:text-emerald-400 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
                 >
-                  Lihat Stok &amp; Gudang
+                  {dict.overview.viewWarehouseStock}
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -1815,7 +1850,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div key={sku.sku} className={`${subCardClass} p-3.5 space-y-1.5`}>
                     <span className={`text-[10px] font-mono ${textMuted}`}>{sku.sku}</span>
                     <h3 className={`text-xs font-bold ${textTitle} line-clamp-1`}>{sku.productName}</h3>
-                    <p className={`text-[11px] ${textMuted}`}>{sku.unitsSold} terjual</p>
+                    <p className={`text-[11px] ${textMuted}`}>{sku.unitsSold} {dict.overview.sold}</p>
                     <p className="text-xs font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{formatIDR(sku.revenue)}</p>
                   </div>
                 ))}
@@ -2967,12 +3002,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             activeStaffSession={activeStaffSession}
             systemSettings={systemSettings}
             chartOfAccounts={chartOfAccounts}
-            onSettingsUpdated={(updated) => {
+            focusModulesNonce={settingsModulesFocusNonce}
+            onSettingsUpdated={(updated, meta) => {
               setSystemSettings(updated);
-              void refreshAllData();
+              if (!meta?.languageOnly) {
+                void refreshAllData();
+              }
             }}
             onNotify={(message, type) => {
-              onShowToast(type === 'error' ? 'Gagal Menyimpan' : 'Pengaturan Sistem', message);
+              onShowToast(type === 'error' ? t('settings.saveError') : t('settings.title'), message);
             }}
           />
         )}
