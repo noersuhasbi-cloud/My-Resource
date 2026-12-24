@@ -758,10 +758,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         className={`border-b flex-shrink-0 gm-sidebar-header overflow-hidden ${
           compact
             ? 'h-[88px] py-2.5 px-2 flex flex-col items-center justify-center gap-2'
-            : 'h-16 flex items-center justify-between px-3.5'
+            : 'h-[54px] flex items-center justify-between gap-2 px-3'
         } ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800/80 bg-[#12141C]'}`}
       >
-        <div className={`flex items-center min-w-0 overflow-hidden ${compact ? 'justify-center' : ''}`}>
+        <div
+          className={`flex items-center min-w-0 overflow-hidden ${
+            compact ? 'justify-center' : 'flex-1'
+          }`}
+        >
           {sidebarLogo ? (
             <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden">
               <img src={sidebarLogo} alt={sidebarBrandName} className="w-full h-full object-contain" />
@@ -773,20 +777,24 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           )}
 
           {!compact && (
-            <div className="ml-2.5 min-w-0">
-              <div className="flex items-center gap-1.5 whitespace-nowrap">
+            <div className="ml-2.5 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <span
-                  className={`text-sm font-bold tracking-tight whitespace-nowrap ${
+                  title={sidebarBrandName}
+                  className={`text-[13px] font-bold tracking-tight min-w-0 flex-1 truncate ${
                     isLight ? 'text-slate-900' : 'text-slate-100'
                   }`}
                 >
                   {sidebarBrandName}
                 </span>
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/20 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50 whitespace-nowrap shrink-0">
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/20 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50 whitespace-nowrap shrink-0">
                   ERP
                 </span>
               </div>
-              <p className={`text-[11px] whitespace-nowrap ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+              <p
+                title={companyBranding?.partnerName || s.brandSubtitle}
+                className={`text-[10.5px] truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}
+              >
                 {companyBranding?.partnerName || s.brandSubtitle}
               </p>
             </div>

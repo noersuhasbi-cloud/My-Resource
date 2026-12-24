@@ -12,6 +12,7 @@ export interface UnifiedFefoMetrics {
   freshCount: number;
   shrinkageRiskValueIDR: number;
   activeDiscountBatchCount: number;
+  nearExpiryOrQuarantinedCount: number;
   totalActiveUnits: number;
 }
 
@@ -43,13 +44,22 @@ export function computeUnifiedFefoMetrics(
   );
   const freshBatches = activeBatches.filter((b) => Number(b.daysUntilExpiry) > 5);
 
-  const shrinkageRiskValueIDR = criticalBatches.reduce(
+  const atRiskBatches = [...criticalBatches, ...warningBatches];
+  const shrinkageRiskValueIDR = atRiskBatches.reduce(
     (sum, b) => sum + Math.round((Number(b.currentStock) || 0) * (Number(b.unitCost) || 0)),
     0
   );
 
   const activeDiscountBatchCount = activeBatches.filter(
-    (b) => (Number(b.markdownDiscountPercent) || 0) > 0
+    (b) => (Number(b.markdownDiscountPercent) || 0) > 0 || b.markdownStatus === 'Marked Down'
+  ).length;
+
+  const nearExpiryOrQuarantinedCount = activeBatches.filter(
+    (b) =>
+      Number(b.daysUntilExpiry) <= 5 ||
+      b.status === 'quarantined' ||
+      b.markdownStatus === 'Marked Down' ||
+      (Number(b.markdownDiscountPercent) || 0) > 0
   ).length;
 
   const totalActiveUnits = activeBatches.reduce(
@@ -69,6 +79,7 @@ export function computeUnifiedFefoMetrics(
     freshCount: freshBatches.length,
     shrinkageRiskValueIDR,
     activeDiscountBatchCount,
+    nearExpiryOrQuarantinedCount,
     totalActiveUnits: Number(totalActiveUnits.toFixed(2)),
   };
 }

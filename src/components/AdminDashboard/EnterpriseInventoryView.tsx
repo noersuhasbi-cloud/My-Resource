@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   B2BWholesaleOrder,
@@ -27,6 +27,7 @@ import type { AdminDashboardTab } from './AdminSidebar';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { getBpjphExpiryInfo } from '../../utils/indonesianCompliance';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   canSessionViewValuation,
   normalizeEnterpriseRole,
@@ -44,22 +45,35 @@ import {
   Barcode,
   Boxes,
   Camera,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   ClipboardList,
   Clock,
   Eye,
+  Filter,
   Kanban,
   Layers,
+  LayoutGrid,
   List,
+  MapPin,
+  MoreVertical,
   Package,
   PackageCheck,
+  RotateCcw,
   Search,
   Settings2,
   ShieldAlert,
   ShoppingBag,
   SlidersHorizontal,
+  Snowflake,
   Store,
+  Sun,
   Tag,
+  Thermometer,
   Trash2,
   Truck,
   Warehouse,
@@ -118,6 +132,8 @@ interface EnterpriseInventoryViewProps {
 }
 
 type InventoryViewMode = 'kanban' | 'list' | 'racks' | 'fefo_heatmap' | 'stocktake_opname' | 'repack_bundle' | 'returnables';
+type ListDisplayMode = 'table' | 'grid';
+type InventoryGroupBy = 'none' | 'zone' | 'strategy' | 'channel' | 'branch';
 type ChannelFilter = 'ALL' | 'B2C' | 'B2B' | 'BOTH';
 type HubScope = 'ALL' | 'CDC' | 'DARK_STORE' | 'RETAIL_FRONTS';
 
@@ -213,6 +229,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   onShowToast,
   renderStocktakeImport,
 }) => {
+  const { dict, language } = useTranslation();
+  const inv = dict.inventory;
   const isLight = theme === 'light';
   const canViewValuation = canSessionViewValuation(activeStaffSession);
   const canonicalRole = activeStaffSession ? normalizeEnterpriseRole(activeStaffSession.userRole) : 'super_admin';
@@ -223,7 +241,25 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     canonicalRole === 'store_manager' ||
     canonicalRole === 'coo' ||
     canonicalRole === 'super_admin';
-  const [viewMode, setViewMode] = useState<InventoryViewMode>('kanban');
+  const [viewMode, setViewMode] = useState<InventoryViewMode>('list');
+  const [listDisplayMode, setListDisplayMode] = useState<ListDisplayMode>('table');
+  const [isTelemetryCollapsed, setIsTelemetryCollapsed] = useState<boolean>(false);
+  const [nearExpiryOnly, setNearExpiryOnly] = useState<boolean>(false);
+  const [groupBy, setGroupBy] = useState<InventoryGroupBy>('none');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [isMoreTabsOpen, setIsMoreTabsOpen] = useState<boolean>(false);
+  const [isFilterMenuOpen, setIsFilterMenuOpen] = useState<boolean>(false);
+  const [openRowMenu, setOpenRowMenu] = useState<{
+    rowId: string;
+    top: number;
+    right: number;
+    openUpward: boolean;
+  } | null>(null);
+  const [inspectedRowId, setInspectedRowId] = useState<string | null>(null);
+  const moreTabsRef = useRef<HTMLDivElement | null>(null);
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
+  const omniSearchInputRef = useRef<HTMLInputElement | null>(null);
+
   const [hubFilter, setHubFilter] = useState<HubScope>('ALL');
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>('ALL');
   const [strategyFilter, setStrategyFilter] = useState<'ALL' | RemovalStrategyType>('ALL');
@@ -239,6 +275,33 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [warehouseRacks, setWarehouseRacks] = useState<WarehouseRackConfig[]>([]);
   const [flashSaleTargetBatch, setFlashSaleTargetBatch] = useState<InventoryBatch | null>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (moreTabsRef.current && target && !moreTabsRef.current.contains(target)) {
+        setIsMoreTabsOpen(false);
+      }
+      if (filterMenuRef.current && target && !filterMenuRef.current.contains(target)) {
+        setIsFilterMenuOpen(false);
+      }
+      setOpenRowMenu(null);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMoreTabsOpen(false);
+        setIsFilterMenuOpen(false);
+        setOpenRowMenu(null);
+        setInspectedRowId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
   const [returnableRecords, setReturnableRecords] = useState<ReturnableContainerRecord[]>([]);
   const [returnableSummary, setReturnableSummary] = useState<{
     totalIssuedUnits: number;
@@ -330,7 +393,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   // Build B2B Wholesale virtual Stock Quant rows for unified B2B + B2C list view
   const wholesaleQuantRows = useMemo(() => {
     if (!includeB2BCatalogRows) return [];
-    if (selectedOutletFilter !== 'ALL' && selectedOutletFilter !== 'CONSOLIDATED' && selectedOutletFilter !== 'store-jkt-senopati') {
+    const effectiveOutlet = isBranchScoped ? lockedBranchId : selectedOutletFilter;
+    if (effectiveOutlet !== 'ALL' && effectiveOutlet !== 'CONSOLIDATED' && effectiveOutlet !== 'store-jkt-senopati') {
       return [];
     }
     return wholesaleProducts
@@ -340,14 +404,6 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           if (selectedStorageZoneFilter === 'cold_chilled' && !isCold) return false;
           if (selectedStorageZoneFilter === 'ambient' && isCold) return false;
           if (selectedStorageZoneFilter === 'freezer') return false;
-        }
-        if (inventorySearch) {
-          const q = inventorySearch.toLowerCase();
-          return (
-            prod.name.toLowerCase().includes(q) ||
-            prod.sku.toLowerCase().includes(q) ||
-            prod.categoryLabel.toLowerCase().includes(q)
-          );
         }
         return true;
       })
@@ -365,6 +421,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           );
         const physical = prod.currentStockBaseUnits;
         const available = Math.max(0, physical - reservedB2B);
+        const isCold = prod.sku.includes('SUSU') || prod.sku.includes('TELUR');
         return {
           id: `B2B-QUANT-${prod.id}`,
           sku: prod.sku,
@@ -372,7 +429,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           category: prod.category,
           storeId: 'store-jkt-senopati',
           storeName: 'Central Distribution Center (B2B Hub)',
-          warehouseZoneId: prod.sku.includes('SUSU') || prod.sku.includes('TELUR') ? 'WH-JKT-SEN-COLD' : 'WH-JKT-SEN-AMB',
+          warehouseZoneId: isCold ? 'WH-JKT-SEN-COLD' : 'WH-JKT-SEN-AMB',
+          storageType: (isCold ? 'cold_chilled' : 'ambient') as 'ambient' | 'cold_chilled' | 'freezer',
           physicalStock: physical,
           availableStock: available,
           reservedStock: reservedB2B,
@@ -385,17 +443,38 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           sourceTier: undefined as StoreInventoryStock | undefined,
         };
       });
-  }, [includeB2BCatalogRows, wholesaleProducts, b2bOrders, selectedOutletFilter, selectedStorageZoneFilter, inventorySearch]);
+  }, [
+    includeB2BCatalogRows,
+    wholesaleProducts,
+    b2bOrders,
+    isBranchScoped,
+    lockedBranchId,
+    selectedOutletFilter,
+    selectedStorageZoneFilter,
+  ]);
 
-  // Unified filtered rows with Channel + Removal Strategy filters
+  // Unified filtered rows supporting Omni-Search across Product Name, SKU, Lot/Batch ID, Bin Location, and Barcodes
   const enrichedListRows = useMemo(() => {
-    const retailRows = filteredTiers.map((tier) => ({
+    const effectiveOutlet = isBranchScoped ? lockedBranchId : selectedOutletFilter;
+    const baseTiersSource = allTiers.length > 0 ? allTiers : filteredTiers;
+    const outletAndZoneTiers = baseTiersSource.filter((tier) => {
+      if (effectiveOutlet !== 'ALL' && effectiveOutlet !== 'CONSOLIDATED' && tier.storeId !== effectiveOutlet) {
+        return false;
+      }
+      if (selectedStorageZoneFilter !== 'ALL' && tier.storageType !== selectedStorageZoneFilter) {
+        return false;
+      }
+      return true;
+    });
+
+    const retailRows = outletAndZoneTiers.map((tier) => ({
       ...tier,
       isWholesaleRow: false as const,
       sourceTier: tier,
       image: undefined as string | undefined,
     }));
     const combined = [...retailRows, ...wholesaleQuantRows];
+    const query = inventorySearch.trim().toLowerCase();
 
     return combined
       .map((row) => {
@@ -421,6 +500,38 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           (!row.isWholesaleRow && row.itemClassification) ||
           invMeta?.itemClassification ||
           'MERCHANDISE';
+
+        const urgentBatch =
+          batches.find(
+            (b) =>
+              b.sku === row.sku &&
+              (b.storeId === row.storeId || row.storeId === 'CONSOLIDATED') &&
+              b.currentStock > 0 &&
+              b.daysUntilExpiry > 0 &&
+              b.daysUntilExpiry <= 7 &&
+              b.status !== 'expired' &&
+              b.status !== 'recalled' &&
+              b.status !== 'quarantined' &&
+              (lotInfo.lotNumber ? b.lotNumber === lotInfo.lotNumber : true)
+          ) || null;
+
+        const storageZoneKey: 'ambient' | 'cold_chilled' | 'freezer' =
+          row.storageType === 'freezer' || /FRZ|FREEZ/i.test(row.warehouseZoneId || '')
+            ? 'freezer'
+            : row.storageType === 'cold_chilled' || /COLD|CHL|CHILL/i.test(row.warehouseZoneId || '')
+            ? 'cold_chilled'
+            : 'ambient';
+
+        const expiryUrgency: 'critical' | 'warning' | 'healthy' =
+          lotInfo.isQuarantined ||
+          lotInfo.tone === 'rose' ||
+          (lotInfo.daysUntilExpiry !== null && lotInfo.daysUntilExpiry <= 2)
+            ? 'critical'
+            : lotInfo.tone === 'amber' ||
+              (lotInfo.daysUntilExpiry !== null && lotInfo.daysUntilExpiry <= 5)
+            ? 'warning'
+            : 'healthy';
+
         return {
           row,
           safePhysical,
@@ -433,9 +544,36 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           availableUom,
           totalValuation,
           itemClassification,
+          invMeta,
+          urgentBatch,
+          storageZoneKey,
+          expiryUrgency,
         };
       })
       .filter((entry) => {
+        if (query) {
+          const haystacks = [
+            entry.row.productName,
+            entry.row.sku,
+            entry.row.storeName,
+            entry.lotInfo.lotNumber,
+            entry.lotInfo.binLocation,
+            entry.row.warehouseZoneId,
+            entry.invMeta?.barcode || '',
+            entry.profile.outerBoxBarcode || '',
+          ];
+          if (!haystacks.some((h) => h.toLowerCase().includes(query))) {
+            return false;
+          }
+        }
+        if (nearExpiryOnly) {
+          const isNearOrLocked =
+            entry.expiryUrgency === 'critical' ||
+            entry.expiryUrgency === 'warning' ||
+            entry.lotInfo.isQuarantined ||
+            Boolean(entry.urgentBatch);
+          if (!isNearOrLocked) return false;
+        }
         if (channelFilter !== 'ALL') {
           if (channelFilter === 'B2C' && entry.profile.salesChannel === 'B2B') return false;
           if (channelFilter === 'B2B' && entry.profile.salesChannel === 'B2C') return false;
@@ -445,7 +583,291 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         if (classificationFilter !== 'ALL' && entry.itemClassification !== classificationFilter) return false;
         return true;
       });
-  }, [filteredTiers, wholesaleQuantRows, removalStrategies, batches, warehouseBins, inventory, channelFilter, strategyFilter, classificationFilter]);
+  }, [
+    allTiers,
+    filteredTiers,
+    wholesaleQuantRows,
+    isBranchScoped,
+    lockedBranchId,
+    selectedOutletFilter,
+    selectedStorageZoneFilter,
+    inventorySearch,
+    nearExpiryOnly,
+    removalStrategies,
+    batches,
+    warehouseBins,
+    inventory,
+    channelFilter,
+    strategyFilter,
+    classificationFilter,
+  ]);
+
+  const PAGE_SIZE = 25;
+  const totalPages = Math.max(1, Math.ceil(enrichedListRows.length / PAGE_SIZE));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [
+    selectedOutletFilter,
+    selectedStorageZoneFilter,
+    inventorySearch,
+    nearExpiryOnly,
+    channelFilter,
+    strategyFilter,
+    classificationFilter,
+    includeB2BCatalogRows,
+    groupBy,
+  ]);
+
+  const paginatedRows = useMemo(() => {
+    const start = (safeCurrentPage - 1) * PAGE_SIZE;
+    return enrichedListRows.slice(start, start + PAGE_SIZE);
+  }, [enrichedListRows, safeCurrentPage]);
+
+  const pageRangeStart = enrichedListRows.length === 0 ? 0 : (safeCurrentPage - 1) * PAGE_SIZE + 1;
+  const pageRangeEnd = Math.min(safeCurrentPage * PAGE_SIZE, enrichedListRows.length);
+
+  const inspectedEntry = useMemo(
+    () => (inspectedRowId ? enrichedListRows.find((e) => e.row.id === inspectedRowId) || null : null),
+    [inspectedRowId, enrichedListRows]
+  );
+
+  const openMenuEntry = useMemo(
+    () => (openRowMenu ? enrichedListRows.find((e) => e.row.id === openRowMenu.rowId) || null : null),
+    [openRowMenu, enrichedListRows]
+  );
+
+  const getZoneLabel = (zoneKey: 'ambient' | 'cold_chilled' | 'freezer') => {
+    if (zoneKey === 'cold_chilled') return inv.zoneChilled;
+    if (zoneKey === 'freezer') return inv.zoneFreezer;
+    return inv.zoneAmbient;
+  };
+
+  const getLocalizedLotStatus = (
+    lotInfo: ReturnType<typeof resolveLotAndFefoForTier>,
+    strategy: RemovalStrategyType
+  ) => {
+    if (lotInfo.isQuarantined || lotInfo.tone === 'rose') {
+      if (lotInfo.statusLabel.toLowerCase().includes('recall')) {
+        return language === 'id' ? 'Ditarik · Terkunci' : 'Recalled · Locked';
+      }
+      if (lotInfo.statusLabel.toLowerCase().includes('expired')) {
+        return language === 'id' ? 'Kedaluwarsa · Terkunci' : 'Expired · Locked';
+      }
+      return language === 'id' ? 'Karantina · Terkunci' : 'Quarantined · Locked';
+    }
+    if (lotInfo.daysUntilExpiry !== null && lotInfo.daysUntilExpiry <= 7) {
+      return language === 'id'
+        ? `ED ${lotInfo.daysUntilExpiry}h · Diskon`
+        : `${lotInfo.daysUntilExpiry}d left · Markdown`;
+    }
+    if (lotInfo.daysUntilExpiry !== null) {
+      return language === 'id'
+        ? `Segar (${lotInfo.daysUntilExpiry}h)`
+        : `Fresh (${lotInfo.daysUntilExpiry}d)`;
+    }
+    return strategy === 'FIFO'
+      ? language === 'id'
+        ? 'Kering · Siap FIFO'
+        : 'Dry · FIFO Ready'
+      : language === 'id'
+      ? 'Stok Standar'
+      : 'Standard Stock';
+  };
+
+  const groupedPaginatedRows = useMemo(() => {
+    if (groupBy === 'none') {
+      return [{ groupKey: '__all__', groupLabel: '', items: paginatedRows }];
+    }
+    const map = new Map<string, { groupKey: string; groupLabel: string; items: typeof paginatedRows }>();
+    paginatedRows.forEach((entry) => {
+      let key = '';
+      let label = '';
+      if (groupBy === 'zone') {
+        key = entry.storageZoneKey;
+        label =
+          entry.storageZoneKey === 'cold_chilled'
+            ? `${inv.zoneChilled} (4°C)`
+            : entry.storageZoneKey === 'freezer'
+            ? `${inv.zoneFreezer} (-18°C)`
+            : `${inv.zoneAmbient} (24°C)`;
+      } else if (groupBy === 'strategy') {
+        key = entry.strategy;
+        label = entry.strategy === 'FEFO' ? inv.strategyFefo : inv.strategyFifo;
+      } else if (groupBy === 'channel') {
+        key = entry.profile.salesChannel;
+        label =
+          entry.profile.salesChannel === 'B2B'
+            ? inv.channelB2b
+            : entry.profile.salesChannel === 'B2C'
+            ? inv.channelB2c
+            : inv.channelBoth;
+      } else {
+        key = entry.row.storeId;
+        label = entry.row.storeName;
+      }
+      if (!map.has(key)) {
+        map.set(key, { groupKey: key, groupLabel: label, items: [] });
+      }
+      map.get(key)!.items.push(entry);
+    });
+    return Array.from(map.values());
+  }, [groupBy, paginatedRows, inv]);
+
+  const handleOmniSearchEnter = () => {
+    const q = inventorySearch.trim().toLowerCase();
+    if (!q) return;
+    const exactMatch = enrichedListRows.find(
+      (e) =>
+        e.row.sku.toLowerCase() === q ||
+        e.lotInfo.lotNumber.toLowerCase() === q ||
+        e.invMeta?.barcode?.toLowerCase() === q ||
+        e.profile.outerBoxBarcode?.toLowerCase() === q ||
+        e.lotInfo.binLocation.toLowerCase() === q
+    );
+    const chosen = exactMatch || (enrichedListRows.length === 1 ? enrichedListRows[0] : null);
+    if (chosen) {
+      setInspectedRowId(chosen.row.id);
+      onShowToast(
+        inv.barcodeMatchTitle,
+        `${chosen.row.productName} (${chosen.row.sku} · ${chosen.lotInfo.lotNumber})`
+      );
+    } else if (enrichedListRows.length === 0) {
+      onShowToast(inv.barcodeNoMatchTitle, inv.barcodeNoMatchDesc);
+    }
+  };
+
+  const handleResetAllFilters = () => {
+    if (!isBranchScoped) onOutletFilterChange('ALL');
+    onStorageZoneFilterChange('ALL');
+    onInventorySearchChange('');
+    setNearExpiryOnly(false);
+    setChannelFilter('ALL');
+    setStrategyFilter('ALL');
+    setClassificationFilter('ALL');
+    setIncludeB2BCatalogRows(true);
+    setGroupBy('none');
+  };
+
+  const activeFilterChips = useMemo(() => {
+    const chips: { id: string; label: string; onRemove: () => void }[] = [];
+    if (!isBranchScoped && selectedOutletFilter !== 'ALL' && selectedOutletFilter !== 'CONSOLIDATED') {
+      const matchedOutlet = storeOutlets.find((s) => s.storeId === selectedOutletFilter);
+      chips.push({
+        id: 'branch',
+        label: matchedOutlet ? matchedOutlet.storeName : selectedOutletFilter,
+        onRemove: () => onOutletFilterChange('ALL'),
+      });
+    }
+    if (selectedStorageZoneFilter !== 'ALL') {
+      const zLabel =
+        selectedStorageZoneFilter === 'cold_chilled'
+          ? inv.zoneChilled
+          : selectedStorageZoneFilter === 'freezer'
+          ? inv.zoneFreezer
+          : inv.zoneAmbient;
+      chips.push({
+        id: 'zone',
+        label: zLabel,
+        onRemove: () => onStorageZoneFilterChange('ALL'),
+      });
+    }
+    if (nearExpiryOnly) {
+      chips.push({
+        id: 'near_expiry',
+        label: inv.chipNearExpiry,
+        onRemove: () => setNearExpiryOnly(false),
+      });
+    }
+    if (channelFilter !== 'ALL') {
+      const chLabel =
+        channelFilter === 'B2C'
+          ? inv.channelB2c
+          : channelFilter === 'B2B'
+          ? inv.channelB2b
+          : inv.channelBoth;
+      chips.push({
+        id: 'channel',
+        label: chLabel,
+        onRemove: () => setChannelFilter('ALL'),
+      });
+    }
+    if (strategyFilter !== 'ALL') {
+      chips.push({
+        id: 'strategy',
+        label: strategyFilter,
+        onRemove: () => setStrategyFilter('ALL'),
+      });
+    }
+    if (classificationFilter !== 'ALL') {
+      const clLabel =
+        classificationFilter === 'FIXED_ASSET'
+          ? inv.classFixedAsset
+          : classificationFilter === 'CONSUMABLE'
+          ? inv.classConsumable
+          : inv.classMerchandise;
+      chips.push({
+        id: 'classification',
+        label: clLabel,
+        onRemove: () => setClassificationFilter('ALL'),
+      });
+    }
+    if (!includeB2BCatalogRows) {
+      chips.push({
+        id: 'b2b_off',
+        label: inv.chipB2bHidden,
+        onRemove: () => setIncludeB2BCatalogRows(true),
+      });
+    }
+    if (groupBy !== 'none') {
+      const gLabel =
+        groupBy === 'zone'
+          ? inv.groupByZone
+          : groupBy === 'strategy'
+          ? inv.groupByStrategy
+          : groupBy === 'channel'
+          ? inv.groupByChannel
+          : inv.groupByBranch;
+      chips.push({
+        id: 'groupby',
+        label: `${inv.chipGroupPrefix} ${gLabel}`,
+        onRemove: () => setGroupBy('none'),
+      });
+    }
+    return chips;
+  }, [
+    isBranchScoped,
+    selectedOutletFilter,
+    storeOutlets,
+    selectedStorageZoneFilter,
+    nearExpiryOnly,
+    channelFilter,
+    strategyFilter,
+    classificationFilter,
+    includeB2BCatalogRows,
+    groupBy,
+    inv,
+    onOutletFilterChange,
+    onStorageZoneFilterChange,
+  ]);
+
+  const handleOpenRowMenu = (e: React.MouseEvent<HTMLButtonElement>, rowId: string) => {
+    e.stopPropagation();
+    if (openRowMenu?.rowId === rowId) {
+      setOpenRowMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward = spaceBelow < 230;
+    setOpenRowMenu({
+      rowId,
+      top: openUpward ? rect.top - 6 : rect.bottom + 6,
+      right: Math.max(12, window.innerWidth - rect.right),
+      openUpward,
+    });
+  };
 
   const lookupCatalogItems = useMemo(() => {
     const activeBranch = isBranchScoped
@@ -908,244 +1330,388 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   }, [batches, selectedOutletFilter]);
 
   const tabButtonBase =
-    'inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-[13.5px] font-medium transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] whitespace-nowrap shrink-0 cursor-pointer';
+    'inline-flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium border-b-2 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer';
   const tabButtonActive =
-    'bg-[#164E29] text-white font-semibold shadow-sm dark:bg-emerald-950/80 dark:text-emerald-300 dark:border dark:border-emerald-800/50';
+    'border-[#164E29] text-[#164E29] font-semibold dark:border-emerald-400 dark:text-emerald-300';
   const tabButtonInactive =
-    'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900/90 hover:text-[#164E29] dark:hover:text-emerald-400';
+    'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700';
+
+  const isSecondaryTabActive = viewMode === 'repack_bundle' || viewMode === 'returnables';
+
+  const handleToggleZoneFilter = (zone: 'ambient' | 'cold_chilled' | 'freezer') => {
+    onStorageZoneFilterChange(selectedStorageZoneFilter === zone ? 'ALL' : zone);
+    if (viewMode !== 'list') setViewMode('list');
+  };
 
   return (
-    <div className="space-y-5 text-slate-900 dark:text-slate-100">
-      {/* GroceMatrix™ Inventory Operations Command Header + View Switcher (3-Row Stacked Hierarchy) */}
-      <div className={`${cardClass} p-4 sm:p-5 space-y-4`}>
-        {/* ROW 1: Full-width Deep Forest Green Header Banner (Clean single-line desktop title, zero collision) */}
-        <div className="w-full rounded-xl bg-[#164E29] dark:bg-emerald-950/80 border border-[#164E29] dark:border-emerald-800/50 text-white dark:text-slate-100 px-5 py-4 shadow-sm">
-          <div className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] font-medium text-emerald-100 dark:text-emerald-300">
-              <span className="font-semibold text-white dark:text-emerald-400">
-                GroceMatrix™ Inventory Engine
+    <div className="space-y-2.5 text-slate-900 dark:text-slate-100">
+      {/* ===================================================================== */}
+      {/* 1. SLEEK COLLAPSIBLE COLD-CHAIN TELEMETRY & KPI STRIP (~56px height)  */}
+      {/* ===================================================================== */}
+      <div
+        data-testid="inv-telemetry-strip"
+        className="bg-white dark:bg-[#12141C] border border-slate-200 dark:border-slate-800/80 rounded-xl shadow-2xs transition-colors"
+      >
+        {isTelemetryCollapsed ? (
+          <div className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-3 min-w-0 truncate text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              <span className="font-sans font-semibold text-slate-700 dark:text-slate-200">
+                {inv.zoneAmbient} 24°C · {inv.zoneChilled} 4°C · {inv.zoneFreezer} -18°C
               </span>
-              <span aria-hidden="true" className="opacity-60">·</span>
-              <span>Multi-Warehouse Operations</span>
-              <span aria-hidden="true" className="opacity-60">·</span>
-              <span>B2B/B2C Catalog Split</span>
-              <span aria-hidden="true" className="opacity-60">·</span>
-              <span>FEFO/FIFO Engine</span>
+              <span aria-hidden="true">|</span>
+              <span>
+                {summaryMetrics.totalPhysicalBaseUnits.toLocaleString('id-ID')} {inv.baseUnitsShort}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                {summaryMetrics.nearExpiryLots} {inv.nearShort}
+              </span>
             </div>
-            <h2 className="text-[19px] sm:text-[20px] font-semibold tracking-[-0.01em] leading-snug text-white dark:text-slate-100 lg:whitespace-nowrap lg:truncate">
-              Warehouse Operations, Stock Quants &amp; Lot Traceability
-            </h2>
-          </div>
-        </div>
-
-        {/* ROW 2: Dedicated White/Dark Card Container for Navigation Tabs (Single Crisp 7-Tab Row) */}
-        <div
-          className="w-full rounded-xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#12141C] shadow-xs p-2"
-          role="tablist"
-          aria-label="Inventory view switcher"
-        >
-          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 overflow-x-auto">
             <button
               type="button"
-              role="tab"
-              aria-selected={viewMode === 'kanban'}
-              onClick={() => setViewMode('kanban')}
-              className={`${tabButtonBase} ${
-                viewMode === 'kanban' ? tabButtonActive : tabButtonInactive
-              }`}
+              data-testid="toggle-telemetry-strip"
+              onClick={() => setIsTelemetryCollapsed(false)}
+              title={inv.showTelemetry}
+              aria-label={inv.showTelemetry}
+              className="p-1 rounded-md text-slate-500 hover:text-[#164E29] hover:bg-slate-100 dark:text-slate-400 dark:hover:text-emerald-300 dark:hover:bg-slate-800/80 transition-colors shrink-0 cursor-pointer"
             >
-              <Kanban className="w-3.5 h-3.5" />
-              Kanban Operations
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={viewMode === 'list'}
-              onClick={() => setViewMode('list')}
-              className={`${tabButtonBase} ${
-                viewMode === 'list' ? tabButtonActive : tabButtonInactive
-              }`}
-            >
-              <List className="w-3.5 h-3.5" />
-              Stock &amp; Lot List
-            </button>
-            {canManageWarehouseTopology && (
-              <>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'racks'}
-                  onClick={() => setViewMode('racks')}
-                  className={`${tabButtonBase} ${
-                    viewMode === 'racks' ? tabButtonActive : tabButtonInactive
-                  }`}
-                >
-                  <Warehouse className="w-3.5 h-3.5" />
-                  Warehouse Rack Setup
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'fefo_heatmap'}
-                  onClick={() => setViewMode('fefo_heatmap')}
-                  className={`${tabButtonBase} ${
-                    viewMode === 'fefo_heatmap' ? tabButtonActive : tabButtonInactive
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  FEFO Rack Heatmap
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'stocktake_opname'}
-                  onClick={() => setViewMode('stocktake_opname')}
-                  className={`${tabButtonBase} ${
-                    viewMode === 'stocktake_opname' ? tabButtonActive : tabButtonInactive
-                  }`}
-                >
-                  <ClipboardList className="w-3.5 h-3.5" />
-                  Stocktake &amp; Opname
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'repack_bundle'}
-                  onClick={() => setViewMode('repack_bundle')}
-                  className={`${tabButtonBase} ${
-                    viewMode === 'repack_bundle' ? tabButtonActive : tabButtonInactive
-                  }`}
-                >
-                  <Scissors className="w-3.5 h-3.5" />
-                  Repacking
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={viewMode === 'returnables'}
-                  onClick={() => setViewMode('returnables')}
-                  className={`${tabButtonBase} ${
-                    viewMode === 'returnables' ? tabButtonActive : tabButtonInactive
-                  }`}
-                >
-                  <Boxes className="w-3.5 h-3.5" />
-                  Krat &amp; Galon
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* ROW 3: Secondary Action Buttons & High-Intent Flash Sale Trigger */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowStrategyModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
-            >
-              <Settings2 className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400" />
-              FEFO / FIFO Rules
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowBarcodeLabelModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-950/80 dark:hover:bg-emerald-900/80 dark:text-emerald-300 dark:border dark:border-emerald-800/50 text-white transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
-            >
-              <Barcode className="w-3.5 h-3.5" />
-              Barcode &amp; Shelf Labels
+              <ChevronDown className="w-4 h-4" />
             </button>
           </div>
+        ) : (
+          <div className="px-3 py-1.5 flex items-center justify-between gap-2 flex-wrap xl:flex-nowrap">
+            {/* Interactive Cold-Chain Storage Zone Filter Pills */}
+            <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap shrink-0">
+              <button
+                type="button"
+                data-testid="zone-pill-ambient"
+                onClick={() => handleToggleZoneFilter('ambient')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedStorageZoneFilter === 'ambient'
+                    ? 'bg-[#164E29] border-[#164E29] text-white dark:bg-emerald-900/90 dark:border-emerald-700 dark:text-emerald-100 shadow-2xs'
+                    : 'bg-slate-50/90 border-slate-200/90 text-slate-700 hover:border-amber-400/70 hover:bg-amber-50/50 dark:bg-[#090A0F] dark:border-slate-800 dark:text-slate-200 dark:hover:border-amber-700/60'
+                }`}
+              >
+                <Sun
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    selectedStorageZoneFilter === 'ambient' ? 'text-amber-300' : 'text-amber-500'
+                  }`}
+                />
+                <span>{inv.zoneAmbient}</span>
+                <span className="font-mono tabular-nums opacity-85 text-[10.5px]">24°C · 68%</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="zone-pill-chilled"
+                onClick={() => handleToggleZoneFilter('cold_chilled')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedStorageZoneFilter === 'cold_chilled'
+                    ? 'bg-[#164E29] border-[#164E29] text-white dark:bg-emerald-900/90 dark:border-emerald-700 dark:text-emerald-100 shadow-2xs'
+                    : 'bg-slate-50/90 border-slate-200/90 text-slate-700 hover:border-sky-400/70 hover:bg-sky-50/50 dark:bg-[#090A0F] dark:border-slate-800 dark:text-slate-200 dark:hover:border-sky-700/60'
+                }`}
+              >
+                <Thermometer
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    selectedStorageZoneFilter === 'cold_chilled' ? 'text-sky-200' : 'text-sky-600 dark:text-sky-400'
+                  }`}
+                />
+                <span>{inv.zoneChilled}</span>
+                <span className="font-mono tabular-nums opacity-85 text-[10.5px]">4°C · 82%</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="zone-pill-freezer"
+                onClick={() => handleToggleZoneFilter('freezer')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedStorageZoneFilter === 'freezer'
+                    ? 'bg-[#164E29] border-[#164E29] text-white dark:bg-emerald-900/90 dark:border-emerald-700 dark:text-emerald-100 shadow-2xs'
+                    : 'bg-slate-50/90 border-slate-200/90 text-slate-700 hover:border-indigo-400/70 hover:bg-indigo-50/50 dark:bg-[#090A0F] dark:border-slate-800 dark:text-slate-200 dark:hover:border-indigo-700/60'
+                }`}
+              >
+                <Snowflake
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    selectedStorageZoneFilter === 'freezer' ? 'text-indigo-200' : 'text-indigo-600 dark:text-indigo-400'
+                  }`}
+                />
+                <span>{inv.zoneFreezer}</span>
+                <span className="font-mono tabular-nums opacity-85 text-[10.5px]">-18°C · 54%</span>
+              </button>
+            </div>
+
+            <div className="hidden xl:block w-px h-6 bg-slate-200 dark:bg-slate-800 shrink-0" />
+
+            {/* 4 Compact Inline Stock KPIs + Collapse Chevron */}
+            <div className="flex items-center gap-2.5 lg:gap-3 flex-wrap xl:flex-nowrap min-w-0 ml-auto">
+              <div className="min-w-0">
+                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight whitespace-nowrap">
+                  {canViewValuation ? inv.kpiValuation : inv.kpiActiveQuants}
+                </div>
+                <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-snug whitespace-nowrap">
+                  {canViewValuation
+                    ? formatIDR(summaryMetrics.totalValuationIDR)
+                    : `${enrichedListRows.length} ${inv.quantsShort}`}
+                </div>
+              </div>
+
+              <div className="hidden sm:block w-px h-6 bg-slate-200/80 dark:bg-slate-800/80 shrink-0" />
+
+              <div className="min-w-0">
+                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight whitespace-nowrap">
+                  {inv.kpiOnHandBase}
+                </div>
+                <div className="text-xs font-bold font-mono tabular-nums text-[#164E29] dark:text-emerald-400 leading-snug whitespace-nowrap">
+                  {summaryMetrics.totalPhysicalBaseUnits.toLocaleString('id-ID')}
+                </div>
+              </div>
+
+              <div className="hidden sm:block w-px h-6 bg-slate-200/80 dark:bg-slate-800/80 shrink-0" />
+
+              <div className="min-w-0">
+                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight whitespace-nowrap">
+                  {inv.kpiReservedLocked}
+                </div>
+                <div className="text-xs font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-snug whitespace-nowrap">
+                  {summaryMetrics.totalReserved.toLocaleString('id-ID')}
+                </div>
+              </div>
+
+              <div className="hidden sm:block w-px h-6 bg-slate-200/80 dark:bg-slate-800/80 shrink-0" />
+
+              {/* Interactive Near-Expiry KPI Filter Toggle */}
+              <button
+                type="button"
+                data-testid="kpi-near-expiry-toggle"
+                onClick={() => {
+                  setNearExpiryOnly((prev) => !prev);
+                  if (viewMode !== 'list') setViewMode('list');
+                }}
+                className={`text-left px-2 py-1 rounded-lg border transition-all shrink-0 cursor-pointer ${
+                  nearExpiryOnly
+                    ? 'bg-amber-500/15 border-amber-500/50 dark:bg-amber-950/60 dark:border-amber-700'
+                    : 'border-transparent hover:bg-slate-100/90 dark:hover:bg-slate-800/70'
+                }`}
+              >
+                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight whitespace-nowrap">
+                  {inv.kpiNearExpiryLocked}
+                </div>
+                <div className="flex items-center gap-1.5 text-xs font-bold font-mono tabular-nums leading-snug whitespace-nowrap">
+                  <span className="text-amber-600 dark:text-amber-400">
+                    {summaryMetrics.nearExpiryLots} {inv.nearShort}
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-600">·</span>
+                  <span className="text-rose-600 dark:text-rose-400">
+                    {summaryMetrics.quarantinedLots} {inv.lockedShort}
+                  </span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                data-testid="toggle-telemetry-strip"
+                onClick={() => setIsTelemetryCollapsed(true)}
+                title={inv.hideTelemetry}
+                aria-label={inv.hideTelemetry}
+                className="p-1 rounded-md text-slate-400 hover:text-[#164E29] hover:bg-slate-100 dark:hover:text-emerald-300 dark:hover:bg-slate-800/80 transition-colors shrink-0 cursor-pointer"
+              >
+                <ChevronUp className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ===================================================================== */}
+      {/* 2. ZERO-SCROLLBAR SINGLE-LINE SUB-NAVIGATION BAR + "MORE" DROPDOWN    */}
+      {/* ===================================================================== */}
+      <div
+        data-testid="inv-subnav-bar"
+        className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#12141C] px-2 rounded-t-xl"
+        role="tablist"
+        aria-label={inv.tabStockList}
+      >
+        <div className="flex items-center gap-1 flex-nowrap min-w-0">
+          <button
+            type="button"
+            role="tab"
+            data-testid="inv-tab-list"
+            aria-selected={viewMode === 'list'}
+            onClick={() => setViewMode('list')}
+            className={`${tabButtonBase} ${viewMode === 'list' ? tabButtonActive : tabButtonInactive}`}
+          >
+            <List className="w-3.5 h-3.5 shrink-0" />
+            {inv.tabStockList}
+          </button>
 
           <button
             type="button"
-            onClick={() => {
-              if (mostUrgentClearanceBatch) {
-                setFlashSaleTargetBatch(mostUrgentClearanceBatch);
-              } else {
-                setViewMode('fefo_heatmap');
-                onShowToast(
-                  'FEFO Clearance Monitor',
-                  'Menampilkan peta rak FEFO — pilih batch mendekati kedaluwarsa untuk aktivasi Obrar Kilat 50%.'
-                );
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-md shadow-amber-900/20 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] whitespace-nowrap shrink-0 cursor-pointer"
-            title={
-              mostUrgentClearanceBatch
-                ? `Aktivasi Obrar Kilat 50% untuk ${mostUrgentClearanceBatch.productName} (${mostUrgentClearanceBatch.lotNumber})`
-                : 'Buka FEFO Rack Heatmap untuk Clearance Flash Sale'
-            }
+            role="tab"
+            data-testid="inv-tab-kanban"
+            aria-selected={viewMode === 'kanban'}
+            onClick={() => setViewMode('kanban')}
+            className={`${tabButtonBase} ${viewMode === 'kanban' ? tabButtonActive : tabButtonInactive}`}
           >
-            <Zap className="w-3.5 h-3.5" />
-            <span>
-              {mostUrgentClearanceBatch
-                ? `⚡ Obrar Kilat 50% (${mostUrgentClearanceBatch.daysUntilExpiry}h lagi)`
-                : '⚡ Flash Sale Clearance 50%'}
-            </span>
+            <Kanban className="w-3.5 h-3.5 shrink-0" />
+            {inv.tabKanban}
           </button>
+
+          {canManageWarehouseTopology && (
+            <>
+              <button
+                type="button"
+                role="tab"
+                data-testid="inv-tab-stocktake"
+                aria-selected={viewMode === 'stocktake_opname'}
+                onClick={() => setViewMode('stocktake_opname')}
+                className={`${tabButtonBase} ${
+                  viewMode === 'stocktake_opname' ? tabButtonActive : tabButtonInactive
+                }`}
+              >
+                <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                {inv.tabStocktake}
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                data-testid="inv-tab-fefo-heatmap"
+                aria-selected={viewMode === 'fefo_heatmap'}
+                onClick={() => setViewMode('fefo_heatmap')}
+                className={`${tabButtonBase} ${
+                  viewMode === 'fefo_heatmap' ? tabButtonActive : tabButtonInactive
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                {inv.tabFefoHeatmap}
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                data-testid="inv-tab-racks"
+                aria-selected={viewMode === 'racks'}
+                onClick={() => setViewMode('racks')}
+                className={`${tabButtonBase} ${viewMode === 'racks' ? tabButtonActive : tabButtonInactive}`}
+              >
+                <Warehouse className="w-3.5 h-3.5 shrink-0" />
+                {inv.tabRackSetup}
+              </button>
+
+              {/* Secondary Tools Dropdown ("More ▾" / "Lainnya ▾") */}
+              <div ref={moreTabsRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  data-testid="inv-more-tabs-btn"
+                  aria-expanded={isMoreTabsOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setIsMoreTabsOpen((prev) => !prev)}
+                  className={`${tabButtonBase} ${
+                    isSecondaryTabActive ? tabButtonActive : tabButtonInactive
+                  }`}
+                >
+                  <span>
+                    {viewMode === 'repack_bundle'
+                      ? inv.tabRepacking
+                      : viewMode === 'returnables'
+                      ? inv.tabCratesDeposits
+                      : inv.tabMore}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                      isMoreTabsOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {isMoreTabsOpen && (
+                  <div
+                    role="menu"
+                    data-testid="inv-more-tabs-menu"
+                    className="absolute left-0 top-full mt-1 w-52 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12141C] shadow-lg py-1.5 z-40"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="inv-tab-repack"
+                      onClick={() => {
+                        setViewMode('repack_bundle');
+                        setIsMoreTabsOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        viewMode === 'repack_bundle'
+                          ? 'bg-emerald-50 text-[#164E29] font-semibold dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/80'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Scissors className="w-3.5 h-3.5 shrink-0" />
+                        {inv.tabRepacking}
+                      </span>
+                      {viewMode === 'repack_bundle' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="inv-tab-returnables"
+                      onClick={() => {
+                        setViewMode('returnables');
+                        setIsMoreTabsOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        viewMode === 'returnables'
+                          ? 'bg-emerald-50 text-[#164E29] font-semibold dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/80'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Boxes className="w-3.5 h-3.5 shrink-0" />
+                        {inv.tabCratesDeposits}
+                      </span>
+                      {viewMode === 'returnables' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Valuation & Traceability KPI Strip (Max 4 metrics, crisp tabular numerals) */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4 pt-4 border-t border-slate-200 dark:border-slate-800">
-          <div className={`${subCardClass} p-3.5`}>
-            <span className={`text-[11px] font-medium ${textMuted} block`}>
-              {canViewValuation ? 'Valuasi Persediaan' : 'Item Stok Aktif'}
-            </span>
-            <span className={`text-sm sm:text-base font-bold font-mono tabular-nums ${textTitle} mt-0.5 block`}>
-              {canViewValuation
-                ? formatIDR(summaryMetrics.totalValuationIDR)
-                : `${enrichedListRows.length} Stock Quants`}
-            </span>
+        {/* Non-list views quick access to FEFO Rules & Barcode Labels */}
+        {viewMode !== 'list' && (
+          <div className="hidden lg:flex items-center gap-1.5 py-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowStrategyModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 whitespace-nowrap cursor-pointer"
+            >
+              <Settings2 className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400" />
+              {inv.btnFefoRules}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBarcodeLabelModal(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold bg-[#164E29] hover:bg-[#0F4C3A] text-white whitespace-nowrap cursor-pointer"
+            >
+              <Barcode className="w-3.5 h-3.5" />
+              {inv.btnBarcodeLabels}
+            </button>
           </div>
-
-          <div className={`${subCardClass} p-3.5`}>
-            <span className={`text-[11px] font-medium ${textMuted} block`}>
-              On-Hand Quants (B2C + B2B)
-            </span>
-            <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-[#164E29] dark:text-emerald-400 mt-0.5 block">
-              {summaryMetrics.totalPhysicalBaseUnits.toLocaleString('id-ID')} Base Units
-            </span>
-          </div>
-
-          <div className={`${subCardClass} p-3.5`}>
-            <span className={`text-[11px] font-medium ${textMuted} block`}>
-              Reserved / Locked Picks
-            </span>
-            <span className={`text-sm sm:text-base font-bold font-mono tabular-nums ${textTitle} mt-0.5 block`}>
-              {summaryMetrics.totalReserved.toLocaleString('id-ID')} Units
-            </span>
-          </div>
-
-          <div className={`${subCardClass} p-3.5`}>
-            <span className={`text-[11px] font-medium ${textMuted} block`}>
-              Near-Expiry &amp; Quarantined Lots
-            </span>
-            <div className="flex items-center gap-2 mt-0.5">
-              <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
-                {summaryMetrics.nearExpiryLots} Near
-              </span>
-              <span className={textMuted}>·</span>
-              <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400">
-                {summaryMetrics.quarantinedLots} Locked
-              </span>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       <div key={viewMode} className="gm-tab-enter">
       {/* ===================================================================== */}
-      {/* VIEW 1: GROCEMATRIX™ KANBAN OPERATIONS DASHBOARD */}
+      {/* VIEW 1: KANBAN OPERATIONS DASHBOARD                                   */}
       {/* ===================================================================== */}
       {viewMode === 'kanban' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* Warehouse Hub Filter Pills */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
               {[
-                { id: 'ALL', label: 'All Warehouse Hubs' },
+                { id: 'ALL', label: inv.allHubsOption },
                 { id: 'CDC', label: 'Central Distribution Center' },
                 { id: 'DARK_STORE', label: 'Dark Store (PIK 2)' },
                 { id: 'RETAIL_FRONTS', label: 'Retail Fronts' },
@@ -1170,7 +1736,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               onClick={() => setViewMode('list')}
               className="text-xs font-semibold text-[#164E29] dark:text-emerald-400 hover:underline inline-flex items-center gap-1 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Inspect Granular Stock Quants &amp; Lots →
+              {inv.tabStockList} →
             </button>
           </div>
 
@@ -1321,537 +1887,1362 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       )}
 
       {/* ===================================================================== */}
-      {/* VIEW 2: GRANULAR STOCK QUANTS, LOT/BATCH & MULTI-UOM LIST VIEW */}
+      {/* VIEW 2: ODOO-GRADE CONTROL PANEL + STOCK QUANTS TABLE / CARD GRID     */}
       {/* ===================================================================== */}
       {viewMode === 'list' && (
-        <div className="space-y-4">
-          {/* Filter Bar */}
-          <div className={`${cardClass} p-4 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3`}>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                disabled={isBranchScoped}
-                value={isBranchScoped ? lockedBranchId : selectedOutletFilter}
-                onChange={(e) => {
-                  if (isBranchScoped) return;
-                  onOutletFilterChange(e.target.value);
-                }}
-                className={`px-3 py-1.5 text-xs rounded-xl ${inputClass} ${
-                  isBranchScoped ? 'opacity-75 cursor-not-allowed' : ''
-                }`}
+        <div className="space-y-2.5">
+          {/* Sticky Unified Control Panel + Grocery Omni-Search Bar */}
+          <div
+            data-testid="inv-control-panel"
+            className="sticky top-[54px] z-20 bg-white/95 dark:bg-[#12141C]/95 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-xl px-3 py-2 shadow-xs flex items-center justify-between gap-2.5 flex-wrap xl:flex-nowrap"
+          >
+            {/* LEFT: Contextual Primary Actions */}
+            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setShowStrategyModal(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {!isBranchScoped && <option value="ALL">All Store Outlets</option>}
-                {storeOutlets && storeOutlets.length > 0 ? (
-                  storeOutlets
-                    .filter((st) => !isBranchScoped || st.storeId === lockedBranchId)
-                    .map((st) => (
-                      <option key={st.storeId} value={st.storeId}>
-                        {st.storeName} ({st.city})
-                      </option>
-                    ))
-                ) : (
-                  <>
-                    <option value="store-jkt-senopati">Senopati Flagship / CDC (Jakarta)</option>
-                    <option value="store-jkt-pik">PIK 2 Dark Store (Jakarta)</option>
-                    <option value="store-bdg-dago">Dago Green Market (Bandung)</option>
-                  </>
-                )}
-              </select>
+                <Settings2 className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 shrink-0" />
+                <span>{inv.btnFefoRules}</span>
+              </button>
 
-              <select
-                value={selectedStorageZoneFilter}
-                onChange={(e) => onStorageZoneFilterChange(e.target.value)}
-                className={`px-3 py-1.5 text-xs rounded-xl ${inputClass}`}
+              <button
+                type="button"
+                onClick={() => setShowBarcodeLabelModal(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-950/90 dark:hover:bg-emerald-900 dark:text-emerald-200 dark:border dark:border-emerald-800/60 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <option value="ALL">All Storage Zones</option>
-                <option value="cold_chilled">Cold Chilled (4°C)</option>
-                <option value="freezer">Freezer (-18°C)</option>
-                <option value="ambient">Ambient Dry</option>
-              </select>
+                <Barcode className="w-3.5 h-3.5 shrink-0" />
+                <span>{inv.btnBarcodeLabels}</span>
+              </button>
 
-              <select
-                value={channelFilter}
-                onChange={(e) => setChannelFilter(e.target.value as ChannelFilter)}
-                className={`px-3 py-1.5 text-xs rounded-xl ${inputClass}`}
-              >
-                <option value="ALL">All Channels (B2C + B2B)</option>
-                <option value="B2C">B2C Retail Eligible</option>
-                <option value="B2B">B2B Wholesale Eligible</option>
-                <option value="BOTH">Dual Channel (Both)</option>
-              </select>
-
-              <select
-                value={strategyFilter}
-                onChange={(e) => setStrategyFilter(e.target.value as 'ALL' | RemovalStrategyType)}
-                className={`px-3 py-1.5 text-xs rounded-xl ${inputClass}`}
-              >
-                <option value="ALL">All Strategies (FEFO &amp; FIFO)</option>
-                <option value="FEFO">FEFO (Perishables)</option>
-                <option value="FIFO">FIFO (Dry / Bulk)</option>
-              </select>
-
-              <select
-                value={classificationFilter}
-                onChange={(e) => setClassificationFilter(e.target.value as 'ALL' | ItemClassification)}
-                className={`px-3 py-1.5 text-xs rounded-xl ${inputClass}`}
-              >
-                <option value="ALL">Semua Klasifikasi</option>
-                <option value="MERCHANDISE">Barang Dagang (Persediaan)</option>
-                <option value="FIXED_ASSET">Aset Tetap</option>
-                <option value="CONSUMABLE">Perlengkapan Habis Pakai</option>
-              </select>
-
-              <div className="flex items-center gap-1.5">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={inventorySearch}
-                    onChange={(e) => onInventorySearchChange(e.target.value)}
-                    placeholder="Search SKU or item..."
-                    className={`pl-8 pr-3 py-1.5 text-xs rounded-xl w-44 sm:w-48 ${inputClass}`}
-                  />
-                </div>
+              {mostUrgentClearanceBatch && (
                 <button
                   type="button"
-                  onClick={() => setShowLookupScanner(true)}
-                  aria-label="Scan barcode untuk cari item"
-                  title="Scan Kamera HP (Quick Item & Traceability Lookup)"
-                  className="p-1.5 min-h-[32px] min-w-[32px] rounded-xl border border-[#0F4C3A] dark:border-emerald-700/70 bg-white dark:bg-[#090A0F] text-[#0F4C3A] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-slate-900 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+                  data-testid="inv-flash-markdown-btn"
+                  onClick={() => setFlashSaleTargetBatch(mostUrgentClearanceBatch)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  title={`${inv.btnFlashMarkdown50} · ${mostUrgentClearanceBatch.productName} (${mostUrgentClearanceBatch.lotNumber})`}
+                >
+                  <Zap className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {inv.btnFlashMarkdown50} ({mostUrgentClearanceBatch.daysUntilExpiry}{inv.daysLeftSuffix})
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {/* CENTER: Odoo-Style Omni-Search + Inline Filter Chips + Filter/Group By Popover */}
+            <div ref={filterMenuRef} className="relative flex-1 min-w-[260px]">
+              <div
+                onClick={() => omniSearchInputRef.current?.focus()}
+                className={`flex items-center flex-wrap gap-1 min-h-[34px] px-2.5 py-1 rounded-lg border transition-colors ${
+                  isLight
+                    ? 'bg-slate-50/70 border-slate-300 focus-within:bg-white focus-within:border-[#164E29] focus-within:ring-1 focus-within:ring-[#164E29]/30'
+                    : 'bg-[#090A0F] border-slate-800 focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500/30'
+                }`}
+              >
+                <Search className="w-3.5 h-3.5 text-slate-400 shrink-0 mr-0.5" />
+
+                {/* Active Filter Facet Chips */}
+                {activeFilterChips.map((chip) => (
+                  <span
+                    key={chip.id}
+                    data-testid={`omni-chip-${chip.id}`}
+                    className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md text-[11px] font-semibold bg-[#164E29]/12 text-[#164E29] dark:bg-emerald-950/90 dark:text-emerald-300 border border-[#164E29]/20 dark:border-emerald-800/60 whitespace-nowrap"
+                  >
+                    <span>{chip.label}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        chip.onRemove();
+                      }}
+                      aria-label={`Remove ${chip.label}`}
+                      className="p-0.5 rounded hover:bg-[#164E29]/15 dark:hover:bg-emerald-800/60 cursor-pointer"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </span>
+                ))}
+
+                <input
+                  ref={omniSearchInputRef}
+                  type="text"
+                  data-testid="inv-omni-search"
+                  value={inventorySearch}
+                  onChange={(e) => onInventorySearchChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleOmniSearchEnter();
+                    } else if (e.key === 'Backspace' && !inventorySearch && activeFilterChips.length > 0) {
+                      activeFilterChips[activeFilterChips.length - 1].onRemove();
+                    }
+                  }}
+                  placeholder={activeFilterChips.length > 0 ? '' : inv.omniSearchPlaceholder}
+                  className="flex-1 min-w-[110px] bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none py-0.5"
+                />
+
+                {inventorySearch && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onInventorySearchChange('');
+                      omniSearchInputRef.current?.focus();
+                    }}
+                    aria-label={dict.sidebar.searchClear}
+                    className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  data-testid="inv-barcode-scan-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowLookupScanner(true);
+                  }}
+                  title={inv.barcodeScanTitle}
+                  aria-label={inv.barcodeScanTitle}
+                  className="p-1 rounded-md text-[#164E29] dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors cursor-pointer shrink-0"
                 >
                   <Camera className="w-3.5 h-3.5" />
                 </button>
+
+                <span className="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
+
+                <button
+                  type="button"
+                  data-testid="inv-filter-dropdown-btn"
+                  aria-expanded={isFilterMenuOpen}
+                  aria-haspopup="true"
+                  title={inv.filterDropdownTitle}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsFilterMenuOpen((prev) => !prev);
+                  }}
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer shrink-0 ${
+                    isFilterMenuOpen || activeFilterChips.length > 0
+                      ? 'bg-[#164E29]/12 text-[#164E29] dark:bg-emerald-950/80 dark:text-emerald-300'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Filter className="w-3 h-3" />
+                  {activeFilterChips.length > 0 && (
+                    <span className="font-mono tabular-nums">{activeFilterChips.length}</span>
+                  )}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      isFilterMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
               </div>
-            </div>
 
-            <div className="flex items-center gap-3 flex-wrap">
-              <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={includeB2BCatalogRows}
-                  onChange={(e) => setIncludeB2BCatalogRows(e.target.checked)}
-                  className="rounded border-slate-300 text-[#0F4C3A] focus:ring-[#0F4C3A]"
-                />
-                <span className={textMuted}>Include B2B Bulk Catalog SKUs</span>
-              </label>
-              <span className={`text-xs ${textMuted}`}>
-                Showing <strong className={textTitle}>{enrichedListRows.length}</strong> stock quants
-              </span>
-            </div>
-          </div>
+              {/* Filters & Group By Popover Panel */}
+              {isFilterMenuOpen && (
+                <div
+                  data-testid="inv-filter-popover"
+                  className="absolute left-0 right-0 sm:left-auto sm:right-0 top-full mt-1.5 sm:w-[520px] max-w-[92vw] rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12141C] shadow-xl p-4 z-40"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                    {/* Filters Section */}
+                    <div className="sm:col-span-7 space-y-2.5">
+                      <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          {inv.filterSectionTitle}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleResetAllFilters}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#164E29] dark:text-emerald-400 hover:underline cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          {inv.resetFilters}
+                        </button>
+                      </div>
 
-          {/* GroceMatrix™ Stock Quants & Lot Ledger Table */}
-          <div className={`${cardClass} overflow-hidden shadow-xs`}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className={tableHeaderClass}>
-                    <th className="py-3 px-3.5">SKU &amp; Product (B2B/B2C Split)</th>
-                    <th className="py-3 px-3.5">Warehouse &amp; Bin Location</th>
-                    <th className="py-3 px-3.5">Lot / Batch &amp; Expiry</th>
-                    <th className="py-3 px-3 text-center">Removal Strategy</th>
-                    <th className="py-3 px-3.5">Multi-UoM Stock (On Hand / Res / ATP)</th>
-                    {canViewValuation && (
-                      <th className="py-3 px-3.5 text-right">Unit Cost &amp; Valuation</th>
-                    )}
-                    <th className="py-3 px-3.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800/80'}`}>
-                  {enrichedListRows.map(({ row, safeReserved, safeAvailable, profile, strategy, lotInfo, uomBreakdown, availableUom, totalValuation, itemClassification }) => {
-                    const safetyThreshold = !row.isWholesaleRow && 'minimumThreshold' in row ? row.minimumThreshold : 10;
-                    const isLowStock = safeAvailable > 0 && safeAvailable <= safetyThreshold;
-                    const isOutOfStock = safeAvailable <= 0;
-                    const healthStatus = isOutOfStock
-                      ? {
-                          label: 'Out of Stock / Critical',
-                          dotClass: 'bg-rose-500',
-                          badgeClass: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30',
-                        }
-                      : isLowStock
-                      ? {
-                          label: 'Approaching Safety',
-                          dotClass: 'bg-amber-500',
-                          badgeClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30',
-                        }
-                      : {
-                          label: 'Safe Stock',
-                          dotClass: 'bg-emerald-500',
-                          badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30',
-                        };
-                    const displayThumb =
-                      profile.salesChannel === 'B2B' ? profile.b2bImageUrl : profile.b2cImageUrl;
-
-                    return (
-                      <tr
-                        key={row.id}
-                        className={`transition-colors ${
-                          isLight ? 'hover:bg-slate-50/80' : 'hover:bg-slate-900/70'
-                        }`}
-                      >
-                        {/* 1. SKU, Image Preview & Channel Indicator */}
-                        <td className="py-3 px-3.5">
-                          <div className="flex items-start gap-2.5 min-w-[220px]">
-                            {renderThumbnail(displayThumb, row.productName, row.sku)}
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="font-mono text-[10px] text-[#0F4C3A] dark:text-emerald-400 font-bold">
-                                  {row.sku}
-                                </span>
-                                {itemClassification === 'FIXED_ASSET' && (
-                                  <span
-                                    title="Non-sellable Store Equipment routed to COA #1510 (Blocked from POS)"
-                                    className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30"
-                                  >
-                                    FIXED ASSET · #1510
-                                  </span>
-                                )}
-                                {itemClassification === 'CONSUMABLE' && (
-                                  <span
-                                    title="Internal Store Supply routed to COA #1050 (Blocked from POS)"
-                                    className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
-                                  >
-                                    CONSUMABLE · #1050
-                                  </span>
-                                )}
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${
-                                    profile.salesChannel === 'B2B'
-                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                      : profile.salesChannel === 'B2C'
-                                      ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                                      : 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300'
-                                  }`}
-                                >
-                                  {profile.salesChannel === 'BOTH'
-                                    ? 'B2C + B2B'
-                                    : profile.salesChannel === 'B2B'
-                                    ? 'B2B Wholesale'
-                                    : 'B2C Retail'}
-                                </span>
-                                <span
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase ${healthStatus.badgeClass}`}
-                                  title={`ATP ${safeAvailable} vs safety threshold ${safetyThreshold}`}
-                                >
-                                  <span className={`w-1.5 h-1.5 rounded-full ${healthStatus.dotClass}`} />
-                                  {healthStatus.label}
-                                </span>
-                              </div>
-                              <div className={`font-bold ${textTitle} text-xs line-clamp-1 mt-0.5`}>
-                                {row.productName}
-                              </div>
-                              <div className={`text-[10px] ${textMuted} line-clamp-1`}>
-                                {profile.salesChannel === 'B2B'
-                                  ? profile.wholesalePackagingSpec
-                                  : profile.retailPackagingSpec}
-                              </div>
-                              {(() => {
-                                const invMeta = inventory.find((it) => it.sku === row.sku);
-                                const halalStatus = invMeta?.halalStatus;
-                                const bpomReg = invMeta?.bpomRegNumber;
-                                const bpjphCert = invMeta?.bpjphCertNumber;
-                                const bpjphInfo = getBpjphExpiryInfo(invMeta?.bpjphExpiryDate);
-                                if (!halalStatus && !bpomReg && !bpjphCert) return null;
-                                return (
-                                  <div className="flex flex-wrap items-center gap-1 mt-1">
-                                    {halalStatus === 'HALAL_CERTIFIED' && (
-                                      <span
-                                        title={bpjphCert ? `BPJPH: ${bpjphCert}` : 'Halal Certified'}
-                                        className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                      >
-                                        HALAL BPJPH
-                                      </span>
-                                    )}
-                                    {halalStatus === 'NON_HALAL' && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300">
-                                        NON-HALAL SEGREGASI
-                                      </span>
-                                    )}
-                                    {halalStatus === 'FRESH_UNPROCESSED' && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-500/15 text-teal-700 dark:text-teal-300">
-                                        SEGAR
-                                      </span>
-                                    )}
-                                    {bpomReg && (
-                                      <span
-                                        title={bpomReg}
-                                        className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-100 text-slate-600 dark:bg-[#090A0F] dark:border dark:border-slate-800/80 dark:text-slate-300 truncate max-w-[130px]"
-                                      >
-                                        {bpomReg}
-                                      </span>
-                                    )}
-                                    {(bpjphInfo.isExpiringSoon || bpjphInfo.isExpired) && (
-                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300">
-                                        {bpjphInfo.isExpired
-                                          ? 'BPJPH EXPIRED'
-                                          : `BPJPH ${bpjphInfo.daysUntilExpiry}h`}
-                                      </span>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* 2. Warehouse & Bin Location */}
-                        <td className="py-3 px-3.5 min-w-[170px]">
-                          <div className={`font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'} text-xs`}>
-                            {row.storeName}
-                          </div>
-                          <div className={`text-[11px] font-mono ${textMuted} mt-0.5`}>
-                            {lotInfo.binLocation}
-                          </div>
-                          <div className="text-[10px] font-mono text-slate-400">
-                            {row.warehouseZoneId}
-                          </div>
-                        </td>
-
-                        {/* 3. Lot / Batch & Expiry with FEFO Status */}
-                        <td className="py-3 px-3.5 min-w-[200px]">
-                          <div className="font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                            {lotInfo.lotNumber}
-                          </div>
-                          <div className={`text-[10px] font-mono ${textMuted} mt-0.5`}>
-                            Exp: {lotInfo.expiryDate}
-                            {lotInfo.activeBatchCount > 1 ? ` (+${lotInfo.activeBatchCount - 1} lots)` : ''}
-                            {lotInfo.expiredBatchCount > 0 && !lotInfo.isQuarantined ? ` · ${lotInfo.expiredBatchCount} exp` : ''}
-                          </div>
-                          <span
-                            className={`inline-flex items-center whitespace-nowrap leading-none mt-1 px-2 py-0.5 rounded text-[11px] font-semibold ${
-                              lotInfo.tone === 'rose'
-                                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                                : lotInfo.tone === 'amber'
-                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                : lotInfo.tone === 'emerald'
-                                ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300'
-                                : 'bg-slate-200/70 dark:bg-[#090A0F] text-slate-600 dark:text-slate-300'
+                      <div className="space-y-2 text-xs">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                            {inv.filterBranch}
+                          </label>
+                          <select
+                            disabled={isBranchScoped}
+                            value={isBranchScoped ? lockedBranchId : selectedOutletFilter}
+                            onChange={(e) => {
+                              if (isBranchScoped) return;
+                              onOutletFilterChange(e.target.value);
+                            }}
+                            className={`w-full px-2.5 py-1.5 text-xs rounded-lg ${inputClass} ${
+                              isBranchScoped ? 'opacity-70 cursor-not-allowed' : ''
                             }`}
                           >
-                            {lotInfo.statusLabel}
-                          </span>
-                        </td>
-
-                        {/* 4. Removal Strategy (FEFO / FIFO Toggle) */}
-                        <td className="py-3 px-3 text-center">
-                          <button
-                            type="button"
-                            disabled={savingStrategy || !canManageWarehouseTopology}
-                            onClick={() => handleToggleRowStrategy(row.sku, strategy)}
-                            title={
-                              canManageWarehouseTopology
-                                ? 'Click to toggle FEFO / FIFO picking priority'
-                                : 'Read-Only for your role'
-                            }
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold font-mono border transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed ${
-                              canManageWarehouseTopology ? 'cursor-pointer' : ''
-                            } ${
-                              strategy === 'FEFO'
-                                ? 'bg-emerald-500/10 border-emerald-500/30 text-[#164E29] dark:text-emerald-400 hover:bg-emerald-500/20'
-                                : 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20'
-                            }`}
-                          >
-                            {strategy}
-                          </button>
-                        </td>
-
-                        {/* 5. Multi-UoM Stock Breakdown (On Hand | Reserved | Available ATP) */}
-                        <td className="py-3 px-3.5 min-w-[230px]">
-                          <div className="space-y-1 font-mono tabular-nums">
-                            <div className="flex items-center justify-between gap-2 text-[11px]">
-                              <span className={textMuted}>On Hand:</span>
-                              <span className={`font-bold ${textTitle}`}>
-                                {uomBreakdown.wholesaleSummary}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-[10px]">
-                              <span className={textMuted}>Base Units:</span>
-                              <span className={textTitle}>{uomBreakdown.baseSummary}</span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 text-[10px] pt-0.5 border-t border-slate-100 dark:border-slate-800/80">
-                              <span className={textMuted}>
-                                Res: <strong>{safeReserved}</strong> · Inc:{' '}
-                                <strong className="text-sky-600 dark:text-sky-400">+{row.incomingStock}</strong>
-                              </span>
-                              <span
-                                className={`font-bold whitespace-nowrap ${
-                                  isOutOfStock || lotInfo.isQuarantined
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : isLowStock
-                                    ? 'text-amber-600 dark:text-amber-400'
-                                    : 'text-[#0F4C3A] dark:text-emerald-400'
-                                }`}
-                              >
-                                ATP: {safeAvailable} · {availableUom.wholesaleSummary}
-                              </span>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* 6. Moving Avg Unit Cost & Asset Valuation */}
-                        {canViewValuation && (
-                          <td className="py-3 px-3.5 text-right font-mono tabular-nums min-w-[140px]">
-                            <div className={`text-[11px] font-bold ${textTitle}`}>
-                              {formatIDR(totalValuation)}
-                            </div>
-                            <div className={`text-[10px] ${textMuted} mt-0.5`}>
-                              Avg: {formatIDR(row.unitCost)} / {profile.uomConversion.baseUnitLabel}
-                            </div>
-                          </td>
-                        )}
-
-                        {/* 7. Actions */}
-                        <td className="py-3 px-3.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setMediaInspector({
-                                  sku: row.sku,
-                                  productName: row.productName,
-                                  category: row.category,
-                                  unit: row.unit,
-                                  unitCost: row.unitCost,
-                                  sellingPrice: row.sellingPrice,
-                                  physicalStock: row.physicalStock,
-                                  availableStock: row.availableStock,
-                                  reservedStock: row.reservedStock,
-                                  incomingStock: row.incomingStock,
-                                  storeName: row.storeName,
-                                  binLocation: lotInfo.binLocation,
-                                  strategy,
-                                })
-                              }
-                              className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] inline-flex items-center gap-1 cursor-pointer"
-                              title="Inspect B2B vs B2C Media, Packaging & Multi-UoM"
-                            >
-                              <Eye className="w-3 h-3" />
-                              B2B/B2C
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setTraceabilityTarget({
-                                  sku: row.sku,
-                                  productName: row.productName,
-                                })
-                              }
-                              className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-emerald-200/90 dark:border-emerald-800/60 bg-emerald-50/80 dark:bg-emerald-950/50 text-[#0F4C3A] dark:text-emerald-300 hover:bg-emerald-100/80 dark:hover:bg-emerald-900/70 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] inline-flex items-center gap-1 cursor-pointer"
-                              title="View full inbound supply-chain lineage (PR → PO → GR → Lots → Vendor Bill)"
-                            >
-                              <GitBranch className="w-3 h-3" />
-                              Traceability
-                            </button>
-
-                            {canManageWarehouseTopology && !row.isWholesaleRow && row.sourceTier && (
+                            {!isBranchScoped && <option value="ALL">{inv.allOutletsOption}</option>}
+                            {storeOutlets && storeOutlets.length > 0 ? (
+                              storeOutlets
+                                .filter((st) => !isBranchScoped || st.storeId === lockedBranchId)
+                                .map((st) => (
+                                  <option key={st.storeId} value={st.storeId}>
+                                    {st.storeName} ({st.city})
+                                  </option>
+                                ))
+                            ) : (
                               <>
-                                <button
-                                  type="button"
-                                  onClick={() => onAuditSku(row.sku)}
-                                  className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-                                >
-                                  Audit Count
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onEditTier(row.sourceTier!)}
-                                  className="px-2.5 py-1 text-[11px] font-semibold bg-[#164E29]/10 text-[#164E29] dark:bg-emerald-950/80 dark:text-emerald-300 border border-[#164E29]/20 dark:border-emerald-800/50 hover:bg-[#164E29]/20 dark:hover:bg-emerald-900/80 rounded-lg transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-                                >
-                                  Edit Notes
-                                </button>
+                                <option value="store-jkt-senopati">Senopati Flagship / CDC (Jakarta)</option>
+                                <option value="store-jkt-pik">PIK 2 Dark Store (Jakarta)</option>
+                                <option value="store-bdg-dago">Dago Green Market (Bandung)</option>
                               </>
                             )}
+                          </select>
+                        </div>
 
-                            {canIssueConsumables &&
-                              itemClassification === 'CONSUMABLE' &&
-                              !row.isWholesaleRow &&
-                              safeAvailable > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setConsumableIssueTarget({
-                                      sku: row.sku,
-                                      productName: row.productName,
-                                      storeId: row.storeId,
-                                      storeName: row.storeName,
-                                      unit: row.unit,
-                                      availableStock: safeAvailable,
-                                      unitCost: row.unitCost,
-                                    });
-                                    setIssueQty(Math.min(1, safeAvailable));
-                                    setIssueDepartment('Store Operations');
-                                    setIssuePurpose('POS Terminal / Daily Store Operations Usage');
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer whitespace-nowrap"
-                                  title="Issue internal consumable usage (DR #5040 Store Supplies Expense / CR #1050)"
-                                >
-                                  <PackageMinus className="w-3 h-3" />
-                                  <span>Issue Internal Usage</span>
-                                </button>
-                              )}
-
-                            {(() => {
-                              const urgentBatch = batches.find(
-                                (b) =>
-                                  b.sku === row.sku &&
-                                  (b.storeId === row.storeId || row.storeId === 'CONSOLIDATED') &&
-                                  b.currentStock > 0 &&
-                                  b.daysUntilExpiry > 0 &&
-                                  b.daysUntilExpiry <= 7 &&
-                                  b.status !== 'expired' &&
-                                  b.status !== 'recalled' &&
-                                  b.status !== 'quarantined' &&
-                                  (lotInfo.lotNumber ? b.lotNumber === lotInfo.lotNumber : true)
-                              );
-                              if (!urgentBatch) return null;
-                              const isPromoActive =
-                                urgentBatch.markdownStatus === 'Marked Down' ||
-                                (urgentBatch.markdownDiscountPercent || 0) >= 50;
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={() => setFlashSaleTargetBatch(urgentBatch)}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-lg transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer whitespace-nowrap ${
-                                    isPromoActive
-                                      ? 'bg-emerald-100 text-[#164E29] border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50 shadow-xs'
-                                      : 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-md shadow-amber-900/20'
-                                  }`}
-                                  title={
-                                    urgentBatch.dynamicDiscountSku
-                                      ? `Marked Down POS SKU: ${urgentBatch.dynamicDiscountSku}`
-                                      : `1-Click Auto Markdown 50% untuk batch ${urgentBatch.lotNumber}`
-                                  }
-                                >
-                                  <Zap className="w-3 h-3" />
-                                  <span>
-                                    {urgentBatch.markdownStatus === 'Marked Down'
-                                      ? `Marked Down (-${urgentBatch.markdownDiscountPercent || 50}%)`
-                                      : isPromoActive
-                                      ? 'Obrar 50% Aktif'
-                                      : '⚡ Auto Markdown 50%'}
-                                  </span>
-                                </button>
-                              );
-                            })()}
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                              {inv.filterZone}
+                            </label>
+                            <select
+                              value={selectedStorageZoneFilter}
+                              onChange={(e) => onStorageZoneFilterChange(e.target.value)}
+                              className={`w-full px-2 py-1.5 text-xs rounded-lg ${inputClass}`}
+                            >
+                              <option value="ALL">{inv.zoneAll}</option>
+                              <option value="cold_chilled">{inv.zoneChilled} (4°C)</option>
+                              <option value="freezer">{inv.zoneFreezer} (-18°C)</option>
+                              <option value="ambient">{inv.zoneAmbient} (24°C)</option>
+                            </select>
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
 
-                  {enrichedListRows.length === 0 && (
-                    <tr>
-                      <td colSpan={canViewValuation ? 7 : 6} className="py-10 text-center text-xs">
-                        <span className={textMuted}>
-                          No inventory quants match the active warehouse, channel, or strategy filters.
+                          <div>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                              {inv.filterChannel}
+                            </label>
+                            <select
+                              value={channelFilter}
+                              onChange={(e) => setChannelFilter(e.target.value as ChannelFilter)}
+                              className={`w-full px-2 py-1.5 text-xs rounded-lg ${inputClass}`}
+                            >
+                              <option value="ALL">{inv.allChannelsOption}</option>
+                              <option value="B2C">{inv.channelB2c}</option>
+                              <option value="B2B">{inv.channelB2b}</option>
+                              <option value="BOTH">{inv.channelBoth}</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                              {inv.filterStrategy}
+                            </label>
+                            <select
+                              value={strategyFilter}
+                              onChange={(e) => setStrategyFilter(e.target.value as 'ALL' | RemovalStrategyType)}
+                              className={`w-full px-2 py-1.5 text-xs rounded-lg ${inputClass}`}
+                            >
+                              <option value="ALL">{inv.allStrategiesOption}</option>
+                              <option value="FEFO">{inv.strategyFefo}</option>
+                              <option value="FIFO">{inv.strategyFifo}</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                              {inv.filterClassification}
+                            </label>
+                            <select
+                              value={classificationFilter}
+                              onChange={(e) =>
+                                setClassificationFilter(e.target.value as 'ALL' | ItemClassification)
+                              }
+                              className={`w-full px-2 py-1.5 text-xs rounded-lg ${inputClass}`}
+                            >
+                              <option value="ALL">{inv.allClassificationsOption}</option>
+                              <option value="MERCHANDISE">{inv.classMerchandise}</option>
+                              <option value="FIXED_ASSET">{inv.classFixedAsset}</option>
+                              <option value="CONSUMABLE">{inv.classConsumable}</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                          <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={nearExpiryOnly}
+                              onChange={(e) => setNearExpiryOnly(e.target.checked)}
+                              className="rounded border-slate-300 text-[#164E29] focus:ring-[#164E29]"
+                            />
+                            <span className="text-slate-700 dark:text-slate-200">
+                              {inv.filterNearExpiryOnly}
+                            </span>
+                          </label>
+
+                          <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={includeB2BCatalogRows}
+                              onChange={(e) => setIncludeB2BCatalogRows(e.target.checked)}
+                              className="rounded border-slate-300 text-[#164E29] focus:ring-[#164E29]"
+                            />
+                            <span className="text-slate-700 dark:text-slate-200">
+                              {inv.filterIncludeB2b}
+                            </span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Group By Section */}
+                    <div className="sm:col-span-5 sm:border-l sm:border-slate-100 dark:sm:border-slate-800 sm:pl-4 space-y-2">
+                      <div className="border-b border-slate-100 dark:border-slate-800 pb-1.5">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          {inv.groupBySectionTitle}
                         </span>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                      </div>
+                      <div className="space-y-1">
+                        {(
+                          [
+                            { id: 'none', label: inv.groupNone },
+                            { id: 'zone', label: inv.groupByZone },
+                            { id: 'strategy', label: inv.groupByStrategy },
+                            { id: 'channel', label: inv.groupByChannel },
+                            { id: 'branch', label: inv.groupByBranch },
+                          ] as { id: InventoryGroupBy; label: string }[]
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setGroupBy(opt.id)}
+                            className={`w-full px-2.5 py-1.5 rounded-lg text-xs text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              groupBy === opt.id
+                                ? 'bg-[#164E29]/12 text-[#164E29] font-semibold dark:bg-emerald-950/70 dark:text-emerald-300'
+                                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                            }`}
+                          >
+                            <span>{opt.label}</span>
+                            {groupBy === opt.id && <Check className="w-3.5 h-3.5 shrink-0" />}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* RIGHT: Compact Pagination + Odoo-Style View Switcher Toggle */}
+            <div className="flex items-center gap-2 shrink-0 ml-auto xl:ml-0">
+              <div className="inline-flex items-center gap-1 text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                <span>
+                  {pageRangeStart}–{pageRangeEnd} / {enrichedListRows.length}
+                </span>
+                <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden ml-1">
+                  <button
+                    type="button"
+                    disabled={safeCurrentPage <= 1}
+                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    aria-label={inv.prevPageAria}
+                    className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={safeCurrentPage >= totalPages}
+                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                    aria-label={inv.nextPageAria}
+                    className="p-1 border-l border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* View Switcher: List Table | Card Grid */}
+              <div
+                className="inline-flex items-center p-0.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#090A0F]"
+                role="group"
+                aria-label="Stock display layout"
+              >
+                <button
+                  type="button"
+                  data-testid="inv-view-table"
+                  onClick={() => setListDisplayMode('table')}
+                  title={inv.viewListAria}
+                  aria-label={inv.viewListAria}
+                  aria-pressed={listDisplayMode === 'table'}
+                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                    listDisplayMode === 'table'
+                      ? 'bg-white dark:bg-[#12141C] text-[#164E29] dark:text-emerald-300 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="inv-view-grid"
+                  onClick={() => setListDisplayMode('grid')}
+                  title={inv.viewGridAria}
+                  aria-label={inv.viewGridAria}
+                  aria-pressed={listDisplayMode === 'grid'}
+                  className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                    listDisplayMode === 'grid'
+                      ? 'bg-white dark:bg-[#12141C] text-[#164E29] dark:text-emerald-300 shadow-2xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
+
+          {/* =================================================================== */}
+          {/* DISPLAY MODE A: ZERO-HORIZONTAL-SCROLL STOCK & LOT LIST TABLE       */}
+          {/* =================================================================== */}
+          {listDisplayMode === 'table' ? (
+            <div
+              data-testid="inv-stock-table-container"
+              className="bg-white dark:bg-[#12141C] border border-slate-200 dark:border-slate-800/80 rounded-xl shadow-xs overflow-hidden"
+            >
+              <div className="max-h-[calc(100vh-235px)] overflow-y-auto overflow-x-hidden">
+                <table className="w-full table-fixed text-left text-xs border-collapse">
+                  <thead className="sticky top-0 z-10">
+                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0D0F16] text-slate-600 dark:text-slate-300 font-semibold text-[11px]">
+                      <th className="py-2.5 pl-3.5 pr-2 w-[29%]">{inv.colSkuProduct}</th>
+                      <th className="py-2.5 px-2 w-[19%]">{inv.colLocationZone}</th>
+                      <th className="py-2.5 px-2 w-[18%]">{inv.colLotExpiry}</th>
+                      <th className="py-2.5 px-2 w-[17%]">{inv.colMultiUomStock}</th>
+                      <th className="py-2.5 pl-2 pr-3 text-right w-[17%]">{inv.colActions}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    {groupedPaginatedRows.map((group) => (
+                      <React.Fragment key={group.groupKey}>
+                        {groupBy !== 'none' && (
+                          <tr className="bg-slate-50/90 dark:bg-slate-900/70">
+                            <td
+                              colSpan={5}
+                              className="py-1.5 px-3.5 text-[11px] font-bold text-[#164E29] dark:text-emerald-300"
+                            >
+                              {group.groupLabel}{' '}
+                              <span className="font-mono font-normal text-slate-500 dark:text-slate-400">
+                                ({group.items.length})
+                              </span>
+                            </td>
+                          </tr>
+                        )}
+
+                        {group.items.map((entry) => {
+                          const {
+                            row,
+                            safeReserved,
+                            safeAvailable,
+                            profile,
+                            strategy,
+                            lotInfo,
+                            uomBreakdown,
+                            totalValuation,
+                            itemClassification,
+                            urgentBatch,
+                            storageZoneKey,
+                            expiryUrgency,
+                          } = entry;
+                          const safetyThreshold =
+                            !row.isWholesaleRow && 'minimumThreshold' in row ? row.minimumThreshold : 10;
+                          const isLowStock = safeAvailable > 0 && safeAvailable <= safetyThreshold;
+                          const isOutOfStock = safeAvailable <= 0;
+                          const displayThumb =
+                            profile.salesChannel === 'B2B' ? profile.b2bImageUrl : profile.b2cImageUrl;
+                          const isPromoActive = Boolean(
+                            urgentBatch &&
+                              (urgentBatch.markdownStatus === 'Marked Down' ||
+                                (urgentBatch.markdownDiscountPercent || 0) >= 50)
+                          );
+                          const urgencyBorderClass =
+                            expiryUrgency === 'critical'
+                              ? 'border-l-[3px] border-l-rose-500/90'
+                              : expiryUrgency === 'warning'
+                              ? 'border-l-[3px] border-l-amber-500/90'
+                              : 'border-l-[3px] border-l-emerald-600/75';
+                          const zoneDotClass =
+                            storageZoneKey === 'cold_chilled'
+                              ? 'bg-sky-500'
+                              : storageZoneKey === 'freezer'
+                              ? 'bg-indigo-500'
+                              : 'bg-amber-500';
+                          const channelShort =
+                            profile.salesChannel === 'BOTH'
+                              ? 'B2C+B2B'
+                              : profile.salesChannel === 'B2B'
+                              ? 'B2B'
+                              : 'B2C';
+                          const isSelected = inspectedRowId === row.id;
+
+                          return (
+                            <tr
+                              key={row.id}
+                              data-testid={`inv-stock-row-${row.sku}`}
+                              onClick={() => setInspectedRowId(row.id)}
+                              className={`${urgencyBorderClass} transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30'
+                                  : isLight
+                                  ? 'hover:bg-slate-50/90'
+                                  : 'hover:bg-slate-900/60'
+                              }`}
+                            >
+                              {/* 1. SKU & Product */}
+                              <td className="py-2.5 pl-3 pr-2 align-middle">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  {renderThumbnail(displayThumb, row.productName, row.sku, 'w-9 h-9 rounded-lg')}
+                                  <div className="min-w-0 flex-1">
+                                    <div
+                                      title={row.productName}
+                                      className="font-semibold text-[12.5px] text-slate-900 dark:text-slate-100 truncate leading-snug"
+                                    >
+                                      {row.productName}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                      <span className="font-mono font-semibold text-[#164E29] dark:text-emerald-400 shrink-0">
+                                        {row.sku}
+                                      </span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="shrink-0">{channelShort}</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span
+                                        className={`font-medium shrink-0 ${
+                                          isOutOfStock
+                                            ? 'text-rose-600 dark:text-rose-400'
+                                            : isLowStock
+                                            ? 'text-amber-600 dark:text-amber-400'
+                                            : 'text-emerald-700 dark:text-emerald-400'
+                                        }`}
+                                      >
+                                        {isOutOfStock
+                                          ? inv.statusOut
+                                          : isLowStock
+                                          ? inv.statusLow
+                                          : inv.statusSafe}
+                                      </span>
+                                      {itemClassification !== 'MERCHANDISE' && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="truncate text-amber-700 dark:text-amber-300 font-medium">
+                                            {itemClassification === 'FIXED_ASSET'
+                                              ? inv.classFixedAsset
+                                              : inv.classConsumable}
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+
+                              {/* 2. Location & Zone */}
+                              <td className="py-2.5 px-2 align-middle">
+                                <div
+                                  title={row.storeName}
+                                  className="font-medium text-slate-800 dark:text-slate-200 truncate leading-snug"
+                                >
+                                  {row.storeName}
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 min-w-0">
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${zoneDotClass}`} />
+                                  <span className="shrink-0">{getZoneLabel(storageZoneKey)}</span>
+                                  <span aria-hidden="true">·</span>
+                                  <span title={lotInfo.binLocation} className="font-mono truncate">
+                                    {lotInfo.binLocation}
+                                  </span>
+                                </div>
+                              </td>
+
+                              {/* 3. Lot / Batch & Expiry */}
+                              <td className="py-2.5 px-2 align-middle">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span
+                                    title={lotInfo.lotNumber}
+                                    className="font-mono text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate"
+                                  >
+                                    {lotInfo.lotNumber}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={savingStrategy || !canManageWarehouseTopology}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleRowStrategy(row.sku, strategy);
+                                    }}
+                                    title={
+                                      canManageWarehouseTopology
+                                        ? inv.strategyToggleHint
+                                        : inv.readOnlyRoleHint
+                                    }
+                                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold font-mono border shrink-0 transition-colors disabled:opacity-60 ${
+                                      canManageWarehouseTopology ? 'cursor-pointer' : 'cursor-default'
+                                    } ${
+                                      strategy === 'FEFO'
+                                        ? 'bg-emerald-500/10 border-emerald-500/30 text-[#164E29] dark:text-emerald-300'
+                                        : 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
+                                    }`}
+                                  >
+                                    {strategy}
+                                  </button>
+                                </div>
+                                <div className="flex items-center gap-1.5 text-[10.5px] font-mono tabular-nums mt-0.5 truncate">
+                                  <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                                    {inv.expiryPrefix}: {lotInfo.expiryDate}
+                                  </span>
+                                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                                    ·
+                                  </span>
+                                  <span
+                                    className={`font-sans font-semibold truncate ${
+                                      expiryUrgency === 'critical'
+                                        ? 'text-rose-600 dark:text-rose-400'
+                                        : expiryUrgency === 'warning'
+                                        ? 'text-amber-600 dark:text-amber-400'
+                                        : 'text-emerald-700 dark:text-emerald-400'
+                                    }`}
+                                  >
+                                    {getLocalizedLotStatus(lotInfo, strategy)}
+                                  </span>
+                                </div>
+                              </td>
+
+                              {/* 4. Multi-UOM Stock */}
+                              <td className="py-2.5 px-2 align-middle font-mono tabular-nums">
+                                <div
+                                  title={uomBreakdown.wholesaleSummary}
+                                  className="font-bold text-[12px] text-slate-900 dark:text-slate-100 truncate leading-snug"
+                                >
+                                  {uomBreakdown.wholesaleSummary}
+                                </div>
+                                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                  <span>{uomBreakdown.baseSummary}</span>
+                                  <span aria-hidden="true"> · </span>
+                                  <span
+                                    className={
+                                      isOutOfStock || lotInfo.isQuarantined
+                                        ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                        : isLowStock
+                                        ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                                        : 'text-[#164E29] dark:text-emerald-400 font-semibold'
+                                    }
+                                  >
+                                    {inv.atpLabel} {safeAvailable}
+                                  </span>
+                                  <span aria-hidden="true"> · </span>
+                                  <span>
+                                    {inv.resLabel} {safeReserved}
+                                  </span>
+                                </div>
+                                {canViewValuation && (
+                                  <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
+                                    {formatIDR(totalValuation)}
+                                  </div>
+                                )}
+                              </td>
+
+                              {/* 5. Compact Actions: 1 Contextual Primary Button + ⋮ Overflow Menu */}
+                              <td
+                                className="py-2.5 pl-2 pr-3 align-middle text-right"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="inline-flex items-center justify-end gap-1">
+                                  {urgentBatch ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setFlashSaleTargetBatch(urgentBatch)}
+                                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                                        isPromoActive
+                                          ? 'bg-emerald-100 text-[#164E29] border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/60'
+                                          : 'bg-amber-600 hover:bg-amber-500 text-white shadow-2xs'
+                                      }`}
+                                      title={inv.actionAutoMarkdown}
+                                    >
+                                      <Zap className="w-3 h-3 shrink-0" />
+                                      <span>
+                                        {isPromoActive ? inv.btnFlashMarkdownActive : inv.btnFlashMarkdownShort}
+                                      </span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setTraceabilityTarget({
+                                          sku: row.sku,
+                                          productName: row.productName,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/80 dark:bg-emerald-950/50 text-[#164E29] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors whitespace-nowrap cursor-pointer"
+                                      title={inv.actionTraceability}
+                                    >
+                                      <GitBranch className="w-3 h-3 shrink-0" />
+                                      <span>{inv.actionTraceability}</span>
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    data-testid={`inv-row-menu-${row.sku}`}
+                                    aria-label={inv.actionMoreAria}
+                                    aria-haspopup="menu"
+                                    aria-expanded={openRowMenu?.rowId === row.id}
+                                    onClick={(e) => handleOpenRowMenu(e, row.id)}
+                                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#090A0F] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                                  >
+                                    <MoreVertical className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </React.Fragment>
+                    ))}
+
+                    {enrichedListRows.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="py-12 text-center">
+                          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                            {inv.emptyTitle}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                            {inv.emptyHint}
+                          </p>
+                          {activeFilterChips.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleResetAllFilters}
+                              className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#164E29] text-white hover:bg-[#0F4C3A] cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              {inv.resetFilters}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            /* ================================================================= */
+            /* DISPLAY MODE B: VISUAL CARD GRID VIEW (ODOO-INSPIRED, GROCERY)    */
+            /* ================================================================= */
+            <div data-testid="inv-card-grid" className="space-y-4">
+              {groupedPaginatedRows.map((group) => (
+                <div key={group.groupKey} className="space-y-2.5">
+                  {groupBy !== 'none' && (
+                    <div className="text-xs font-bold text-[#164E29] dark:text-emerald-300 px-1">
+                      {group.groupLabel}{' '}
+                      <span className="font-mono font-normal text-slate-500 dark:text-slate-400">
+                        ({group.items.length})
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
+                    {group.items.map((entry) => {
+                      const {
+                        row,
+                        safeReserved,
+                        safeAvailable,
+                        profile,
+                        strategy,
+                        lotInfo,
+                        uomBreakdown,
+                        urgentBatch,
+                        storageZoneKey,
+                        expiryUrgency,
+                      } = entry;
+                      const displayThumb =
+                        profile.salesChannel === 'B2B' ? profile.b2bImageUrl : profile.b2cImageUrl;
+                      const urgencyBorderClass =
+                        expiryUrgency === 'critical'
+                          ? 'border-l-[3px] border-l-rose-500/90'
+                          : expiryUrgency === 'warning'
+                          ? 'border-l-[3px] border-l-amber-500/90'
+                          : 'border-l-[3px] border-l-emerald-600/75';
+                      const zoneDotClass =
+                        storageZoneKey === 'cold_chilled'
+                          ? 'bg-sky-500'
+                          : storageZoneKey === 'freezer'
+                          ? 'bg-indigo-500'
+                          : 'bg-amber-500';
+                      const isSelected = inspectedRowId === row.id;
+
+                      return (
+                        <div
+                          key={row.id}
+                          data-testid={`inv-stock-card-${row.sku}`}
+                          onClick={() => setInspectedRowId(row.id)}
+                          className={`${urgencyBorderClass} rounded-xl border p-3.5 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                            isSelected
+                              ? 'border-[#164E29] bg-emerald-50/40 dark:border-emerald-500 dark:bg-emerald-950/30 shadow-sm'
+                              : 'border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#12141C] hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'
+                          }`}
+                        >
+                          {/* Top: Thumbnail + Title + SKU/Lot + Overflow Menu */}
+                          <div className="flex items-start gap-2.5">
+                            {renderThumbnail(displayThumb, row.productName, row.sku, 'w-11 h-11 rounded-lg')}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-1.5">
+                                <h4
+                                  title={row.productName}
+                                  className="font-semibold text-[13px] text-slate-900 dark:text-slate-100 leading-snug line-clamp-2"
+                                >
+                                  {row.productName}
+                                </h4>
+                                <button
+                                  type="button"
+                                  aria-label={inv.actionMoreAria}
+                                  onClick={(e) => handleOpenRowMenu(e, row.id)}
+                                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 shrink-0 cursor-pointer"
+                                >
+                                  <MoreVertical className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                              <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                                <span className="font-semibold text-[#164E29] dark:text-emerald-400">
+                                  {row.sku}
+                                </span>
+                                <span>·</span>
+                                <span className="truncate">{lotInfo.lotNumber}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Middle: Multi-UOM On-Hand */}
+                          <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/70 font-mono tabular-nums">
+                            <div className="min-w-0">
+                              <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                                {uomBreakdown.wholesaleSummary}
+                              </div>
+                              <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                                {uomBreakdown.baseSummary} · {inv.atpLabel} {safeAvailable} · {inv.resLabel}{' '}
+                                {safeReserved}
+                              </div>
+                            </div>
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 shrink-0">
+                              {strategy}
+                            </span>
+                          </div>
+
+                          {/* Bottom: Bin Location + Expiry Status / Quick Markdown */}
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${zoneDotClass}`} />
+                              <span className="font-mono truncate">{lotInfo.binLocation}</span>
+                            </div>
+                            {urgentBatch ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setFlashSaleTargetBatch(urgentBatch);
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-amber-600 hover:bg-amber-500 text-white shrink-0 cursor-pointer"
+                              >
+                                <Zap className="w-3 h-3" />
+                                {inv.btnFlashMarkdownShort}
+                              </button>
+                            ) : (
+                              <span
+                                className={`font-medium shrink-0 ${
+                                  expiryUrgency === 'critical'
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : expiryUrgency === 'warning'
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : 'text-emerald-700 dark:text-emerald-400'
+                                }`}
+                              >
+                                {getLocalizedLotStatus(lotInfo, strategy)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+
+              {enrichedListRows.length === 0 && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12141C] py-12 text-center">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{inv.emptyTitle}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">{inv.emptyHint}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Portaled Row Overflow Actions Dropdown (Never Clipped by Table Scroll) */}
+          {openRowMenu &&
+            openMenuEntry &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <div
+                role="menu"
+                data-testid="inv-row-overflow-menu"
+                onMouseDown={(e) => e.stopPropagation()}
+                style={{
+                  position: 'fixed',
+                  top: openRowMenu.openUpward ? undefined : openRowMenu.top,
+                  bottom: openRowMenu.openUpward ? window.innerHeight - openRowMenu.top : undefined,
+                  right: openRowMenu.right,
+                }}
+                className={`${theme === 'dark' ? 'dark' : ''} z-[90] w-56 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12141C] text-slate-900 dark:text-slate-100 shadow-xl py-1.5 text-xs`}
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const { row, lotInfo, strategy } = openMenuEntry;
+                    setMediaInspector({
+                      sku: row.sku,
+                      productName: row.productName,
+                      category: row.category,
+                      unit: row.unit,
+                      unitCost: row.unitCost,
+                      sellingPrice: row.sellingPrice,
+                      physicalStock: row.physicalStock,
+                      availableStock: row.availableStock,
+                      reservedStock: row.reservedStock,
+                      incomingStock: row.incomingStock,
+                      storeName: row.storeName,
+                      binLocation: lotInfo.binLocation,
+                      strategy,
+                    });
+                    setOpenRowMenu(null);
+                  }}
+                  className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>{inv.actionB2bB2c}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setTraceabilityTarget({
+                      sku: openMenuEntry.row.sku,
+                      productName: openMenuEntry.row.productName,
+                    });
+                    setOpenRowMenu(null);
+                  }}
+                  className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer"
+                >
+                  <GitBranch className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 shrink-0" />
+                  <span>{inv.actionTraceability}</span>
+                </button>
+
+                {canManageWarehouseTopology && !openMenuEntry.row.isWholesaleRow && openMenuEntry.row.sourceTier && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onAuditSku(openMenuEntry.row.sku);
+                        setOpenRowMenu(null);
+                      }}
+                      className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer"
+                    >
+                      <ClipboardList className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span>{inv.actionAuditCount}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onEditTier(openMenuEntry.row.sourceTier!);
+                        setOpenRowMenu(null);
+                      }}
+                      className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span>{inv.actionEditNotes}</span>
+                    </button>
+                  </>
+                )}
+
+                {canIssueConsumables &&
+                  openMenuEntry.itemClassification === 'CONSUMABLE' &&
+                  !openMenuEntry.row.isWholesaleRow &&
+                  openMenuEntry.safeAvailable > 0 && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        const { row, safeAvailable } = openMenuEntry;
+                        setConsumableIssueTarget({
+                          sku: row.sku,
+                          productName: row.productName,
+                          storeId: row.storeId,
+                          storeName: row.storeName,
+                          unit: row.unit,
+                          availableStock: safeAvailable,
+                          unitCost: row.unitCost,
+                        });
+                        setIssueQty(Math.min(1, safeAvailable));
+                        setIssueDepartment('Store Operations');
+                        setIssuePurpose('POS Terminal / Daily Store Operations Usage');
+                        setOpenRowMenu(null);
+                      }}
+                      className="w-full px-3 py-2 text-left flex items-center gap-2 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                    >
+                      <PackageMinus className="w-3.5 h-3.5 shrink-0" />
+                      <span>{inv.actionIssueConsumable}</span>
+                    </button>
+                  )}
+
+                {openMenuEntry.urgentBatch && (
+                  <>
+                    <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setFlashSaleTargetBatch(openMenuEntry.urgentBatch);
+                        setOpenRowMenu(null);
+                      }}
+                      className="w-full px-3 py-2 text-left flex items-center gap-2 font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                    >
+                      <Zap className="w-3.5 h-3.5 shrink-0" />
+                      <span>{inv.actionAutoMarkdown}</span>
+                    </button>
+                  </>
+                )}
+              </div>,
+              document.body
+            )}
+
+          {/* =================================================================== */}
+          {/* MODERN SLIDE-OVER QUICK INSPECTOR DRAWER (Preserves Scroll Pos)     */}
+          {/* =================================================================== */}
+          {inspectedEntry &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <div
+                className={`${theme === 'dark' ? 'dark' : ''} fixed inset-0 z-[95] flex justify-end`}
+                role="dialog"
+                aria-modal="true"
+                aria-label={inv.inspectorTitle}
+                data-testid="inv-slideover-inspector"
+              >
+                <div
+                  className="fixed inset-0 bg-slate-900/35 backdrop-blur-[1px] transition-opacity"
+                  onClick={() => setInspectedRowId(null)}
+                />
+                <aside className="relative z-10 w-full max-w-md h-full bg-white dark:bg-[#12141C] border-l border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 shadow-2xl flex flex-col overflow-hidden">
+                  {/* Drawer Header */}
+                  <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      {renderThumbnail(
+                        inspectedEntry.profile.salesChannel === 'B2B'
+                          ? inspectedEntry.profile.b2bImageUrl
+                          : inspectedEntry.profile.b2cImageUrl,
+                        inspectedEntry.row.productName,
+                        inspectedEntry.row.sku,
+                        'w-12 h-12 rounded-xl'
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-mono font-bold text-[#164E29] dark:text-emerald-400">
+                          {inspectedEntry.row.sku} · {inspectedEntry.profile.salesChannel}
+                        </div>
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug mt-0.5">
+                          {inspectedEntry.row.productName}
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                          {inspectedEntry.profile.salesChannel === 'B2B'
+                            ? inspectedEntry.profile.wholesalePackagingSpec
+                            : inspectedEntry.profile.retailPackagingSpec}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setInspectedRowId(null)}
+                      aria-label={inv.inspectorClose}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Drawer Body */}
+                  <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
+                    {/* Stock Breakdown */}
+                    <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#090A0F] p-3.5 space-y-2.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        {inv.inspectorStockSection}
+                      </div>
+                      <div className="font-mono tabular-nums">
+                        <div className="text-base font-bold text-slate-900 dark:text-slate-100">
+                          {inspectedEntry.uomBreakdown.wholesaleSummary}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          {inv.baseLabel}: {inspectedEntry.uomBreakdown.baseSummary}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800 font-mono tabular-nums">
+                        <div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">{inv.atpLabel}</div>
+                          <div className="text-sm font-bold text-[#164E29] dark:text-emerald-400">
+                            {inspectedEntry.safeAvailable}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">{inv.resLabel}</div>
+                          <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                            {inspectedEntry.safeReserved}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">{inv.incLabel}</div>
+                          <div className="text-sm font-bold text-sky-600 dark:text-sky-400">
+                            +{inspectedEntry.row.incomingStock}
+                          </div>
+                        </div>
+                      </div>
+                    </section>
+
+                    {/* Lot / Batch & Expiry */}
+                    <section className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          {inv.inspectorLotSection}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={savingStrategy || !canManageWarehouseTopology}
+                          onClick={() =>
+                            handleToggleRowStrategy(inspectedEntry.row.sku, inspectedEntry.strategy)
+                          }
+                          className="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono border border-emerald-500/30 bg-emerald-500/10 text-[#164E29] dark:text-emerald-300 cursor-pointer disabled:opacity-60"
+                        >
+                          {inspectedEntry.strategy}
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between font-mono text-xs">
+                        <span className="font-bold text-slate-900 dark:text-slate-100">
+                          {inspectedEntry.lotInfo.lotNumber}
+                        </span>
+                        <span className="text-slate-500 dark:text-slate-400">
+                          {inv.expiryPrefix}: {inspectedEntry.lotInfo.expiryDate}
+                        </span>
+                      </div>
+                      <div
+                        className={`text-xs font-semibold ${
+                          inspectedEntry.expiryUrgency === 'critical'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : inspectedEntry.expiryUrgency === 'warning'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-emerald-700 dark:text-emerald-400'
+                        }`}
+                      >
+                        {getLocalizedLotStatus(inspectedEntry.lotInfo, inspectedEntry.strategy)}
+                      </div>
+                    </section>
+
+                    {/* Location & Storage Zone */}
+                    <section className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-1.5">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        {inv.inspectorLocationSection}
+                      </div>
+                      <div className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 shrink-0" />
+                        <span>{inspectedEntry.row.storeName}</span>
+                      </div>
+                      <div className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                        {inspectedEntry.lotInfo.binLocation} · {inspectedEntry.row.warehouseZoneId}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {getZoneLabel(inspectedEntry.storageZoneKey)}
+                      </div>
+                    </section>
+
+                    {/* Valuation (Role-Gated) */}
+                    {canViewValuation && (
+                      <section className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between font-mono tabular-nums">
+                        <div>
+                          <div className="text-[11px] font-sans font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            {inv.inspectorValuationSection}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {inv.avgLabel}: {formatIDR(inspectedEntry.row.unitCost)} /{' '}
+                            {inspectedEntry.profile.uomConversion.baseUnitLabel}
+                          </div>
+                        </div>
+                        <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                          {formatIDR(inspectedEntry.totalValuation)}
+                        </div>
+                      </section>
+                    )}
+
+                    {/* Halal & BPOM Compliance (if present) */}
+                    {(() => {
+                      const invMeta = inspectedEntry.invMeta;
+                      if (!invMeta?.halalStatus && !invMeta?.bpomRegNumber && !invMeta?.bpjphCertNumber) {
+                        return null;
+                      }
+                      const bpjphInfo = getBpjphExpiryInfo(invMeta.bpjphExpiryDate);
+                      return (
+                        <section className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-1.5">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            {inv.inspectorComplianceSection}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-700 dark:text-slate-300">
+                            {invMeta.halalStatus && (
+                              <span className="font-semibold text-[#164E29] dark:text-emerald-400">
+                                {invMeta.halalStatus.replace(/_/g, ' ')}
+                              </span>
+                            )}
+                            {invMeta.bpomRegNumber && (
+                              <span className="font-mono text-slate-500 dark:text-slate-400">
+                                {invMeta.bpomRegNumber}
+                              </span>
+                            )}
+                            {(bpjphInfo.isExpiringSoon || bpjphInfo.isExpired) && (
+                              <span className="font-semibold text-amber-600 dark:text-amber-400">
+                                {bpjphInfo.isExpired
+                                  ? 'BPJPH Expired'
+                                  : `BPJPH ${bpjphInfo.daysUntilExpiry}${inv.daysLeftSuffix}`}
+                              </span>
+                            )}
+                          </div>
+                        </section>
+                      );
+                    })()}
+
+                    {/* All Row Actions Cleanly Laid Out */}
+                    <section className="space-y-2 pt-1">
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        {inv.inspectorActionsSection}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const { row, lotInfo, strategy } = inspectedEntry;
+                            setMediaInspector({
+                              sku: row.sku,
+                              productName: row.productName,
+                              category: row.category,
+                              unit: row.unit,
+                              unitCost: row.unitCost,
+                              sellingPrice: row.sellingPrice,
+                              physicalStock: row.physicalStock,
+                              availableStock: row.availableStock,
+                              reservedStock: row.reservedStock,
+                              incomingStock: row.incomingStock,
+                              storeName: row.storeName,
+                              binLocation: lotInfo.binLocation,
+                              strategy,
+                            });
+                          }}
+                          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#090A0F] hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>B2B / B2C</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTraceabilityTarget({
+                              sku: inspectedEntry.row.sku,
+                              productName: inspectedEntry.row.productName,
+                            })
+                          }
+                          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] text-white cursor-pointer"
+                        >
+                          <GitBranch className="w-3.5 h-3.5" />
+                          <span>{inv.actionTraceability}</span>
+                        </button>
+
+                        {canManageWarehouseTopology &&
+                          !inspectedEntry.row.isWholesaleRow &&
+                          inspectedEntry.row.sourceTier && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onAuditSku(inspectedEntry.row.sku)}
+                                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                <ClipboardList className="w-3.5 h-3.5" />
+                                <span>{inv.actionAuditCount}</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => onEditTier(inspectedEntry.row.sourceTier!)}
+                                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-[#164E29]/25 dark:border-emerald-800/60 bg-emerald-50/70 dark:bg-emerald-950/50 text-[#164E29] dark:text-emerald-300 hover:bg-emerald-100/70 cursor-pointer"
+                              >
+                                <SlidersHorizontal className="w-3.5 h-3.5" />
+                                <span>{inv.actionEditNotes}</span>
+                              </button>
+                            </>
+                          )}
+                      </div>
+
+                      {canIssueConsumables &&
+                        inspectedEntry.itemClassification === 'CONSUMABLE' &&
+                        !inspectedEntry.row.isWholesaleRow &&
+                        inspectedEntry.safeAvailable > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const { row, safeAvailable } = inspectedEntry;
+                              setConsumableIssueTarget({
+                                sku: row.sku,
+                                productName: row.productName,
+                                storeId: row.storeId,
+                                storeName: row.storeName,
+                                unit: row.unit,
+                                availableStock: safeAvailable,
+                                unitCost: row.unitCost,
+                              });
+                              setIssueQty(Math.min(1, safeAvailable));
+                              setIssueDepartment('Store Operations');
+                              setIssuePurpose('POS Terminal / Daily Store Operations Usage');
+                            }}
+                            className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-amber-500/35 bg-amber-500/15 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25 cursor-pointer"
+                          >
+                            <PackageMinus className="w-3.5 h-3.5" />
+                            <span>{inv.actionIssueConsumable}</span>
+                          </button>
+                        )}
+
+                      {inspectedEntry.urgentBatch && (
+                        <button
+                          type="button"
+                          onClick={() => setFlashSaleTargetBatch(inspectedEntry.urgentBatch)}
+                          className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-xs cursor-pointer"
+                        >
+                          <Zap className="w-3.5 h-3.5" />
+                          <span>{inv.actionAutoMarkdown}</span>
+                        </button>
+                      )}
+                    </section>
+                  </div>
+                </aside>
+              </div>,
+              document.body
+            )}
         </div>
       )}
 
@@ -1908,7 +3299,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   }`}
                 >
                   <ClipboardList className="w-3.5 h-3.5" />
-                  Standard Reconciliation, Blind Count &amp; Bulk CSV Import
+                  {inv.opnameStandardTab}
                 </button>
                 <button
                   type="button"
@@ -1918,7 +3309,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   }`}
                 >
                   <Layers className="w-3.5 h-3.5" />
-                  Rack-Level Blind Opname (Per-Rack)
+                  {inv.opnameRackBlindTab}
                 </button>
               </div>
             </div>

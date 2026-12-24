@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useMemo, useRef } from 'react';
+import React, { Suspense, useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   PurchaseRequest,
@@ -23,6 +23,8 @@ import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { canSessionViewValuation, hasModuleAccess, isOwnerRoleCode, normalizeEnterpriseRole } from '../../utils/rbac';
 import { getEnterpriseSkuProfile } from '../../utils/inventorySkuHelper';
+import { useTranslation } from '../../i18n/I18nContext';
+import { InfoTooltip } from '../InfoTooltip';
 import {
   Truck,
   Plus,
@@ -38,6 +40,8 @@ import {
   Filter,
   Check,
   ChevronRight,
+  ChevronLeft,
+  ChevronDown,
   Package,
   Sparkles,
   Zap,
@@ -57,6 +61,11 @@ import {
   History,
   ExternalLink,
   RotateCcw,
+  Printer,
+  Eye,
+  AlignJustify,
+  Rows3,
+  MoreHorizontal,
 } from 'lucide-react';
 import { VendorBillModule } from './VendorBillModule';
 import { DocumentDispatchModal } from './DocumentDispatchModal';
@@ -108,37 +117,83 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   onShowToast,
 }) => {
   const isLight = theme === 'light';
+  const { language, dict, formatRp, formatNumber } = useTranslation();
+  const tp = dict.procurement;
+  const dateLocale = language === 'id' ? 'id-ID' : 'en-US';
+
   const canonicalRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
-  const canManagePrPo = ['purchasing', 'store_manager', 'coo', 'super_admin'].includes(canonicalRole);
-  const canApprovePrPo =
-    hasModuleAccess(activeStaffSession, 'procurement', 'approve') ||
-    ['store_manager', 'coo', 'super_admin'].includes(canonicalRole);
-  const canReceiveGR = ['warehouse', 'purchasing', 'store_manager', 'coo', 'super_admin'].includes(canonicalRole);
-  const canCreateVendorBill = activeStaffSession?.modulePermissions
-    ? Boolean(
-        isOwnerRoleCode(activeStaffSession.roleCode) ||
-          (activeStaffSession.modulePermissions.accounting?.view &&
-            activeStaffSession.modulePermissions.accounting?.canAccessAP &&
-            activeStaffSession.modulePermissions.accounting?.create)
-      )
-    : ['admin', 'coo', 'super_admin'].includes(canonicalRole);
-  const canViewVendorBill = activeStaffSession?.modulePermissions
-    ? Boolean(
-        isOwnerRoleCode(activeStaffSession.roleCode) ||
-          (activeStaffSession.modulePermissions.accounting?.view &&
-            activeStaffSession.modulePermissions.accounting?.canAccessAP) ||
-          activeStaffSession.modulePermissions.procurement?.approve
-      )
-    : ['purchasing', 'admin', 'coo', 'super_admin'].includes(canonicalRole);
   const isWarehouseRole = canonicalRole === 'warehouse';
-  const canViewValuation = canSessionViewValuation(activeStaffSession);
+  const canManagePrPo = !isWarehouseRole && ['purchasing', 'store_manager', 'coo', 'super_admin'].includes(canonicalRole);
+  const canApprovePrPo =
+    !isWarehouseRole &&
+    (hasModuleAccess(activeStaffSession, 'procurement', 'approve') ||
+      ['store_manager', 'coo', 'super_admin'].includes(canonicalRole));
+  const canReceiveGR = ['warehouse', 'purchasing', 'store_manager', 'coo', 'super_admin'].includes(canonicalRole);
+  const canCreateVendorBill =
+    !isWarehouseRole &&
+    (activeStaffSession?.modulePermissions
+      ? Boolean(
+          isOwnerRoleCode(activeStaffSession.roleCode) ||
+            (activeStaffSession.modulePermissions.accounting?.view &&
+              activeStaffSession.modulePermissions.accounting?.canAccessAP &&
+              activeStaffSession.modulePermissions.accounting?.create)
+        )
+      : ['admin', 'coo', 'super_admin'].includes(canonicalRole));
+  const canViewVendorBill =
+    !isWarehouseRole &&
+    (activeStaffSession?.modulePermissions
+      ? Boolean(
+          isOwnerRoleCode(activeStaffSession.roleCode) ||
+            (activeStaffSession.modulePermissions.accounting?.view &&
+              activeStaffSession.modulePermissions.accounting?.canAccessAP) ||
+            activeStaffSession.modulePermissions.procurement?.approve
+        )
+      : ['purchasing', 'admin', 'coo', 'super_admin'].includes(canonicalRole));
+  const canViewValuation = !isWarehouseRole && canSessionViewValuation(activeStaffSession);
   const canIssuePurchaseReturn =
-    !activeStaffSession?.roleCode ||
-    ['PURCHASING_HEAD', 'WAREHOUSE_HEAD', 'AP_STAFF', 'STORE_MANAGER', 'CLIENT_OWNER', 'PLATFORM_OWNER', 'SUPER_ADMIN'].includes(
-      activeStaffSession.roleCode
-    );
+    !isWarehouseRole &&
+    (!activeStaffSession?.roleCode ||
+      ['PURCHASING_HEAD', 'WAREHOUSE_HEAD', 'AP_STAFF', 'STORE_MANAGER', 'CLIENT_OWNER', 'PLATFORM_OWNER', 'SUPER_ADMIN'].includes(
+        activeStaffSession.roleCode
+      ));
   const [approvingPoId, setApprovingPoId] = useState<string | null>(null);
   const [highlightedDocId, setHighlightedDocId] = useState<string | null>(null);
+
+  // Odoo Workspace UI State (More Tabs Dropdown, GR Control Panel, Slide-Over Inspector, Open-PO Picker)
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const [grShipmentFilter, setGrShipmentFilter] = useState<'ALL' | 'partial' | 'full' | 'cold'>('ALL');
+  const [isGrFilterOpen, setIsGrFilterOpen] = useState<boolean>(false);
+  const grFilterRef = useRef<HTMLDivElement>(null);
+  const [grDensity, setGrDensity] = useState<'compact' | 'comfortable'>('compact');
+  const [grPage, setGrPage] = useState<number>(1);
+  const [inspectedGr, setInspectedGr] = useState<GoodsReceiptRecord | null>(null);
+  const [isPoPickerOpen, setIsPoPickerOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setIsMoreMenuOpen(false);
+      }
+      if (grFilterRef.current && !grFilterRef.current.contains(e.target as Node)) {
+        setIsGrFilterOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMoreMenuOpen(false);
+        setIsGrFilterOpen(false);
+        setInspectedGr(null);
+        setIsPoPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, []);
 
   // Purchase Return & Debit Note (NRP) Modal State
   const [returnTargetGr, setReturnTargetGr] = useState<GoodsReceiptRecord | null>(null);
@@ -297,12 +352,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   const [preselectedGrId, setPreselectedGrId] = useState<string>('');
 
   React.useEffect(() => {
-    if (isWarehouseRole && (activeTab === 'auto_replenishment' || activeTab === 'smart_forecast' || activeTab === 'vendor_bills' || activeTab === 'debit_notes')) {
+    if (isWarehouseRole && activeTab !== 'gr') {
       setActiveTab('gr');
     }
   }, [isWarehouseRole, activeTab]);
 
   const jumpToSubDoc = React.useCallback((subTab: 'pr' | 'po' | 'gr', docId: string) => {
+    if (isWarehouseRole && subTab !== 'gr') return;
     setActiveTab(subTab);
     setPrFilter('ALL');
     setPoFilter('ALL');
@@ -318,11 +374,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     if (onNavigateToDoc) {
       onNavigateToDoc(subTab, docId);
     }
-  }, [onNavigateToDoc]);
+  }, [onNavigateToDoc, isWarehouseRole]);
 
   React.useEffect(() => {
     if (!focusTarget) return;
-    if (isWarehouseRole && focusTarget.subTab === 'vendor_bills') {
+    if (isWarehouseRole && focusTarget.subTab !== 'gr') {
       onClearFocusTarget?.();
       return;
     }
@@ -384,8 +440,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     recipientPhone?: string;
   } | null>(null);
 
-  // Fetch Auto-Replenishment Plan
+  // Fetch Auto-Replenishment Plan (strictly skipped for WAREHOUSE)
   const loadReplenishmentPlan = React.useCallback(async () => {
+    if (isWarehouseRole) return;
     setIsLoadingPlan(true);
     try {
       const plan = await apiClient.getReplenishmentPlan(selectedStore);
@@ -395,14 +452,17 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     } finally {
       setIsLoadingPlan(false);
     }
-  }, [selectedStore]);
+  }, [selectedStore, isWarehouseRole]);
 
   React.useEffect(() => {
-    loadReplenishmentPlan();
-  }, [loadReplenishmentPlan]);
+    if (!isWarehouseRole) {
+      loadReplenishmentPlan();
+    }
+  }, [loadReplenishmentPlan, isWarehouseRole]);
 
-  // Fetch Vendor Scorecard (SRM)
+  // Fetch Vendor Scorecard (SRM) (strictly skipped for WAREHOUSE)
   const loadVendorScorecard = React.useCallback(async () => {
+    if (isWarehouseRole) return;
     setIsLoadingScorecard(true);
     try {
       const res = await apiClient.getVendorScorecard();
@@ -412,11 +472,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     } finally {
       setIsLoadingScorecard(false);
     }
-  }, []);
+  }, [isWarehouseRole]);
 
   React.useEffect(() => {
-    loadVendorScorecard();
-  }, [loadVendorScorecard, purchaseOrders.length, goodsReceipts.length, vendorBills.length]);
+    if (!isWarehouseRole) {
+      loadVendorScorecard();
+    }
+  }, [loadVendorScorecard, isWarehouseRole, purchaseOrders.length, goodsReceipts.length, vendorBills.length]);
 
   const supplierOptions = useMemo(() => {
     const names = new Set<string>();
@@ -740,23 +802,74 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   }, [purchaseOrders, selectedStore, poFilter, searchQuery]);
 
   const filteredGRs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return goodsReceipts.filter((gr) => {
       if (selectedStore !== 'CONSOLIDATED' && gr.storeId && gr.storeId !== selectedStore) return false;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
+      if (grShipmentFilter === 'partial' && !gr.isPartial) return false;
+      if (grShipmentFilter === 'full' && gr.isPartial) return false;
+      if (grShipmentFilter === 'cold' && !gr.items.some((it) => typeof it.tempCheckCelsius === 'number')) {
+        return false;
+      }
+      if (q) {
         return (
           gr.id.toLowerCase().includes(q) ||
           gr.deliveryNoteNumber.toLowerCase().includes(q) ||
-          gr.vendorName.toLowerCase().includes(q)
+          gr.poId.toLowerCase().includes(q) ||
+          gr.vendorName.toLowerCase().includes(q) ||
+          gr.receivedBy.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [goodsReceipts, selectedStore, searchQuery]);
+  }, [goodsReceipts, selectedStore, searchQuery, grShipmentFilter]);
+
+  useEffect(() => {
+    setGrPage(1);
+  }, [searchQuery, grShipmentFilter, selectedStore]);
+
+  const GR_PAGE_SIZE = 25;
+  const grTotalPages = Math.max(1, Math.ceil(filteredGRs.length / GR_PAGE_SIZE));
+  const safeGrPage = Math.min(grPage, grTotalPages);
+  const paginatedGRs = useMemo(() => {
+    const start = (safeGrPage - 1) * GR_PAGE_SIZE;
+    return filteredGRs.slice(start, start + GR_PAGE_SIZE);
+  }, [filteredGRs, safeGrPage]);
+
+  const openDeliverablePOs = useMemo(() => {
+    return purchaseOrders.filter((po) => {
+      if (selectedStore !== 'CONSOLIDATED' && po.storeId && po.storeId !== selectedStore) return false;
+      if (
+        po.status === 'Completed' ||
+        po.status === 'Cancelled' ||
+        po.status === 'PENDING_APPROVAL' ||
+        po.status === 'pending_approval' ||
+        po.status === 'REJECTED'
+      ) {
+        return false;
+      }
+      const remaining = po.items.reduce(
+        (s, it) => s + Math.max(0, it.remainingBackorder ?? (it.orderedQuantity - (it.receivedQuantity || 0))),
+        0
+      );
+      return remaining > 0;
+    });
+  }, [purchaseOrders, selectedStore]);
 
   const totalPOValue = purchaseOrders.reduce((sum, po) => sum + po.totalCost, 0);
   const pendingPRCount = purchaseRequests.filter((p) => p.status === 'pending').length;
   const partialPOCount = purchaseOrders.filter((p) => p.status === 'Partially Received').length;
+  const partialGrCount = goodsReceipts.filter((g) => g.isPartial).length;
+  const coldChainVerifiedGrCount = goodsReceipts.filter((g) =>
+    g.items.some((it) => typeof it.tempCheckCelsius === 'number')
+  ).length;
+
+  const handlePrintGrSlip = (gr: GoodsReceiptRecord) => {
+    onShowToast(
+      tp.actionPrintGr,
+      `${gr.id} · ${gr.deliveryNoteNumber} (${gr.vendorName})`
+    );
+    window.print();
+  };
 
   // Actions
   const handleCreatePR = async () => {
@@ -1028,361 +1141,456 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     }
   };
 
+  const isMoreTabActive =
+    activeTab === 'auto_replenishment' ||
+    activeTab === 'smart_forecast' ||
+    activeTab === 'vendor_bills' ||
+    activeTab === 'debit_notes';
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner / Metrics Overview */}
+    <div className="space-y-3" data-testid="procurement-module-workspace">
+      {/* =====================================================================
+          COMPACT 2-STRIP ODOO WORKSPACE HEADER (ROLE-AWARE: WAREHOUSE GR MODE vs FULL PROCUREMENT)
+         ===================================================================== */}
       <div
-        className={`p-6 rounded-2xl border transition-all gm-hero-banner ${
-          isLight
-            ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-            : 'bg-emerald-950/80 border-emerald-800/50'
+        className={`rounded-xl border transition-colors ${
+          isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
         }`}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0F4C3A] text-white tracking-wide">
-                Procurement &amp; Supply Chain
-              </span>
-              <span className={`text-xs ${isLight ? 'text-gray-500' : 'text-emerald-200/80'}`}>
-                Partial Shipment &amp; Restock Engine
-              </span>
+        {/* Strip 1: Single-Row Underline Tabs + Contextual Primary CTA (Zero Horizontal Scrollbar, No Duplicate Sync) */}
+        <div className="px-3 sm:px-4 pt-2 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80">
+          {isWarehouseRole ? (
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300 whitespace-nowrap">
+                <Truck className="w-3.5 h-3.5 shrink-0" />
+                <span>{tp.warehouseTitle}</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  {goodsReceipts.length}
+                </span>
+              </div>
+              <div className="pb-1 shrink-0">
+                <InfoTooltip text={tp.warehouseTooltip} />
+              </div>
             </div>
-            <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-              Purchase Requests, Orders &amp; Partial GR
-            </h2>
-            <p className={`text-xs sm:text-sm mt-1 max-w-2xl ${isLight ? 'text-gray-600' : 'text-slate-300'}`}>
-              End-to-end procurement cycle with automatic inventory threshold triggers, vendor order conversions,
-              and enterprise split-delivery Goods Receipts (GR) linked directly to the General Ledger.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            {canManagePrPo && (
-              <>
-                <button
-                  onClick={() => openDirectPoModal()}
-                  className={`px-3.5 py-2 text-xs font-semibold rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
-                    isLight
-                      ? 'bg-white border-[#0F4C3A]/30 text-[#0F4C3A] hover:bg-emerald-50 shadow-2xs'
-                      : 'bg-slate-900/90 border-emerald-500/40 text-emerald-300 hover:bg-slate-800'
-                  }`}
-                >
-                  <Plus className="w-4 h-4" />
-                  Create Direct PO
-                </button>
-                <button
-                  onClick={() => setIsCreatingPR(true)}
-                  className="px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-xl flex items-center gap-2 transition-all shadow-sm cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  New Restock PR
-                </button>
-              </>
-            )}
-            <button
-              onClick={() => {
-                onRefreshData();
-                loadVendorScorecard();
-              }}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
-                isLight
-                  ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 shadow-2xs'
-                  : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
-              }`}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Sync
-            </button>
-          </div>
-        </div>
-
-        {/* Quick KPI stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-6">
-          <div
-            className={`p-3.5 rounded-xl border ${
-              isLight ? 'bg-white border-gray-200/80 shadow-xs' : 'bg-[#090A0F] border-slate-800/80'
-            }`}
-          >
-            <div className={`text-xs font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Pending PRs
-            </div>
-            <div className={`text-xl font-bold mt-1 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-              {pendingPRCount}
-            </div>
-            <div className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">
-              Awaiting PO Conversion
-            </div>
-          </div>
-
-          <div
-            className={`p-3.5 rounded-xl border ${
-              isLight ? 'bg-white border-gray-200/80 shadow-xs' : 'bg-[#090A0F] border-slate-800/80'
-            }`}
-          >
-            <div className={`text-xs font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Active PO Value
-            </div>
-            <div className={`text-xl font-bold mt-1 text-[#0F4C3A] dark:text-emerald-400 font-mono`}>
-              {formatIDR(totalPOValue)}
-            </div>
-            <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-0.5`}>
-              {purchaseOrders.length} Formal Vendor Orders
-            </div>
-          </div>
-
-          <div
-            className={`p-3.5 rounded-xl border ${
-              isLight ? 'bg-white border-gray-200/80 shadow-xs' : 'bg-[#090A0F] border-slate-800/80'
-            }`}
-          >
-            <div className={`text-xs font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Partial Deliveries
-            </div>
-            <div className={`text-xl font-bold mt-1 ${partialPOCount > 0 ? 'text-blue-600 dark:text-blue-400' : isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-              {partialPOCount}
-            </div>
-            <div className="text-[11px] text-blue-600 dark:text-blue-400 mt-0.5">
-              Active In-Flight Backorders
-            </div>
-          </div>
-
-          <div
-            className={`p-3.5 rounded-xl border ${
-              isLight ? 'bg-white border-gray-200/80 shadow-xs' : 'bg-[#090A0F] border-slate-800/80'
-            }`}
-          >
-            <div className={`text-xs font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Goods Receipts (GR)
-            </div>
-            <div className={`text-xl font-bold mt-1 text-emerald-600 dark:text-emerald-400`}>
-              {goodsReceipts.length}
-            </div>
-            <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-0.5`}>
-              Verified Surat Jalan Deliveries
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* SUB-TAB NAVIGATION BAR */}
-      <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-        {!isWarehouseRole && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('auto_replenishment')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'auto_replenishment'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'bg-white text-gray-700 font-medium hover:bg-gray-100 border border-gray-200'
-                : 'bg-slate-900/90 text-slate-300 font-medium hover:bg-slate-800 border border-slate-800/80'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-amber-400" />
-            <span>Auto-Replenishment (Min-Max)</span>
-            {replenishmentPlan && replenishmentPlan.skusNeedingRestockCount > 0 && (
-              <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-rose-500 text-white font-semibold whitespace-nowrap">
-                {replenishmentPlan.skusNeedingRestockCount}
-              </span>
-            )}
-          </button>
-        )}
-
-        {!isWarehouseRole && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('smart_forecast')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'smart_forecast'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'bg-white text-gray-700 font-medium hover:bg-gray-100 border border-gray-200'
-                : 'bg-slate-900/90 text-slate-300 font-medium hover:bg-slate-800 border border-slate-800/80'
-            }`}
-          >
-            <TrendingUp className="w-4 h-4 text-indigo-500" />
-            <span>Smart Demand Forecast</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('pr')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'pr'
-              ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-              : isLight
-              ? 'bg-white text-gray-700 font-medium hover:bg-gray-100 border border-gray-200'
-              : 'bg-slate-900/90 text-slate-300 font-medium hover:bg-slate-800 border border-slate-800/80'
-          }`}
-        >
-          <Clock className="w-4 h-4 text-emerald-500" />
-          <span>Purchase Requests (PR)</span>
-          <span
-            className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-              activeTab === 'pr'
-                ? 'bg-white/15 text-emerald-100 border-white/25'
-                : 'bg-emerald-500/15 text-[#0F4C3A] border-emerald-500/25 dark:text-emerald-300'
-            }`}
-          >
-            {pendingPRCount}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('po')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'po'
-              ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-              : isLight
-              ? 'bg-white text-gray-700 font-medium hover:bg-gray-100 border border-gray-200'
-              : 'bg-slate-900/90 text-slate-300 font-medium hover:bg-slate-800 border border-slate-800/80'
-          }`}
-        >
-          <FileCheck2 className="w-4 h-4 text-blue-500" />
-          <span>Purchase Orders (PO)</span>
-          <span
-            className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-              activeTab === 'po'
-                ? 'bg-white/15 text-sky-100 border-white/25'
-                : 'bg-blue-500/15 text-blue-700 border-blue-500/25 dark:text-blue-300'
-            }`}
-          >
-            {purchaseOrders.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('gr')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'gr'
-              ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-              : isLight
-              ? 'bg-white text-gray-700 font-medium hover:bg-gray-100 border border-gray-200'
-              : 'bg-slate-900/90 text-slate-300 font-medium hover:bg-slate-800 border border-slate-800/80'
-          }`}
-        >
-          <Truck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-          <span>Goods Receipts (GR)</span>
-          <span
-            className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-              activeTab === 'gr'
-                ? 'bg-white/15 text-slate-100 border-white/25'
-                : 'bg-slate-200 text-slate-700 border-slate-300 dark:bg-slate-900/90 dark:text-slate-300 dark:border-slate-800/80'
-            }`}
-          >
-            {goodsReceipts.length}
-          </span>
-        </button>
-
-        {!isWarehouseRole && (
-          <button
-            type="button"
-            onClick={() => {
-              setPreselectedPoId('');
-              setPreselectedGrId('');
-              setActiveTab('vendor_bills');
-            }}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'vendor_bills'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'bg-white text-gray-700 font-medium hover:bg-gray-100 border border-gray-200'
-                : 'bg-slate-900/90 text-slate-300 font-medium hover:bg-slate-800 border border-slate-800/80'
-            }`}
-          >
-            <Receipt className="w-4 h-4 text-indigo-500" />
-            <span>Vendor Bills (3-Way Match)</span>
-            {vendorBills.length > 0 && (
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-                  activeTab === 'vendor_bills'
-                    ? 'bg-white/15 text-indigo-100 border-white/25'
-                    : 'bg-indigo-500/15 text-indigo-700 border-indigo-500/25 dark:text-indigo-300'
+          ) : (
+            <div className="flex items-center gap-1 min-w-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setActiveTab('pr')}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'pr'
+                    ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
-                {vendorBills.length}
-              </span>
-            )}
-          </button>
-        )}
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>{tp.tabPr}</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  {pendingPRCount}
+                </span>
+              </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('vendor_scorecard')}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'vendor_scorecard'
-              ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-              : isLight
-              ? 'bg-white text-gray-700 font-medium hover:bg-gray-100 border border-gray-200'
-              : 'bg-slate-900/90 text-slate-300 font-medium hover:bg-slate-800 border border-slate-800/80'
-          }`}
-        >
-          <Award className="w-4 h-4 text-amber-500" />
-          <span>Vendor Scorecard (SRM)</span>
-          {scorecardData && (
-            <span
-              className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-                activeTab === 'vendor_scorecard'
-                  ? 'bg-white/15 text-amber-100 border-white/25'
-                  : 'bg-amber-500/15 text-amber-800 border-amber-500/25 dark:text-amber-300'
+              <button
+                type="button"
+                onClick={() => setActiveTab('po')}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'po'
+                    ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{tp.tabPo}</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  {purchaseOrders.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('gr')}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'gr'
+                    ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <Truck className="w-3.5 h-3.5 shrink-0" />
+                <span>{tp.tabGr}</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  {goodsReceipts.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="proc-tab-srm"
+                onClick={() => setActiveTab('vendor_scorecard')}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === 'vendor_scorecard'
+                    ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <Award className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                <span>{tp.tabSrm}</span>
+                {scorecardData && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                    {scorecardData.summary.totalVendors}
+                  </span>
+                )}
+              </button>
+
+              {/* More ▾ Dropdown for Secondary Tabs (Zero Horizontal Scrollbar) */}
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  data-testid="proc-more-tabs-btn"
+                  onClick={() => setIsMoreMenuOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                    isMoreTabActive
+                      ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
+                      : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <MoreHorizontal className="w-3.5 h-3.5" />
+                  <span>{tp.tabMore}</span>
+                  <ChevronDown className="w-3 h-3 opacity-70" />
+                </button>
+
+                {isMoreMenuOpen && (
+                  <div
+                    className={`absolute left-0 mt-1 w-60 rounded-xl border p-1.5 shadow-xl z-40 space-y-0.5 ${
+                      isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('auto_replenishment');
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        activeTab === 'auto_replenishment'
+                          ? 'bg-[#0F4C3A] text-white'
+                          : isLight
+                          ? 'text-slate-700 hover:bg-slate-100'
+                          : 'text-slate-200 hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                        {tp.tabAutoReplenishment}
+                      </span>
+                      {replenishmentPlan && replenishmentPlan.skusNeedingRestockCount > 0 && (
+                        <span className="px-1.5 rounded-full text-[10px] bg-rose-500 text-white">
+                          {replenishmentPlan.skusNeedingRestockCount}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('smart_forecast');
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        activeTab === 'smart_forecast'
+                          ? 'bg-[#0F4C3A] text-white'
+                          : isLight
+                          ? 'text-slate-700 hover:bg-slate-100'
+                          : 'text-slate-200 hover:bg-slate-800'
+                      }`}
+                    >
+                      <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>{tp.tabSmartForecast}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreselectedPoId('');
+                        setPreselectedGrId('');
+                        setActiveTab('vendor_bills');
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        activeTab === 'vendor_bills'
+                          ? 'bg-[#0F4C3A] text-white'
+                          : isLight
+                          ? 'text-slate-700 hover:bg-slate-100'
+                          : 'text-slate-200 hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Receipt className="w-3.5 h-3.5 text-indigo-500" />
+                        {tp.tabVendorBills}
+                      </span>
+                      {vendorBills.length > 0 && (
+                        <span className="px-1.5 rounded-full text-[10px] font-mono bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+                          {vendorBills.length}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('debit_notes');
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        activeTab === 'debit_notes'
+                          ? 'bg-[#0F4C3A] text-white'
+                          : isLight
+                          ? 'text-slate-700 hover:bg-slate-100'
+                          : 'text-slate-200 hover:bg-slate-800'
+                      }`}
+                    >
+                      <Receipt className="w-3.5 h-3.5 text-rose-500" />
+                      <span>{tp.tabDebitNotes}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="pl-1 pb-1 shrink-0">
+                <InfoTooltip text={tp.tooltip} />
+              </div>
+            </div>
+          )}
+
+          {/* Right Actions */}
+          <div className="flex items-center gap-1.5 pb-2 shrink-0">
+            {isWarehouseRole ? (
+              <button
+                type="button"
+                data-testid="wh-record-gr-btn"
+                onClick={() => setIsPoPickerOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>{tp.btnRecordGr}</span>
+              </button>
+            ) : (
+              canManagePrPo && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openDirectPoModal()}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                      isLight
+                        ? 'bg-white border-[#0F4C3A]/30 text-[#0F4C3A] hover:bg-emerald-50'
+                        : 'bg-[#090A0F] border-emerald-500/40 text-emerald-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tp.btnDirectPo}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCreatingPR(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-lg shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span>{tp.btnNewPr}</span>
+                  </button>
+                </>
+              )
+            )}
+          </div>
+        </div>
+
+        {/* Strip 2: Role-Aware Compact Interactive KPI Strip */}
+        {isWarehouseRole ? (
+          <div className="px-3 sm:px-4 py-2 grid grid-cols-2 lg:grid-cols-4 gap-2" data-testid="wh-gr-kpi-strip">
+            <button
+              type="button"
+              onClick={() => setIsPoPickerOpen(true)}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
               }`}
             >
-              {scorecardData.summary.totalVendors}
-            </span>
-          )}
-        </button>
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tp.kpiWhIncomingToday}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                  {formatNumber(openDeliverablePOs.length)}
+                </div>
+              </div>
+              <Truck className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0 opacity-85" />
+            </button>
 
-        {!isWarehouseRole && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('debit_notes')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'debit_notes'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'bg-white text-gray-700 font-medium hover:bg-gray-100 border border-gray-200'
-                : 'bg-slate-900/90 text-slate-300 font-medium hover:bg-slate-800 border border-slate-800/80'
-            }`}
-          >
-            <Receipt className="w-4 h-4 text-rose-500" />
-            <span>Rafaksi &amp; Nota Debet</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setGrShipmentFilter((prev) => (prev === 'partial' ? 'ALL' : 'partial'))}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                grShipmentFilter === 'partial'
+                  ? isLight
+                    ? 'bg-amber-50 border-amber-300 border-l-amber-600'
+                    : 'bg-amber-950/40 border-amber-800 border-l-amber-500'
+                  : isLight
+                  ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80 border-l-amber-500'
+                  : 'bg-[#090A0F]/60 hover:bg-amber-950/20 border-slate-800/80 border-l-amber-500'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tp.kpiWhPartialDeliveries}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 leading-tight mt-0.5">
+                  {formatNumber(partialGrCount)}
+                </div>
+              </div>
+              <Clock className="w-4 h-4 text-amber-500 shrink-0 opacity-85" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGrShipmentFilter('ALL')}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-emerald-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tp.kpiWhVerifiedGr}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 leading-tight mt-0.5">
+                  {formatNumber(goodsReceipts.length)}
+                </div>
+              </div>
+              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 opacity-85" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGrShipmentFilter((prev) => (prev === 'cold' ? 'ALL' : 'cold'))}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                grShipmentFilter === 'cold'
+                  ? isLight
+                    ? 'bg-sky-50 border-sky-300 border-l-sky-600'
+                    : 'bg-sky-950/40 border-sky-800 border-l-sky-500'
+                  : isLight
+                  ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80 border-l-sky-500'
+                  : 'bg-[#090A0F]/60 hover:bg-sky-950/20 border-slate-800/80 border-l-sky-500'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tp.kpiWhColdChainChecks}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400 leading-tight mt-0.5">
+                  {formatNumber(coldChainVerifiedGrCount)}
+                </div>
+              </div>
+              <Thermometer className="w-4 h-4 text-sky-500 shrink-0 opacity-85" />
+            </button>
+          </div>
+        ) : (
+          <div className="px-3 sm:px-4 py-2 grid grid-cols-2 lg:grid-cols-4 gap-2" data-testid="proc-commercial-kpi-strip">
+            <button
+              type="button"
+              onClick={() => setActiveTab('pr')}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-amber-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-amber-950/20 border-slate-800/80'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tp.kpiPendingPr}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                  {formatNumber(pendingPRCount)}
+                </div>
+              </div>
+              <Clock className="w-4 h-4 text-amber-500 shrink-0 opacity-85" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="proc-kpi-po-value"
+              onClick={() => setActiveTab('po')}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tp.kpiActivePoValue}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400 leading-tight mt-0.5 truncate">
+                  {formatRp(totalPOValue)}
+                </div>
+              </div>
+              <FileCheck2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0 opacity-85" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('po');
+                setPoFilter('Partially Received');
+              }}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-sky-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-sky-950/20 border-slate-800/80'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tp.kpiPartialDeliveries}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400 leading-tight mt-0.5">
+                  {formatNumber(partialPOCount)}
+                </div>
+              </div>
+              <Package className="w-4 h-4 text-sky-500 shrink-0 opacity-85" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('gr')}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-emerald-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tp.kpiGoodsReceipts}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 leading-tight mt-0.5">
+                  {formatNumber(goodsReceipts.length)}
+                </div>
+              </div>
+              <Truck className="w-4 h-4 text-emerald-500 shrink-0 opacity-85" />
+            </button>
+          </div>
         )}
       </div>
 
       <div key={activeTab} className="gm-tab-enter">
       {/* SECTION 0: PREDICTIVE AUTO-REPLENISHMENT & MIN-MAX PLANNING */}
-      {(activeTab === 'auto_replenishment') && (
+      {!isWarehouseRole && activeTab === 'auto_replenishment' && (
         <div
-          className={`rounded-2xl border transition-all overflow-hidden ${
+          className={`rounded-xl border transition-all overflow-hidden ${
             isLight
-              ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
+              ? 'bg-white border-gray-200/90 shadow-2xs'
               : 'bg-[#12141C] border-slate-800/80'
           }`}
         >
           {/* Header */}
-          <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
-                    Predictive Inventory Intelligence
-                  </span>
-                  <span className="text-xs text-slate-400 font-mono">
-                    Outlet: {selectedStore === 'CONSOLIDATED' ? 'All Outlets (Network)' : selectedStore}
-                  </span>
-                </div>
-                <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2 mt-1`}>
-                  <Sparkles className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-                  Auto-Replenishment &amp; Min-Max Stock Planning
+          <div className={`px-4 py-3 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+                <h3 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                  {tp.tabAutoReplenishment}
                 </h3>
-                <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-0.5`}>
-                  Predictive safety stock calculations, dynamic sales velocity (units/day), and automated draft Purchase Order generation
-                </p>
+                <span className="text-[11px] text-slate-400 font-mono">
+                  · {selectedStore === 'CONSOLIDATED' ? dict.common.allBranches : selectedStore}
+                </span>
               </div>
 
               {/* Action Buttons */}
@@ -1720,8 +1928,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         </div>
       )}
 
-      {/* SECTION 1: PURCHASE REQUESTS (PR) */}
-      {(activeTab === 'pr') && (
+      {/* SECTION 1: PURCHASE REQUESTS (PR) — Strictly Non-Warehouse */}
+      {!isWarehouseRole && activeTab === 'pr' && (
       <div className="space-y-4">
         {!isWarehouseRole && reorderSuggestions && (() => {
           const urgentItems = reorderSuggestions.items
@@ -2072,7 +2280,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       )}
 
       {/* SECTION 2: PURCHASE ORDERS WITH PARTIAL SHIPMENT SUPPORT */}
-      {(activeTab === 'po') && (
+      {!isWarehouseRole && activeTab === 'po' && (
       <div
         className={`rounded-2xl border transition-all overflow-hidden ${
           isLight
@@ -2080,17 +2288,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             : 'bg-[#12141C] border-slate-800/80'
         }`}
       >
-        <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
-                <FileCheck2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-                Purchase Orders (PO) &amp; Partial Shipment Tracking
-              </h3>
-              <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-0.5`}>
-                Vendor agreements with real-time backorder tracking and split-fulfillment delivery workflows
-              </p>
-            </div>
+        <div className={`px-4 py-3 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <h3 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
+              <FileCheck2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
+              {tp.tabPo}
+            </h3>
 
             <div className="flex items-center gap-1 flex-wrap">
               {(['ALL', 'Pending', 'Partially Received', 'Completed'] as const).map((status) => (
@@ -2105,7 +2308,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       : 'text-slate-400 hover:bg-slate-900/90'
                   }`}
                 >
-                  {status}
+                  {status === 'ALL' ? tp.filterAll : status}
                 </button>
               ))}
             </div>
@@ -2113,7 +2316,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-xs">
+          <table className="w-full text-left text-xs">
             <thead>
               <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
                 isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
@@ -2502,289 +2705,497 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       </div>
       )}
 
-      {/* SECTION 3: GOODS RECEIPTS (GR) LOG */}
-      {(activeTab === 'gr') && (
-      <div
-        className={`rounded-2xl border transition-all overflow-hidden ${
-          isLight
-            ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-            : 'bg-[#12141C] border-slate-800/80'
-        }`}
-      >
-        <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
-          <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
-            <Truck className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-            Goods Receipts (GR) Delivery Log
-          </h3>
-          <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-0.5`}>
-            Surat Jalan records, cold-chain temperature verification, and automated General Ledger voucher links
-          </p>
-        </div>
+      {/* SECTION 3: GOODS RECEIPTS (GR) LOG — STICKY OMNI-SEARCH + ZERO HORIZONTAL SCROLL */}
+      {activeTab === 'gr' && (
+        <div className="space-y-2.5">
+          {/* Sticky Unified Control Panel */}
+          <div
+            className={`sticky top-[54px] z-20 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
+              isLight
+                ? 'bg-white/95 border-slate-200/90 backdrop-blur-md shadow-2xs'
+                : 'bg-[#12141C]/95 border-slate-800/80 backdrop-blur-md'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 flex-1 min-w-[240px] flex-wrap">
+              <div
+                className={`flex items-center gap-1.5 flex-1 min-w-[200px] px-2.5 py-1 rounded-lg border transition-colors ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-200 focus-within:bg-white focus-within:border-[#0F4C3A]'
+                    : 'bg-[#090A0F] border-slate-800/80 focus-within:border-emerald-500'
+                }`}
+              >
+                <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                {grShipmentFilter !== 'ALL' && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#0F4C3A]/10 text-[#0F4C3A] dark:bg-emerald-500/20 dark:text-emerald-300 text-[11px] font-semibold whitespace-nowrap">
+                    {grShipmentFilter === 'partial'
+                      ? tp.filterPartialOnly
+                      : grShipmentFilter === 'full'
+                      ? tp.filterFullOnly
+                      : tp.filterColdVerified}
+                    <button
+                      type="button"
+                      onClick={() => setGrShipmentFilter('ALL')}
+                      className="hover:text-rose-600 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && paginatedGRs.length > 0) {
+                      e.preventDefault();
+                      setInspectedGr(paginatedGRs[0]);
+                    }
+                  }}
+                  placeholder={isWarehouseRole ? tp.whSearchPlaceholder : tp.searchPlaceholder}
+                  className="w-full bg-transparent text-xs outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 py-0.5"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-xs">
-            <thead>
-              <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
-              }`}>
-                <th className="py-3 px-4">GR Number</th>
-                <th className="py-3 px-4">Surat Jalan Note</th>
-                <th className="py-3 px-4">PO Reference</th>
-                <th className="py-3 px-4">Vendor / Store</th>
-                <th className="py-3 px-4">Shipment Type</th>
-                <th className="py-3 px-4">Officer / Temp</th>
-                <th className="py-3 px-4">Linked GL Voucher</th>
-                <th className="py-3 px-4 text-right">AP Actions</th>
-              </tr>
-            </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
-              {filteredGRs.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className={`py-8 text-center text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                    No goods receipts recorded yet.
-                  </td>
-                </tr>
-              ) : (
-                filteredGRs.map((gr) => {
-                  const activeBillsForGr = vendorBills.filter(
-                    (b) =>
-                      b.status !== 'VOID' &&
-                      b.poId === gr.poId &&
-                      (b.goodsReceiptId === gr.id || (b.linkedGrIds || []).includes(gr.id))
-                  );
-                  const grTotalReceived = gr.items.reduce((s, it) => s + it.quantityReceived, 0);
-                  const activeBillsForPo = vendorBills.filter((b) => b.status !== 'VOID' && b.poId === gr.poId);
-                  const poGrs = goodsReceipts.filter((g) => g.poId === gr.poId);
-                  const poReceivedQty = poGrs.reduce(
-                    (s, g) => s + g.items.reduce((isum, it) => isum + it.quantityReceived, 0),
-                    0
-                  );
-                  const poBilledQty = activeBillsForPo.reduce(
-                    (s, b) => s + b.items.reduce((isum, it) => isum + (it.billedQuantity || 0), 0),
-                    0
-                  );
-                  const grHasUnbilledQty = activeBillsForGr.length === 0 && grTotalReceived > 0 && poReceivedQty > poBilledQty;
-                  const isRowHighlighted = highlightedDocId === gr.id;
+              <div className="relative" ref={grFilterRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsGrFilterOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                    grShipmentFilter !== 'ALL'
+                      ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/30 text-[#0F4C3A] dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300'
+                      : isLight
+                      ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      : 'bg-[#090A0F] border-slate-800/80 text-slate-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <Filter className="w-3.5 h-3.5" />
+                  <span>{dict.common.filter}</span>
+                  <ChevronDown className="w-3 h-3 opacity-70" />
+                </button>
 
-                  return (
-                  <tr
-                    key={gr.id}
-                    data-doc-id={gr.id}
-                    className={`transition-colors ${
-                      isRowHighlighted
-                        ? isLight
-                          ? 'bg-emerald-50/90 ring-1 ring-inset ring-emerald-500/60'
-                          : 'bg-emerald-950/35 ring-1 ring-inset ring-emerald-500/60'
-                        : isLight
-                        ? 'hover:bg-gray-50/80'
-                        : 'hover:bg-slate-900/60'
+                {isGrFilterOpen && (
+                  <div
+                    className={`absolute left-0 mt-1.5 w-56 rounded-xl border p-2 shadow-xl z-40 space-y-1 ${
+                      isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800'
                     }`}
                   >
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
-                      <div>{gr.id}</div>
-                      {canViewVendorBill && activeBillsForGr.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {activeBillsForGr.map((bill) => (
-                            <button
-                              key={bill.id}
-                              type="button"
-                              onClick={() => openVendorBillView(bill.id, gr.poId)}
-                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer ${
-                                isLight
-                                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
-                                  : 'bg-indigo-950/40 border-indigo-800/60 text-indigo-300 hover:bg-indigo-900/60'
-                              }`}
-                              title={`Open Vendor Bill ${bill.id}`}
-                            >
-                              {bill.id}
-                              <ExternalLink className="w-2.5 h-2.5" />
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {gr.linkedReturnIds && gr.linkedReturnIds.length > 0 && (
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {gr.linkedReturnIds.map((retId) => (
-                            <span
-                              key={retId}
-                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold ${
-                                isLight
-                                  ? 'bg-rose-50 border-rose-200 text-rose-700'
-                                  : 'bg-rose-950/40 border-rose-800/60 text-rose-300'
-                              }`}
-                              title={`Coretax Purchase Return Debit Note ${retId}`}
-                            >
-                              {retId}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td className={`py-3.5 px-4 font-mono ${isLight ? 'text-gray-800' : 'text-slate-200'}`}>
-                      {gr.deliveryNoteNumber}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono">
-                      <div className="flex flex-wrap items-center gap-1">
-                        {purchaseOrders.some((p) => p.id === gr.poId) ? (
-                          <button
-                            type="button"
-                            onClick={() => jumpToSubDoc('po', gr.poId)}
-                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer ${
-                              isLight
-                                ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
-                                : 'bg-sky-950/40 border-sky-800/60 text-sky-300 hover:bg-sky-900/60'
-                            }`}
-                            title={`Jump to PO ${gr.poId}`}
-                          >
-                            {gr.poId}
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </button>
-                        ) : (
-                          <span className="text-blue-600 dark:text-blue-400">{gr.poId}</span>
-                        )}
-                        {gr.sourcePrId && (
-                          <button
-                            type="button"
-                            onClick={() => jumpToSubDoc('pr', gr.sourcePrId!)}
-                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer ${
-                              isLight
-                                ? 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-                                : 'bg-slate-900/90 border-slate-700/80 text-slate-300 hover:bg-slate-800'
-                            }`}
-                            title={`Jump to PR ${gr.sourcePrId}`}
-                          >
-                            {gr.sourcePrId}
-                            <ExternalLink className="w-2.5 h-2.5" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className={`font-semibold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                        {gr.vendorName}
-                      </div>
-                      <div className={`text-[10px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                        {gr.storeName}
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                          gr.isPartial
-                            ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
-                            : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                    {(
+                      [
+                        ['ALL', tp.filterAll],
+                        ['partial', tp.filterPartialOnly],
+                        ['full', tp.filterFullOnly],
+                        ['cold', tp.filterColdVerified],
+                      ] as const
+                    ).map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => {
+                          setGrShipmentFilter(val);
+                          setIsGrFilterOpen(false);
+                        }}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                          grShipmentFilter === val
+                            ? 'bg-[#0F4C3A] text-white'
+                            : isLight
+                            ? 'text-slate-700 hover:bg-slate-100'
+                            : 'text-slate-200 hover:bg-slate-800'
                         }`}
                       >
-                        {gr.isPartial ? 'Partial Delivery' : 'Full Delivery'}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className={isLight ? 'text-gray-800' : 'text-slate-200'}>{gr.receivedBy}</div>
-                      <div className="text-[10px] text-blue-600 dark:text-blue-400 flex items-center gap-1">
-                        <Thermometer className="w-3 h-3" />
-                        {gr.items[0]?.tempCheckCelsius ? `${gr.items[0].tempCheckCelsius}°C Verified` : 'Temp OK'}
-                      </div>
-                    </td>
-                    <td className={`py-3.5 px-4 font-mono text-[11px] ${isLight ? 'text-gray-600' : 'text-slate-300'}`}>
-                      {gr.glEntryId || 'GLE-Posted'}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {canCreateVendorBill && grHasUnbilledQty ? (
-                          <button
-                            type="button"
-                            onClick={() => openVendorBillCreate(gr.poId, gr.id, [gr.id])}
-                            className="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 transition-colors cursor-pointer"
-                            title="Create Vendor Bill for this Goods Receipt"
-                          >
-                            Create Vendor Bill
-                          </button>
-                        ) : canViewVendorBill && activeBillsForGr.length > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => openVendorBillView(activeBillsForGr[0].id, gr.poId)}
-                            className={`px-2 py-1 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
-                              isLight
-                                ? 'bg-emerald-50 text-[#0F4C3A] border-emerald-200 hover:bg-emerald-100'
-                                : 'bg-emerald-950/40 text-emerald-300 border-emerald-800/60 hover:bg-emerald-900/60'
-                            }`}
-                            title={`View Vendor Bill #${activeBillsForGr[0].id}`}
-                          >
-                            View Bill (#{activeBillsForGr[0].id})
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                            Verified
-                          </span>
-                        )}
-                        {canIssuePurchaseReturn && gr.items.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => openPurchaseReturnModal(gr)}
-                            className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
-                              isLight
-                                ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                                : 'bg-rose-950/40 text-rose-300 border-rose-800/60 hover:bg-rose-900/60'
-                            }`}
-                            title="Issue Purchase Return & Coretax Debit Note (NRP)"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            <span>Return / Debit Note</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDispatchDoc({
-                              channel: 'email',
-                              docType: 'GR',
-                              docId: gr.id,
-                              docNumber: gr.id,
-                              docSummary: `PO Ref: ${gr.poId} | Vendor: ${gr.vendorName}\nDelivery Note: ${gr.deliveryNoteNumber} | Received By: ${gr.receivedBy}`,
-                              recipientName: gr.vendorName,
-                              recipientEmail: 'receiving-ack@vendor-partner.co.id',
-                            })
-                          }
-                          className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                            isLight ? 'border-gray-200 text-indigo-700 hover:bg-indigo-50' : 'border-slate-800/80 text-indigo-300 hover:bg-slate-800'
-                          }`}
-                          title="Email Goods Receipt"
-                        >
-                          <Mail className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDispatchDoc({
-                              channel: 'whatsapp',
-                              docType: 'GR',
-                              docId: gr.id,
-                              docNumber: gr.id,
-                              docSummary: `PO Ref: ${gr.poId} | Vendor: ${gr.vendorName}\nDelivery Note: ${gr.deliveryNoteNumber} | Received By: ${gr.receivedBy}`,
-                              recipientName: gr.vendorName,
-                              recipientPhone: '081288001122',
-                            })
-                          }
-                          className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                            isLight ? 'border-gray-200 text-emerald-700 hover:bg-emerald-50' : 'border-slate-800/80 text-emerald-400 hover:bg-slate-800'
-                          }`}
-                          title="Send Goods Receipt via WhatsApp"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <div
+                className={`inline-flex items-center rounded-lg border p-0.5 ${
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setGrDensity('compact')}
+                  title={tp.densityCompact}
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${
+                    grDensity === 'compact' ? 'bg-[#0F4C3A] text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  <AlignJustify className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGrDensity('comfortable')}
+                  title={tp.densityComfortable}
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${
+                    grDensity === 'comfortable' ? 'bg-[#0F4C3A] text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  <Rows3 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1 text-xs font-mono text-slate-600 dark:text-slate-400">
+                <span>
+                  {filteredGRs.length === 0
+                    ? '0'
+                    : `${(safeGrPage - 1) * GR_PAGE_SIZE + 1}–${Math.min(safeGrPage * GR_PAGE_SIZE, filteredGRs.length)}`}{' '}
+                  / {filteredGRs.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeGrPage <= 1}
+                  onClick={() => setGrPage((p) => Math.max(1, p - 1))}
+                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={safeGrPage >= grTotalPages}
+                  onClick={() => setGrPage((p) => Math.min(grTotalPages, p + 1))}
+                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Zero-Horizontal-Scroll Goods Receipts Table */}
+          <div
+            className={`rounded-xl border overflow-hidden ${
+              isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+            }`}
+          >
+            <table className="w-full table-fixed text-left text-xs border-collapse" data-testid="proc-gr-table">
+              <thead>
+                <tr
+                  className={`border-b text-[11px] uppercase font-semibold tracking-wider ${
+                    isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                  }`}
+                >
+                  <th className="py-2.5 px-3 w-[13%]">{tp.colGrNumber}</th>
+                  <th className="py-2.5 px-2.5 w-[13%]">{tp.colSuratJalan}</th>
+                  <th className="py-2.5 px-2.5 w-[11%]">{tp.colPoRef}</th>
+                  <th className={`py-2.5 px-2.5 ${isWarehouseRole ? 'w-[19%]' : 'w-[16%]'}`}>{tp.colVendorBranch}</th>
+                  <th className="py-2.5 px-2.5 w-[10%]">{tp.colShipmentType}</th>
+                  <th className="py-2.5 px-2.5 w-[13%]">{tp.colOfficerTemp}</th>
+                  {isWarehouseRole ? (
+                    <>
+                      <th className="py-2.5 px-2.5 w-[10%]">{tp.colStatus}</th>
+                      <th className="py-2.5 px-3 text-right w-[11%]">{tp.colActions}</th>
+                    </>
+                  ) : (
+                    <>
+                      <th className="py-2.5 px-2.5 w-[11%]">{tp.colGlVoucher}</th>
+                      <th className="py-2.5 px-3 text-right w-[13%]">{tp.colApActions}</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+                {paginatedGRs.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+                      {tp.emptyGr}
                     </td>
                   </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  paginatedGRs.map((gr) => {
+                    const activeBillsForGr = !isWarehouseRole
+                      ? vendorBills.filter(
+                          (b) =>
+                            b.status !== 'VOID' &&
+                            b.poId === gr.poId &&
+                            (b.goodsReceiptId === gr.id || (b.linkedGrIds || []).includes(gr.id))
+                        )
+                      : [];
+                    const grTotalReceived = gr.items.reduce((s, it) => s + it.quantityReceived, 0);
+                    const activeBillsForPo = !isWarehouseRole
+                      ? vendorBills.filter((b) => b.status !== 'VOID' && b.poId === gr.poId)
+                      : [];
+                    const poGrs = goodsReceipts.filter((g) => g.poId === gr.poId);
+                    const poReceivedQty = poGrs.reduce(
+                      (s, g) => s + g.items.reduce((isum, it) => isum + it.quantityReceived, 0),
+                      0
+                    );
+                    const poBilledQty = activeBillsForPo.reduce(
+                      (s, b) => s + b.items.reduce((isum, it) => isum + (it.billedQuantity || 0), 0),
+                      0
+                    );
+                    const grHasUnbilledQty =
+                      !isWarehouseRole && activeBillsForGr.length === 0 && grTotalReceived > 0 && poReceivedQty > poBilledQty;
+                    const isRowHighlighted = highlightedDocId === gr.id;
+                    const rowPad = grDensity === 'compact' ? 'py-2' : 'py-3';
+                    const edgeColor = gr.isPartial ? 'border-l-amber-500' : 'border-l-emerald-500';
+
+                    return (
+                      <tr
+                        key={gr.id}
+                        data-doc-id={gr.id}
+                        onClick={() => setInspectedGr(gr)}
+                        className={`border-l-[3px] ${edgeColor} cursor-pointer transition-colors ${
+                          isRowHighlighted
+                            ? isLight
+                              ? 'bg-emerald-50/90 ring-1 ring-inset ring-emerald-500/60'
+                              : 'bg-emerald-950/35 ring-1 ring-inset ring-emerald-500/60'
+                            : isLight
+                            ? 'hover:bg-slate-50/90'
+                            : 'hover:bg-slate-900/60'
+                        }`}
+                      >
+                        {/* GR Number */}
+                        <td className={`${rowPad} px-3 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 align-middle overflow-hidden`}>
+                          <div className="truncate">{gr.id}</div>
+                          {!isWarehouseRole && canViewVendorBill && activeBillsForGr.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-0.5" onClick={(e) => e.stopPropagation()}>
+                              {activeBillsForGr.map((bill) => (
+                                <button
+                                  key={bill.id}
+                                  type="button"
+                                  onClick={() => openVendorBillView(bill.id, gr.poId)}
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded border text-[10px] font-semibold cursor-pointer ${
+                                    isLight
+                                      ? 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                                      : 'bg-indigo-950/40 border-indigo-800/60 text-indigo-300 hover:bg-indigo-900/60'
+                                  }`}
+                                >
+                                  <span className="truncate max-w-[72px]">{bill.id}</span>
+                                  <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Surat Jalan */}
+                        <td className={`${rowPad} px-2.5 font-mono text-slate-800 dark:text-slate-200 align-middle truncate`}>
+                          {gr.deliveryNoteNumber}
+                        </td>
+
+                        {/* PO Ref */}
+                        <td
+                          className={`${rowPad} px-2.5 font-mono align-middle overflow-hidden`}
+                          onClick={(e) => {
+                            if (!isWarehouseRole) e.stopPropagation();
+                          }}
+                        >
+                          {!isWarehouseRole && purchaseOrders.some((p) => p.id === gr.poId) ? (
+                            <button
+                              type="button"
+                              onClick={() => jumpToSubDoc('po', gr.poId)}
+                              className={`inline-flex items-center gap-0.5 max-w-full truncate px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer ${
+                                isLight
+                                  ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
+                                  : 'bg-sky-950/40 border-sky-800/60 text-sky-300 hover:bg-sky-900/60'
+                              }`}
+                            >
+                              <span className="truncate">{gr.poId}</span>
+                              <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                            </button>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 truncate block">
+                              {gr.poId}
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Vendor & Store */}
+                        <td className={`${rowPad} px-2.5 align-middle overflow-hidden`}>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 truncate" title={gr.vendorName}>
+                            {gr.vendorName}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            {gr.storeName}
+                          </div>
+                        </td>
+
+                        {/* Shipment Type */}
+                        <td className={`${rowPad} px-2.5 align-middle`}>
+                          <span
+                            className={`inline-flex whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              gr.isPartial
+                                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                            }`}
+                          >
+                            {gr.isPartial ? tp.shipmentPartial : tp.shipmentFull}
+                          </span>
+                        </td>
+
+                        {/* Officer & Temp */}
+                        <td className={`${rowPad} px-2.5 align-middle overflow-hidden`}>
+                          <div className="text-slate-800 dark:text-slate-200 truncate">{gr.receivedBy}</div>
+                          <div className="text-[10px] text-sky-600 dark:text-sky-400 flex items-center gap-1 truncate">
+                            <Thermometer className="w-3 h-3 shrink-0" />
+                            <span className="truncate">
+                              {gr.items[0]?.tempCheckCelsius
+                                ? `${gr.items[0].tempCheckCelsius}°C ${tp.tempVerifiedSuffix}`
+                                : tp.tempOk}
+                            </span>
+                          </div>
+                        </td>
+
+                        {/* Role-Split Tail Columns */}
+                        {isWarehouseRole ? (
+                          <>
+                            <td className={`${rowPad} px-2.5 align-middle`}>
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+                                <CheckCircle2 className="w-3 h-3" />
+                                {tp.statusVerified}
+                              </span>
+                            </td>
+                            <td
+                              className={`${rowPad} px-3 align-middle text-right`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setInspectedGr(gr)}
+                                  title={tp.actionVerifyPhysical}
+                                  className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                    isLight
+                                      ? 'border-emerald-200 text-[#0F4C3A] hover:bg-emerald-50'
+                                      : 'border-emerald-800/60 text-emerald-300 hover:bg-emerald-950/40'
+                                  }`}
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePrintGrSlip(gr)}
+                                  title={tp.actionPrintGr}
+                                  className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                    isLight
+                                      ? 'border-slate-200 text-slate-700 hover:bg-slate-100'
+                                      : 'border-slate-800 text-slate-300 hover:bg-slate-800'
+                                  }`}
+                                >
+                                  <Printer className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className={`${rowPad} px-2.5 font-mono text-[11px] text-slate-600 dark:text-slate-300 align-middle truncate`}>
+                              {gr.glEntryId || 'GLE-Posted'}
+                            </td>
+                            <td
+                              className={`${rowPad} px-3 align-middle text-right`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="inline-flex items-center justify-end gap-1 flex-wrap">
+                                {canCreateVendorBill && grHasUnbilledQty ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openVendorBillCreate(gr.poId, gr.id, [gr.id])}
+                                    className="px-2 py-1 text-[10px] font-semibold rounded-md bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60 hover:bg-indigo-100 cursor-pointer whitespace-nowrap"
+                                  >
+                                    {tp.actionCreateBill}
+                                  </button>
+                                ) : canViewVendorBill && activeBillsForGr.length > 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openVendorBillView(activeBillsForGr[0].id, gr.poId)}
+                                    className={`px-2 py-1 text-[10px] font-semibold rounded-md border cursor-pointer whitespace-nowrap ${
+                                      isLight
+                                        ? 'bg-emerald-50 text-[#0F4C3A] border-emerald-200 hover:bg-emerald-100'
+                                        : 'bg-emerald-950/40 text-emerald-300 border-emerald-800/60 hover:bg-emerald-900/60'
+                                    }`}
+                                  >
+                                    {tp.actionViewBill}
+                                  </button>
+                                ) : (
+                                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                                    {tp.statusVerified}
+                                  </span>
+                                )}
+
+                                {canIssuePurchaseReturn && gr.items.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openPurchaseReturnModal(gr)}
+                                    title={tp.actionReturnDebit}
+                                    className={`p-1 rounded-md border transition-colors cursor-pointer ${
+                                      isLight
+                                        ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                        : 'bg-rose-950/40 text-rose-300 border-rose-800/60 hover:bg-rose-900/60'
+                                    }`}
+                                  >
+                                    <RotateCcw className="w-3 h-3" />
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDispatchDoc({
+                                      channel: 'email',
+                                      docType: 'GR',
+                                      docId: gr.id,
+                                      docNumber: gr.id,
+                                      docSummary: `PO Ref: ${gr.poId} | Vendor: ${gr.vendorName}\nDelivery Note: ${gr.deliveryNoteNumber} | Received By: ${gr.receivedBy}`,
+                                      recipientName: gr.vendorName,
+                                      recipientEmail: 'receiving-ack@vendor-partner.co.id',
+                                    })
+                                  }
+                                  className={`p-1 rounded-md border transition-colors cursor-pointer ${
+                                    isLight ? 'border-slate-200 text-indigo-700 hover:bg-indigo-50' : 'border-slate-800 text-indigo-300 hover:bg-slate-800'
+                                  }`}
+                                  title="Email GR"
+                                >
+                                  <Mail className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDispatchDoc({
+                                      channel: 'whatsapp',
+                                      docType: 'GR',
+                                      docId: gr.id,
+                                      docNumber: gr.id,
+                                      docSummary: `PO Ref: ${gr.poId} | Vendor: ${gr.vendorName}\nDelivery Note: ${gr.deliveryNoteNumber} | Received By: ${gr.receivedBy}`,
+                                      recipientName: gr.vendorName,
+                                      recipientPhone: '081288001122',
+                                    })
+                                  }
+                                  className={`p-1 rounded-md border transition-colors cursor-pointer ${
+                                    isLight ? 'border-slate-200 text-emerald-700 hover:bg-emerald-50' : 'border-slate-800 text-emerald-400 hover:bg-slate-800'
+                                  }`}
+                                  title="WhatsApp GR"
+                                >
+                                  <MessageCircle className="w-3 h-3" />
+                                </button>
+                              </div>
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>
       )}
 
-      {/* SECTION 4: VENDOR BILLS (3-Way Match AP) */}
+      {/* SECTION 4: VENDOR BILLS (3-Way Match AP) — Strictly Non-Warehouse */}
       {activeTab === 'vendor_bills' && !isWarehouseRole && (
         <VendorBillModule
           theme={theme}
@@ -2803,8 +3214,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         />
       )}
 
-      {/* SECTION 5: AUTOMATED VENDOR SCORECARD & SRM INTELLIGENCE */}
-      {activeTab === 'vendor_scorecard' && (
+      {/* SECTION 5: AUTOMATED VENDOR SCORECARD & SRM INTELLIGENCE — Strictly Non-Warehouse */}
+      {activeTab === 'vendor_scorecard' && !isWarehouseRole && (
         <VendorScorecardTab
           theme={theme}
           data={scorecardData}
@@ -3508,8 +3919,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               })}
             </div>
 
-            {/* Advanced Landed Cost & Import Allocation (Updates FEFO Batch HPP / Cost Basis Only) */}
-            {receiveMode === 'standard' && (() => {
+            {/* Advanced Landed Cost & Import Allocation — Strictly Hidden for WAREHOUSE */}
+            {!isWarehouseRole && receiveMode === 'standard' && (() => {
               const totalLandedExtras =
                 Math.max(0, Number(grFreightCost) || 0) +
                 Math.max(0, Number(grInsuranceCost) || 0) +
@@ -4482,6 +4893,197 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           />
         </Suspense>
       )}
+      {/* MODAL: OPERATIONAL OPEN-PO PICKER FOR WAREHOUSE (+ Catat GR, ZERO PRICES) */}
+      {isPoPickerOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+            <div
+              data-testid="wh-open-po-picker-modal"
+              className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden ${
+                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+              }`}
+            >
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold">{tp.selectPoModalTitle}</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{tp.selectPoModalSubtitle}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPoPickerOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4 text-slate-400" />
+                </button>
+              </div>
+              <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                {openDeliverablePOs.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                    {tp.emptyOpenPo}
+                  </div>
+                ) : (
+                  openDeliverablePOs.map((po) => {
+                    const remainingUnits = po.items.reduce(
+                      (s, it) => s + Math.max(0, it.remainingBackorder ?? (it.orderedQuantity - (it.receivedQuantity || 0))),
+                      0
+                    );
+                    return (
+                      <div
+                        key={po.id}
+                        className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-900/50"
+                      >
+                        <div className="min-w-0 text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{po.id}</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                              {formatNumber(remainingUnits)} {tp.itemsRemainingLabel}
+                            </span>
+                          </div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 truncate mt-0.5">
+                            {po.supplierName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {po.storeName} · {po.items.length} SKU
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPoPickerOpen(false);
+                            openReceivingModal(po);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold cursor-pointer shrink-0"
+                        >
+                          <Truck className="w-3.5 h-3.5" />
+                          <span>{tp.selectPoReceiveBtn}</span>
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* SLIDE-OVER INSPECTOR: GOODS RECEIPT DETAIL DRAWER */}
+      {inspectedGr &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex justify-end bg-black/45 backdrop-blur-[1px]">
+            <div className="flex-1" onClick={() => setInspectedGr(null)} />
+            <div
+              data-testid="proc-gr-inspector"
+              className={`w-full max-w-md h-full flex flex-col border-l shadow-2xl ${
+                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+              }`}
+            >
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
+                    {tp.inspectorTitle} · {inspectedGr.id}
+                  </div>
+                  <h3 className="text-sm font-bold truncate mt-0.5">{inspectedGr.vendorName}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedGr(null)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4 text-slate-400" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+                <div className={`p-3.5 rounded-xl border space-y-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {tp.inspectorDeliverySection}
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{tp.colSuratJalan}</span>
+                    <span className="font-mono font-bold">{inspectedGr.deliveryNoteNumber}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{tp.colPoRef}</span>
+                    <span className="font-mono font-semibold">{inspectedGr.poId}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{tp.colVendorBranch}</span>
+                    <span className="font-semibold text-right">{inspectedGr.storeName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{tp.colOfficerTemp}</span>
+                    <span className="font-medium">{inspectedGr.receivedBy}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{dict.common.date}</span>
+                    <span className="font-mono">{new Date(inspectedGr.receivedAt).toLocaleString(dateLocale)}</span>
+                  </div>
+                </div>
+
+                {/* Received Items (Zero prices for WAREHOUSE) */}
+                <div className="space-y-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {tp.inspectorItemsSection} ({inspectedGr.items.length})
+                  </div>
+                  <div className="space-y-1.5">
+                    {inspectedGr.items.map((item, idx) => (
+                      <div
+                        key={`${item.sku}-${idx}`}
+                        className={`p-3 rounded-xl border space-y-1 ${isLight ? 'bg-white border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {item.productName}
+                          </span>
+                          <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 whitespace-nowrap">
+                            +{formatNumber(item.quantityReceived)} {dict.common.units}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                          <span>{item.sku}{item.batchNumber ? ` · ${item.batchNumber}` : ''}</span>
+                          {typeof item.tempCheckCelsius === 'number' && (
+                            <span className="inline-flex items-center gap-0.5 text-sky-600 dark:text-sky-400">
+                              <Thermometer className="w-3 h-3" />
+                              {item.tempCheckCelsius}°C
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Accounting Reference — Strictly Hidden for WAREHOUSE */}
+                {!isWarehouseRole && (
+                  <div className={`p-3.5 rounded-xl border space-y-1.5 ${isLight ? 'bg-emerald-50/40 border-emerald-200' : 'bg-emerald-950/20 border-emerald-800/50'}`}>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
+                      {tp.inspectorAccountingSection}
+                    </div>
+                    <div className="flex justify-between font-mono">
+                      <span className="text-slate-500">{tp.colGlVoucher}</span>
+                      <span className="font-bold">{inspectedGr.glEntryId || 'GLE-Posted'}</span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="pt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePrintGrSlip(inspectedGr)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] text-white font-semibold cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{tp.actionPrintGr}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

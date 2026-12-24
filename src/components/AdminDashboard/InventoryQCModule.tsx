@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   QCInspectionRecord,
@@ -9,7 +9,7 @@ import type {
   PutawaySuggestionResponse,
   StaffShiftSession,
 } from '../../types/index.ts';
-import { apiClient } from '../../services/apiClient';
+import { apiClient, isAbortError } from '../../services/apiClient';
 import { normalizeEnterpriseRole } from '../../utils/rbac';
 import { getBpjphExpiryInfo } from '../../utils/indonesianCompliance';
 import {
@@ -71,19 +71,31 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
   // Internal QC records if not provided by parent
   const [internalQcRecords, setInternalQcRecords] = useState<QCInspectionRecord[]>(qcRecords || []);
 
-  const loadQcData = async () => {
+  const isMountedRef = useRef<boolean>(true);
+  React.useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const loadQcData = async (signal?: AbortSignal) => {
     try {
       if (!qcRecords) {
-        const records = await apiClient.getQCInspections(selectedStore);
+        const records = await apiClient.getQCInspections(selectedStore, undefined, signal);
+        if (signal?.aborted || !isMountedRef.current) return;
         setInternalQcRecords(records);
       }
     } catch (err) {
-      console.error('Failed to load QC inspections:', err);
+      if (signal?.aborted || isAbortError(err) || !isMountedRef.current) return;
+      console.warn('Transient QC inspections fetch error:', err);
     }
   };
 
   React.useEffect(() => {
-    loadQcData();
+    const controller = new AbortController();
+    loadQcData(controller.signal);
+    return () => controller.abort();
   }, [selectedStore]);
 
   React.useEffect(() => {

@@ -12688,16 +12688,28 @@ async function startServer() {
       byStore[r.storeName] = (byStore[r.storeName] || 0) + realized;
     });
 
+    const hideFinancial = shouldHideFinancialCostForRequest(req);
+    const projectedRecords = hideFinancial
+      ? records.map((r) => ({
+          ...r,
+          unitCost: 0,
+          totalShrinkageCost: 0,
+          realizedLossIDR: undefined,
+          estimatedLossIDR: undefined,
+          costMasked: true,
+        }))
+      : records;
+
     res.json({
-      records,
+      records: projectedRecords,
       metrics: {
-        totalShrinkageCost,
+        totalShrinkageCost: hideFinancial ? 0 : totalShrinkageCost,
         count: records.length,
         pendingApprovalCount,
-        pendingApprovalValueIDR,
+        pendingApprovalValueIDR: hideFinancial ? 0 : pendingApprovalValueIDR,
         approvedCount,
-        byReason,
-        byStore,
+        byReason: hideFinancial ? {} : byReason,
+        byStore: hideFinancial ? {} : byStore,
       },
     });
   });
@@ -15525,8 +15537,30 @@ async function startServer() {
     res.json({ success: true, purchaseRequest: pr, purchaseOrder: newPO, syncedApprovalIds });
   });
 
-  app.get(['/api/admin/procurement/orders', '/api/admin/procurement/purchase-orders'], (_req: Request, res: Response) => {
-    res.json(purchaseOrders);
+  app.get(['/api/admin/procurement/orders', '/api/admin/procurement/purchase-orders'], (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    let list = [...purchaseOrders];
+    if (scope.isBranchScoped && scope.storeId) {
+      list = list.filter((po) => po.storeId === scope.storeId);
+    }
+    const hideFinancial = shouldHideFinancialCostForRequest(req);
+    if (hideFinancial) {
+      return res.json(
+        list.map((po) => ({
+          ...po,
+          totalCost: 0,
+          subtotalCost: 0,
+          taxAmount: 0,
+          costMasked: true,
+          items: (po.items || []).map((it) => ({
+            ...it,
+            unitCost: 0,
+            subtotal: 0,
+          })),
+        }))
+      );
+    }
+    res.json(list);
   });
 
   const handleApprovePurchaseOrder = (req: Request, res: Response) => {
@@ -15727,8 +15761,32 @@ async function startServer() {
     res.json({ success: true, purchaseOrder: po });
   });
 
-  app.get('/api/admin/procurement/gr', (_req: Request, res: Response) => {
-    res.json(goodsReceipts);
+  app.get('/api/admin/procurement/gr', (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    let list = [...goodsReceipts];
+    if (scope.isBranchScoped && scope.storeId) {
+      list = list.filter((gr) => gr.storeId === scope.storeId);
+    }
+    const hideFinancial = shouldHideFinancialCostForRequest(req);
+    if (hideFinancial) {
+      return res.json(
+        list.map((gr) => ({
+          ...gr,
+          glEntryId: undefined,
+          linkedVendorBillId: undefined,
+          linkedVendorBillIds: [],
+          landedCostAllocation: undefined,
+          totalLandedCostIDR: 0,
+          unloadingLaborFeeIDR: 0,
+          costMasked: true,
+          items: (gr.items || []).map((it: any) => ({
+            ...it,
+            unitCost: 0,
+          })),
+        }))
+      );
+    }
+    res.json(list);
   });
 
   // GOODS RECEIPT WITH PARTIAL SHIPMENT FULFILLMENT + ADVANCED LANDED COST INJECTION
@@ -27903,10 +27961,20 @@ async function startServer() {
   // 19. RETURN-TO-VENDOR (RTV) & VENDOR CREDIT NOTES
   // =============================================================
   app.get('/api/admin/vendor-credit-notes', (req: Request, res: Response) => {
+    const effectiveRole = getEffectiveRequestRole(req);
+    if (effectiveRole === 'warehouse' || shouldHideFinancialCostForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Data Nota Kredit Pemasok (RTV) hanya untuk Finance, Purchasing, Kepala Cabang, atau Owner.',
+      });
+    }
     const { storeId } = req.query as { storeId?: string };
+    const scope = resolveRequestBranchScope(req);
+    const effectiveStoreId = scope.isBranchScoped ? scope.storeId : storeId;
     let filtered = [...vendorCreditNotesList];
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
-      filtered = filtered.filter((v) => v.storeId === storeId);
+    if (effectiveStoreId && effectiveStoreId !== 'ALL' && effectiveStoreId !== 'CONSOLIDATED') {
+      filtered = filtered.filter((v) => v.storeId === effectiveStoreId);
     }
     res.json(filtered);
   });
@@ -36184,6 +36252,14 @@ async function startServer() {
   // SUPPLIER SCORECARD (SRM), DIRECT PO & AUDIT TRAIL EXPLORER
   // =============================================================
   app.get('/api/admin/procurement/vendor-scorecard', (req: Request, res: Response) => {
+    const effectiveRole = getEffectiveRequestRole(req);
+    if (effectiveRole === 'warehouse' || shouldHideFinancialCostForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Vendor Scorecard (SRM) tidak tersedia untuk peran Staf Gudang.',
+      });
+    }
     const gradeFilter = String(req.query?.grade || 'ALL').toUpperCase();
     const q = String(req.query?.q || '').trim().toLowerCase();
     const payload = computeVendorScorecards();

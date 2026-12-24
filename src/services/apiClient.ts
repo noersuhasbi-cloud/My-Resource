@@ -177,7 +177,40 @@ import type {
 import type { PromotionEvaluationResult } from '../utils/promotionEngine.ts';
 import { MOCK_VENDOR_CREDIT_NOTES, DEFAULT_MARKDOWN_CONFIG } from '../utils/groceryEngine.ts';
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export function isAbortError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const name = (err as { name?: unknown }).name;
+  return name === 'AbortError';
+}
+
+function isRetryableNetworkError(err: unknown): boolean {
+  if (isAbortError(err)) return false;
+  if (err instanceof TypeError) return true;
+  const name = typeof err === 'object' && err !== null ? String((err as { name?: unknown }).name || '') : '';
+  if (name === 'TypeError') return true;
+  const message =
+    typeof err === 'object' && err !== null && 'message' in err
+      ? String((err as { message?: unknown }).message || '')
+      : String(err || '');
+  return /failed to fetch|networkerror|load failed|fetch failed|econnreset|network request failed/i.test(message);
+}
+
+const sleep = (ms: number, signal?: AbortSignal | null) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('The operation was aborted.', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('The operation was aborted.', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 
 let activeOperatorContext: {
   userRole: string;
@@ -283,6 +316,9 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
   };
 
   for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+    if (finalInit.signal?.aborted) {
+      throw new DOMException('The operation was aborted.', 'AbortError');
+    }
     try {
       const res = await fetch(input, finalInit);
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
@@ -296,7 +332,7 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
         const isAuthDenyStatus = res.status === 401 || res.status === 403;
 
         if ((isGatewayRetryable || (looksLikeHtml && !isAuthDenyStatus)) && attempt < retryDelays.length) {
-          await sleep(retryDelays[attempt]);
+          await sleep(retryDelays[attempt], finalInit.signal);
           continue;
         }
 
@@ -312,7 +348,7 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
           );
         }
       } else if (isGatewayRetryable && attempt < retryDelays.length) {
-        await sleep(retryDelays[attempt]);
+        await sleep(retryDelays[attempt], finalInit.signal);
         continue;
       }
 
@@ -349,8 +385,11 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
       return res;
     } catch (err) {
       lastError = err;
-      if (attempt < retryDelays.length && err instanceof TypeError) {
-        await sleep(retryDelays[attempt]);
+      if (finalInit.signal?.aborted || isAbortError(err)) {
+        throw err;
+      }
+      if (attempt < retryDelays.length && isRetryableNetworkError(err)) {
+        await sleep(retryDelays[attempt], finalInit.signal);
         continue;
       }
       throw err;
@@ -981,13 +1020,18 @@ export const apiClient = {
   // -------------------------------------------------------------
   // FEFO (First Expired, First Out) Batch APIs
   // -------------------------------------------------------------
-  async getInventoryBatches(storeId?: string, sku?: string, status?: string): Promise<InventoryBatch[]> {
+  async getInventoryBatches(
+    storeId?: string,
+    sku?: string,
+    status?: string,
+    signal?: AbortSignal
+  ): Promise<InventoryBatch[]> {
     const params = new URLSearchParams();
     if (storeId && storeId !== 'ALL') params.append('storeId', storeId);
     if (sku) params.append('sku', sku);
     if (status && status !== 'ALL') params.append('status', status);
     const query = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetchApi(`/api/admin/inventory/batches${query}`);
+    const res = await fetchApi(`/api/admin/inventory/batches${query}`, signal ? { signal } : undefined);
     return parseJsonOrThrow<InventoryBatch[]>(res, 'Failed to load inventory batches');
   },
 
@@ -1007,7 +1051,7 @@ export const apiClient = {
   // -------------------------------------------------------------
   // Scrap & Waste Management (Shrinkage Accounting) APIs
   // -------------------------------------------------------------
-  async getWasteRecords(storeId?: string): Promise<{
+  async getWasteRecords(storeId?: string, signal?: AbortSignal): Promise<{
     records: WasteRecord[];
     metrics: {
       totalShrinkageCost: number;
@@ -1022,7 +1066,7 @@ export const apiClient = {
     const url = storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED'
       ? `/api/admin/waste?storeId=${encodeURIComponent(storeId)}`
       : '/api/admin/waste';
-    const res = await fetchApi(url);
+    const res = await fetchApi(url, signal ? { signal } : undefined);
     return parseJsonOrThrow(res, 'Failed to load waste records');
   },
 
@@ -2081,11 +2125,16 @@ export const apiClient = {
   // -------------------------------------------------------------
   // INVENTORY QUALITY CONTROL (QC) APIS
   // -------------------------------------------------------------
-  async getQCInspections(storeId?: string, disposition?: string): Promise<QCInspectionRecord[]> {
+  async getQCInspections(
+    storeId?: string,
+    disposition?: string,
+    signal?: AbortSignal
+  ): Promise<QCInspectionRecord[]> {
     const params = new URLSearchParams();
     if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
     if (disposition && disposition !== 'ALL') params.append('disposition', disposition);
-    const res = await fetchApi(`/api/admin/qc/inspections?${params.toString()}`);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetchApi(`/api/admin/qc/inspections${query}`, signal ? { signal } : undefined);
     return parseArrayOrEmpty<QCInspectionRecord>(res);
   },
 

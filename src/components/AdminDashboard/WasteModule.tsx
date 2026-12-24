@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { InfoTooltip } from '../InfoTooltip';
 import type {
@@ -16,35 +16,30 @@ import type {
   StandardWasteReasonCode,
   WasteApprovalStatusCode,
 } from '../../types/index.ts';
-import { apiClient } from '../../services/apiClient';
-import { formatIDR } from '../../utils/formatters';
+import { apiClient, isAbortError } from '../../services/apiClient';
 import { generateRmaNumber } from '../../utils/groceryEngine.ts';
 import { usePrint } from '../../context/PrintContext';
 import { useTranslation } from '../../i18n/I18nContext';
-import { normalizeEnterpriseRole, isOwnerRoleCode } from '../../utils/rbac';
+import {
+  normalizeEnterpriseRole,
+  isOwnerRoleCode,
+  canSessionViewValuation,
+} from '../../utils/rbac';
 import {
   Trash2,
-  AlertOctagon,
   TrendingDown,
   Plus,
   RefreshCw,
   Search,
   FileText,
-  DollarSign,
-  ShieldAlert,
-  Leaf,
   CheckCircle2,
-  Building2,
   X,
   FileCheck2,
   Scale,
-  Sliders,
   Droplets,
   ShieldCheck,
   AlertTriangle,
-  Info,
   Printer,
-  FileDown,
   PackageCheck,
   RotateCcw,
   Truck,
@@ -53,6 +48,12 @@ import {
   Check,
   XCircle,
   Eye,
+  Filter,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  AlignJustify,
+  Rows3,
 } from 'lucide-react';
 
 const STANDARD_WASTE_REASONS: StandardWasteReasonCode[] = [
@@ -106,24 +107,35 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
   onShowToast,
 }) => {
   const { triggerPrint } = usePrint();
-  const { dict, formatRp } = useTranslation();
+  const { language, dict, formatRp, formatNumber } = useTranslation();
   const tw = dict.waste;
+  const dateLocale = language === 'id' ? 'id-ID' : 'en-US';
 
   const normalizedRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
+  const isWarehouseRole = normalizedRole === 'warehouse';
+  const canViewFinancialLoss = !isWarehouseRole && canSessionViewValuation(activeStaffSession);
   const canApproveWaste =
-    isOwnerRoleCode(activeStaffSession?.roleCode) ||
-    normalizedRole === 'super_admin' ||
-    normalizedRole === 'store_manager' ||
-    activeStaffSession?.roleCode === 'STORE_MANAGER';
+    !isWarehouseRole &&
+    (isOwnerRoleCode(activeStaffSession?.roleCode) ||
+      normalizedRole === 'super_admin' ||
+      normalizedRole === 'store_manager' ||
+      activeStaffSession?.roleCode === 'STORE_MANAGER');
 
-  // Navigation View: Standard Scrap vs Pending Approval Queue vs RTV Claims vs Natural Moisture Loss
+  // Navigation View: Standard Scrap vs Pending Approval Queue vs RTV Claims (non-warehouse) vs Natural Moisture Loss
   const [activeView, setActiveView] = useState<'spoilage' | 'pending_approval' | 'rtv' | 'natural_shrinkage'>('spoilage');
+
+  useEffect(() => {
+    if (isWarehouseRole && activeView === 'rtv') {
+      setActiveView('spoilage');
+    }
+  }, [isWarehouseRole, activeView]);
 
   // Existing Spoilage Records State
   const [wasteRecords, setWasteRecords] = useState<WasteRecord[]>([]);
   const [vendorCreditNotes, setVendorCreditNotes] = useState<VendorCreditNote[]>([]);
   const [selectedRmaForDetail, setSelectedRmaForDetail] = useState<VendorCreditNote | null>(null);
   const [previewPhotoRecord, setPreviewPhotoRecord] = useState<WasteRecord | null>(null);
+  const [inspectedRecord, setInspectedRecord] = useState<WasteRecord | null>(null);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<{
     totalShrinkageCost: number;
@@ -142,7 +154,12 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [reasonFilter, setReasonFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
+  const [density, setDensity] = useState<'compact' | 'comfortable'>('compact');
+  const [page, setPage] = useState<number>(1);
+  const filterPopoverRef = useRef<HTMLDivElement>(null);
 
   // Spoilage & 3-Way Disposition Modal State
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
@@ -184,31 +201,68 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
   const isLight = theme === 'light';
 
-  const loadWasteData = async () => {
+  const isMountedRef = useRef<boolean>(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (filterPopoverRef.current && !filterPopoverRef.current.contains(e.target as Node)) {
+        setIsFilterOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFilterOpen(false);
+        setInspectedRecord(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, []);
+
+  const loadWasteData = async (signal?: AbortSignal) => {
     setIsLoading(true);
     try {
+      const scope = selectedStore === 'CONSOLIDATED' ? 'ALL' : selectedStore;
       const [wasteRes, tolRes, natRes, rtvRes] = await Promise.all([
-        apiClient.getWasteRecords(selectedStore === 'CONSOLIDATED' ? 'ALL' : selectedStore),
+        apiClient.getWasteRecords(scope, signal),
         apiClient.getWeightTolerances().catch(() => weightTolerances),
         apiClient.getNaturalShrinkageAdjustments(selectedStore === 'CONSOLIDATED' ? undefined : selectedStore).catch(() => []),
-        apiClient.getVendorCreditNotes(selectedStore === 'CONSOLIDATED' ? 'ALL' : selectedStore).catch(() => []),
+        isWarehouseRole
+          ? Promise.resolve<VendorCreditNote[]>([])
+          : apiClient.getVendorCreditNotes(scope).catch(() => []),
       ]);
+      if (signal?.aborted || !isMountedRef.current) return;
       setWasteRecords(wasteRes.records);
       setMetrics(wasteRes.metrics);
       setTolerances(tolRes.length > 0 ? tolRes : weightTolerances);
       setNaturalAdjustments(natRes);
       setVendorCreditNotes(rtvRes);
     } catch (e) {
-      console.error('Failed to load waste records:', e);
-      onShowToast('Error', 'Failed to retrieve waste logs');
+      if (signal?.aborted || isAbortError(e) || !isMountedRef.current) return;
+      console.warn('Transient waste records fetch error:', e);
+      onShowToast(dict.common.error, language === 'id' ? 'Gagal memuat catatan susut' : 'Failed to retrieve waste logs');
     } finally {
-      setIsLoading(false);
+      if (!signal?.aborted && isMountedRef.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    loadWasteData();
-  }, [selectedStore]);
+    const controller = new AbortController();
+    loadWasteData(controller.signal);
+    return () => controller.abort();
+  }, [selectedStore, isWarehouseRole]);
 
   useEffect(() => {
     if (selectedStore && selectedStore !== 'CONSOLIDATED' && selectedStore !== 'ALL') {
@@ -476,17 +530,41 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
     const st = resolveApprovalStatus(r);
     return st === 'APPROVED' || st === 'AUTO_APPROVED';
   });
+  const needsPhotoAuditCount = wasteRecords.filter((r) => !r.evidencePhotoUrl).length;
 
-  const filteredRecords = wasteRecords.filter((r) => {
-    const code = resolveCanonicalReasonCode(r);
-    const matchesReason = reasonFilter === 'ALL' || code === reasonFilter;
-    const matchesSearch =
-      r.productName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      r.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      r.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      r.reportedBy.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesReason && matchesSearch;
-  });
+  const filteredRecords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return wasteRecords.filter((r) => {
+      const code = resolveCanonicalReasonCode(r);
+      const st = resolveApprovalStatus(r);
+      const matchesReason = reasonFilter === 'ALL' || code === reasonFilter;
+      const matchesStatus =
+        statusFilter === 'ALL'
+          ? true
+          : statusFilter === 'APPROVED'
+          ? st === 'APPROVED' || st === 'AUTO_APPROVED'
+          : st === statusFilter;
+      const matchesSearch =
+        !q ||
+        r.productName.toLowerCase().includes(q) ||
+        r.sku.toLowerCase().includes(q) ||
+        r.id.toLowerCase().includes(q) ||
+        r.reportedBy.toLowerCase().includes(q);
+      return matchesReason && matchesStatus && matchesSearch;
+    });
+  }, [wasteRecords, reasonFilter, statusFilter, searchQuery]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [reasonFilter, statusFilter, searchQuery, selectedStore]);
+
+  const PAGE_SIZE = 25;
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRecords = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredRecords.slice(start, start + PAGE_SIZE);
+  }, [filteredRecords, safePage]);
 
   const filteredNaturalAdjustments = naturalAdjustments.filter((a) => {
     return (
@@ -496,346 +574,628 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
     );
   });
 
+  const activeFilterCount = (reasonFilter !== 'ALL' ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
+  const cellPadY = density === 'compact' ? 'py-2' : 'py-3';
+
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
+    <div className="space-y-3" data-testid="waste-module-workspace">
+      {/* =====================================================================
+          COMPACT 2-STRIP ODOO WORKSPACE HEADER (NO DUPLICATE REFRESH, SINGLE '+')
+         ===================================================================== */}
       <div
-        className={`p-5 sm:p-6 rounded-2xl border transition-colors ${
-          isLight
-            ? 'bg-gradient-to-r from-rose-50 via-white to-slate-50 border-rose-900/10 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-            : 'bg-[#12141C] border-slate-800/80'
+        className={`rounded-xl border transition-colors ${
+          isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
         }`}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-              {tw.title}
-            </h2>
-            <InfoTooltip text={tw.tooltip} />
+        {/* Strip 1: Underline Tabs + Primary CTA */}
+        <div className="px-3 sm:px-4 pt-2 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80">
+          <div className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setActiveView('spoilage')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                activeView === 'spoilage'
+                  ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{tw.tabSpoilage}</span>
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                {wasteRecords.length}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveView('pending_approval')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                activeView === 'pending_approval'
+                  ? 'border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" />
+              <span>{tw.tabPendingQueue}</span>
+              {pendingRecords.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                  {pendingRecords.length}
+                </span>
+              )}
+            </button>
+
+            {/* RTV / Vendor Credit Notes tab strictly hidden for WAREHOUSE */}
+            {!isWarehouseRole && (
+              <button
+                type="button"
+                data-testid="waste-tab-rtv"
+                onClick={() => setActiveView('rtv')}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeView === 'rtv'
+                    ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
+                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>{tw.tabRtv}</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  {vendorCreditNotes.length}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setActiveView('natural_shrinkage')}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                activeView === 'natural_shrinkage'
+                  ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
+                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              <Droplets className="w-3.5 h-3.5 shrink-0" />
+              <span>{tw.tabNaturalShrinkage}</span>
+            </button>
+
+            <div className="pl-1 pb-1 shrink-0">
+              <InfoTooltip text={tw.tooltip} />
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 pb-2 shrink-0">
             <button
+              type="button"
+              data-testid="waste-primary-cta"
               onClick={() => {
                 setModalDisposition('unsalvageable_scrap');
                 setModalValidationError('');
                 setIsModalOpen(true);
               }}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white shadow-sm transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
-              {tw.primaryCta}
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>{tw.primaryCta}</span>
             </button>
+          </div>
+        </div>
+
+        {/* Strip 2: Role-Aware Compact Interactive KPI Strip */}
+        <div className="px-3 sm:px-4 py-2 grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {/* KPI 1: Realized Loss (Authorized) OR Operational Total Logs (Warehouse) */}
+          {canViewFinancialLoss ? (
             <button
-              onClick={loadWasteData}
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+              type="button"
+              data-testid="waste-kpi-realized-loss"
+              onClick={() => {
+                setActiveView('spoilage');
+                setStatusFilter('ALL');
+              }}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-rose-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
                 isLight
-                  ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm'
-                  : 'bg-[#090A0F] border-slate-800/80 text-slate-200 hover:bg-slate-900/90'
+                  ? 'bg-slate-50/60 hover:bg-rose-50/40 border-slate-200/80'
+                  : 'bg-[#090A0F]/60 hover:bg-rose-950/20 border-slate-800/80'
               }`}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              {dict.common.refresh}
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tw.kpiRealizedLoss}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight mt-0.5 truncate">
+                  {formatRp(metrics.totalShrinkageCost)}
+                </div>
+              </div>
+              <TrendingDown className="w-4 h-4 text-rose-500 shrink-0 opacity-85" />
             </button>
-          </div>
-        </div>
+          ) : (
+            <button
+              type="button"
+              data-testid="waste-kpi-wh-total"
+              onClick={() => {
+                setActiveView('spoilage');
+                setStatusFilter('ALL');
+              }}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                isLight
+                  ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80'
+                  : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tw.kpiTotalLogs}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                  {formatNumber(wasteRecords.length)}
+                </div>
+              </div>
+              <Trash2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0 opacity-85" />
+            </button>
+          )}
 
-        {/* View Switcher Tabs */}
-        <div className="flex items-center gap-2 mt-4 pt-4 border-t border-gray-200/80 dark:border-slate-800/80 flex-wrap">
+          {/* KPI 2: Pending Approval */}
           <button
-            onClick={() => setActiveView('spoilage')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              activeView === 'spoilage'
-                ? 'bg-[#0F4C3A] text-white shadow-xs'
+            type="button"
+            onClick={() => {
+              setActiveView('spoilage');
+              setStatusFilter((prev) => (prev === 'PENDING_APPROVAL' ? 'ALL' : 'PENDING_APPROVAL'));
+            }}
+            className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              statusFilter === 'PENDING_APPROVAL' && activeView === 'spoilage'
+                ? isLight
+                  ? 'bg-amber-50 border-amber-300 border-l-amber-600'
+                  : 'bg-amber-950/40 border-amber-800 border-l-amber-500'
                 : isLight
-                ? 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
+                ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80 border-l-amber-500'
+                : 'bg-[#090A0F]/60 hover:bg-amber-950/20 border-slate-800/80 border-l-amber-500'
             }`}
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            {tw.tabSpoilage} ({wasteRecords.length})
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                {tw.kpiPendingApproval}
+              </div>
+              <div className="flex items-baseline gap-2 mt-0.5">
+                <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
+                  {formatNumber(pendingRecords.length)}
+                </span>
+                {canViewFinancialLoss && (
+                  <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                    {formatRp(
+                      metrics.pendingShrinkageCost ??
+                        pendingRecords.reduce((s, r) => s + (r.estimatedLossIDR ?? r.totalShrinkageCost), 0)
+                    )}
+                  </span>
+                )}
+              </div>
+            </div>
+            <Clock className="w-4 h-4 text-amber-500 shrink-0 opacity-85" />
           </button>
 
+          {/* KPI 3: Approved / Auto-Approved */}
           <button
-            onClick={() => setActiveView('pending_approval')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              activeView === 'pending_approval'
-                ? 'bg-amber-600 text-white shadow-xs'
+            type="button"
+            onClick={() => {
+              setActiveView('spoilage');
+              setStatusFilter((prev) => (prev === 'APPROVED' ? 'ALL' : 'APPROVED'));
+            }}
+            className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              statusFilter === 'APPROVED' && activeView === 'spoilage'
+                ? isLight
+                  ? 'bg-emerald-50 border-emerald-300 border-l-[#0F4C3A]'
+                  : 'bg-emerald-950/40 border-emerald-800 border-l-emerald-400'
                 : isLight
-                ? 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
+                ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80 border-l-emerald-500'
+                : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80 border-l-emerald-500'
             }`}
           >
-            <Clock className="w-3.5 h-3.5" />
-            {tw.tabPendingQueue}
-            {pendingRecords.length > 0 && (
-              <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                  activeView === 'pending_approval'
-                    ? 'bg-white/25 text-white'
-                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                {tw.kpiApprovedCount}
+              </div>
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                {formatNumber(approvedRecords.length)}
+              </div>
+            </div>
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 opacity-85" />
+          </button>
+
+          {/* KPI 4: Vendor Credit Notes (Authorized) OR Needs Photo/Audit (Warehouse) */}
+          {canViewFinancialLoss ? (
+            <button
+              type="button"
+              data-testid="waste-kpi-rtv-credits"
+              onClick={() => setActiveView('rtv')}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                isLight
+                  ? 'bg-slate-50/60 hover:bg-emerald-50/50 border-slate-200/80'
+                  : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tw.kpiRtvCredits}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400 leading-tight mt-0.5 truncate">
+                  {formatRp(vendorCreditNotes.reduce((acc, c) => acc + c.totalCreditIDR, 0))}
+                </div>
+              </div>
+              <RotateCcw className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0 opacity-85" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="waste-kpi-wh-photo-audit"
+              onClick={() => setActiveView('pending_approval')}
+              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-sky-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                isLight
+                  ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80'
+                  : 'bg-[#090A0F]/60 hover:bg-sky-950/20 border-slate-800/80'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  {tw.kpiNeedsPhotoAudit}
+                </div>
+                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                  {formatNumber(needsPhotoAuditCount)}
+                </div>
+              </div>
+              <Camera className="w-4 h-4 text-sky-500 shrink-0 opacity-85" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* =====================================================================
+          VIEW 1: GENERAL SPOILAGE TABLE (STICKY OMNI-SEARCH + ZERO HORIZONTAL SCROLL)
+         ===================================================================== */}
+      {activeView === 'spoilage' && (
+        <div className="space-y-2.5">
+          {/* Sticky Unified Control Panel */}
+          <div
+            className={`sticky top-[54px] z-20 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
+              isLight
+                ? 'bg-white/95 border-slate-200/90 backdrop-blur-md shadow-2xs'
+                : 'bg-[#12141C]/95 border-slate-800/80 backdrop-blur-md'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 flex-1 min-w-[240px] flex-wrap">
+              <div
+                className={`flex items-center gap-1.5 flex-1 min-w-[200px] px-2.5 py-1 rounded-lg border transition-colors ${
+                  isLight
+                    ? 'bg-slate-50 border-slate-200 focus-within:bg-white focus-within:border-[#0F4C3A]'
+                    : 'bg-[#090A0F] border-slate-800/80 focus-within:border-emerald-500'
                 }`}
               >
-                {pendingRecords.length}
-              </span>
-            )}
-          </button>
-
-          <button
-            onClick={() => setActiveView('rtv')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              activeView === 'rtv'
-                ? 'bg-[#0F4C3A] text-white shadow-xs'
-                : isLight
-                ? 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
-            }`}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            {tw.tabRtv} ({vendorCreditNotes.length})
-          </button>
-
-          <button
-            onClick={() => setActiveView('natural_shrinkage')}
-            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-              activeView === 'natural_shrinkage'
-                ? 'bg-[#0F4C3A] text-white shadow-xs'
-                : isLight
-                ? 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
-                : 'bg-[#090A0F] text-slate-300 hover:bg-slate-900/90 border border-slate-800/80'
-            }`}
-          >
-            <Droplets className="w-3.5 h-3.5" />
-            {tw.tabNaturalShrinkage}
-          </button>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div
-          className={`p-4 rounded-xl border ${
-            isLight
-              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]'
-              : 'bg-[#12141C] border-slate-800/80'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-              {tw.kpiRealizedLoss}
-            </span>
-            <div className="p-2 rounded-lg bg-rose-500/10 text-rose-600">
-              <TrendingDown className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 text-rose-600">
-            {formatRp(metrics.totalShrinkageCost)}
-          </div>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isLight
-              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]'
-              : 'bg-[#12141C] border-slate-800/80'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-              {tw.kpiPendingApproval}
-            </span>
-            <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 text-amber-600">
-            {pendingRecords.length}
-          </div>
-          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
-            {formatRp(
-              metrics.pendingShrinkageCost ??
-                pendingRecords.reduce((s, r) => s + (r.estimatedLossIDR ?? r.totalShrinkageCost), 0)
-            )}
-          </p>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isLight
-              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]'
-              : 'bg-[#12141C] border-slate-800/80'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-              {tw.kpiApprovedCount}
-            </span>
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className={`text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-            {approvedRecords.length}
-          </div>
-        </div>
-
-        <div
-          className={`p-4 rounded-xl border ${
-            isLight
-              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]'
-              : 'bg-[#12141C] border-slate-800/80'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>
-              {tw.kpiRtvCredits}
-            </span>
-            <div className="p-2 rounded-lg bg-[#0F4C3A]/10 text-[#0F4C3A] dark:text-emerald-400">
-              <RotateCcw className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-2 text-[#0F4C3A] dark:text-emerald-400">
-            {formatRp(vendorCreditNotes.reduce((acc, c) => acc + c.totalCreditIDR, 0))}
-          </div>
-        </div>
-      </div>
-
-      {/* VIEW 1: GENERAL SPOILAGE TABLE */}
-      {activeView === 'spoilage' && (
-        <div
-          className={`rounded-2xl border overflow-hidden transition-all ${
-            isLight
-              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
-          }`}
-        >
-          <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <h3 className={`text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                {tw.tabSpoilage}
-              </h3>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                {statusFilter !== 'ALL' && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[11px] font-semibold whitespace-nowrap">
+                    {statusFilter === 'PENDING_APPROVAL'
+                      ? tw.statusChipPending
+                      : statusFilter === 'APPROVED'
+                      ? tw.statusChipApproved
+                      : tw.statusChipRejected}
+                    <button
+                      type="button"
+                      onClick={() => setStatusFilter('ALL')}
+                      className="hover:text-rose-600 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
+                {reasonFilter !== 'ALL' && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#0F4C3A]/10 text-[#0F4C3A] dark:bg-emerald-500/20 dark:text-emerald-300 text-[11px] font-semibold whitespace-nowrap">
+                    {tw.reasons[reasonFilter as StandardWasteReasonCode]}
+                    <button
+                      type="button"
+                      onClick={() => setReasonFilter('ALL')}
+                      className="hover:text-rose-600 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                )}
                 <input
                   type="text"
-                  placeholder={dict.common.search}
+                  placeholder={tw.searchPlaceholder}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className={`pl-8 pr-3 py-1.5 rounded-xl text-xs border transition-colors ${
-                    isLight
-                      ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
-                  }`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && paginatedRecords.length > 0) {
+                      e.preventDefault();
+                      setInspectedRecord(paginatedRecords[0]);
+                    }
+                  }}
+                  className="w-full bg-transparent text-xs outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-400 py-0.5"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              <select
-                value={reasonFilter}
-                onChange={(e) => setReasonFilter(e.target.value)}
-                className={`px-3 py-1.5 rounded-xl text-xs border transition-colors cursor-pointer ${
-                  isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
+              {/* Filter Popover */}
+              <div className="relative" ref={filterPopoverRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsFilterOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                    activeFilterCount > 0
+                      ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/30 text-[#0F4C3A] dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300'
+                      : isLight
+                      ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      : 'bg-[#090A0F] border-slate-800/80 text-slate-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <Filter className="w-3.5 h-3.5" />
+                  <span>{tw.filterPopoverTitle}</span>
+                  {activeFilterCount > 0 && (
+                    <span className="px-1.5 rounded-full text-[10px] font-mono bg-[#0F4C3A] text-white">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                  <ChevronDown className="w-3 h-3 opacity-70" />
+                </button>
+
+                {isFilterOpen && (
+                  <div
+                    className={`absolute left-0 mt-1.5 w-64 rounded-xl border p-3 shadow-xl z-40 space-y-3 ${
+                      isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        {tw.colStatus}
+                      </label>
+                      <select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-xs border ${
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#090A0F] border-slate-800 text-slate-100'
+                        }`}
+                      >
+                        <option value="ALL">{tw.filterAllStatuses}</option>
+                        <option value="PENDING_APPROVAL">{tw.statusChipPending}</option>
+                        <option value="APPROVED">{tw.statusChipApproved}</option>
+                        <option value="REJECTED">{tw.statusChipRejected}</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        {tw.reasonLabel}
+                      </label>
+                      <select
+                        value={reasonFilter}
+                        onChange={(e) => setReasonFilter(e.target.value)}
+                        className={`w-full px-2.5 py-1.5 rounded-lg text-xs border ${
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#090A0F] border-slate-800 text-slate-100'
+                        }`}
+                      >
+                        <option value="ALL">{tw.filterAllReasons}</option>
+                        {STANDARD_WASTE_REASONS.map((code) => (
+                          <option key={code} value={code}>
+                            {tw.reasons[code]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReasonFilter('ALL');
+                          setStatusFilter('ALL');
+                          setIsFilterOpen(false);
+                        }}
+                        className="w-full py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 transition-colors cursor-pointer"
+                      >
+                        {tw.resetFilters}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Density Toggle + Pagination */}
+            <div className="flex items-center gap-2 shrink-0">
+              <div
+                className={`inline-flex items-center rounded-lg border p-0.5 ${
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
                 }`}
               >
-                <option value="ALL">{dict.common.all}</option>
-                {STANDARD_WASTE_REASONS.map((code) => (
-                  <option key={code} value={code}>
-                    {tw.reasons[code]}
-                  </option>
-                ))}
-              </select>
+                <button
+                  type="button"
+                  onClick={() => setDensity('compact')}
+                  title={tw.densityCompact}
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${
+                    density === 'compact' ? 'bg-[#0F4C3A] text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  <AlignJustify className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDensity('comfortable')}
+                  title={tw.densityComfortable}
+                  className={`p-1 rounded-md transition-colors cursor-pointer ${
+                    density === 'comfortable' ? 'bg-[#0F4C3A] text-white' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                  }`}
+                >
+                  <Rows3 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1 text-xs font-mono text-slate-600 dark:text-slate-400">
+                <span>
+                  {filteredRecords.length === 0
+                    ? '0'
+                    : `${(safePage - 1) * PAGE_SIZE + 1}–${Math.min(safePage * PAGE_SIZE, filteredRecords.length)}`}{' '}
+                  / {filteredRecords.length}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          {/* Zero-Horizontal-Scroll Spoilage Table */}
+          <div
+            className={`rounded-xl border overflow-hidden ${
+              isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+            }`}
+          >
+            <table className="w-full table-fixed text-left text-xs border-collapse" data-testid="waste-records-table">
               <thead
-                className={`border-b ${
-                  isLight ? 'bg-slate-50 border-slate-200 text-zinc-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                className={`border-b text-[11px] uppercase tracking-wider ${
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
                 }`}
               >
                 <tr>
-                  <th className="py-3 px-4 font-semibold">{tw.colDocument}</th>
-                  <th className="py-3 px-4 font-semibold">{tw.colProduct}</th>
-                  <th className="py-3 px-4 font-semibold">{tw.colQtyAndPct}</th>
-                  <th className="py-3 px-4 font-semibold">{tw.colReasonAndProof}</th>
-                  <th className="py-3 px-4 font-semibold">{tw.colLossValue}</th>
-                  <th className="py-3 px-4 font-semibold">{tw.colStatus}</th>
-                  <th className="py-3 px-4 font-semibold">{tw.colApprover}</th>
+                  <th className={`py-2.5 px-3 font-semibold ${canViewFinancialLoss ? 'w-[14%]' : 'w-[18%]'}`}>
+                    {tw.colDocument}
+                  </th>
+                  <th className={`py-2.5 px-2.5 font-semibold ${canViewFinancialLoss ? 'w-[22%]' : 'w-[30%]'}`}>
+                    {tw.colProduct}
+                  </th>
+                  <th className={`py-2.5 px-2.5 font-semibold ${canViewFinancialLoss ? 'w-[12%]' : 'w-[16%]'}`}>
+                    {tw.colQtyAndPct}
+                  </th>
+                  <th className={`py-2.5 px-2.5 font-semibold ${canViewFinancialLoss ? 'w-[16%]' : 'w-[20%]'}`}>
+                    {tw.colReasonAndProof}
+                  </th>
+                  {canViewFinancialLoss && (
+                    <th className="py-2.5 px-2.5 font-semibold text-right w-[12%]">{tw.colLossValue}</th>
+                  )}
+                  <th className={`py-2.5 px-2.5 font-semibold ${canViewFinancialLoss ? 'w-[11%]' : 'w-[16%] text-right px-3'}`}>
+                    {tw.colStatus}
+                  </th>
+                  {canViewFinancialLoss && (
+                    <th className="py-2.5 px-3 font-semibold text-right w-[13%]">{tw.colApprover}</th>
+                  )}
                 </tr>
               </thead>
               <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
-                {filteredRecords.length === 0 ? (
+                {paginatedRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400 font-medium">
+                    <td
+                      colSpan={canViewFinancialLoss ? 7 : 5}
+                      className="py-10 text-center text-slate-500 dark:text-slate-400 font-medium"
+                    >
                       {dict.common.emptyStateTitle}
                     </td>
                   </tr>
                 ) : (
-                  filteredRecords.map((r) => {
+                  paginatedRecords.map((r) => {
                     const reasonCode = resolveCanonicalReasonCode(r);
                     const statusCode = resolveApprovalStatus(r);
                     const isPending = statusCode === 'PENDING_APPROVAL';
                     const isRejected = statusCode === 'REJECTED';
+                    const edgeColor = isPending
+                      ? 'border-l-amber-500'
+                      : isRejected
+                      ? 'border-l-rose-500'
+                      : 'border-l-emerald-500';
+
                     return (
-                      <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/70 transition-colors">
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-rose-600 font-mono">{r.id}</div>
-                          <div className="text-[10px] text-slate-400">
-                            {new Date(r.reportedAt).toLocaleDateString('id-ID')} · {r.reportedBy}
+                      <tr
+                        key={r.id}
+                        onClick={() => setInspectedRecord(r)}
+                        className={`border-l-[3px] ${edgeColor} cursor-pointer transition-colors ${
+                          isLight ? 'hover:bg-slate-50/90' : 'hover:bg-slate-900/60'
+                        }`}
+                      >
+                        <td className={`${cellPadY} px-3 align-middle overflow-hidden`}>
+                          <div className="font-semibold text-rose-600 dark:text-rose-400 font-mono truncate">
+                            {r.id}
+                          </div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                            {new Date(r.reportedAt).toLocaleDateString(dateLocale)} · {r.reportedBy}
                           </div>
                         </td>
-                        <td className="py-3 px-4">
-                          <div className="font-medium text-slate-900 dark:text-slate-100">{r.productName}</div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                            {r.sku}{r.batchId ? ` · ${r.batchId}` : ''} · {r.storeName}
+
+                        <td className={`${cellPadY} px-2.5 align-middle overflow-hidden`}>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 truncate" title={r.productName}>
+                            {r.productName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono truncate">
+                            {r.sku}
+                            {r.batchId ? ` · ${r.batchId}` : ''} · {r.storeName}
                           </div>
                         </td>
-                        <td className="py-3 px-4 font-mono">
-                          <div className="font-bold text-slate-900 dark:text-slate-100">
-                            {r.quantityScrapped} {r.unit}
+
+                        <td className={`${cellPadY} px-2.5 align-middle font-mono tabular-nums overflow-hidden`}>
+                          <div className="font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {formatNumber(r.quantityScrapped)} {r.unit}
                           </div>
                           {typeof r.shrinkagePercent === 'number' && (
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                               {r.shrinkagePercent}%{' '}
                               {typeof (r.categoryTolerancePercent ?? r.toleranceLimitPercent) === 'number'
-                                ? `(tol ${r.categoryTolerancePercent ?? r.toleranceLimitPercent}%)`
+                                ? `(${tw.toleranceShort} ${r.categoryTolerancePercent ?? r.toleranceLimitPercent}%)`
                                 : ''}
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-4 space-y-1">
-                          <div>
-                            <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700">
+
+                        <td
+                          className={`${cellPadY} px-2.5 align-middle overflow-hidden`}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="inline-flex max-w-full truncate items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700">
                               {tw.reasons[reasonCode]}
                             </span>
+                            {r.evidencePhotoUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewPhotoRecord(r)}
+                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0F4C3A] dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>{tw.viewPhoto}</span>
+                              </button>
+                            )}
                           </div>
-                          {r.evidencePhotoUrl && (
-                            <button
-                              type="button"
-                              onClick={() => setPreviewPhotoRecord(r)}
-                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#0F4C3A] dark:text-emerald-400 hover:underline cursor-pointer"
-                            >
-                              <Eye className="w-3 h-3" />
-                              {tw.viewPhoto}
-                            </button>
-                          )}
                         </td>
-                        <td className="py-3 px-4 font-mono font-bold">
-                          <span className={isPending || isRejected ? 'text-slate-400' : 'text-rose-600'}>
-                            {formatRp(r.totalShrinkageCost)}
-                          </span>
-                          {isPending && (r.estimatedLossIDR || 0) > 0 && (
-                            <div className="text-[10px] text-amber-600 dark:text-amber-400 font-normal">
-                              Est. {formatRp(r.estimatedLossIDR || 0)}
+
+                        {canViewFinancialLoss && (
+                          <td className={`${cellPadY} px-2.5 align-middle text-right font-mono tabular-nums font-bold overflow-hidden`}>
+                            <div className={isPending || isRejected ? 'text-slate-400 truncate' : 'text-rose-600 dark:text-rose-400 truncate'}>
+                              {formatRp(r.totalShrinkageCost)}
                             </div>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
+                            {isPending && (r.estimatedLossIDR || 0) > 0 && (
+                              <div className="text-[10px] text-amber-600 dark:text-amber-400 font-normal truncate">
+                                Est. {formatRp(r.estimatedLossIDR || 0)}
+                              </div>
+                            )}
+                          </td>
+                        )}
+
+                        <td className={`${cellPadY} ${canViewFinancialLoss ? 'px-2.5' : 'px-3 text-right'} align-middle`}>
                           <span
-                            className={`inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                            className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
                               isPending
                                 ? 'bg-amber-100 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50'
                                 : isRejected
@@ -846,34 +1206,40 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                             {tw.statuses[statusCode]}
                           </span>
                         </td>
-                        <td className="py-3 px-4">
-                          {isPending && canApproveWaste ? (
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={approvingId === r.id}
-                                onClick={() => handleApprovalDecision(r.id, 'APPROVED')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-                              >
-                                <Check className="w-3 h-3" />
-                                {tw.approveBtn}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={approvingId === r.id}
-                                onClick={() => handleApprovalDecision(r.id, 'REJECTED')}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-                              >
-                                <XCircle className="w-3 h-3" />
-                                {tw.rejectBtn}
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-slate-600 dark:text-slate-400">
-                              {r.approvedBy || (isPending ? '—' : 'Auto')}
-                            </span>
-                          )}
-                        </td>
+
+                        {canViewFinancialLoss && (
+                          <td
+                            className={`${cellPadY} px-3 align-middle text-right`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {isPending && canApproveWaste ? (
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  disabled={approvingId === r.id}
+                                  onClick={() => handleApprovalDecision(r.id, 'APPROVED')}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                >
+                                  <Check className="w-3 h-3" />
+                                  <span>{tw.approveBtn}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={approvingId === r.id}
+                                  onClick={() => handleApprovalDecision(r.id, 'REJECTED')}
+                                  className="p-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
+                                  title={tw.rejectBtn}
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-600 dark:text-slate-400 truncate block">
+                                {r.approvedBy || (isPending ? '—' : 'Auto')}
+                              </span>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })
@@ -887,15 +1253,13 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
       {/* VIEW 1B: PENDING APPROVAL QUEUE */}
       {activeView === 'pending_approval' && (
         <div
-          className={`rounded-2xl border overflow-hidden transition-all ${
-            isLight
-              ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+          className={`rounded-xl border overflow-hidden ${
+            isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
           }`}
         >
-          <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className={`text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {tw.approvalQueueTitle}
               </h3>
               {!canApproveWaste && (
@@ -917,14 +1281,14 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 return (
                   <div
                     key={r.id}
-                    className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-900/50"
+                    className="p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-900/50"
                   >
                     <div className="flex items-start gap-3">
                       {r.evidencePhotoUrl && (
                         <button
                           type="button"
                           onClick={() => setPreviewPhotoRecord(r)}
-                          className="w-14 h-14 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer"
+                          className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer"
                         >
                           <img
                             src={r.evidencePhotoUrl}
@@ -939,18 +1303,25 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
                             {tw.statuses.PENDING_APPROVAL}
                           </span>
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                             {tw.reasons[reasonCode]}
                           </span>
                         </div>
                         <div className="font-bold text-slate-900 dark:text-slate-100">
-                          {r.productName} ({r.sku}) · {r.quantityScrapped} {r.unit}
+                          {r.productName} ({r.sku}) · {formatNumber(r.quantityScrapped)} {r.unit}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {r.storeName} · {r.shrinkagePercent ?? 0}% (tol {r.categoryTolerancePercent ?? r.toleranceLimitPercent ?? 0}%) · Est.{' '}
-                          <strong className="font-mono text-amber-700 dark:text-amber-300">
-                            {formatRp(r.estimatedLossIDR ?? 0)}
-                          </strong>
+                          {r.storeName} · {r.shrinkagePercent ?? 0}% ({tw.toleranceShort}{' '}
+                          {r.categoryTolerancePercent ?? r.toleranceLimitPercent ?? 0}%)
+                          {canViewFinancialLoss && (
+                            <>
+                              {' '}
+                              · Est.{' '}
+                              <strong className="font-mono text-amber-700 dark:text-amber-300">
+                                {formatRp(r.estimatedLossIDR ?? 0)}
+                              </strong>
+                            </>
+                          )}
                         </div>
                         {r.notes && (
                           <div className="text-[11px] text-slate-600 dark:text-slate-300">{r.notes}</div>
@@ -963,7 +1334,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         <button
                           type="button"
                           onClick={() => setPreviewPhotoRecord(r)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           {tw.viewPhoto}
@@ -975,7 +1346,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                             type="button"
                             disabled={approvingId === r.id}
                             onClick={() => handleApprovalDecision(r.id, 'APPROVED')}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                           >
                             <Check className="w-3.5 h-3.5" />
                             {tw.approveBtn}
@@ -984,7 +1355,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                             type="button"
                             disabled={approvingId === r.id}
                             onClick={() => handleApprovalDecision(r.id, 'REJECTED')}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             {tw.rejectBtn}
@@ -1000,81 +1371,69 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         </div>
       )}
 
-      {/* VIEW 2: RETURN-TO-VENDOR (RTV) & VENDOR CREDIT NOTES */}
-      {activeView === 'rtv' && (
-        <div className="space-y-6">
+      {/* VIEW 2: RETURN-TO-VENDOR (RTV) & VENDOR CREDIT NOTES — Strictly Non-Warehouse */}
+      {!isWarehouseRole && activeView === 'rtv' && (
+        <div className="space-y-3">
           {/* RTV Metrics Banner */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div
-              className={`p-4 rounded-xl border ${
-                isLight ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]' : 'bg-[#12141C] border-slate-800/80'
+              className={`p-3 rounded-xl border ${
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>Total Credit Notes</span>
-                <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600">
-                  <RotateCcw className="w-4 h-4" />
-                </div>
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tw.rtvKpiTotalCredit}</span>
+                <RotateCcw className="w-4 h-4 text-amber-600" />
               </div>
-              <div className="text-xl sm:text-2xl font-bold mt-2 text-amber-600 font-mono">
-                {formatIDR(vendorCreditNotes.reduce((acc, c) => acc + c.totalCreditIDR, 0))}
+              <div className="text-lg font-bold mt-1 text-amber-600 font-mono tabular-nums">
+                {formatRp(vendorCreditNotes.reduce((acc, c) => acc + c.totalCreditIDR, 0))}
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Mengurangi saldo tagihan vendor</p>
             </div>
 
             <div
-              className={`p-4 rounded-xl border ${
-                isLight ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]' : 'bg-[#12141C] border-slate-800/80'
+              className={`p-3 rounded-xl border ${
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>Active RMA Claims</span>
-                <div className="p-2 rounded-lg bg-blue-500/10 text-blue-600">
-                  <FileText className="w-4 h-4" />
-                </div>
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tw.rtvKpiActiveRma}</span>
+                <FileText className="w-4 h-4 text-sky-600" />
               </div>
-              <div className={`text-xl sm:text-2xl font-bold mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                {vendorCreditNotes.length} Claims
+              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-slate-900 dark:text-slate-100">
+                {formatNumber(vendorCreditNotes.length)}
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Logged for supplier compensation</p>
             </div>
 
             <div
-              className={`p-4 rounded-xl border ${
-                isLight ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]' : 'bg-[#12141C] border-slate-800/80'
+              className={`p-3 rounded-xl border ${
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>Pending Driver Pickup</span>
-                <div className="p-2 rounded-lg bg-amber-500/10 text-amber-600">
-                  <Truck className="w-4 h-4" />
-                </div>
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tw.rtvKpiPendingPickup}</span>
+                <Truck className="w-4 h-4 text-amber-600" />
               </div>
-              <div className={`text-xl sm:text-2xl font-bold mt-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                {vendorCreditNotes.filter((c) => c.status === 'pending_pickup').length} Items
+              <div className="text-lg font-bold font-mono tabular-nums mt-1 text-slate-900 dark:text-slate-100">
+                {formatNumber(vendorCreditNotes.filter((c) => c.status === 'pending_pickup').length)}
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Stored in Quarantined RTV Hold Area</p>
             </div>
 
             <div
-              className={`p-4 rounded-xl border ${
-                isLight ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.02)]' : 'bg-[#12141C] border-slate-800/80'
+              className={`p-3 rounded-xl border ${
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className={`text-xs font-medium ${isLight ? 'text-zinc-500' : 'text-slate-400'}`}>Offset Against Bills</span>
-                <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600">
-                  <CheckCircle2 className="w-4 h-4" />
-                </div>
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{tw.rtvKpiTotalUnits}</span>
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               </div>
-              <div className="text-xl sm:text-2xl font-bold mt-2 text-emerald-600 font-mono">
-                {formatIDR(
+              <div className="text-lg font-bold mt-1 text-emerald-600 font-mono tabular-nums">
+                {formatRp(
                   vendorCreditNotes
                     .filter((c) => c.status === 'applied_to_bill')
                     .reduce((acc, c) => acc + c.totalCreditIDR, 0)
                 )}
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 font-medium">Automatic deduction on vendor invoice</p>
             </div>
           </div>
 
@@ -1163,10 +1522,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                           </td>
                           <td className="py-3 px-4">
                             <div className="font-bold text-amber-600 dark:text-amber-400 font-mono">
-                              {formatIDR(note.totalCreditIDR)}
+                              {formatRp(note.totalCreditIDR)}
                             </div>
                             <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                              @{formatIDR(note.unitCost)} / {note.unit}
+                              @{formatRp(note.unitCost)} / {note.unit}
                             </div>
                           </td>
                           <td className="py-3 px-4">
@@ -1275,105 +1634,92 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               isLight ? 'bg-white border-gray-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
             }`}
           >
-            <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-slate-800/80 flex items-center justify-between">
-              <div>
-                <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  Natural Shrinkage / Evaporation Loss Audit Ledger
+            <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-800/80 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                  {tw.tabNaturalShrinkage}
                 </h3>
-                <p className="text-xs text-slate-400">
-                  Certified scale audit logs with batch numbers, weight delta %, and linked non-theft General Ledger vouchers
-                </p>
+                <InfoTooltip text={tw.weightToleranceTip} />
               </div>
 
               <button
+                type="button"
                 onClick={() => setIsNaturalModalOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#0F4C3A] text-white"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                New Re-Weighing Audit
+                <span>{tw.saveWeightAuditBtn}</span>
               </button>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead
-                  className={`border-b ${
-                    isLight ? 'bg-gray-50/70 border-gray-200 text-gray-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
-                  }`}
-                >
-                  <tr>
-                    <th className="py-3 px-4 font-semibold">Audit ID</th>
-                    <th className="py-3 px-4 font-semibold">Product &amp; SKU</th>
-                    <th className="py-3 px-4 font-semibold">Batch &amp; Lot</th>
-                    <th className="py-3 px-4 font-semibold">Gross vs Audit Weight</th>
-                    <th className="py-3 px-4 font-semibold">Loss % (Tolerance)</th>
-                    <th className="py-3 px-4 font-semibold">Classification</th>
-                    <th className="py-3 px-4 font-semibold">Shrinkage Cost</th>
-                    <th className="py-3 px-4 font-semibold">GL Reference</th>
-                    <th className="py-3 px-4 font-semibold">Auditor &amp; Shift</th>
-                  </tr>
-                </thead>
-                <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
-                  {filteredNaturalAdjustments.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="py-8 text-center text-slate-400">
-                        No natural shrinkage adjustments logged yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredNaturalAdjustments.map((adj) => (
-                      <tr key={adj.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-900/70 transition-colors">
-                        <td className="py-3 px-4 font-mono font-bold text-sky-600">{adj.id}</td>
-                        <td className="py-3 px-4">
-                          <div className="font-semibold text-gray-900 dark:text-slate-100">{adj.productName}</div>
-                          <div className="text-[11px] text-slate-400">{adj.sku}</div>
-                        </td>
-                        <td className="py-3 px-4 font-mono text-[11px] text-gray-600 dark:text-slate-300">
-                          {adj.batchId || '-'}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="text-slate-400 line-through mr-1">{adj.recordedGrossWeightGrams}g</span>
-                          <span className="font-bold text-gray-900 dark:text-slate-100">{adj.actualAuditWeightGrams}g</span>
-                          <span className="text-[10px] text-rose-500 ml-1 font-semibold">(-{adj.weightLossGrams}g)</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="font-bold text-sky-600 font-mono">{adj.weightLossPercent}%</span>{' '}
-                          <span className="text-slate-400 text-[10px]">(max {adj.toleranceThresholdPercent}%)</span>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          {adj.isWithinNaturalTolerance ? (
-                            <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                              <ShieldCheck className="w-3 h-3" /> Natural Evaporation
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
-                              <AlertTriangle className="w-3 h-3" /> Anomalous Loss
-                            </span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4 font-mono font-bold text-rose-600 dark:text-rose-400">
-                          {formatIDR(adj.totalLossCost)}
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          {adj.glEntryId ? (
-                            <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-100 text-slate-800 border border-slate-200 dark:bg-[#090A0F] dark:text-emerald-400 dark:border-slate-800/80">
-                              <FileCheck2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                              {adj.glEntryId}
-                            </span>
-                          ) : (
-                            '-'
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="font-medium text-gray-800 dark:text-slate-200">{adj.auditorName}</div>
-                          <div className="text-[10px] text-slate-400">{adj.shiftId}</div>
-                        </td>
-                      </tr>
-                    ))
+            <table className="w-full table-fixed text-left text-xs border-collapse">
+              <thead
+                className={`border-b text-[11px] uppercase tracking-wider ${
+                  isLight ? 'bg-gray-50/70 border-gray-200 text-gray-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                }`}
+              >
+                <tr>
+                  <th className="py-2.5 px-3 font-semibold w-[11%]">ID</th>
+                  <th className="py-2.5 px-2.5 font-semibold w-[22%]">{tw.colProduct}</th>
+                  <th className="py-2.5 px-2.5 font-semibold w-[14%]">Batch</th>
+                  <th className="py-2.5 px-2.5 font-semibold w-[15%]">
+                    {language === 'id' ? 'Berat Awal vs Aktual' : 'Gross vs Scale'}
+                  </th>
+                  <th className="py-2.5 px-2.5 font-semibold w-[12%]">% ({tw.toleranceShort})</th>
+                  <th className="py-2.5 px-2.5 font-semibold w-[14%]">{tw.colStatus}</th>
+                  {canViewFinancialLoss && (
+                    <th className="py-2.5 px-2.5 font-semibold text-right w-[12%]">{tw.colLossValue}</th>
                   )}
-                </tbody>
-              </table>
-            </div>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+                {filteredNaturalAdjustments.length === 0 ? (
+                  <tr>
+                    <td colSpan={canViewFinancialLoss ? 7 : 6} className="py-8 text-center text-slate-400">
+                      {dict.common.emptyStateTitle}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredNaturalAdjustments.map((adj) => (
+                    <tr key={adj.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-900/70 transition-colors">
+                      <td className="py-2.5 px-3 font-mono font-bold text-sky-600 truncate">{adj.id}</td>
+                      <td className="py-2.5 px-2.5 overflow-hidden">
+                        <div className="font-semibold text-gray-900 dark:text-slate-100 truncate">{adj.productName}</div>
+                        <div className="text-[11px] font-mono text-slate-400 truncate">{adj.sku}</div>
+                      </td>
+                      <td className="py-2.5 px-2.5 font-mono text-[11px] text-gray-600 dark:text-slate-300 truncate">
+                        {adj.batchId || '-'}
+                      </td>
+                      <td className="py-2.5 px-2.5 font-mono text-[11px] truncate">
+                        <span className="text-slate-400 line-through mr-1">{adj.recordedGrossWeightGrams}g</span>
+                        <span className="font-bold text-gray-900 dark:text-slate-100">{adj.actualAuditWeightGrams}g</span>
+                        <span className="text-[10px] text-rose-500 ml-1">(-{adj.weightLossGrams}g)</span>
+                      </td>
+                      <td className="py-2.5 px-2.5 font-mono text-[11px] truncate">
+                        <span className="font-bold text-sky-600">{adj.weightLossPercent}%</span>{' '}
+                        <span className="text-slate-400 text-[10px]">({adj.toleranceThresholdPercent}%)</span>
+                      </td>
+                      <td className="py-2.5 px-2.5">
+                        {adj.isWithinNaturalTolerance ? (
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                            <ShieldCheck className="w-3 h-3" /> {language === 'id' ? 'Wajar' : 'Natural'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                            <AlertTriangle className="w-3 h-3" /> {language === 'id' ? 'Anomali' : 'Anomaly'}
+                          </span>
+                        )}
+                      </td>
+                      {canViewFinancialLoss && (
+                        <td className="py-2.5 px-2.5 text-right font-mono font-bold text-rose-600 dark:text-rose-400 truncate">
+                          {formatRp(adj.totalLossCost)}
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -1633,12 +1979,12 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 </div>
               )}
 
-              {/* 3-WAY DISPOSITION ROUTING */}
+              {/* DISPOSITION ROUTING (Hide RTV claim option for WAREHOUSE) */}
               <div>
                 <label className="block text-xs font-bold mb-1.5 text-slate-800 dark:text-slate-200">
                   {tw.dispositionLabel}
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className={`grid grid-cols-1 ${isWarehouseRole ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-2`}>
                   <button
                     type="button"
                     onClick={() => {
@@ -1687,29 +2033,31 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setModalDisposition('vendor_rtv_claim');
-                      setModalAction('supplier_claim');
-                      setModalValidationError('');
-                    }}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      modalDisposition === 'vendor_rtv_claim'
-                        ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
-                        : isLight
-                        ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
-                        : 'border-slate-800/80 bg-[#090A0F] hover:bg-slate-900/90 text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-bold text-xs text-amber-600 dark:text-amber-400">
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      {tw.dispositionRtv}
-                    </div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
-                      {tw.dispositionRtvDesc}
-                    </div>
-                  </button>
+                  {!isWarehouseRole && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalDisposition('vendor_rtv_claim');
+                        setModalAction('supplier_claim');
+                        setModalValidationError('');
+                      }}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                        modalDisposition === 'vendor_rtv_claim'
+                          ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
+                          : isLight
+                          ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                          : 'border-slate-800/80 bg-[#090A0F] hover:bg-slate-900/90 text-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 font-bold text-xs text-amber-600 dark:text-amber-400">
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        {tw.dispositionRtv}
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                        {tw.dispositionRtvDesc}
+                      </div>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1729,7 +2077,9 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 >
                   {inventory.map((item, idx) => (
                     <option key={`${item.sku}-${idx}`} value={item.sku}>
-                      {item.sku} - {item.productName} ({formatRp(item.unitCost)} / {item.unit})
+                      {canViewFinancialLoss
+                        ? `${item.sku} - ${item.productName} (${formatRp(item.unitCost)} / ${item.unit})`
+                        : `${item.sku} - ${item.productName} (${item.unit})`}
                     </option>
                   ))}
                 </select>
@@ -1989,21 +2339,23 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 />
               </div>
 
-              <div
-                className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
-                  isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
-                }`}
-              >
-                <div>
-                  <span className="font-semibold">{tw.estimatedLossLabel}:</span>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                    {modalQty} × {formatRp(selectedItem?.unitCost || 0)}
+              {canViewFinancialLoss && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
+                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  }`}
+                >
+                  <div>
+                    <span className="font-semibold">{tw.estimatedLossLabel}:</span>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                      {modalQty} × {formatRp(selectedItem?.unitCost || 0)}
+                    </div>
+                  </div>
+                  <div className="text-base font-bold font-mono text-rose-600">
+                    {formatRp(calculatedLoss)}
                   </div>
                 </div>
-                <div className="text-base font-bold font-mono text-rose-600">
-                  {formatRp(calculatedLoss)}
-                </div>
-              </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/80">
                 <button
@@ -2119,7 +2471,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 <div className="text-right">
                   <div className="text-[10px] text-slate-400 uppercase font-bold">Total Credit Amount</div>
                   <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                    {formatIDR(selectedRmaForDetail.totalCreditIDR)}
+                    {formatRp(selectedRmaForDetail.totalCreditIDR)}
                   </div>
                   <div className="text-[10px] text-slate-400">Pemotongan Tagihan Vendor</div>
                 </div>
@@ -2193,6 +2545,167 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         </div>,
         document.body
       )}
+
+      {/* SLIDE-OVER WASTE RECORD INSPECTOR */}
+      {inspectedRecord &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex justify-end bg-black/45 backdrop-blur-[1px]">
+            <div className="flex-1" onClick={() => setInspectedRecord(null)} />
+            <div
+              data-testid="waste-slideover-inspector"
+              className={`w-full max-w-md h-full flex flex-col border-l shadow-2xl ${
+                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+              }`}
+            >
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                    {tw.inspectorTitle} · {inspectedRecord.id}
+                  </div>
+                  <h3 className="text-sm font-bold truncate mt-0.5">{inspectedRecord.productName}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedRecord(null)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="w-4 h-4 text-slate-400" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+                <div className={`p-3.5 rounded-xl border space-y-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {tw.inspectorDetailsSection}
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">SKU / Batch</span>
+                    <span className="font-mono font-semibold">
+                      {inspectedRecord.sku}
+                      {inspectedRecord.batchId ? ` · ${inspectedRecord.batchId}` : ''}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{tw.colQtyAndPct}</span>
+                    <span className="font-mono font-bold">
+                      {formatNumber(inspectedRecord.quantityScrapped)} {inspectedRecord.unit}
+                      {typeof inspectedRecord.shrinkagePercent === 'number'
+                        ? ` (${inspectedRecord.shrinkagePercent}%)`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{tw.reasonLabel}</span>
+                    <span className="font-semibold">
+                      {tw.reasons[resolveCanonicalReasonCode(inspectedRecord)]}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{tw.colStatus}</span>
+                    <span className="font-bold">{tw.statuses[resolveApprovalStatus(inspectedRecord)]}</span>
+                  </div>
+                  {canViewFinancialLoss && (
+                    <div className="flex justify-between pt-1.5 border-t border-slate-200 dark:border-slate-800 font-mono">
+                      <span className="text-slate-500">{tw.colLossValue}</span>
+                      <span className="font-bold text-rose-600 dark:text-rose-400">
+                        {formatRp(inspectedRecord.totalShrinkageCost)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Evidence Photo Section */}
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {tw.inspectorPhotoSection}
+                  </div>
+                  {inspectedRecord.evidencePhotoUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPhotoRecord(inspectedRecord)}
+                      className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 cursor-pointer block"
+                    >
+                      <img
+                        src={inspectedRecord.evidencePhotoUrl}
+                        alt={inspectedRecord.productName}
+                        className="w-full max-h-52 object-cover"
+                      />
+                    </button>
+                  ) : (
+                    <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-slate-400">
+                      {tw.inspectorNoPhoto}
+                    </div>
+                  )}
+                </div>
+
+                {/* Audit Timeline */}
+                <div className={`p-3.5 rounded-xl border space-y-1.5 ${isLight ? 'bg-white border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {tw.inspectorTimelineSection}
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{tw.reporterLabel}</span>
+                    <span className="font-semibold">{inspectedRecord.reportedBy}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{dict.common.date}</span>
+                    <span className="font-mono">{new Date(inspectedRecord.reportedAt).toLocaleString(dateLocale)}</span>
+                  </div>
+                  {inspectedRecord.approvedBy && (
+                    <div className="flex justify-between">
+                      <span className="text-slate-500">{tw.colApprover}</span>
+                      <span className="font-semibold text-[#0F4C3A] dark:text-emerald-400">
+                        {inspectedRecord.approvedBy}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {inspectedRecord.notes && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {tw.inspectorNotesSection}
+                    </div>
+                    <p className={`p-3 rounded-xl border text-xs ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800 text-slate-300'}`}>
+                      {inspectedRecord.notes}
+                    </p>
+                  </div>
+                )}
+
+                {resolveApprovalStatus(inspectedRecord) === 'PENDING_APPROVAL' && canApproveWaste && (
+                  <div className="grid grid-cols-2 gap-2 pt-2">
+                    <button
+                      type="button"
+                      disabled={approvingId === inspectedRecord.id}
+                      onClick={async () => {
+                        await handleApprovalDecision(inspectedRecord.id, 'APPROVED');
+                        setInspectedRecord(null);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{tw.approveBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={approvingId === inspectedRecord.id}
+                      onClick={async () => {
+                        await handleApprovalDecision(inspectedRecord.id, 'REJECTED');
+                        setInspectedRecord(null);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>{tw.rejectBtn}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

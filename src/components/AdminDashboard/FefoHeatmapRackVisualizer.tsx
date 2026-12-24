@@ -755,7 +755,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                     className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-md shadow-amber-900/20 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                   >
                                     <Zap className="w-3.5 h-3.5" />
-                                    {isBusy ? 'Memproses...' : '⚡ Obrar Kilat 50%'}
+                                    {isBusy ? 'Memproses...' : 'Obral Kilat 50%'}
                                   </button>
                                 )}
 

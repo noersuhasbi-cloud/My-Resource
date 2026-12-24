@@ -85,6 +85,7 @@ import {
   PanelLeft,
   Menu,
   ChevronDown,
+  ChevronUp,
   Settings,
   Users,
   Globe2,
@@ -310,6 +311,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [systemSettings, setSystemSettings] = useState<SystemSettingsSnapshot | null>(null);
   const activeModulesFlags = systemSettings?.activeModules || DEFAULT_ACTIVE_MODULES_FLAGS;
   const coldStorageMode = systemSettings?.coldStorageMode || 'manual_log';
+  const [isColdStoragePanelOpen, setIsColdStoragePanelOpen] = useState(false);
   const showExecutiveTicker = canViewExecutiveTicker(activeStaffSession);
   const allowAllOutletsSelector = canSelectAllOutlets(activeStaffSession);
 
@@ -1109,7 +1111,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       case 'picker':
         return s.picker;
       case 'procurement':
-        return s.procurement;
+        return canonicalRole === 'warehouse' ? dict.procurement.warehouseTitle : s.procurement;
       case 'quotations':
         return s.quotations;
       case 'qc':
@@ -1185,16 +1187,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           isSidebarCollapsed ? 'lg:pl-[72px] print:pl-0' : 'lg:pl-[264px] print:pl-0'
         }`}
       >
-        {/* Top Utility Header Bar */}
+        {/* Top Utility Header Bar — Strictly Single-Row (54px), Zero Right-Edge Clipping at 1366px */}
         <header
-          className="print:hidden gm-chrome-surface bg-white/95 dark:bg-[#090A0F]/95 border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 px-5 sm:px-7 py-3"
+          data-testid="erp-top-header"
+          className="print:hidden gm-chrome-surface bg-white/95 dark:bg-[#090A0F]/95 border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 h-[54px] px-3 sm:px-4 flex items-center overflow-x-clip"
         >
-          <div className="flex items-center justify-between gap-4 flex-wrap">
+          <div className="flex items-center justify-between gap-2 flex-nowrap w-full min-w-0">
             {/* Left: Mobile Hamburger Toggle + Owner 9-Dot App Switcher + Current Module Breadcrumb */}
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
               <button
                 onClick={() => setIsMobileSidebarOpen(true)}
-                className={`lg:hidden p-2 rounded-xl border text-xs transition-colors flex items-center justify-center cursor-pointer ${
+                className={`lg:hidden p-1.5 rounded-lg border text-xs transition-colors flex items-center justify-center shrink-0 cursor-pointer ${
                   isLight
                     ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-200'
@@ -1205,43 +1208,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
 
               {/* Owner / Super Admin ONLY 9-Dot Modular App Switcher */}
-              <OwnerAppLauncherPopover
-                theme={theme}
-                activeTab={activeTab}
-                activeStaffSession={activeStaffSession}
-                activeModules={activeModulesFlags}
-                onSelectTab={(tab) => setActiveTab(tab)}
-                onOpenActiveModulesSettings={() => {
-                  setSettingsModulesFocusNonce((n) => n + 1);
-                  setActiveTab('system_settings');
-                }}
-              />
+              <div className="shrink-0">
+                <OwnerAppLauncherPopover
+                  theme={theme}
+                  activeTab={activeTab}
+                  activeStaffSession={activeStaffSession}
+                  activeModules={activeModulesFlags}
+                  onSelectTab={(tab) => setActiveTab(tab)}
+                  onOpenActiveModulesSettings={() => {
+                    setSettingsModulesFocusNonce((n) => n + 1);
+                    setActiveTab('system_settings');
+                  }}
+                />
+              </div>
 
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`text-[12px] font-medium whitespace-nowrap ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                    GroceMart ERP
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <h1 className={`text-[17px] sm:text-[18px] font-semibold tracking-[-0.01em] whitespace-nowrap ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                    {currentModuleTitle}
-                  </h1>
-                </div>
+              <div className="flex items-center gap-1.5 min-w-0 flex-nowrap overflow-hidden">
+                <span className={`text-xs font-medium whitespace-nowrap shrink-0 hidden 2xl:inline ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                  GroceMart ERP
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0 hidden 2xl:inline" />
+                <h1 className={`text-[14px] sm:text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                  {currentModuleTitle}
+                </h1>
               </div>
             </div>
 
-            {/* Right: Active Staff Session + Branch Scope (RBAC-enforced) + Controls */}
-            <div className="flex items-center gap-2 flex-wrap ml-auto">
+            {/* Right: Active Staff Session + Branch Scope (RBAC-enforced) + Controls — Single Row */}
+            <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
               {activeStaffSession && (
                 <div
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs font-semibold ${
+                  className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
                     isLight ? 'bg-emerald-500/10 border-emerald-500/25 text-[#0F4C3A]' : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300'
                   }`}
                   title={t('header.sessionIdentityTooltip')}
                 >
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-                  <span className="font-bold truncate max-w-[140px]">{activeStaffSession.userName}</span>
-                  <span className="inline-flex items-center whitespace-nowrap text-[10px] px-1.5 py-0.2 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono">
+                  <span className="font-bold truncate max-w-[84px] 2xl:max-w-[125px]">{activeStaffSession.userName}</span>
+                  <span className="inline-flex items-center whitespace-nowrap truncate max-w-[82px] 2xl:max-w-[110px] text-[10px] px-1.5 py-0.5 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono">
                     {activeStaffSession.divisionLabel || activeStaffSession.userRole.replace(/_/g, ' ')}
                   </span>
                 </div>
@@ -1249,8 +1251,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* Global Outlet Selector: ONLY visible for Owner & Finance; Branch Staff strictly locked to single branch */}
               {allowAllOutletsSelector ? (
-                <div className="flex items-center gap-1.5">
-                  <span className={`text-[11px] font-medium hidden md:inline ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className={`text-[11px] font-medium hidden 2xl:inline whitespace-nowrap ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
                     {dict.header.branchLabel}
                   </span>
                   <select
@@ -1265,7 +1267,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         val === 'CONSOLIDATED' ? dict.header.showingAllBranches : `${dict.header.filteredToBranch} ${val}`
                       );
                     }}
-                    className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                    className={`px-2 py-1.5 rounded-lg text-xs font-semibold border transition-all max-w-[132px] 2xl:max-w-[175px] truncate ${
                       isLight
                         ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50 focus:border-[#0F4C3A]'
                         : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
@@ -1295,7 +1297,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               ) : (
                 <div
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border ${
+                  className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 ${
                     isLight
                       ? 'bg-slate-100 border-slate-200 text-slate-700'
                       : 'bg-[#12141C] border-slate-800/80 text-slate-300'
@@ -1303,14 +1305,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   title={`${dict.header.lockedBranchTooltip} ${lockedBranchName}`}
                 >
                   <Lock className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                  <span className="truncate max-w-[180px]">{lockedBranchName}</span>
+                  <span className="truncate max-w-[124px] 2xl:max-w-[165px]">{lockedBranchName}</span>
                 </div>
               )}
 
               {/* Dark / Light Mode Instant Toggle Switch */}
               <button
                 onClick={toggleTheme}
-                className={`p-2 rounded-xl border text-xs font-medium transition-all flex items-center justify-center cursor-pointer ${
+                className={`p-1.5 rounded-lg border text-xs font-medium transition-all flex items-center justify-center shrink-0 cursor-pointer ${
                   isLight
                     ? 'bg-white hover:bg-gray-100 border-gray-200 text-gray-700 shadow-2xs'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-amber-400'
@@ -1322,49 +1324,51 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
 
               {/* Real-Time Enterprise Notification Center */}
-              <NotificationCenterPopover
-                theme={theme}
-                notifications={notifications}
-                unreadCount={unreadNotificationsCount}
-                onMarkRead={async (id) => {
-                  try {
-                    const res = await apiClient.markNotificationsRead({ id });
-                    setNotifications(res.notifications || []);
-                    setUnreadNotificationsCount(res.unreadCount || 0);
-                  } catch {}
-                }}
-                onMarkAllRead={async () => {
-                  try {
-                    const res = await apiClient.markNotificationsRead({ markAll: true });
-                    setNotifications(res.notifications || []);
-                    setUnreadNotificationsCount(res.unreadCount || 0);
-                  } catch {}
-                }}
-                onClearRead={async () => {
-                  try {
-                    const res = await apiClient.clearAdminNotifications({ onlyRead: true });
-                    setNotifications(res.notifications || []);
-                    setUnreadNotificationsCount(res.unreadCount || 0);
-                  } catch {}
-                }}
-                onNavigate={(targetTab, targetSubTab) => {
-                  const nextTab = targetTab as AdminDashboardTab;
-                  const portalEnabled = Boolean(
-                    enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ?? propEnableB2BPortal
-                  );
-                  if (activeStaffSession && !isDashboardTabAllowed(activeStaffSession, nextTab, trialGovernance, portalEnabled, activeModulesFlags)) {
-                    onShowToast(
-                      t('routeGuard.accessDeniedTitle'),
-                      t('routeGuard.accessDeniedDesc')
+              <div className="shrink-0">
+                <NotificationCenterPopover
+                  theme={theme}
+                  notifications={notifications}
+                  unreadCount={unreadNotificationsCount}
+                  onMarkRead={async (id) => {
+                    try {
+                      const res = await apiClient.markNotificationsRead({ id });
+                      setNotifications(res.notifications || []);
+                      setUnreadNotificationsCount(res.unreadCount || 0);
+                    } catch {}
+                  }}
+                  onMarkAllRead={async () => {
+                    try {
+                      const res = await apiClient.markNotificationsRead({ markAll: true });
+                      setNotifications(res.notifications || []);
+                      setUnreadNotificationsCount(res.unreadCount || 0);
+                    } catch {}
+                  }}
+                  onClearRead={async () => {
+                    try {
+                      const res = await apiClient.clearAdminNotifications({ onlyRead: true });
+                      setNotifications(res.notifications || []);
+                      setUnreadNotificationsCount(res.unreadCount || 0);
+                    } catch {}
+                  }}
+                  onNavigate={(targetTab, targetSubTab) => {
+                    const nextTab = targetTab as AdminDashboardTab;
+                    const portalEnabled = Boolean(
+                      enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ?? propEnableB2BPortal
                     );
-                    return;
-                  }
-                  if (targetSubTab && nextTab === 'accounting') {
-                    setAccountingDeepSubTab(targetSubTab as AccountingSubTab);
-                  }
-                  setActiveTab(nextTab);
-                }}
-              />
+                    if (activeStaffSession && !isDashboardTabAllowed(activeStaffSession, nextTab, trialGovernance, portalEnabled, activeModulesFlags)) {
+                      onShowToast(
+                        t('routeGuard.accessDeniedTitle'),
+                        t('routeGuard.accessDeniedDesc')
+                      );
+                      return;
+                    }
+                    if (targetSubTab && nextTab === 'accounting') {
+                      setAccountingDeepSubTab(targetSubTab as AccountingSubTab);
+                    }
+                    setActiveTab(nextTab);
+                  }}
+                />
+              </div>
 
               {/* Executive Dashboard PDF Report Export Button */}
               {activeTab === 'overview' && (
@@ -1380,7 +1384,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       inventoryMetrics,
                     })
                   }
-                  className={`inline-flex items-center justify-center gap-1.5 min-w-[96px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     isLight
                       ? 'bg-[#0F4C3A] hover:bg-[#0b382b] border-[#0F4C3A] text-white shadow-2xs'
                       : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow-2xs'
@@ -1388,32 +1392,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   title={t('header.printPdfTitle')}
                 >
                   <Printer className="w-3.5 h-3.5 shrink-0" />
-                  <span>{t('header.printPdf')}</span>
+                  <span className="hidden 2xl:inline">{t('header.printPdf')}</span>
                 </button>
               )}
 
-              {/* Refresh Sync Button */}
+              {/* Refresh Sync Button — single global refresh control (icon at <=1366px, label at >=2xl) */}
               <button
                 onClick={() => refreshAllData()}
                 disabled={isLoading}
                 data-testid="header-refresh-btn"
-                className={`inline-flex items-center justify-center gap-1.5 sm:min-w-[104px] px-3 py-1.5 text-xs font-medium rounded-xl border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 ${
                   isLight
                     ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700 shadow-2xs'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-300'
                 }`}
                 title={t('header.refreshTitle')}
+                aria-label={t('common.refresh')}
               >
                 <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">{t('common.refresh')}</span>
+                <span className="hidden 2xl:inline">{t('common.refresh')}</span>
               </button>
 
-              {/* Lock / Sign Out Button */}
+              {/* Lock / Sign Out Button — strictly inside viewport at all desktop widths */}
               {onLogout && (
                 <button
                   onClick={onLogout}
                   data-testid="header-signout-btn"
-                  className={`inline-flex items-center justify-center gap-1.5 md:min-w-[88px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     isLight
                       ? 'bg-red-50 hover:bg-red-100 border-red-200 text-red-700 shadow-2xs'
                       : 'bg-red-950/40 hover:bg-red-900/50 border-red-800/40 text-red-300'
@@ -1421,7 +1426,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   title={t('header.signOutTitle')}
                 >
                   <LogOut className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                  <span className="hidden md:inline">{t('sidebar.signOut')}</span>
+                  <span className="hidden lg:inline">{t('sidebar.signOut')}</span>
                 </button>
               )}
             </div>
@@ -1540,7 +1545,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         )}
 
         {/* 3. Main Content Area */}
-        <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <main
+          className={`flex-1 w-full max-w-[1600px] mx-auto ${
+            ['inventory', 'fefo', 'waste', 'procurement'].includes(activeTab)
+              ? 'px-3.5 sm:px-5 lg:px-6 py-2.5'
+              : 'px-4 sm:px-6 lg:px-8 py-6'
+          }`}
+        >
           {blockedRouteGuard ? (
             <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-8 text-center max-w-xl mx-auto mt-8 space-y-3">
               <div className="w-12 h-12 rounded-xl bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
@@ -2138,25 +2149,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* TAB 3: MULTI-WAREHOUSE & STORE STOCK CONTROL */}
         {/* ========================================================================= */}
         {activeTab === 'inventory' && (
-          <div className="space-y-6">
-            {/* Cold Storage Temperature Monitoring — Hidden when IoT Cold-Chain Feature Flag is OFF */}
+          <div className="space-y-2.5">
+            {/* Cold Storage Temperature Monitoring — Collapsible compact bar so Stock Row #1 stays above the fold; hidden when IoT Cold-Chain Flag is OFF */}
             {activeModulesFlags.iotColdChain && (
-              <div className={`${cardClass} p-5 border transition-all`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-slate-800/80">
-                  <div className="flex items-center gap-2">
-                    <h3 className={`text-base font-bold ${textTitle}`}>
+              <div className={`${cardClass} ${isColdStoragePanelOpen ? 'p-4' : 'px-3.5 py-2'} border transition-all`}>
+                <div className={`flex items-center justify-between gap-2 ${isColdStoragePanelOpen ? 'pb-3 border-b border-gray-100 dark:border-slate-800/80' : ''}`}>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Thermometer className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+                    <h3 className={`text-xs font-bold truncate ${textTitle}`}>
                       {dict.coldStorage.heading}
                     </h3>
                     <InfoTooltip text={dict.coldStorage.tooltip} />
                   </div>
 
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-500/20">
-                    <Thermometer className="w-3.5 h-3.5" />
-                    {coldStorageMode === 'manual_log' ? dict.coldStorage.modeManual : dict.coldStorage.modeIot}
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-semibold bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-500/20 whitespace-nowrap">
+                      {coldStorageMode === 'manual_log' ? dict.coldStorage.modeManual : dict.coldStorage.modeIot}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="toggle-cold-storage-panel"
+                      onClick={() => setIsColdStoragePanelOpen((prev) => !prev)}
+                      aria-expanded={isColdStoragePanelOpen}
+                      className="p-1 rounded-md text-slate-500 hover:text-[#164E29] hover:bg-slate-100 dark:text-slate-400 dark:hover:text-emerald-300 dark:hover:bg-slate-800/80 transition-colors cursor-pointer"
+                    >
+                      {isColdStoragePanelOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
 
-                {coldStorageMode === 'manual_log' ? (
+                {isColdStoragePanelOpen && (coldStorageMode === 'manual_log' ? (
                   <div className="mt-4 space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                       <select
@@ -2356,47 +2378,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       );
                     })}
                   </div>
-                )}
+                ))}
               </div>
             )}
 
-            {/* Warehouse Storage Zones Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className={`${cardClass} p-4 flex items-center gap-3`}>
-                <div className="p-3 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-xl">
-                  <Boxes className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className={`text-xs font-bold ${textTitle}`}>Ambient Dry Storage</h3>
-                  <p className={`text-[11px] ${textMuted}`}>Target: 24°C • Rice, pantry, grains</p>
-                  <p className="text-xs font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400 mt-1">68% Capacity</p>
-                </div>
-              </div>
-
-              <div className={`${cardClass} p-4 flex items-center gap-3`}>
-                <div className="p-3 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-xl">
-                  <Thermometer className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className={`text-xs font-bold ${textTitle}`}>Chilled Cold Storage</h3>
-                  <p className={`text-[11px] ${textMuted}`}>Target: 4°C • Produce, dairy, eggs</p>
-                  <p className="text-xs font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400 mt-1">82% Capacity</p>
-                </div>
-              </div>
-
-              <div className={`${cardClass} p-4 flex items-center gap-3`}>
-                <div className="p-3 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-xl">
-                  <Layers className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className={`text-xs font-bold ${textTitle}`}>Sub-Zero Deep Freezer</h3>
-                  <p className={`text-[11px] ${textMuted}`}>Target: -18°C • Meats &amp; seafood</p>
-                  <p className="text-xs font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400 mt-1">54% Capacity</p>
-                </div>
-              </div>
-            </div>
-
-            {/* GroceMatrix™ Enterprise Inventory Operations (Kanban + Granular Stock & Lot List + B2B/B2C Split + FEFO/FIFO) */}
+            {/* Enterprise Inventory Operations — Cold-Chain Telemetry Strip + Odoo-Grade Control Panel + Stock Quants */}
             <EnterpriseInventoryView
               theme={theme}
               activeStaffSession={activeStaffSession}

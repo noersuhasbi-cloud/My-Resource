@@ -67,13 +67,13 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
       : `Sisa ${batch.daysUntilExpiry} Hari`;
 
   const handleCopyPromo = () => {
-    const caption = `⚡ OBRAR KILAT 50% GROCEMART! ${batch.productName} (Lot ${batch.lotNumber}) hanya ${formatIDR(flashSalePrice)} (harga normal ${formatIDR(normalPrice)}). Kode POS: ${promoCode}. Stok terbatas ${batch.currentStock} unit!`;
+    const caption = `OBRAL KILAT 50% GROCEMART! ${batch.productName} (Lot ${batch.lotNumber}) hanya ${formatIDR(flashSalePrice)} (harga normal ${formatIDR(normalPrice)}). Kode POS: ${promoCode}. Stok terbatas ${batch.currentStock} unit!`;
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(caption).catch(() => {});
     }
     setCopiedPromo(true);
     window.setTimeout(() => setCopiedPromo(false), 1800);
-    onShowToast('Teks Promo Disalin', 'Caption Obrar Kilat 50% siap dibagikan ke WhatsApp & display toko.');
+    onShowToast('Teks Promo Disalin', 'Caption Obral Kilat 50% siap dibagikan ke WhatsApp & display toko.');
   };
 
   const handleConfirmFlashSale = async () => {
@@ -124,7 +124,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
               rotationPolicy: 'STRICT_FEFO',
               maxCapacity: 250,
               rackHalalZone: targetHalalZone,
-              notes: 'Rak Depan Prioritas Obrar Kilat 50% (FEFO Clearance)',
+              notes: 'Rak Depan Prioritas Obral Kilat 50% (FEFO Clearance)',
             });
             targetRack = saved.rack;
           }
@@ -146,7 +146,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
 
       if (mdRes.appliedCount > 0) {
         onShowToast(
-          'Obrar Kilat 50% Aktif',
+          'Obral Kilat 50% Aktif',
           `${batch.productName} (${batch.lotNumber}) kini ${formatIDR(flashSalePrice)} di POS${rotationNote}.`
         );
       } else {
@@ -157,7 +157,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
       onClose();
     } catch (err: unknown) {
       onShowToast(
-        'Gagal Mengaktifkan Obrar Kilat',
+        'Gagal Mengaktifkan Obral Kilat',
         err instanceof Error ? err.message : 'Terjadi kesalahan saat memperbarui harga markdown.'
       );
     } finally {
@@ -183,7 +183,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
               </span>
             </div>
             <h3 className="text-base sm:text-lg font-bold mt-1 text-slate-900 dark:text-slate-100">
-              Preview Poster &amp; Aktivasi Obrar Kilat 50%
+              Preview Poster &amp; Aktivasi Obral Kilat 50%
             </h3>
           </div>
           <button
@@ -201,7 +201,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#164E29] dark:bg-[#22C55E] text-white dark:text-slate-950 text-xs font-extrabold tracking-wide">
               <Sparkles className="w-3.5 h-3.5" />
-              OBRAR KILAT 50% OFF
+              OBRAL KILAT 50% OFF
             </span>
             <span
               className={`px-2 py-0.5 rounded text-[11px] font-bold ${
