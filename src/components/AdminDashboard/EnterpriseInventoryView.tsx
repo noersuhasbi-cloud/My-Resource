@@ -241,6 +241,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     canonicalRole === 'store_manager' ||
     canonicalRole === 'coo' ||
     canonicalRole === 'super_admin';
+  const isWarehouseStaff = canonicalRole === 'warehouse' && !canViewValuation;
+  const canEditWarehouseRules = !isWarehouseStaff && canManageWarehouseTopology;
   const [viewMode, setViewMode] = useState<InventoryViewMode>('list');
   const [listDisplayMode, setListDisplayMode] = useState<ListDisplayMode>('table');
   const [isTelemetryCollapsed, setIsTelemetryCollapsed] = useState<boolean>(false);
@@ -1917,18 +1919,33 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               </button>
 
               {mostUrgentClearanceBatch && (
-                <button
-                  type="button"
-                  data-testid="inv-flash-markdown-btn"
-                  onClick={() => setFlashSaleTargetBatch(mostUrgentClearanceBatch)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  title={`${inv.btnFlashMarkdown50} · ${mostUrgentClearanceBatch.productName} (${mostUrgentClearanceBatch.lotNumber})`}
-                >
-                  <Zap className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {inv.btnFlashMarkdown50} ({mostUrgentClearanceBatch.daysUntilExpiry}{inv.daysLeftSuffix})
-                  </span>
-                </button>
+                isWarehouseStaff ? (
+                  <button
+                    type="button"
+                    data-testid="inv-rack-rotation-btn"
+                    onClick={() => setFlashSaleTargetBatch(mostUrgentClearanceBatch)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-900/90 dark:hover:bg-emerald-800 text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title={`${inv.btnRackRotation} · ${mostUrgentClearanceBatch.productName} (${mostUrgentClearanceBatch.lotNumber})`}
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {inv.btnRackRotation} ({mostUrgentClearanceBatch.daysUntilExpiry}{inv.daysLeftSuffix})
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="inv-flash-markdown-btn"
+                    onClick={() => setFlashSaleTargetBatch(mostUrgentClearanceBatch)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title={`${inv.btnFlashMarkdown50} · ${mostUrgentClearanceBatch.productName} (${mostUrgentClearanceBatch.lotNumber})`}
+                  >
+                    <Zap className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {inv.btnFlashMarkdown50} ({mostUrgentClearanceBatch.daysUntilExpiry}{inv.daysLeftSuffix})
+                    </span>
+                  </button>
+                )
               )}
             </div>
 
@@ -2476,18 +2493,19 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                   </span>
                                   <button
                                     type="button"
-                                    disabled={savingStrategy || !canManageWarehouseTopology}
+                                    disabled={savingStrategy || !canEditWarehouseRules}
                                     onClick={(e) => {
                                       e.stopPropagation();
+                                      if (!canEditWarehouseRules) return;
                                       handleToggleRowStrategy(row.sku, strategy);
                                     }}
                                     title={
-                                      canManageWarehouseTopology
+                                      canEditWarehouseRules
                                         ? inv.strategyToggleHint
                                         : inv.readOnlyRoleHint
                                     }
-                                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold font-mono border shrink-0 transition-colors disabled:opacity-60 ${
-                                      canManageWarehouseTopology ? 'cursor-pointer' : 'cursor-default'
+                                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold font-mono border shrink-0 transition-colors disabled:opacity-70 ${
+                                      canEditWarehouseRules ? 'cursor-pointer' : 'cursor-default'
                                     } ${
                                       strategy === 'FEFO'
                                         ? 'bg-emerald-500/10 border-emerald-500/30 text-[#164E29] dark:text-emerald-300'
@@ -2559,21 +2577,40 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                               >
                                 <div className="inline-flex items-center justify-end gap-1">
                                   {urgentBatch ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => setFlashSaleTargetBatch(urgentBatch)}
-                                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                                        isPromoActive
-                                          ? 'bg-emerald-100 text-[#164E29] border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/60'
-                                          : 'bg-amber-600 hover:bg-amber-500 text-white shadow-2xs'
-                                      }`}
-                                      title={inv.actionAutoMarkdown}
-                                    >
-                                      <Zap className="w-3 h-3 shrink-0" />
-                                      <span>
-                                        {isPromoActive ? inv.btnFlashMarkdownActive : inv.btnFlashMarkdownShort}
-                                      </span>
-                                    </button>
+                                    isWarehouseStaff ? (
+                                      <div className="inline-flex items-center gap-1">
+                                        {isPromoActive && (
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap bg-emerald-100 text-[#164E29] border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/60">
+                                            {inv.badgePromo50Active}
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => setFlashSaleTargetBatch(urgentBatch)}
+                                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-[#164E29] dark:text-emerald-300 transition-colors whitespace-nowrap cursor-pointer"
+                                          title={inv.btnRackRotation}
+                                        >
+                                          <ArrowRightLeft className="w-3 h-3 shrink-0" />
+                                          <span>{inv.btnRackRotation}</span>
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => setFlashSaleTargetBatch(urgentBatch)}
+                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                                          isPromoActive
+                                            ? 'bg-emerald-100 text-[#164E29] border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/60'
+                                            : 'bg-amber-600 hover:bg-amber-500 text-white shadow-2xs'
+                                        }`}
+                                        title={inv.actionAutoMarkdown}
+                                      >
+                                        <Zap className="w-3 h-3 shrink-0" />
+                                        <span>
+                                          {isPromoActive ? inv.btnFlashMarkdownActive : inv.btnFlashMarkdownShort}
+                                        </span>
+                                      </button>
+                                    )
                                   ) : (
                                     <button
                                       type="button"
@@ -2746,17 +2783,31 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                               <span className="font-mono truncate">{lotInfo.binLocation}</span>
                             </div>
                             {urgentBatch ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setFlashSaleTargetBatch(urgentBatch);
-                                }}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-amber-600 hover:bg-amber-500 text-white shrink-0 cursor-pointer"
-                              >
-                                <Zap className="w-3 h-3" />
-                                {inv.btnFlashMarkdownShort}
-                              </button>
+                              isWarehouseStaff ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setFlashSaleTargetBatch(urgentBatch);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-[#164E29] hover:bg-[#0F4C3A] text-white shrink-0 whitespace-nowrap cursor-pointer"
+                                >
+                                  <ArrowRightLeft className="w-3 h-3" />
+                                  {inv.btnRackRotation}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setFlashSaleTargetBatch(urgentBatch);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-amber-600 hover:bg-amber-500 text-white shrink-0 whitespace-nowrap cursor-pointer"
+                                >
+                                  <Zap className="w-3 h-3" />
+                                  {inv.btnFlashMarkdownShort}
+                                </button>
+                              )
                             ) : (
                               <span
                                 className={`font-medium shrink-0 ${
@@ -2918,10 +2969,23 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                         setFlashSaleTargetBatch(openMenuEntry.urgentBatch);
                         setOpenRowMenu(null);
                       }}
-                      className="w-full px-3 py-2 text-left flex items-center gap-2 font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                      className={`w-full px-3 py-2 text-left flex items-center gap-2 font-semibold cursor-pointer ${
+                        isWarehouseStaff
+                          ? 'text-[#164E29] dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                          : 'text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                      }`}
                     >
-                      <Zap className="w-3.5 h-3.5 shrink-0" />
-                      <span>{inv.actionAutoMarkdown}</span>
+                      {isWarehouseStaff ? (
+                        <>
+                          <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
+                          <span>{inv.btnRackRotation}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Zap className="w-3.5 h-3.5 shrink-0" />
+                          <span>{inv.actionAutoMarkdown}</span>
+                        </>
+                      )}
                     </button>
                   </>
                 )}
@@ -3231,10 +3295,23 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                         <button
                           type="button"
                           onClick={() => setFlashSaleTargetBatch(inspectedEntry.urgentBatch)}
-                          className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-xs cursor-pointer"
+                          className={`w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-bold text-white shadow-xs cursor-pointer ${
+                            isWarehouseStaff
+                              ? 'bg-[#164E29] hover:bg-[#0F4C3A]'
+                              : 'bg-amber-600 hover:bg-amber-500'
+                          }`}
                         >
-                          <Zap className="w-3.5 h-3.5" />
-                          <span>{inv.actionAutoMarkdown}</span>
+                          {isWarehouseStaff ? (
+                            <>
+                              <ArrowRightLeft className="w-3.5 h-3.5" />
+                              <span>{inv.btnRackRotation}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Zap className="w-3.5 h-3.5" />
+                              <span>{inv.actionAutoMarkdown}</span>
+                            </>
+                          )}
                         </button>
                       )}
                     </section>
@@ -3257,6 +3334,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           selectedOutletFilter={selectedOutletFilter}
           inventory={inventory}
           batches={batches}
+          readOnly={isWarehouseStaff}
           onRefreshAll={async () => {
             if (onRefreshData) await onRefreshData();
           }}
@@ -3670,6 +3748,20 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               </button>
             </div>
 
+            {!canEditWarehouseRules && (
+              <div
+                data-testid="fefo-rules-readonly-banner"
+                className={`px-3 py-2 rounded-xl border text-xs flex items-center gap-2 ${
+                  isLight
+                    ? 'bg-emerald-50 border-emerald-200 text-[#164E29]'
+                    : 'bg-emerald-950/30 border-emerald-800/60 text-emerald-300'
+                }`}
+              >
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                <span>{inv.readOnlyRulesBanner}</span>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto pr-1">
               {Object.entries(CATEGORY_LABELS).map(([catKey, catLabel]) => {
                 const activeStrat: RemovalStrategyType =
@@ -3689,11 +3781,12 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                       <div className={`text-[10px] font-mono ${textMuted}`}>{catKey}</div>
                     </div>
                     <select
-                      disabled={savingStrategy || !canManageWarehouseTopology}
+                      disabled={savingStrategy || !canEditWarehouseRules}
                       value={activeStrat}
-                      onChange={(e) =>
-                        handleCategoryStrategyChange(catKey, e.target.value as RemovalStrategyType)
-                      }
+                      onChange={(e) => {
+                        if (!canEditWarehouseRules) return;
+                        handleCategoryStrategyChange(catKey, e.target.value as RemovalStrategyType);
+                      }}
                       className={`px-2.5 py-1 text-xs font-mono font-bold rounded-lg disabled:opacity-60 disabled:cursor-not-allowed ${inputClass}`}
                     >
                       <option value="FEFO">FEFO (Earliest Expiry)</option>
@@ -3941,7 +4034,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         onShowToast={onShowToast}
       />
 
-      {/* 1-Click Flash Sale / Clearance Generator Modal */}
+      {/* 1-Click Flash Sale / Clearance Generator Modal (RBAC-aware: Physical Rotation for Warehouse Staff) */}
       <FlashSaleClearanceModal
         isOpen={Boolean(flashSaleTargetBatch)}
         onClose={() => setFlashSaleTargetBatch(null)}
@@ -3949,6 +4042,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         batch={flashSaleTargetBatch}
         inventory={inventory}
         racks={warehouseRacks}
+        activeStaffSession={activeStaffSession}
         onCompleted={async () => {
           if (onRefreshData) await onRefreshData();
         }}

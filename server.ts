@@ -6466,6 +6466,14 @@ function shouldHideFinancialCostForRequest(req: Request): boolean {
   return preset.hideFinancialCost === true;
 }
 
+function isWarehouseStaffRoleForRequest(req: Request): boolean {
+  const user = resolveSystemUserForRequest(req);
+  if (!user) return false;
+  if (isOwnerRoleCode(user.roleCode)) return false;
+  const rc = String(user.roleCode || '').toUpperCase();
+  return rc === 'WAREHOUSE_STAFF' || rc === 'WAREHOUSE_ADMIN';
+}
+
 function evaluateSystemUserModulePermission(
   user: SystemUserAccount,
   urlPath: string,
@@ -6842,9 +6850,19 @@ function evaluateSystemUserModulePermission(
       return mp.warehouseTransfers.view === true ? { allowed: true } : deny('warehouseTransfers', 'view');
     }
     if (urlPath === '/admin/inventory/transfer' && method === 'POST') {
-      return mp.warehouseTransfers.create === true ? { allowed: true } : deny('warehouseTransfers', 'create');
+      const canSubmitWarehouseRequest =
+        (user.roleCode === 'WAREHOUSE_STAFF' || user.roleCode === 'WAREHOUSE_ADMIN') &&
+        mp.warehouseTransfers.view === true;
+      return mp.warehouseTransfers.create === true || canSubmitWarehouseRequest
+        ? { allowed: true }
+        : deny('warehouseTransfers', 'create');
     }
-    if (urlPath.endsWith('/receive') || urlPath.endsWith('/approve') || urlPath === '/admin/settings/confirm-arrival') {
+    if (
+      urlPath.endsWith('/receive') ||
+      urlPath.endsWith('/approve') ||
+      urlPath.endsWith('/reject') ||
+      urlPath === '/admin/settings/confirm-arrival'
+    ) {
       return mp.warehouseTransfers.approve === true ? { allowed: true } : deny('warehouseTransfers', 'approve');
     }
     return mp.warehouseTransfers.edit === true || mp.warehouseTransfers.approve === true
@@ -12506,9 +12524,15 @@ async function startServer() {
     list.sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
 
     const hideCost = shouldHideFinancialCostForRequest(req);
+    const isWarehouseStaff = isWarehouseStaffRoleForRequest(req);
     res.json(
       hideCost
-        ? list.map((b) => ({ ...b, unitCost: 0, costMasked: true }))
+        ? list.map((b) => ({
+            ...b,
+            unitCost: 0,
+            ...(isWarehouseStaff ? { sellingPrice: 0, markdownPrice: 0 } : {}),
+            costMasked: true,
+          }))
         : list
     );
   });
@@ -13320,6 +13344,21 @@ async function startServer() {
     if (pickerStatus && pickerStatus !== 'ALL') {
       list = list.filter((o) => o.pickerStatus === pickerStatus);
     }
+    const hidePricing = isWarehouseStaffRoleForRequest(req) || shouldHideFinancialCostForRequest(req);
+    if (hidePricing) {
+      return res.json(
+        list.map((order) => ({
+          ...order,
+          items: order.items.map((it) => ({
+            ...it,
+            pricePerUnit: 0,
+            pricePer100g: 0,
+            finalPrice: 0,
+            priceMasked: true,
+          })),
+        }))
+      );
+    }
     res.json(list);
   });
 
@@ -13487,6 +13526,7 @@ async function startServer() {
     const targetItem = order.items.find((it) => it.sku === skuParam) || order.items[0];
     const reqQty = Math.max(1, Number(targetItem?.orderedQty || 1));
 
+    const hidePricing = isWarehouseStaffRoleForRequest(req) || shouldHideFinancialCostForRequest(req);
     const candidates = inventoryList
       .filter((inv) => inv.sku !== skuParam)
       .map((inv) => {
@@ -13495,10 +13535,10 @@ async function startServer() {
           sku: inv.sku,
           productName: inv.productName,
           category: inv.category,
-          sellingPrice: inv.sellingPrice,
+          sellingPrice: hidePricing ? 0 : inv.sellingPrice,
           availableAtp: atp.effectiveAtp,
           sameCategory: targetCat ? inv.category === targetCat : false,
-          priceDelta: roundIDR((inv.sellingPrice - (targetItem?.pricePerUnit || inv.sellingPrice)) * reqQty),
+          priceDelta: hidePricing ? 0 : roundIDR((inv.sellingPrice - (targetItem?.pricePerUnit || inv.sellingPrice)) * reqQty),
         };
       })
       .filter((c) => c.availableAtp >= reqQty)
@@ -15324,17 +15364,31 @@ async function startServer() {
       matchedOrder.total = Math.max(0, matchedOrder.total + (newPrice - previousFinalPrice));
     }
 
+    const hidePricing = isWarehouseStaffRoleForRequest(req) || shouldHideFinancialCostForRequest(req);
     res.json({
       success: true,
-      item,
-      order,
-      priceAdjustment: {
-        previousPrice: previousFinalPrice,
-        newPrice,
-        difference: newPrice - previousFinalPrice,
-        gramsRecorded: grams,
-        variancePercent: weightVariance,
-      },
+      item: hidePricing ? { ...item, pricePerUnit: 0, pricePer100g: 0, finalPrice: 0, priceMasked: true } : item,
+      order: hidePricing
+        ? {
+            ...order,
+            items: order.items.map((it) => ({ ...it, pricePerUnit: 0, pricePer100g: 0, finalPrice: 0, priceMasked: true })),
+          }
+        : order,
+      priceAdjustment: hidePricing
+        ? {
+            previousPrice: 0,
+            newPrice: 0,
+            difference: 0,
+            gramsRecorded: grams,
+            variancePercent: weightVariance,
+          }
+        : {
+            previousPrice: previousFinalPrice,
+            newPrice,
+            difference: newPrice - previousFinalPrice,
+            gramsRecorded: grams,
+            variancePercent: weightVariance,
+          },
     });
   });
 
@@ -17403,14 +17457,27 @@ async function startServer() {
   // =============================================================
   app.get('/api/admin/substitutions/prompts', (req: Request, res: Response) => {
     const { status, storeId } = req.query;
+    const scope = resolveRequestBranchScope(req);
+    const effectiveStoreId = scope.isBranchScoped ? scope.storeId : storeId;
     let list = substitutionPromptRecords;
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
-      list = list.filter((p) => p.storeId === storeId);
+    if (effectiveStoreId && effectiveStoreId !== 'ALL' && effectiveStoreId !== 'CONSOLIDATED') {
+      list = list.filter((p) => p.storeId === effectiveStoreId);
     }
     if (status && status !== 'ALL') {
       list = list.filter((p) => p.promptStatus === status);
     }
-    res.json(list);
+    const hidePricing = isWarehouseStaffRoleForRequest(req) || shouldHideFinancialCostForRequest(req);
+    res.json(
+      hidePricing
+        ? list.map((p) => ({
+            ...p,
+            originalPrice: 0,
+            replacementPrice: 0,
+            priceDelta: 0,
+            priceMasked: true,
+          }))
+        : list
+    );
   });
 
   app.post('/api/admin/substitutions/request-prompt', (req: Request, res: Response) => {
@@ -24542,20 +24609,45 @@ async function startServer() {
     });
   });
 
-  app.get('/api/admin/inventory/transfer', (_req: Request, res: Response) => {
-    const enriched = stockTransfersList.map((t) => {
+  app.get('/api/admin/inventory/transfer', (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    const hideCost = shouldHideFinancialCostForRequest(req) || isWarehouseStaffRoleForRequest(req);
+    const queryStoreId = typeof req.query?.storeId === 'string' ? req.query.storeId.trim() : '';
+    const effectiveStoreId = scope.isBranchScoped
+      ? scope.storeId
+      : queryStoreId && queryStoreId !== 'ALL' && queryStoreId !== 'CONSOLIDATED'
+      ? queryStoreId
+      : '';
+
+    let records = stockTransfersList;
+    if (effectiveStoreId) {
+      records = records.filter(
+        (t) => t.sourceStoreId === effectiveStoreId || t.destinationStoreId === effectiveStoreId
+      );
+    }
+
+    const enriched = records.map((t) => {
       const ret = returnableContainersList.find(
         (r) => (t.returnableAssetId && r.id === t.returnableAssetId) || r.referenceDoc === t.id
       );
-      if (!ret) return t;
-      return {
-        ...t,
-        returnableAssetId: ret.id,
-        returnableAssetType: t.returnableAssetType || ret.containerLabel || ret.containerType,
-        returnableAssetQty: ret.qtyIssued,
-        returnableAssetOutstanding: ret.qtyOutstanding,
-        returnableAssetStatus: ret.status,
-      };
+      const base = !ret
+        ? t
+        : {
+            ...t,
+            returnableAssetId: ret.id,
+            returnableAssetType: t.returnableAssetType || ret.containerLabel || ret.containerType,
+            returnableAssetQty: ret.qtyIssued,
+            returnableAssetOutstanding: ret.qtyOutstanding,
+            returnableAssetStatus: ret.status,
+          };
+      return hideCost
+        ? {
+            ...base,
+            unitCost: 0,
+            totalTransferValue: 0,
+            costMasked: true,
+          }
+        : base;
     });
     res.json(enriched);
   });
@@ -24590,6 +24682,56 @@ async function startServer() {
     const srcSchedule = storeSchedules.find((s) => s.storeId === sourceStoreId);
     const dstSchedule = storeSchedules.find((s) => s.storeId === destinationStoreId);
     const resolvedUnitCost = Number(req.body.unitCost) || sourceTier?.unitCost || inv?.wacUnitCost || inv?.unitCost || 0;
+    const destStoreName = req.body.destinationStoreName || dstSchedule?.storeName || destinationStoreId;
+    const sourceStoreName = req.body.sourceStoreName || sourceTier?.storeName || srcSchedule?.storeName || sourceStoreId;
+    const productName = req.body.productName || sourceTier?.productName || inv?.productName || inv?.name || sku;
+    const operatorName = req.body.transferredBy || getEffectiveOperatorName(req);
+
+    // APPROVAL GATE FOR WAREHOUSE STAFF (PICKER/CHECKER):
+    // Warehouse staff NEVER deduct inventory unilaterally — create PENDING_APPROVAL record only!
+    if (isWarehouseStaffRoleForRequest(req)) {
+      const recordId = `TRF-2026-${(stockTransfersList.length + 1).toString().padStart(3, '0')}`;
+      const pendingRecord: StockTransferRecord = {
+        id: recordId,
+        timestamp,
+        sku,
+        productName,
+        sourceStoreId,
+        sourceStoreName,
+        destinationStoreId,
+        destinationStoreName: destStoreName,
+        quantity: qty,
+        unitCost: resolvedUnitCost,
+        totalTransferValue: Math.round(qty * resolvedUnitCost),
+        transferredBy: operatorName,
+        requestedBy: operatorName,
+        status: 'PENDING_APPROVAL',
+        notes,
+        ...(returnableAsset && Number(returnableAsset.quantity) > 0
+          ? {
+              returnableAssetType: String(returnableAsset.assetType || 'KRAT_PLASTIK_BUAH'),
+              returnableAssetIds: String(returnableAsset.assetIds || '').trim() || undefined,
+              returnableAssetQty: Math.floor(Number(returnableAsset.quantity) || 0),
+            }
+          : {}),
+      };
+      stockTransfersList.unshift(pendingRecord);
+      scheduleStateSave();
+      emitEnterpriseNotification({
+        dedupeKey: `TRANSFER_PENDING_APPROVAL:${recordId}`,
+        category: 'INVENTORY',
+        severity: 'ACTION_REQUIRED',
+        title: `Permintaan Transfer Stok (${recordId})`,
+        message: `${operatorName} mengajukan transfer ${qty}x ${productName} dari ${sourceStoreName} ke ${destStoreName}. Menunggu persetujuan Kepala Cabang / Owner.`,
+        metadataLabel: `${recordId} • ${sku} • ${qty} unit`,
+        targetTab: 'transfers',
+      });
+      return res.json({
+        success: true,
+        record: { ...pendingRecord, unitCost: 0, totalTransferValue: 0, costMasked: true },
+        message: `Permintaan transfer #${recordId} diajukan (PENDING_APPROVAL). Stok tidak dipotong sebelum disetujui Kepala Cabang / Owner.`,
+      });
+    }
 
     // Atomic batch pre-check before mutating source tier
     const batchDeduction = deductBatchesByStrategy(sku, qty, sourceStoreId, resolvedUnitCost, atpCheck.hasBatchTracking);
@@ -24601,10 +24743,6 @@ async function startServer() {
 
     const normalizedStatus: 'completed' | 'in_transit' =
       String(reqStatus || '').toLowerCase() === 'in_transit' ? 'in_transit' : 'completed';
-
-    const destStoreName = req.body.destinationStoreName || dstSchedule?.storeName || destinationStoreId;
-    const sourceStoreName = req.body.sourceStoreName || sourceTier?.storeName || srcSchedule?.storeName || sourceStoreId;
-    const productName = req.body.productName || sourceTier?.productName || inv?.productName || inv?.name || sku;
 
     // Deduct source tier stock
     if (sourceTier) {
@@ -24814,6 +24952,150 @@ async function startServer() {
           : linkedReturnable
           ? `Stock transferred with ${retQty}x ${linkedReturnable.containerLabel} logged to Returnable Asset ledger.`
           : 'Stock transferred and warehouse tiers synchronized.',
+    });
+  });
+
+  app.post('/api/admin/inventory/transfer/:id/approve', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Hanya Kepala Cabang atau Owner yang dapat menyetujui transfer stok.',
+      });
+    }
+    const { id } = req.params;
+    const record = stockTransfersList.find((t) => t.id === id);
+    if (!record) return res.status(404).json({ error: 'Stock transfer record not found.' });
+    if (record.status !== 'PENDING_APPROVAL') {
+      return res.status(400).json({ error: `Transfer ${id} is not pending approval (current status: ${record.status}).` });
+    }
+    const approveBranchViolation = checkBranchIsolationViolation(req, record.sourceStoreId);
+    if (approveBranchViolation) {
+      return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: approveBranchViolation });
+    }
+
+    const sourceTier = storeInventoryTiers.find(
+      (t) => t.sku === record.sku && t.storeId === record.sourceStoreId
+    );
+    const inv = inventoryList.find((i) => i.sku === record.sku);
+    const atpCheck = getSellableNonExpiredAtpStock(record.sku, record.sourceStoreId);
+    if (record.quantity > atpCheck.effectiveAtp) {
+      return res.status(400).json({
+        error: `Stok ATP tidak mencukupi untuk menyetujui transfer ${id}: diminta ${record.quantity}, tersedia ${atpCheck.effectiveAtp}.`,
+      });
+    }
+
+    const resolvedUnitCost = record.unitCost || sourceTier?.unitCost || inv?.wacUnitCost || inv?.unitCost || 0;
+    const batchDeduction = deductBatchesByStrategy(
+      record.sku,
+      record.quantity,
+      record.sourceStoreId,
+      resolvedUnitCost,
+      atpCheck.hasBatchTracking
+    );
+    if (batchDeduction.insufficientStock) {
+      return res.status(400).json({
+        error: `Stok batch non-expired tidak mencukupi untuk menyetujui transfer ${id}.`,
+      });
+    }
+
+    const timestamp = new Date().toISOString();
+    if (sourceTier) {
+      sourceTier.physicalStock = Math.max(0, Number((sourceTier.physicalStock - record.quantity).toFixed(2)));
+      sourceTier.reservedStock = Math.min(sourceTier.reservedStock, sourceTier.physicalStock);
+      sourceTier.availableStock = Math.max(0, Number((sourceTier.physicalStock - sourceTier.reservedStock).toFixed(2)));
+      sourceTier.totalValuation = Math.round(sourceTier.physicalStock * sourceTier.unitCost);
+      sourceTier.updatedAt = timestamp;
+    }
+
+    const destZone =
+      warehouseZones.find((z) => z.storeId === record.destinationStoreId && z.type === (sourceTier?.storageType || 'cold_chilled')) ||
+      warehouseZones.find((z) => z.storeId === record.destinationStoreId);
+    let destTier = storeInventoryTiers.find(
+      (t) => t.sku === record.sku && t.storeId === record.destinationStoreId
+    );
+    if (!destTier) {
+      destTier = {
+        id: `STK-TRF-${Date.now().toString().slice(-5)}`,
+        sku: record.sku,
+        productId: sourceTier?.productId || inv?.productId || record.sku,
+        productName: record.productName,
+        category: sourceTier?.category || inv?.category || 'produce',
+        storeId: record.destinationStoreId,
+        storeName: record.destinationStoreName,
+        warehouseZoneId: destZone?.id || `WH-${record.destinationStoreId.toUpperCase()}`,
+        storageType: sourceTier?.storageType || destZone?.type || 'cold_chilled',
+        physicalStock: 0,
+        availableStock: 0,
+        reservedStock: 0,
+        incomingStock: 0,
+        minimumThreshold: sourceTier?.minimumThreshold ?? 10,
+        safetyStockBuffer: sourceTier?.safetyStockBuffer ?? 5,
+        maxCapacity: sourceTier?.maxCapacity ?? 120,
+        reorderQuantity: sourceTier?.reorderQuantity ?? 30,
+        unitCost: resolvedUnitCost,
+        sellingPrice: sourceTier?.sellingPrice || inv?.sellingPrice || Math.round(resolvedUnitCost * 1.45),
+        unit: sourceTier?.unit || inv?.unit || 'pack',
+        handlingInstructions: sourceTier?.handlingInstructions || 'Standard cold-chain handling',
+        supplierId: sourceTier?.supplierId || 'SUP-INTERNAL',
+        supplierName: sourceTier?.supplierName || record.sourceStoreName,
+        lastRestockedAt: timestamp,
+        updatedAt: timestamp,
+      };
+      storeInventoryTiers.push(destTier);
+    }
+
+    const oldDestStock = Math.max(0, Number(destTier.physicalStock) || 0);
+    const newDestStock = Number((oldDestStock + record.quantity).toFixed(2));
+    const newDestWac =
+      newDestStock > 0
+        ? Math.round(((oldDestStock * (destTier.unitCost || resolvedUnitCost)) + (record.quantity * resolvedUnitCost)) / newDestStock)
+        : resolvedUnitCost;
+    destTier.unitCost = newDestWac;
+    destTier.physicalStock = newDestStock;
+    destTier.availableStock = Math.max(0, Number((destTier.physicalStock - destTier.reservedStock).toFixed(2)));
+    destTier.totalValuation = Math.round(destTier.physicalStock * destTier.unitCost);
+    destTier.lastRestockedAt = timestamp;
+    destTier.updatedAt = timestamp;
+
+    record.status = 'completed';
+    record.approvedBy = getEffectiveOperatorName(req);
+    record.approvedAt = timestamp;
+    record.unitCost = resolvedUnitCost;
+    record.totalTransferValue = Math.round(record.quantity * resolvedUnitCost);
+    scheduleStateSave();
+    checkAndNotifyLowStockForSkus([record.sku], record.sourceStoreId);
+
+    res.json({
+      success: true,
+      record,
+      message: `Transfer #${record.id} disetujui oleh ${record.approvedBy} dan stok antar-cabang telah disinkronkan.`,
+    });
+  });
+
+  app.post('/api/admin/inventory/transfer/:id/reject', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Hanya Kepala Cabang atau Owner yang dapat menolak permintaan transfer.',
+      });
+    }
+    const { id } = req.params;
+    const record = stockTransfersList.find((t) => t.id === id);
+    if (!record) return res.status(404).json({ error: 'Stock transfer record not found.' });
+    if (record.status !== 'PENDING_APPROVAL') {
+      return res.status(400).json({ error: `Transfer ${id} is not pending approval.` });
+    }
+    record.status = 'REJECTED';
+    record.approvedBy = getEffectiveOperatorName(req);
+    record.approvedAt = new Date().toISOString();
+    record.rejectionReason = String(req.body?.reason || '').trim() || 'Ditolak oleh manajemen cabang';
+    scheduleStateSave();
+    res.json({
+      success: true,
+      record,
+      message: `Permintaan transfer #${record.id} ditolak.`,
     });
   });
 
@@ -25617,6 +25899,13 @@ async function startServer() {
   });
 
   app.post('/api/admin/logistics/surat-jalan', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Penerbitan Surat Jalan komersial dibatasi untuk Kepala Cabang atau Owner.',
+      });
+    }
     const body = req.body as Partial<SuratJalanDocument>;
     const seq = (suratJalanList.length + 1).toString().padStart(4, '0');
     const docNumber = `SJ/GMRT/JKT/2026/${seq}`;
@@ -25665,11 +25954,70 @@ async function startServer() {
     res.json({ success: true, document: newDoc, message: `Surat Jalan #${newDoc.documentNumber} issued.` });
   });
 
-  app.get('/api/admin/logistics/delivery-orders', (_req: Request, res: Response) => {
+  // Warehouse physical courier loading handover (Konfirmasi Muat Kurir)
+  app.post('/api/admin/logistics/surat-jalan/:id/confirm-handover', (req: Request, res: Response) => {
+    const { id } = req.params;
+    const sj = suratJalanList.find((s) => s.id === id || s.documentNumber === id);
+    if (!sj) return res.status(404).json({ success: false, error: 'Surat Jalan not found.' });
+    const branchViolation = checkBranchIsolationViolation(req, sj.senderStoreId);
+    if (branchViolation) {
+      return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
+    }
+    if (!['READY_FOR_DISPATCH', 'draft'].includes(sj.status)) {
+      return res.status(400).json({
+        success: false,
+        error: `Surat Jalan ${sj.documentNumber} sudah diserahkan atau berstatus ${sj.status}.`,
+      });
+    }
+    const nowIso = new Date().toISOString();
+    const operatorName = getEffectiveOperatorName(req);
+    sj.status = 'in_transit';
+    sj.warehouseHandoverConfirmedAt = nowIso;
+    sj.warehouseHandoverConfirmedBy = operatorName;
+    sj.senderSignatureName = sj.senderSignatureName || operatorName;
+    scheduleStateSave();
+
+    appendAuditTrailLog({
+      req,
+      branchScope: sj.senderStoreId,
+      module: 'INVENTORY',
+      action: 'WAREHOUSE_COURIER_HANDOVER_CONFIRMED',
+      referenceId: sj.documentNumber,
+      summary: `Muat kurir dikonfirmasi oleh ${operatorName} untuk ${sj.documentNumber} (${sj.vehiclePlateNumber}).`,
+    });
+
+    res.json({
+      success: true,
+      document: sj,
+      message: `Serah terima muat kurir untuk ${sj.documentNumber} dikonfirmasi (${operatorName}).`,
+    });
+  });
+
+  app.get('/api/admin/logistics/delivery-orders', (req: Request, res: Response) => {
+    const hidePricing = isWarehouseStaffRoleForRequest(req) || shouldHideFinancialCostForRequest(req);
+    if (hidePricing) {
+      return res.json(
+        deliveryOrdersList.map((doDoc) => ({
+          ...doDoc,
+          subtotalIDR: 0,
+          taxIDR: 0,
+          totalAmountIDR: 0,
+          items: (doDoc.items || []).map((it: any) => ({ ...it, unitPrice: 0, totalPrice: 0 })),
+          costMasked: true,
+        }))
+      );
+    }
     res.json(deliveryOrdersList);
   });
 
   app.post('/api/admin/logistics/delivery-orders', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Penerbitan Delivery Order komersial dibatasi untuk Kepala Cabang atau Owner.',
+      });
+    }
     const seq = (deliveryOrdersList.length + 1).toString().padStart(4, '0');
     const newDo: DeliveryOrderDocument = {
       id: `DO-2026-${seq}`,
@@ -25690,11 +26038,25 @@ async function startServer() {
     res.json({ success: true, document: newDo, message: `Delivery Order #${newDo.doNumber} registered.` });
   });
 
-  app.get('/api/admin/logistics/shipments', (_req: Request, res: Response) => {
+  app.get('/api/admin/logistics/shipments', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Perencanaan kuota armada dibatasi untuk Kepala Cabang atau Owner.',
+      });
+    }
     res.json(shipmentsList);
   });
 
   app.post('/api/admin/logistics/shipments', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Penjadwalan armada dibatasi untuk Kepala Cabang atau Owner.',
+      });
+    }
     const newShp: ShipmentQuotaTracking = {
       id: `SHP-2026-${(shipmentsList.length + 1).toString().padStart(3, '0')}`,
       tripId: `TRIP-JKT-${Date.now().toString().slice(-4)}`,
@@ -25722,6 +26084,13 @@ async function startServer() {
 
   // --- 10B. CONSOLIDATED FLEET ROUTE TRIP BUILDER & e-POD ---
   app.post('/api/admin/logistics/trips', async (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Konsolidasi rute armada hanya diizinkan untuk Dispatcher / Kepala Cabang / Owner.',
+      });
+    }
     try {
       const {
         suratJalanIds = [],
@@ -26019,6 +26388,13 @@ async function startServer() {
   });
 
   app.post('/api/admin/logistics/surat-jalan/:id/epod', async (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Penyelesaian e-POD dilakukan oleh kurir/penerima atau manajemen cabang.',
+      });
+    }
     try {
       const { id } = req.params;
       const {
@@ -28347,6 +28723,13 @@ async function startServer() {
   });
 
   app.post('/api/admin/markdown-rules', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Pengaturan aturan diskon POS dibatasi untuk Owner atau Kepala Cabang.',
+      });
+    }
     const config = (req.body || {}) as Partial<DynamicMarkdownConfig>;
     dynamicMarkdownConfig = {
       ...dynamicMarkdownConfig,
@@ -28371,6 +28754,13 @@ async function startServer() {
   });
 
   app.post('/api/admin/markdown-rules/apply-batches', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Aktivasi diskon POS 50% hanya diizinkan untuk Owner atau Kepala Cabang. Gunakan aksi Rotasi Rak Fisik / Usul Obral.',
+      });
+    }
     const { batchIds, discountPercentOverride } = req.body as {
       batchIds: string[];
       discountPercentOverride?: number;
@@ -32034,7 +32424,75 @@ async function startServer() {
     res.json({ racks: filtered });
   });
 
+  // Physical rack rotation & markdown suggestion request for Warehouse staff (NO POS price activation)
+  app.post('/api/admin/warehouse/rack-rotation-request', (req: Request, res: Response) => {
+    const { batchId, targetRackBinCode, requestMarkdownApproval = false, notes } = (req.body || {}) as {
+      batchId?: string;
+      targetRackBinCode?: string;
+      requestMarkdownApproval?: boolean;
+      notes?: string;
+    };
+    if (!batchId) {
+      return res.status(400).json({ success: false, error: 'batchId is required.' });
+    }
+    const batch = inventoryBatches.find((b) => b.batchId === batchId);
+    if (!batch) {
+      return res.status(404).json({ success: false, error: `Batch '${batchId}' not found.` });
+    }
+    const branchViolation = checkBranchIsolationViolation(req, batch.storeId);
+    if (branchViolation) {
+      return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
+    }
+    const prefix =
+      batch.storeId.replace('store-', '').split('-').pop()?.toUpperCase().slice(0, 3) || 'STR';
+    const zoneCode =
+      batch.storageZone === 'cold_chilled' ? 'CHL' : batch.storageZone === 'freezer' ? 'FRZ' : 'AMB';
+    const resolvedTargetBin = (targetRackBinCode || `${prefix}-${zoneCode}-FRONT-01`).trim();
+    const prevBin = batch.rackBinCode || 'Rak Utama';
+    batch.rackBinCode = resolvedTargetBin;
+    const operatorName = getEffectiveOperatorName(req);
+
+    appendAuditTrailLog({
+      req,
+      branchScope: batch.storeId,
+      module: 'INVENTORY',
+      action: requestMarkdownApproval ? 'WAREHOUSE_CLEARANCE_ROTATION_AND_REQUEST' : 'WAREHOUSE_PHYSICAL_RACK_ROTATION',
+      referenceId: batch.batchId,
+      summary: `${operatorName} memindahkan ${batch.productName} (${batch.lotNumber}, ${batch.currentStock} unit) dari ${prevBin} ke ${resolvedTargetBin}${requestMarkdownApproval ? ' dan mengajukan usulan diskon obral ke Kepala Cabang' : ''}.`,
+    });
+
+    if (requestMarkdownApproval) {
+      emitEnterpriseNotification({
+        dedupeKey: `WH_MARKDOWN_REQ:${batch.batchId}`,
+        category: 'PERISHABLES',
+        severity: 'ACTION_REQUIRED',
+        title: `Usulan Obral Kilat (${batch.lotNumber})`,
+        message: `${operatorName} merotasi ${batch.productName} (${batch.currentStock} unit) ke ${resolvedTargetBin} dan mengusulkan diskon obral untuk disetujui Kepala Cabang.`,
+        metadataLabel: `${batch.sku} • ${batch.lotNumber} • ${resolvedTargetBin}`,
+        targetTab: 'inventory',
+      });
+    }
+
+    scheduleStateSave();
+    res.json({
+      success: true,
+      batchId: batch.batchId,
+      targetRackBinCode: resolvedTargetBin,
+      approvalRequested: Boolean(requestMarkdownApproval),
+      message: requestMarkdownApproval
+        ? `Rotasi fisik ke ${resolvedTargetBin} tercatat dan usulan diskon dikirim ke Kepala Cabang.`
+        : `Rotasi fisik ${batch.productName} (${batch.lotNumber}) ke ${resolvedTargetBin} berhasil dicatat.`,
+    });
+  });
+
   app.post('/api/admin/warehouse/racks', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Pengubahan konfigurasi rak gudang dibatasi untuk Owner atau Kepala Cabang.',
+      });
+    }
     const {
       id,
       rackBinCode,

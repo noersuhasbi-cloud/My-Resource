@@ -9,7 +9,9 @@ import type {
 import { formatIDR } from '../../utils/formatters';
 import { apiClient } from '../../services/apiClient';
 import { usePrint } from '../../context/PrintContext';
-import { normalizeEnterpriseRole } from '../../utils/rbac';
+import { canSessionViewValuation, normalizeEnterpriseRole } from '../../utils/rbac';
+import { useTranslation } from '../../i18n/I18nContext';
+import { InfoTooltip } from '../InfoTooltip';
 import {
   Truck,
   FileText,
@@ -61,12 +63,18 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
   activeStaffSession,
   onShowToast,
 }) => {
+  const { dict } = useTranslation();
+  const tl = dict.logistics;
   const isLight = theme === 'light';
+  const canonicalRole = activeStaffSession
+    ? normalizeEnterpriseRole(activeStaffSession.userRole)
+    : 'super_admin';
+  const canViewValuation = canSessionViewValuation(activeStaffSession);
+  const isWarehouseStaff = canonicalRole === 'warehouse' && !canViewValuation;
   const canIssueSuratJalan =
     !activeStaffSession ||
-    ['warehouse', 'store_manager', 'coo', 'super_admin'].includes(
-      normalizeEnterpriseRole(activeStaffSession.userRole)
-    );
+    ['warehouse', 'store_manager', 'coo', 'super_admin'].includes(canonicalRole);
+  const canManageLogistics = !isWarehouseStaff && canIssueSuratJalan;
   const { triggerPrint, invoiceTracking } = usePrint();
   const showLots = invoiceTracking?.displayLotsOnInvoices ?? true;
   const showDeliveryExpiry = invoiceTracking?.displaySerialExpiryOnDeliveryDocs ?? true;
@@ -75,6 +83,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
   const [internalSjList, setInternalSjList] = useState<SuratJalanDocument[]>(propSjList || []);
   const [internalDoList, setInternalDoList] = useState<DeliveryOrderDocument[]>(propDoList || []);
   const [internalShipments, setInternalShipments] = useState<ShipmentQuotaTracking[]>(propShipments || []);
+  const [isConfirmingHandover, setIsConfirmingHandover] = useState<boolean>(false);
 
   const suratJalanList = propSjList || internalSjList;
   const deliveryOrders = propDoList || internalDoList;
@@ -85,7 +94,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
       const [sjRes, doRes, quotaRes] = await Promise.all([
         apiClient.getSuratJalanList().catch(() => []),
         apiClient.getDeliveryOrders().catch(() => []),
-        apiClient.getShipmentQuotaTracking().catch(() => []),
+        isWarehouseStaff ? Promise.resolve([]) : apiClient.getShipmentQuotaTracking().catch(() => []),
       ]);
       setInternalSjList(sjRes);
       setInternalDoList(doRes);
@@ -105,10 +114,17 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
     if (!propSjList || propSjList.length === 0) {
       fetchDocs();
     }
-  }, [propSjList]);
+  }, [propSjList, isWarehouseStaff]);
 
   // Active sub-tab
   const [activeTab, setActiveTab] = useState<'surat_jalan' | 'delivery_orders' | 'shipment_quota'>('surat_jalan');
+
+  // Lock warehouse staff away from Fleet Quota Tracking
+  useEffect(() => {
+    if (isWarehouseStaff && activeTab === 'shipment_quota') {
+      setActiveTab('surat_jalan');
+    }
+  }, [isWarehouseStaff, activeTab]);
 
   // Selected document for detailed printable view
   const [selectedSj, setSelectedSj] = useState<SuratJalanDocument | null>(suratJalanList[0] || null);
@@ -364,6 +380,33 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
     }
   };
 
+  const handleConfirmHandover = async (sj: SuratJalanDocument) => {
+    if (isConfirmingHandover) return;
+    setIsConfirmingHandover(true);
+    try {
+      const res = await apiClient.confirmSuratJalanHandover(sj.id);
+      if (res.success) {
+        onShowToast(tl.handoverSuccessTitle, res.message);
+        await fetchDocs();
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onShowToast(tl.handoverErrorTitle, msg);
+    } finally {
+      setIsConfirmingHandover(false);
+    }
+  };
+
+  const getLocalizedSjStatus = (status: string): string => {
+    const normalized = String(status || '').toUpperCase();
+    if (normalized === 'READY_FOR_DISPATCH') return tl.statusReadyDispatch;
+    if (normalized === 'IN_TRANSIT') return tl.statusInTransit;
+    if (normalized === 'DELIVERED' || normalized === 'SIGNED') return tl.statusDelivered;
+    if (normalized === 'PARTIAL_RETURN') return tl.statusPartialReturn;
+    if (normalized === 'DRAFT') return tl.statusDraft;
+    return tl.statusPending;
+  };
+
   const filteredSjList = suratJalanList.filter((sj) => {
     if (!searchTerm) return true;
     const q = searchTerm.toLowerCase();
@@ -374,252 +417,278 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
     );
   });
 
+  const canWarehouseConfirmHandover =
+    Boolean(selectedSj) &&
+    ['READY_FOR_DISPATCH', 'draft'].includes(selectedSj?.status || '');
+
   const content = (
     <div
-      className={`w-full flex flex-col rounded-2xl border transition-all overflow-hidden ${
-        isStandalonePage ? 'shadow-xs min-h-[750px]' : 'max-w-6xl max-h-[94vh] shadow-2xl gm-modal-pop'
+      data-testid="logistics-workspace"
+      className={`w-full flex flex-col rounded-xl border transition-all overflow-hidden ${
+        isStandalonePage ? 'shadow-xs min-h-[700px]' : 'max-w-6xl max-h-[94vh] shadow-2xl gm-modal-pop'
       } ${
-        isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+        isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
       }`}
     >
-      {/* Modal Header */}
+      {/* Compact Odoo Single-Row Header + Action Toolbar */}
       <div
-        className={`flex items-center justify-between px-6 py-4 border-b flex-shrink-0 ${
-          isLight ? 'bg-gray-50/80 border-gray-200' : 'bg-[#090A0F]/80 border-slate-800/80'
+        className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b flex-shrink-0 ${
+          isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#090A0F]/80 border-slate-800/80'
         }`}
       >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0F4C3A] text-white flex items-center justify-center shadow-xs">
-              <Truck className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold">Logistics &amp; Shipping Operational Documents</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/20 font-mono">
-                  Official ERP Forms
-                </span>
-              </div>
-              <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                Surat Jalan (Waybill / Delivery Note), Delivery Order (DO), and Fleet Quota Dispatch Tracking
-              </p>
-            </div>
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+            <Truck className="w-3.5 h-3.5" />
           </div>
-
-          <div className="flex items-center gap-2">
-            {activeTab === 'surat_jalan' && selectedSj && (
-              <>
-                {canIssueSuratJalan &&
-                  !['delivered', 'partial_return', 'signed'].includes(selectedSj.status) && (
-                    <button
-                      type="button"
-                      onClick={() => openEpodModal(selectedSj)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition-all cursor-pointer"
-                      title="Record Electronic Proof of Delivery (e-POD)"
-                    >
-                      <ClipboardCheck className="w-3.5 h-3.5" />
-                      <span>Complete e-POD</span>
-                    </button>
-                  )}
-                <button
-                  type="button"
-                  onClick={() => setDispatchSj({ sj: selectedSj, channel: 'email' })}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                    isLight
-                      ? 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-800 shadow-2xs'
-                      : 'bg-[#090A0F] hover:bg-slate-900/90 border-slate-800/80 text-indigo-300'
-                  }`}
-                  title="Email Surat Jalan via SMTP"
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Email</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDispatchSj({ sj: selectedSj, channel: 'whatsapp' })}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                    isLight
-                      ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800 shadow-2xs'
-                      : 'bg-[#090A0F] hover:bg-slate-900/90 border-slate-800/80 text-emerald-400'
-                  }`}
-                  title="Send Surat Jalan via WhatsApp"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">WhatsApp</span>
-                </button>
-              </>
-            )}
-
-            <button
-              onClick={handlePrint}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                isLight
-                  ? 'bg-white hover:bg-gray-100 border-gray-300 text-gray-700 shadow-2xs'
-                  : 'bg-[#090A0F] hover:bg-slate-900/90 border-slate-800/80 text-slate-200'
-              }`}
-              title="Print document in official A4 layout"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Print Document</span>
-            </button>
-
-            {!isStandalonePage && (
-              <button
-                onClick={onClose}
-                className={`p-2 rounded-xl transition-colors ${
-                  isLight ? 'hover:bg-gray-100 text-gray-500' : 'hover:bg-slate-900/90 text-slate-400'
-                }`}
-              >
-                <X className="w-5 h-5" />
-              </button>
-            )}
-          </div>
+          <h2 className="text-sm font-bold truncate">
+            {isWarehouseStaff ? tl.warehouseTitle : tl.managerTitle}
+          </h2>
+          <InfoTooltip text={tl.tooltip} />
         </div>
 
-        {/* Navigation Tabs */}
-        <div
-          className={`flex items-center justify-between px-6 py-2 border-b flex-shrink-0 ${
-            isLight ? 'bg-white border-gray-100' : 'bg-[#12141C] border-slate-800/80'
-          }`}
-        >
-          <div className="flex items-center gap-1 sm:gap-2">
+        {/* Single-Row Horizontal Actions — ZERO vertical stacking */}
+        <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto max-w-full">
+          {activeTab === 'surat_jalan' && selectedSj && isWarehouseStaff && canWarehouseConfirmHandover && (
             <button
-              onClick={() => setActiveTab('surat_jalan')}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'surat_jalan'
-                  ? 'bg-[#0F4C3A] text-white shadow-xs'
-                  : isLight
-                  ? 'text-gray-600 hover:bg-gray-100'
-                  : 'text-slate-400 hover:bg-slate-900/90'
+              type="button"
+              data-testid="sj-confirm-handover-btn"
+              disabled={isConfirmingHandover}
+              onClick={() => handleConfirmHandover(selectedSj)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#164E29] hover:bg-[#0F4C3A] text-white shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{tl.btnConfirmHandover}</span>
+            </button>
+          )}
+
+          {activeTab === 'surat_jalan' && selectedSj && canManageLogistics && (
+            <>
+              {!['delivered', 'partial_return', 'signed'].includes(selectedSj.status) && (
+                <button
+                  type="button"
+                  data-testid="sj-complete-epod-btn"
+                  onClick={() => openEpodModal(selectedSj)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tl.btnCompleteEpod}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="sj-email-btn"
+                onClick={() => setDispatchSj({ sj: selectedSj, channel: 'email' })}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isLight
+                    ? 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-800'
+                    : 'bg-[#090A0F] hover:bg-slate-900 border-slate-800 text-indigo-300'
+                }`}
+              >
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                <span>{tl.btnEmail}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="sj-whatsapp-btn"
+                onClick={() => setDispatchSj({ sj: selectedSj, channel: 'whatsapp' })}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isLight
+                    ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
+                    : 'bg-[#090A0F] hover:bg-slate-900 border-slate-800 text-emerald-400'
+                }`}
+              >
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{tl.btnWhatsapp}</span>
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            data-testid="sj-print-btn"
+            onClick={handlePrint}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              isLight
+                ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
+                : 'bg-[#090A0F] hover:bg-slate-900 border-slate-800 text-slate-200'
+            }`}
+          >
+            <Printer className="w-3.5 h-3.5 shrink-0" />
+            <span>{tl.btnPrintSj}</span>
+          </button>
+
+          {!isStandalonePage && (
+            <button
+              type="button"
+              onClick={onClose}
+              className={`p-1.5 rounded-lg transition-colors shrink-0 cursor-pointer ${
+                isLight ? 'hover:bg-slate-100 text-slate-500' : 'hover:bg-slate-900 text-slate-400'
               }`}
             >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Surat Jalan (Delivery Note)</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-black/10 dark:bg-white/10 font-mono">
-                {suratJalanList.length}
-              </span>
+              <X className="w-4 h-4" />
             </button>
+          )}
+        </div>
+      </div>
 
-            <button
-              onClick={() => setActiveTab('delivery_orders')}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                activeTab === 'delivery_orders'
-                  ? 'bg-[#0F4C3A] text-white shadow-xs'
-                  : isLight
-                  ? 'text-gray-600 hover:bg-gray-100'
-                  : 'text-slate-400 hover:bg-slate-900/90'
-              }`}
-            >
-              <PackageCheck className="w-3.5 h-3.5" />
-              <span>Delivery Orders (DO)</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-black/10 dark:bg-white/10 font-mono">
-                {deliveryOrders.length}
-              </span>
-            </button>
+      {/* Compact Single-Row Sub-Navigation Tabs + Manager Dispatch Controls */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b flex-shrink-0 ${
+          isLight ? 'bg-white border-slate-200/80' : 'bg-[#12141C] border-slate-800/80'
+        }`}
+      >
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            data-testid="logistics-tab-sj"
+            onClick={() => setActiveTab('surat_jalan')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'surat_jalan'
+                ? 'bg-[#0F4C3A] text-white shadow-2xs'
+                : isLight
+                ? 'text-slate-600 hover:bg-slate-100'
+                : 'text-slate-400 hover:bg-slate-900'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 shrink-0" />
+            <span>{tl.tabSuratJalan}</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-black/10 dark:bg-white/10 font-mono">
+              {suratJalanList.length}
+            </span>
+          </button>
 
+          <button
+            type="button"
+            data-testid="logistics-tab-do"
+            onClick={() => setActiveTab('delivery_orders')}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              activeTab === 'delivery_orders'
+                ? 'bg-[#0F4C3A] text-white shadow-2xs'
+                : isLight
+                ? 'text-slate-600 hover:bg-slate-100'
+                : 'text-slate-400 hover:bg-slate-900'
+            }`}
+          >
+            <PackageCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>{tl.tabDeliveryOrders}</span>
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-black/10 dark:bg-white/10 font-mono">
+              {deliveryOrders.length}
+            </span>
+          </button>
+
+          {!isWarehouseStaff && (
             <button
+              type="button"
+              data-testid="logistics-tab-fleet"
               onClick={() => setActiveTab('shipment_quota')}
-              className={`flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'shipment_quota'
-                  ? 'bg-[#0F4C3A] text-white shadow-xs'
+                  ? 'bg-[#0F4C3A] text-white shadow-2xs'
                   : isLight
-                  ? 'text-gray-600 hover:bg-gray-100'
-                  : 'text-slate-400 hover:bg-slate-900/90'
+                  ? 'text-slate-600 hover:bg-slate-100'
+                  : 'text-slate-400 hover:bg-slate-900'
               }`}
             >
-              <Truck className="w-3.5 h-3.5" />
-              <span>Fleet Quota Tracking</span>
+              <Truck className="w-3.5 h-3.5 shrink-0" />
+              <span>{tl.tabFleetQuota}</span>
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-black/10 dark:bg-white/10 font-mono">
                 {shipments.length}
               </span>
             </button>
-          </div>
-
-          {activeTab === 'surat_jalan' && canIssueSuratJalan && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={openTripBuilder}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                  isLight
-                    ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
-                    : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300'
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5" />
-                <span>Consolidate Route Trip ({readyToDispatchSjList.length})</span>
-              </button>
-              <button
-                onClick={() => setIsCreatingSj(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white rounded-xl shadow-xs transition-all cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Issue Surat Jalan</span>
-              </button>
-            </div>
           )}
         </div>
 
-        {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-          {/* ========================================================================= */}
-          {/* TAB 1: SURAT JALAN (OFFICIAL WAYBILL / DELIVERY NOTE) */}
-          {/* ========================================================================= */}
-          {activeTab === 'surat_jalan' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Document List Sidebar */}
-              <div className="lg:col-span-4 space-y-3">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search by SJ # or recipient..."
-                    className={`w-full pl-8 pr-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
-                    }`}
-                  />
-                </div>
+        {activeTab === 'surat_jalan' && canManageLogistics && (
+          <div className="flex items-center gap-1.5 flex-nowrap">
+            <button
+              type="button"
+              data-testid="sj-consolidate-trip-btn"
+              onClick={openTripBuilder}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isLight
+                  ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
+                  : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" />
+              <span>{tl.btnConsolidateTrip} ({readyToDispatchSjList.length})</span>
+            </button>
+            <button
+              type="button"
+              data-testid="sj-issue-new-btn"
+              onClick={() => setIsCreatingSj(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>{tl.btnIssueSj}</span>
+            </button>
+          </div>
+        )}
+      </div>
 
-                <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
-                  {filteredSjList.map((sj) => {
-                    const isSelected = selectedSj?.id === sj.id;
-                    return (
-                      <div
-                        key={sj.id}
-                        onClick={() => setSelectedSj(sj)}
-                        className={`p-3.5 rounded-xl border transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-emerald-500/10 border-emerald-500 text-[#0F4C3A] dark:text-emerald-300 shadow-xs'
-                            : isLight
-                            ? 'bg-white border-gray-200/90 hover:bg-gray-50'
-                            : 'bg-[#090A0F] border-slate-800/80 hover:bg-slate-900/90'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-mono text-xs font-bold">{sj.documentNumber}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold capitalize ${
-                              sj.status === 'delivered'
-                                ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                                : sj.status === 'in_transit'
-                                ? 'bg-blue-500/15 text-blue-800 dark:text-blue-300'
-                                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                            }`}
-                          >
-                            {sj.status.replace(/_/g, ' ')}
-                          </span>
-                        </div>
-                        <p className="text-xs font-semibold truncate">{sj.recipientName}</p>
-                        <div className="flex items-center justify-between text-[11px] opacity-75 mt-2">
-                          <span>{sj.issueDate}</span>
-                          <span>{sj.vehiclePlateNumber}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+      {/* Modal Body */}
+      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
+        {/* ========================================================================= */}
+        {/* TAB 1: SURAT JALAN (OFFICIAL WAYBILL / DELIVERY NOTE) */}
+        {/* ========================================================================= */}
+        {activeTab === 'surat_jalan' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Document List Sidebar */}
+            <div className="lg:col-span-4 space-y-2.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder={tl.searchPlaceholder}
+                  className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
+                    isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                  }`}
+                />
               </div>
+
+              <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
+                {filteredSjList.map((sj) => {
+                  const isSelected = selectedSj?.id === sj.id;
+                  return (
+                    <div
+                      key={sj.id}
+                      onClick={() => setSelectedSj(sj)}
+                      className={`p-3 rounded-xl border transition-all cursor-pointer ${
+                        isSelected
+                          ? 'bg-emerald-500/10 border-emerald-500 text-[#0F4C3A] dark:text-emerald-300 shadow-2xs'
+                          : isLight
+                          ? 'bg-white border-slate-200/90 hover:bg-slate-50'
+                          : 'bg-[#090A0F] border-slate-800/80 hover:bg-slate-900/90'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-mono text-xs font-bold truncate">{sj.documentNumber}</span>
+                        <span
+                          className={`inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            sj.status === 'delivered' || sj.status === 'signed'
+                              ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                              : sj.status === 'in_transit'
+                              ? 'bg-blue-500/15 text-blue-800 dark:text-blue-300'
+                              : sj.status === 'partial_return'
+                              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                              : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                          }`}
+                        >
+                          {getLocalizedSjStatus(sj.status)}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold truncate">{sj.recipientName}</p>
+                      <div className="flex items-center justify-between text-[11px] opacity-75 mt-1.5 font-mono">
+                        <span>{sj.issueDate}</span>
+                        <span>{sj.vehiclePlateNumber}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
 
               {/* Document Printable View */}
               <div className="lg:col-span-8">
@@ -652,21 +721,36 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
 
                         <div className="text-right">
                           <h3 className="text-lg font-black tracking-wider uppercase text-emerald-800 dark:text-emerald-400">
-                            SURAT JALAN
+                            {tl.docTitleSuratJalan}
                           </h3>
                           <p className="text-xs font-mono font-bold mt-0.5">{selectedSj.documentNumber}</p>
                           <p className="text-[11px] text-gray-500 dark:text-slate-300">
-                            Tanggal: <strong className="font-mono">{selectedSj.issueDate}</strong>
+                            {tl.dateLabel}: <strong className="font-mono">{selectedSj.issueDate}</strong>
                           </p>
                         </div>
                       </div>
                     </div>
 
+                    {selectedSj.warehouseHandoverConfirmedAt && (
+                      <div
+                        data-testid="sj-handover-confirmed-banner"
+                        className="mb-4 px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/30 text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2 flex-wrap"
+                      >
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          {tl.handoverConfirmedBanner}
+                        </span>
+                        <span className="font-mono text-[11px] opacity-85">
+                          {selectedSj.warehouseHandoverConfirmedBy || 'Warehouse'} · {new Date(selectedSj.warehouseHandoverConfirmedAt).toLocaleString()}
+                        </span>
+                      </div>
+                    )}
+
                     {/* Dual Info Block (Sender vs Recipient) */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs mb-6 p-3 rounded-xl bg-gray-50 dark:bg-[#12141C] border border-gray-200 dark:border-slate-800/80">
                       <div>
                         <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                          Pengirim / Gudang Asal:
+                          {tl.senderLabel}:
                         </div>
                         <div className="font-bold">{selectedSj.senderStoreName}</div>
                         <div className="text-[11px] text-gray-600 dark:text-slate-300 mt-0.5">
@@ -677,7 +761,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
 
                       <div>
                         <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                          Penerima / Tujuan:
+                          {tl.recipientLabel}:
                         </div>
                         <div className="font-bold text-[#0F4C3A] dark:text-emerald-400">{selectedSj.recipientName}</div>
                         <div className="text-[11px] text-gray-600 dark:text-slate-300 mt-0.5">
@@ -690,19 +774,19 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     {/* Transport & Carrier Info */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs mb-6 py-2 px-3 rounded-lg border border-gray-200 dark:border-slate-800/80 font-mono">
                       <div>
-                        <span className="text-[10px] text-gray-400 font-sans block">Kurir / Armada:</span>
+                        <span className="text-[10px] text-gray-400 font-sans block">{tl.carrierLabel}:</span>
                         <span className="font-semibold">{selectedSj.carrierName}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-gray-400 font-sans block">Nomor Polisi:</span>
+                        <span className="text-[10px] text-gray-400 font-sans block">{tl.plateLabel}:</span>
                         <span className="font-bold text-[#0F4C3A] dark:text-emerald-400">{selectedSj.vehiclePlateNumber}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-gray-400 font-sans block">Nama Supir:</span>
+                        <span className="text-[10px] text-gray-400 font-sans block">{tl.driverLabel}:</span>
                         <span className="font-semibold">{selectedSj.driverName}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-gray-400 font-sans block">Cold-Chain Temp:</span>
+                        <span className="text-[10px] text-gray-400 font-sans block">{tl.coldChainTempLabel}:</span>
                         <span className="font-bold text-blue-600 dark:text-blue-400">{selectedSj.coldChainTempCelsius}°C</span>
                       </div>
                     </div>
@@ -712,15 +796,15 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       <table className="w-full text-left text-xs border border-gray-300 dark:border-slate-800/80">
                         <thead className="bg-gray-100 dark:bg-[#12141C] border-b border-gray-300 dark:border-slate-800/80 font-bold uppercase text-[10px]">
                           <tr>
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80 text-center w-8">No</th>
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">Kode SKU</th>
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">Nama Barang &amp; Spesifikasi</th>
+                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80 text-center w-8">{tl.colNo}</th>
+                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">{tl.colSku}</th>
+                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">{tl.colProductSpec}</th>
                             {showLots && (
-                              <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">Batch / Lot</th>
+                              <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">{tl.colBatchLot}</th>
                             )}
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80 text-center">Jumlah</th>
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">Kemasan</th>
-                            <th className="py-2 px-3">Kondisi / Keterangan</th>
+                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80 text-center">{tl.colQty}</th>
+                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">{tl.colPackaging}</th>
+                            <th className="py-2 px-3">{tl.colConditionNotes}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-200 dark:divide-slate-800/80">
@@ -762,7 +846,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
 
                     {/* Handling instructions & seal */}
                     <div className="mb-6 p-3 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20 text-xs">
-                      <span className="font-bold text-amber-900 dark:text-amber-300">Catatan Khusus Penanganan Perishable:</span>
+                      <span className="font-bold text-amber-900 dark:text-amber-300">{tl.handlingNotesLabel}:</span>
                       <p className="text-[11px] text-amber-800 dark:text-amber-200 mt-0.5">
                         {selectedSj.specialHandlingInstructions}
                       </p>
@@ -771,21 +855,21 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     {/* 3-Column Formal Sign-off Block */}
                     <div className="grid grid-cols-3 gap-4 text-center text-xs pt-4 border-t border-gray-300 dark:border-slate-800/80">
                       <div className="space-y-12">
-                        <span className="font-semibold text-gray-500">Yang Menyerahkan (Pengirim)</span>
+                        <span className="font-semibold text-gray-500">{tl.signSender}</span>
                         <div className="border-b border-gray-400 mx-4 pb-1 font-bold">
                           {selectedSj.senderSignatureName}
                         </div>
                       </div>
 
                       <div className="space-y-12">
-                        <span className="font-semibold text-gray-500">Yang Membawa (Supir)</span>
+                        <span className="font-semibold text-gray-500">{tl.signDriver}</span>
                         <div className="border-b border-gray-400 mx-4 pb-1 font-bold">
                           {selectedSj.driverSignatureName || '( ................................... )'}
                         </div>
                       </div>
 
                       <div className="space-y-12">
-                        <span className="font-semibold text-gray-500">Yang Menerima (Gudang/Outlet)</span>
+                        <span className="font-semibold text-gray-500">{tl.signRecipient}</span>
                         <div className="border-b border-gray-400 mx-4 pb-1 font-bold">
                           {selectedSj.recipientSignatureName || '( ................................... )'}
                         </div>
@@ -796,22 +880,21 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       <div className="mt-5 p-3.5 rounded-xl border border-emerald-300 dark:border-emerald-700/60 bg-emerald-50/70 dark:bg-emerald-950/20 text-xs space-y-1.5">
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <span className="font-bold text-emerald-900 dark:text-emerald-300 uppercase tracking-wider text-[11px]">
-                            Electronic Proof of Delivery (e-POD) Verified — {selectedSj.epod.outcome.replace(/_/g, ' ')}
+                            e-POD Verified — {selectedSj.epod.outcome.replace(/_/g, ' ')}
                           </span>
                           <span className="font-mono text-[11px] text-emerald-800 dark:text-emerald-400">
-                            Arrival Temp: {selectedSj.epod.arrivalTempCelsius}°C · Signed: {new Date(selectedSj.epod.deliveredAt).toLocaleString('id-ID')}
+                            {selectedSj.epod.arrivalTempCelsius}°C · {new Date(selectedSj.epod.deliveredAt).toLocaleString('id-ID')}
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-700 dark:text-slate-300">
-                          Receiver: <strong>{selectedSj.epod.receiverName}</strong>
-                          {selectedSj.tripId && <span> · Consolidated Trip: <strong className="font-mono">{selectedSj.tripId}</strong></span>}
-                          {selectedSj.epod.creditMemoNumber && (
+                          {tl.recipientLabel}: <strong>{selectedSj.epod.receiverName}</strong>
+                          {selectedSj.tripId && <span> · Trip: <strong className="font-mono">{selectedSj.tripId}</strong></span>}
+                          {!isWarehouseStaff && selectedSj.epod.creditMemoNumber && (
                             <span> · Credit Memo: <strong className="font-mono text-amber-700 dark:text-amber-300">{selectedSj.epod.creditMemoNumber}</strong> ({formatIDR(selectedSj.epod.creditAmountIDR || 0)})</span>
                           )}
                         </div>
                         {selectedSj.epod.returnedItems && selectedSj.epod.returnedItems.length > 0 && (
                           <div className="text-[11px] text-amber-800 dark:text-amber-300 pt-1 border-t border-emerald-200/70 dark:border-emerald-800/50">
-                            Returned Lines:{' '}
                             {selectedSj.epod.returnedItems
                               .map((r) => `${r.sku} x${r.returnedQty} (${r.condition.replace(/_/g, ' ')})`)
                               .join(' · ')}
@@ -821,7 +904,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="py-20 text-center text-xs opacity-50">Select a Surat Jalan to view</div>
+                  <div className="py-20 text-center text-xs opacity-50">{tl.selectSjEmpty}</div>
                 )}
               </div>
             </div>
@@ -832,48 +915,64 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
           {/* ========================================================================= */}
           {activeTab === 'delivery_orders' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {deliveryOrders.map((doDoc) => (
-                  <div
-                    key={doDoc.id}
-                    className={`p-5 rounded-2xl border space-y-3 ${
-                      isLight ? 'bg-white border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between border-b pb-3 border-gray-100 dark:border-slate-800/80">
-                      <div>
-                        <span className="font-mono text-xs font-bold text-[#0F4C3A] dark:text-emerald-400">
-                          {doDoc.doNumber}
+              {deliveryOrders.length === 0 ? (
+                <div className="py-12 text-center text-xs text-slate-500">{tl.emptyDoList}</div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {deliveryOrders.map((doDoc) => (
+                    <div
+                      key={doDoc.id}
+                      data-testid="delivery-order-card"
+                      className={`p-4 rounded-xl border space-y-2.5 ${
+                        isLight ? 'bg-white border-slate-200' : 'bg-[#090A0F] border-slate-800/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between border-b pb-2.5 border-slate-100 dark:border-slate-800/80">
+                        <div>
+                          <span className="font-mono text-xs font-bold text-[#0F4C3A] dark:text-emerald-400">
+                            {doDoc.doNumber}
+                          </span>
+                          <h4 className="text-sm font-bold mt-0.5">{doDoc.customerOrStoreName}</h4>
+                        </div>
+                        <span className="inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-800 dark:text-blue-300 border border-blue-500/25">
+                          {getLocalizedSjStatus(doDoc.status)}
                         </span>
-                        <h4 className="text-sm font-bold mt-0.5">{doDoc.customerOrStoreName}</h4>
                       </div>
-                      <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-800 dark:text-blue-300 border border-blue-500/25">
-                        {doDoc.status.toUpperCase()}
-                      </span>
-                    </div>
 
-                    <div className="text-xs space-y-1 text-gray-600 dark:text-slate-300">
-                      <div>Address: <strong>{doDoc.deliveryAddress}</strong></div>
-                      <div>Window: <strong>{doDoc.deliveryWindow}</strong></div>
-                      <div>Authorized By: <strong>{doDoc.authorizedOfficer}</strong></div>
-                    </div>
+                      <div className="text-xs space-y-1 text-slate-600 dark:text-slate-300">
+                        <div>{tl.doAddressLabel}: <strong>{doDoc.deliveryAddress}</strong></div>
+                        <div>{tl.doWindowLabel}: <strong>{doDoc.deliveryWindow}</strong></div>
+                        <div>{tl.doAuthorizedLabel}: <strong>{doDoc.authorizedOfficer}</strong></div>
+                      </div>
 
-                    <div className="border-t pt-2 border-gray-100 dark:border-slate-800/80 flex justify-between items-center text-xs">
-                      <span>Total Value:</span>
-                      <span className="font-mono font-bold text-sm text-[#0F4C3A] dark:text-emerald-400">
-                        {formatIDR(doDoc.totalAmountIDR)}
-                      </span>
+                      <div className="border-t pt-2 border-slate-100 dark:border-slate-800/80 flex justify-between items-center text-xs">
+                        {isWarehouseStaff ? (
+                          <>
+                            <span className="text-slate-500 dark:text-slate-400">{tl.doItemsCountLabel}:</span>
+                            <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
+                              {doDoc.items?.length || 0} SKU
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <span>{tl.doTotalValueLabel}:</span>
+                            <span className="font-mono font-bold text-sm text-[#0F4C3A] dark:text-emerald-400">
+                              {formatIDR(doDoc.totalAmountIDR)}
+                            </span>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
           {/* ========================================================================= */}
-          {/* TAB 3: FLEET SHIPMENT & QUOTA TRACKING */}
+          {/* TAB 3: FLEET SHIPMENT & QUOTA TRACKING (MANAGER / OWNER ONLY) */}
           {/* ========================================================================= */}
-          {activeTab === 'shipment_quota' && (
+          {activeTab === 'shipment_quota' && !isWarehouseStaff && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {shipments.map((shp) => (
@@ -944,7 +1043,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
         </div>
 
         {/* Modal Create Surat Jalan Drawer */}
-        {isCreatingSj && typeof document !== 'undefined' && createPortal(
+        {!isWarehouseStaff && isCreatingSj && typeof document !== 'undefined' && createPortal(
           <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto gm-backdrop-fade">
             <div className={`w-full max-w-lg p-6 rounded-2xl border shadow-xl space-y-4 my-auto gm-modal-pop ${
               isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
@@ -1039,7 +1138,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
           </div>,
           document.body
         )}
-      {dispatchSj && (
+      {!isWarehouseStaff && dispatchSj && (
         <DocumentDispatchModal
           isOpen={Boolean(dispatchSj)}
           onClose={() => setDispatchSj(null)}
@@ -1057,7 +1156,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
       )}
 
       {/* Route Trip Consolidation Builder Modal */}
-      {isTripBuilderOpen && typeof document !== 'undefined' && createPortal(
+      {!isWarehouseStaff && isTripBuilderOpen && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
           <div className={`w-full max-w-2xl p-5 sm:p-6 rounded-2xl border shadow-2xl space-y-4 my-auto max-h-[92vh] overflow-y-auto gm-modal-pop ${
             isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
@@ -1295,7 +1394,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
       )}
 
       {/* Electronic Proof of Delivery (e-POD) Modal */}
-      {epodTargetSj && typeof document !== 'undefined' && createPortal(
+      {!isWarehouseStaff && epodTargetSj && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
           <div className={`w-full max-w-2xl p-5 sm:p-6 rounded-2xl border shadow-2xl space-y-4 my-auto max-h-[92vh] overflow-y-auto gm-modal-pop ${
             isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'

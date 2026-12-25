@@ -1906,7 +1906,12 @@ export interface StockTransferRecord {
   unitCost: number;
   totalTransferValue: number;
   transferredBy: string;
-  status: 'completed' | 'in_transit';
+  requestedBy?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
+  costMasked?: boolean;
+  status: 'completed' | 'in_transit' | 'PENDING_APPROVAL' | 'REJECTED';
   notes?: string;
   suratJalanNumber?: string;
   returnableAssetId?: string;
@@ -2027,6 +2032,8 @@ export interface SuratJalanDocument {
   recipientEmail?: string;
   tripId?: string;
   routeZone?: string;
+  warehouseHandoverConfirmedAt?: string;
+  warehouseHandoverConfirmedBy?: string;
   epod?: EpodRecord;
 }
 

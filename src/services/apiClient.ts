@@ -1886,6 +1886,62 @@ export const apiClient = {
     return res.json();
   },
 
+  async approveStockTransfer(id: string): Promise<{
+    success: boolean;
+    record: StockTransferRecord;
+    message: string;
+  }> {
+    const res = await fetchApi(`/api/admin/inventory/transfer/${encodeURIComponent(id)}/approve`, {
+      method: 'POST',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to approve stock transfer');
+    }
+    return data;
+  },
+
+  async rejectStockTransfer(id: string, reason?: string): Promise<{
+    success: boolean;
+    record: StockTransferRecord;
+    message: string;
+  }> {
+    const res = await fetchApi(`/api/admin/inventory/transfer/${encodeURIComponent(id)}/reject`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to reject stock transfer');
+    }
+    return data;
+  },
+
+  async submitWarehouseRackRotationRequest(payload: {
+    batchId: string;
+    targetRackBinCode?: string;
+    requestMarkdownApproval?: boolean;
+    notes?: string;
+  }): Promise<{
+    success: boolean;
+    batchId: string;
+    targetRackBinCode: string;
+    approvalRequested: boolean;
+    message: string;
+  }> {
+    const res = await fetchApi('/api/admin/warehouse/rack-rotation-request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to confirm physical rack rotation');
+    }
+    return data;
+  },
+
   async confirmTransferReturnableReturn(
     id: string,
     payload?: { qtyReturned?: number; notes?: string }
@@ -2118,6 +2174,25 @@ export const apiClient = {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.error || 'Failed to record electronic Proof of Delivery (e-POD)');
+    }
+    return data;
+  },
+
+  async confirmSuratJalanHandover(sjIdOrDoc: string): Promise<{
+    success: boolean;
+    document: SuratJalanDocument;
+    message: string;
+  }> {
+    const res = await fetchApi(
+      `/api/admin/logistics/surat-jalan/${encodeURIComponent(sjIdOrDoc)}/confirm-handover`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to confirm courier load handover');
     }
     return data;
   },

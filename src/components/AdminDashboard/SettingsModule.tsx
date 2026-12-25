@@ -66,6 +66,7 @@ import {
   isBranchScopedRole,
   isSessionBranchScoped,
   getSessionAssignedBranchId,
+  canSessionViewValuation,
   DIVISION_ROLE_CODES,
   SELECTABLE_DIVISION_ROLE_CODES,
   DIVISION_ROLE_GROUPS,
@@ -76,6 +77,8 @@ import {
   isOwnerRoleCode,
   hasModuleAccess,
 } from '../../utils/rbac';
+import { useTranslation } from '../../i18n/I18nContext';
+import { InfoTooltip } from '../InfoTooltip';
 import {
   Settings,
   Building2,
@@ -204,11 +207,16 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   onTrialGovernanceUpdated,
   onErpSettingsUpdated,
 }) => {
+  const { dict } = useTranslation();
+  const tt = dict.transfers;
   const isLight = theme === 'light';
   const currentRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
+  const canViewValuation = canSessionViewValuation(activeStaffSession);
   const isSuperAdmin = currentRole === 'super_admin';
   const isCoo = currentRole === 'coo';
   const isAdminRole = currentRole === 'admin';
+  const isWarehouseStaff = currentRole === 'warehouse' && !canViewValuation;
+  const canApproveTransfers = !isWarehouseStaff && (isSuperAdmin || isCoo || currentRole === 'store_manager');
   const canViewBranchMonitor = isSuperAdmin || isCoo || isAdminRole;
   const canViewAuditAndKpis = isSuperAdmin || isCoo;
   const canConfirmArrivals = isSuperAdmin || isCoo || currentRole === 'warehouse' || currentRole === 'store_manager';
@@ -450,15 +458,35 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   // 5. Stock Transfer State
   const [transferRecords, setTransferRecords] = useState<StockTransferRecord[]>([]);
   const [transferSku, setTransferSku] = useState<string>('SKU-PRD-001');
-  const [transferSourceStore, setTransferSourceStore] = useState<string>('store-jkt-senopati');
-  const [transferDestStore, setTransferDestStore] = useState<string>('store-jkt-pik');
+  const [transferSourceStore, setTransferSourceStore] = useState<string>(
+    isBranchScoped ? lockedBranchId : 'store-jkt-senopati'
+  );
+  const [transferDestStore, setTransferDestStore] = useState<string>(
+    (isBranchScoped ? lockedBranchId : 'store-jkt-senopati') === 'store-jkt-pik'
+      ? 'store-jkt-menteng'
+      : 'store-jkt-pik'
+  );
   const [transferQty, setTransferQty] = useState<number>(10);
   const [transferNotes, setTransferNotes] = useState<string>('Weekly stock rebalance');
   const [transferFilterStatus, setTransferFilterStatus] = useState<string>('ALL');
+  const [transferSearchQuery, setTransferSearchQuery] = useState<string>('');
+  const [isTransferDrawerOpen, setIsTransferDrawerOpen] = useState<boolean>(false);
+  const [processingTransferId, setProcessingTransferId] = useState<string | null>(null);
   const [transferAssetType, setTransferAssetType] = useState<string>('NONE');
   const [transferAssetIds, setTransferAssetIds] = useState<string>('');
   const [transferAssetQty, setTransferAssetQty] = useState<number>(2);
   const [returningAssetTransferId, setReturningAssetTransferId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if ((isBranchScoped || isWarehouseStaff) && lockedBranchId) {
+      setTransferSourceStore(lockedBranchId);
+      setTransferDestStore((prev) => {
+        if (prev && prev !== lockedBranchId) return prev;
+        const alt = storeOutlets.find((s) => s.storeId !== lockedBranchId)?.storeId;
+        return alt || (lockedBranchId === 'store-jkt-pik' ? 'store-jkt-menteng' : 'store-jkt-pik');
+      });
+    }
+  }, [isBranchScoped, isWarehouseStaff, lockedBranchId, storeOutlets]);
 
   // 6. Approval Matrix State
   const [approvalRules, setApprovalRules] = useState<ApprovalTierRule[]>([]);
@@ -1948,9 +1976,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
     }
   };
 
-  // Handle Inter-Store Stock Transfer
+  // Handle Inter-Store Stock Transfer (Request for WAREHOUSE, Direct Execution for Owner/Manager)
   const handleExecuteTransfer = async () => {
-    if (transferSourceStore === transferDestStore) {
+    const effectiveSourceStore =
+      isWarehouseStaff || isBranchScoped ? lockedBranchId : transferSourceStore;
+
+    if (effectiveSourceStore === transferDestStore) {
       onShowToast('Invalid Transfer', 'Source and destination outlet must be different.');
       return;
     }
@@ -1965,7 +1996,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       const hasReturnable = transferAssetType !== 'NONE' && transferAssetQty > 0;
       const res = await apiClient.transferStock({
         sku: transferSku,
-        sourceStoreId: transferSourceStore,
+        sourceStoreId: effectiveSourceStore,
         destinationStoreId: transferDestStore,
         quantity: transferQty,
         notes: transferNotes,
@@ -1981,15 +2012,56 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       });
 
       if (res.success) {
-        onShowToast('Stock Transfer Completed', res.message);
+        const isPending = res.record?.status === 'PENDING_APPROVAL';
+        onShowToast(
+          isPending ? tt.requestSubmittedTitle : tt.approvalSuccessTitle,
+          res.message
+        );
         setTransferRecords((prev) => [res.record, ...prev]);
         setTransferAssetIds('');
+        setIsTransferDrawerOpen(false);
         if (onRefreshData) onRefreshData();
       }
     } catch (err: any) {
       onShowToast('Transfer Error', err.message || 'Failed to execute stock transfer');
     } finally {
       setIsTransferring(false);
+    }
+  };
+
+  const handleApproveTransfer = async (transferId: string) => {
+    setProcessingTransferId(transferId);
+    try {
+      const res = await apiClient.approveStockTransfer(transferId);
+      if (res.success) {
+        onShowToast(tt.approvalSuccessTitle, res.message);
+        setTransferRecords((prev) =>
+          prev.map((rec) => (rec.id === transferId ? res.record : rec))
+        );
+        onRefreshData?.();
+      }
+    } catch (err: any) {
+      onShowToast('Approval Failed', err?.message || 'Failed to approve transfer');
+    } finally {
+      setProcessingTransferId(null);
+    }
+  };
+
+  const handleRejectTransfer = async (transferId: string) => {
+    setProcessingTransferId(transferId);
+    try {
+      const res = await apiClient.rejectStockTransfer(transferId);
+      if (res.success) {
+        onShowToast(tt.rejectSuccessTitle, res.message);
+        setTransferRecords((prev) =>
+          prev.map((rec) => (rec.id === transferId ? res.record : rec))
+        );
+        onRefreshData?.();
+      }
+    } catch (err: any) {
+      onShowToast('Rejection Failed', err?.message || 'Failed to reject transfer');
+    } finally {
+      setProcessingTransferId(null);
     }
   };
 
@@ -2088,45 +2160,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
   const labelClass = `block text-[13px] font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-200'} dark:text-slate-200`;
 
   return (
-    <div className="space-y-6">
-      {/* Module Header & Top Breadcrumb */}
-      {standaloneMode === 'transfer' && (
-        <div className={`${cardClass} p-5 sm:p-6`}>
-          <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 min-w-0">
-            <div className="flex items-start gap-3.5 min-w-0 flex-1">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shadow-xs shrink-0">
-                <ArrowRightLeft className="w-6 h-6" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
-                    Inter-Warehouse Operations
-                  </span>
-                  <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border border-indigo-500/25">
-                    Double Sign-Off Audit Trail
-                  </span>
-                </div>
-                <h1 className="text-lg sm:text-xl font-bold mt-1 text-slate-900 dark:text-slate-100 break-words">
-                  Official Inter-Warehouse Stock Transfer &amp; Allocation
-                </h1>
-                <p className="text-xs mt-0.5 max-w-2xl text-slate-500 dark:text-slate-400 leading-relaxed break-words">
-                  Safely relocate inventory stock between store outlets with double-sign-off audit trail. Strictly isolates quantities to eliminate multi-warehouse inventory overlap bleed.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
-              <span className={`text-[11px] font-mono px-3 py-1.5 rounded-xl border inline-flex items-center gap-1.5 max-w-full break-words ${
-                isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
-              }`}>
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span>Strict Warehouse Isolation Active</span>
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-
+    <div className={standaloneMode === 'transfer' ? 'space-y-3' : 'space-y-6'}>
       {!standaloneMode && (
       <div className={`${cardClass} gm-hero-banner p-5 sm:p-6`}>
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 min-w-0">
@@ -7796,303 +7830,349 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       )}
 
       {/* ========================================================================= */}
-      {/* 4. INTER-WAREHOUSE STOCK TRANSFERS (PREVENTS GLOBAL INVENTORY BLEED) */}
+      {/* 4. INTER-WAREHOUSE STOCK TRANSFERS (ODOO COMPACT WORKSPACE + DRAWER)      */}
       {/* ========================================================================= */}
-      {activeSubTab === 'transfer' && (
-        <div className="space-y-6 animate-fadeIn">
-          <div className={`${cardClass} p-5 sm:p-6 space-y-6`}>
-            {standaloneMode !== 'transfer' && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-slate-800/80 min-w-0">
-                <div className="min-w-0 flex-1">
-                  <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex flex-wrap items-center gap-2 break-words`}>
-                    <ArrowRightLeft className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                    <span>Official Inter-Warehouse Stock Transfer &amp; Allocation</span>
-                  </h2>
-                  <p className={`text-xs mt-0.5 break-words ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                    Safely relocate inventory stock between store outlets with double-sign-off audit trail. Strictly isolates quantities to eliminate multi-warehouse inventory overlap bleed.
-                  </p>
-                </div>
-              </div>
-            )}
+      {activeSubTab === 'transfer' && (() => {
+        const pendingApprovalCount = transferRecords.filter((t) => t.status === 'PENDING_APPROVAL').length;
+        const inTransitCount = transferRecords.filter((t) => t.status === 'in_transit').length;
+        const totalUnitsMoved = transferRecords.reduce((sum, t) => sum + (t.quantity || 0), 0);
+        const totalReallocatedIDR = transferRecords.reduce((sum, t) => sum + (t.totalTransferValue || 0), 0);
+        const totalAssetsOut = transferRecords.reduce((s, t) => s + (t.returnableAssetOutstanding || 0), 0);
+        const totalAssetsReturned = transferRecords.reduce(
+          (s, t) => s + Math.max(0, (t.returnableAssetQty || 0) - (t.returnableAssetOutstanding || 0)),
+          0
+        );
 
-            {/* Transfer Action Card */}
-            <div className={subCardClass}>
-              <h3 className={`text-xs font-bold uppercase tracking-wider mb-4 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                Initiate New Stock Reallocation
-              </h3>
+        const filteredTransfers = transferRecords.filter((t) => {
+          const normStatus = (t.status || 'completed').toUpperCase();
+          if (transferFilterStatus !== 'ALL' && normStatus !== transferFilterStatus) return false;
+          if (transferSearchQuery.trim()) {
+            const q = transferSearchQuery.toLowerCase();
+            return (
+              (t.id || '').toLowerCase().includes(q) ||
+              (t.sku || '').toLowerCase().includes(q) ||
+              (t.productName || '').toLowerCase().includes(q) ||
+              (t.sourceStoreName || '').toLowerCase().includes(q) ||
+              (t.destinationStoreName || '').toLowerCase().includes(q)
+            );
+          }
+          return true;
+        });
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
-                  <label className={labelClass}>Select Product SKU</label>
-                  <select
-                    value={transferSku}
-                    onChange={(e) => setTransferSku(e.target.value)}
-                    className={`w-full ${inputClass}`}
-                  >
-                    {uniqueTransferSkuTiers.map((t, idx) => (
-                      <option key={`${t.sku}-${idx}`} value={t.sku}>
-                        {t.sku} - {t.productName} ({t.category})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+        const renderTransferStatusBadge = (status?: string) => {
+          const norm = (status || 'completed').toUpperCase();
+          if (norm === 'PENDING_APPROVAL') {
+            return (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30">
+                <Clock className="w-3 h-3 shrink-0" />
+                {tt.statusPendingApproval}
+              </span>
+            );
+          }
+          if (norm === 'IN_TRANSIT') {
+            return (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-800 dark:text-blue-300 border border-blue-500/30">
+                <Truck className="w-3 h-3 shrink-0" />
+                {tt.statusInTransit}
+              </span>
+            );
+          }
+          if (norm === 'REJECTED') {
+            return (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                <X className="w-3 h-3 shrink-0" />
+                {tt.statusRejected}
+              </span>
+            );
+          }
+          return (
+            <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30">
+              <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              {tt.statusCompleted}
+            </span>
+          );
+        };
 
-                <div>
-                  <label className={labelClass}>Source Outlet (Deduct)</label>
-                  <select
-                    value={transferSourceStore}
-                    onChange={(e) => setTransferSourceStore(e.target.value)}
-                    className={`w-full ${inputClass}`}
-                  >
-                    {storeOutlets.map((st) => (
-                      <option key={st.storeId} value={st.storeId}>
-                        {st.storeName} ({st.city})
-                      </option>
-                    ))}
-                  </select>
+        return (
+          <div data-testid="transfer-workspace" className="space-y-3 animate-fadeIn">
+            {/* 1. Compact Odoo Top Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+                  <ArrowRightLeft className="w-3.5 h-3.5" />
                 </div>
-
-                <div>
-                  <label className={labelClass}>Destination Outlet (Receive)</label>
-                  <select
-                    value={transferDestStore}
-                    onChange={(e) => setTransferDestStore(e.target.value)}
-                    className={`w-full ${inputClass}`}
-                  >
-                    {storeOutlets.map((st) => (
-                      <option key={st.storeId} value={st.storeId}>
-                        {st.storeName} ({st.city})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className={labelClass}>Transfer Quantity</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={500}
-                    value={transferQty}
-                    onChange={(e) => setTransferQty(Math.max(1, Number(e.target.value) || 1))}
-                    className={`w-full ${inputClass}`}
-                  />
-                </div>
-              </div>
-
-              {/* Secondary Non-Inventory Returnable Asset & Packaging Tracking */}
-              <div className="mt-4 pt-3 border-t border-gray-200/80 dark:border-slate-800/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className={labelClass}>Returnable Asset Type (Non-Inventory)</label>
-                  <select
-                    value={transferAssetType}
-                    onChange={(e) => setTransferAssetType(e.target.value)}
-                    className={`w-full ${inputClass}`}
-                  >
-                    <option value="NONE">None / Standard Carton</option>
-                    <option value="KRAT_PLASTIK_BUAH">Plastic Crates (Krat Plastik)</option>
-                    <option value="PALLET_KAYU_B2B">Warehouse Pallets</option>
-                    <option value="COLD_CHAIN_THERMAL_BOX">Cold-Chain Boxes</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={labelClass}>Asset IDs / Tag Serials</label>
-                  <input
-                    type="text"
-                    disabled={transferAssetType === 'NONE'}
-                    value={transferAssetIds}
-                    onChange={(e) => setTransferAssetIds(e.target.value)}
-                    placeholder={transferAssetType === 'NONE' ? 'Select asset type to link IDs...' : 'e.g. KRT-041, KRT-042'}
-                    className={`w-full font-mono text-xs ${inputClass} disabled:opacity-50`}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Returnable Asset Qty</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    disabled={transferAssetType === 'NONE'}
-                    value={transferAssetQty}
-                    onChange={(e) => setTransferAssetQty(Math.max(1, Number(e.target.value) || 1))}
-                    className={`w-full font-mono ${inputClass} disabled:opacity-50`}
-                  />
-                </div>
+                <h2 className={`text-sm sm:text-base font-bold truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                  {isWarehouseStaff ? tt.warehouseTitle : tt.title}
+                </h2>
+                <InfoTooltip text={tt.tooltip} />
+                {(isWarehouseStaff || isBranchScoped) && (
+                  <span className="hidden sm:inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-[#164E29] dark:text-emerald-300 border border-emerald-500/25">
+                    <Lock className="w-3 h-3 shrink-0" />
+                    {tt.branchLockedBadge}
+                  </span>
+                )}
               </div>
 
-              <div className="mt-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-                <input
-                  type="text"
-                  value={transferNotes}
-                  onChange={(e) => setTransferNotes(e.target.value)}
-                  placeholder="Transfer notes (e.g. Refrigerated sprinter dispatch #42)..."
-                  className={`w-full sm:w-96 text-xs ${inputClass}`}
-                />
-
-                <button
-                  onClick={handleExecuteTransfer}
-                  disabled={isTransferring || !canMutateStock}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
-                >
-                  {isTransferring ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
-                  <span>{canMutateStock ? 'Execute Inter-Store Transfer' : 'Read-Only Mode'}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                data-testid="open-transfer-drawer-btn"
+                disabled={!canMutateStock}
+                onClick={() => setIsTransferDrawerOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#164E29] hover:bg-[#0F4C3A] text-white text-xs font-bold rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                <Plus className="w-3.5 h-3.5 shrink-0" />
+                <span>{isWarehouseStaff ? tt.btnSubmitRequest : tt.btnCreateTransfer}</span>
+              </button>
             </div>
 
-            {/* Dedicated Transfer Tracking Report */}
-            <div className="space-y-4 pt-4 border-t border-gray-100 dark:border-slate-800/80">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h4 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                    <Truck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    Internal Transfer Logistics &amp; Tracking Report
-                  </h4>
-                  <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                    Formal custody handoff audit trail, delivery documentation &amp; store stock reconciliation
-                  </p>
-                </div>
+            {/* 2. Single-Row Interactive KPI Strip (Role-Aware 3rd Slot) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setTransferFilterStatus('ALL')}
+                className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                  transferFilterStatus === 'ALL'
+                    ? 'border-[#164E29] dark:border-emerald-500/70 bg-emerald-50/40 dark:bg-emerald-950/20'
+                    : isLight
+                    ? 'bg-white border-slate-200 hover:border-slate-300'
+                    : 'bg-[#12141C] border-slate-800/80 hover:border-slate-700'
+                }`}
+              >
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
+                  {tt.kpiTotalTransfers}
+                </span>
+                <span className={`text-base font-bold font-mono tabular-nums mt-0.5 block ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                  {transferRecords.length} <span className="text-[11px] font-normal text-slate-400">{tt.recordsSuffix}</span>
+                </span>
+              </button>
 
-                <div className="flex items-center gap-2">
-                  <select
-                    value={transferFilterStatus}
-                    onChange={(e) => setTransferFilterStatus(e.target.value)}
-                    className={`px-3 py-1.5 text-xs rounded-xl ${inputClass}`}
-                  >
-                    <option value="ALL">All Transfer Statuses</option>
-                    <option value="COMPLETED">Completed</option>
-                    <option value="IN_TRANSIT">In Transit</option>
-                  </select>
-                </div>
+              <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800/80'}`}>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
+                  {tt.kpiTotalUnits}
+                </span>
+                <span className="text-base font-bold font-mono tabular-nums text-[#164E29] dark:text-emerald-400 mt-0.5 block">
+                  {totalUnitsMoved} <span className="text-[11px] font-normal text-slate-400">{tt.unitsSuffix}</span>
+                </span>
               </div>
 
-              {/* Transfer Metrics Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className={subCardClass}>
-                  <span className="text-[11px] text-gray-500 font-semibold block">Total Reallocations</span>
-                  <span className={`text-base sm:text-lg font-bold font-mono mt-1 block ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                    {transferRecords.length} records
+              {isWarehouseStaff ? (
+                <button
+                  type="button"
+                  data-testid="kpi-pending-approval"
+                  onClick={() => setTransferFilterStatus('PENDING_APPROVAL')}
+                  className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                    transferFilterStatus === 'PENDING_APPROVAL'
+                      ? 'border-amber-500 bg-amber-50/50 dark:bg-amber-950/25'
+                      : isLight
+                      ? 'bg-white border-slate-200 hover:border-amber-300'
+                      : 'bg-[#12141C] border-slate-800/80 hover:border-amber-700/60'
+                  }`}
+                >
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
+                    {tt.kpiPendingApproval}
                   </span>
-                </div>
-                <div className={subCardClass}>
-                  <span className="text-[11px] text-gray-500 font-semibold block">Total Units Moved</span>
-                  <span className="text-base sm:text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-1 block">
-                    {transferRecords.reduce((sum, t) => sum + t.quantity, 0)} units
+                  <span className="text-base font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-0.5 block">
+                    {pendingApprovalCount} <span className="text-[11px] font-normal text-slate-400">{tt.recordsSuffix}</span>
                   </span>
-                </div>
-                <div className={subCardClass}>
-                  <span className="text-[11px] text-gray-500 font-semibold block">Reallocated Inventory Value</span>
-                  <span className="text-base sm:text-lg font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-1 block">
-                    {formatIDR(transferRecords.reduce((sum, t) => sum + (t.totalTransferValue || 0), 0))}
-                  </span>
-                </div>
-                <div className={subCardClass}>
-                  <span className="text-[11px] text-gray-500 dark:text-slate-400 font-semibold block">Active In-Transit / Returnable Pool</span>
-                  <span className="text-base sm:text-lg font-bold font-mono text-blue-600 dark:text-blue-400 mt-1 block">
-                    {transferRecords.filter((t) => t.status === 'in_transit').length} In Transit
-                  </span>
-                  <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 mt-0.5 block">
-                    {transferRecords.reduce((s, t) => s + (t.returnableAssetOutstanding || 0), 0)} assets out ·{' '}
-                    {transferRecords.reduce((s, t) => s + Math.max(0, (t.returnableAssetQty || 0) - (t.returnableAssetOutstanding || 0)), 0)} returned
-                  </span>
-                </div>
-              </div>
-
-              {/* Table of Transfers */}
-              {(() => {
-                const filteredTransfers = transferRecords.filter((t) => {
-                  if (transferFilterStatus === 'ALL') return true;
-                  return (t.status || 'completed').toUpperCase() === transferFilterStatus;
-                });
-                return filteredTransfers.length === 0 ? (
-                <p className="text-xs text-slate-600 dark:text-slate-400 font-medium italic p-4 text-center">No transfers match the selected status filter.</p>
+                </button>
               ) : (
-                <div className="overflow-x-auto rounded-xl border border-gray-200/90 dark:border-slate-800/80">
+                <div
+                  data-testid="kpi-reallocated-value"
+                  className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800/80'}`}
+                >
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
+                    {tt.kpiReallocatedValue}
+                  </span>
+                  <span className="text-base font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 block truncate">
+                    {formatIDR(totalReallocatedIDR)}
+                  </span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setTransferFilterStatus('IN_TRANSIT')}
+                className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                  transferFilterStatus === 'IN_TRANSIT'
+                    ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/25'
+                    : isLight
+                    ? 'bg-white border-slate-200 hover:border-slate-300'
+                    : 'bg-[#12141C] border-slate-800/80 hover:border-slate-700'
+                }`}
+              >
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
+                  {tt.kpiInTransitPool}
+                </span>
+                <span className="text-base font-bold font-mono tabular-nums text-blue-600 dark:text-blue-400 mt-0.5 block">
+                  {inTransitCount} <span className="text-[11px] font-normal">{tt.inTransitSuffix}</span>
+                </span>
+                <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 block truncate">
+                  {totalAssetsOut} {tt.assetsOutSuffix} · {totalAssetsReturned} {tt.assetsReturnedSuffix}
+                </span>
+              </button>
+            </div>
+
+            {/* 3. Compact Omni-Search + Status Filter Strip + Tracking Table (Above the Fold) */}
+            <div className={`${cardClass} overflow-hidden`}>
+              <div
+                className={`px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
+                  isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#090A0F]/60 border-slate-800/80'
+                }`}
+              >
+                <div className="relative flex-1 min-w-[210px] max-w-sm">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                  <input
+                    type="text"
+                    value={transferSearchQuery}
+                    onChange={(e) => setTransferSearchQuery(e.target.value)}
+                    placeholder={tt.searchPlaceholder}
+                    className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border focus:outline-none focus:border-[#164E29] ${
+                      isLight
+                        ? 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
+                        : 'bg-[#12141C] border-slate-800 text-slate-100 placeholder:text-slate-500'
+                    }`}
+                  />
+                </div>
+
+                <div className="flex items-center gap-1 flex-wrap">
+                  {(
+                    [
+                      { key: 'ALL', label: tt.statusAll },
+                      { key: 'PENDING_APPROVAL', label: `${tt.statusPendingApproval} (${pendingApprovalCount})` },
+                      { key: 'IN_TRANSIT', label: tt.statusInTransit },
+                      { key: 'COMPLETED', label: tt.statusCompleted },
+                      { key: 'REJECTED', label: tt.statusRejected },
+                    ] as const
+                  ).map((st) => (
+                    <button
+                      key={st.key}
+                      type="button"
+                      onClick={() => setTransferFilterStatus(st.key)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        transferFilterStatus === st.key
+                          ? 'bg-[#164E29] text-white shadow-2xs'
+                          : isLight
+                          ? 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                          : 'bg-[#12141C] border border-slate-800 text-slate-300 hover:bg-slate-800'
+                      }`}
+                    >
+                      {st.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredTransfers.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium py-10 text-center">
+                  {tt.emptyState}
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className={`border-b text-[11px] font-bold tracking-wider uppercase ${
-                        isLight ? 'bg-gray-50/80 text-gray-500 border-gray-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
-                      }`}>
-                        <th className="py-3 px-3.5">Transfer Ref</th>
-                        <th className="py-3 px-3">Date &amp; Time</th>
-                        <th className="py-3 px-3">SKU &amp; Product</th>
-                        <th className="py-3 px-3">From Outlet</th>
-                        <th className="py-3 px-3">To Outlet</th>
-                        <th className="py-3 px-3 text-center">Quantity</th>
-                        <th className="py-3 px-3 text-right">Transfer Valuation</th>
-                        <th className="py-3 px-3 text-center">Waybill / Status</th>
+                      <tr
+                        className={`border-b text-[11px] font-bold tracking-wider uppercase ${
+                          isLight ? 'bg-slate-50/80 text-slate-500 border-slate-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                        }`}
+                      >
+                        <th className="py-2.5 px-3.5">{tt.colRef}</th>
+                        <th className="py-2.5 px-3">{tt.colDateTime}</th>
+                        <th className="py-2.5 px-3">{tt.colSkuProduct}</th>
+                        <th className="py-2.5 px-3">{tt.colFromOutlet}</th>
+                        <th className="py-2.5 px-3">{tt.colToOutlet}</th>
+                        <th className="py-2.5 px-3 text-center">{tt.colQuantity}</th>
+                        {!isWarehouseStaff && (
+                          <th className="py-2.5 px-3 text-right">{tt.colValuation}</th>
+                        )}
+                        <th className="py-2.5 px-3 text-center">{tt.colStatusAction}</th>
                       </tr>
                     </thead>
-                    <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+                    <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
                       {filteredTransfers.map((t) => (
                         <tr
                           key={t.id}
-                          className={`transition-colors ${isLight ? 'hover:bg-gray-50/80' : 'hover:bg-slate-900/60'}`}
+                          className={`transition-colors ${isLight ? 'hover:bg-slate-50/80' : 'hover:bg-slate-900/60'}`}
                         >
-                          <td className="py-3 px-3.5 font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                          <td className="py-2.5 px-3.5 font-mono font-bold text-[#164E29] dark:text-emerald-400 whitespace-nowrap">
                             {t.id}
                           </td>
-                          <td className="py-3 px-3 font-mono text-[11px] text-gray-500">
-                            {new Date(t.timestamp).toLocaleDateString()} {new Date(t.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                            {new Date(t.timestamp).toLocaleDateString()}{' '}
+                            {new Date(t.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </td>
-                          <td className="py-3 px-3">
-                            <span className="font-mono text-[10px] text-gray-400 block">{t.sku}</span>
-                            <span className={`font-semibold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>{t.productName}</span>
+                          <td className="py-2.5 px-3">
+                            <span className="font-mono text-[10px] text-slate-400 block">{t.sku}</span>
+                            <span className={`font-semibold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                              {t.productName}
+                            </span>
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-2.5 px-3">
                             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                               {t.sourceStoreName}
                             </span>
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-2.5 px-3">
                             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 dark:text-blue-400">
                               {t.destinationStoreName}
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-center whitespace-nowrap">
-                            <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
-                              {t.quantity} units
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                            <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/10 text-[#164E29] dark:text-emerald-300 border border-emerald-500/20">
+                              {t.quantity} {tt.unitsSuffix}
                             </span>
                           </td>
-                          <td className="py-3 px-3 text-right font-mono font-bold">
-                            {formatIDR(t.totalTransferValue)}
-                          </td>
-                          <td className="py-3 px-3 text-center whitespace-nowrap">
+                          {!isWarehouseStaff && (
+                            <td className="py-2.5 px-3 text-right font-mono font-bold whitespace-nowrap">
+                              {formatIDR(t.totalTransferValue)}
+                            </td>
+                          )}
+                          <td className="py-2.5 px-3 text-center whitespace-nowrap">
                             <div className="inline-flex flex-col items-center gap-1">
-                              {t.status === 'in_transit' ? (
-                                <div className="inline-flex items-center gap-1.5">
-                                  <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/25">
-                                    IN TRANSIT
-                                  </span>
-                                  {canConfirmArrivals ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                {renderTransferStatusBadge(t.status)}
+
+                                {t.status === 'PENDING_APPROVAL' && canApproveTransfers && (
+                                  <>
                                     <button
                                       type="button"
-                                      onClick={async () => {
-                                        try {
-                                          const res = await apiClient.receiveStockTransfer(t.id);
-                                          onShowToast('Transfer Received', res.message);
-                                          fetchAllSettings();
-                                          onRefreshData?.();
-                                        } catch (err: any) {
-                                          onShowToast('Receive Failed', err?.message || 'Error confirming transfer receipt');
-                                        }
-                                      }}
-                                      className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white transition-colors cursor-pointer"
+                                      data-testid="approve-transfer-btn"
+                                      disabled={processingTransferId === t.id}
+                                      onClick={() => handleApproveTransfer(t.id)}
+                                      className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#164E29] hover:bg-[#0F4C3A] text-white transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
                                     >
-                                      Confirm Receipt
+                                      {tt.btnApprove}
                                     </button>
-                                  ) : (
-                                    <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-slate-200/70 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300">
-                                      Read-Only
-                                    </span>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25">
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                                  COMPLETED
-                                </span>
-                              )}
+                                    <button
+                                      type="button"
+                                      data-testid="reject-transfer-btn"
+                                      disabled={processingTransferId === t.id}
+                                      onClick={() => handleRejectTransfer(t.id)}
+                                      className="px-2 py-0.5 rounded-md text-[10px] font-bold border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                                    >
+                                      {tt.btnReject}
+                                    </button>
+                                  </>
+                                )}
+
+                                {t.status === 'in_transit' && canConfirmArrivals && (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        const res = await apiClient.receiveStockTransfer(t.id);
+                                        onShowToast(tt.approvalSuccessTitle, res.message);
+                                        fetchAllSettings();
+                                        onRefreshData?.();
+                                      } catch (err: any) {
+                                        onShowToast('Receive Failed', err?.message || 'Error confirming transfer receipt');
+                                      }
+                                    }}
+                                    className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white transition-colors whitespace-nowrap cursor-pointer"
+                                  >
+                                    {tt.btnConfirmReceipt}
+                                  </button>
+                                )}
+                              </div>
 
                               {(t.returnableAssetQty || 0) > 0 && (
                                 <div className="flex items-center gap-1.5 flex-wrap justify-center">
@@ -8105,8 +8185,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     title={t.returnableAssetIds ? `Asset IDs: ${t.returnableAssetIds}` : t.returnableAssetType}
                                   >
                                     {(t.returnableAssetOutstanding || 0) > 0
-                                      ? `${t.returnableAssetOutstanding}/${t.returnableAssetQty} ${t.returnableAssetType || 'Assets'} Out`
-                                      : `Assets Returned (${t.returnableAssetQty})`}
+                                      ? `${t.returnableAssetOutstanding}/${t.returnableAssetQty} ${t.returnableAssetType || 'Assets'}`
+                                      : `${t.returnableAssetQty} ${tt.assetsReturnedSuffix}`}
                                   </span>
                                   {(t.returnableAssetOutstanding || 0) > 0 && canMutateStock && (
                                     <button
@@ -8116,7 +8196,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                         setReturningAssetTransferId(t.id);
                                         try {
                                           const res = await apiClient.confirmTransferReturnableReturn(t.id);
-                                          onShowToast('Return Confirmation Logged', res.message);
+                                          onShowToast(tt.approvalSuccessTitle, res.message);
                                           fetchAllSettings();
                                           onRefreshData?.();
                                         } catch (err: any) {
@@ -8125,9 +8205,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                           setReturningAssetTransferId(null);
                                         }
                                       }}
-                                      className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition-colors cursor-pointer"
+                                      className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white transition-colors whitespace-nowrap cursor-pointer"
                                     >
-                                      {returningAssetTransferId === t.id ? 'Returning...' : 'Return Confirmation'}
+                                      {tt.btnReturnConfirm}
                                     </button>
                                   )}
                                 </div>
@@ -8139,12 +8219,229 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     </tbody>
                   </table>
                 </div>
-              );
-              })()}
+              )}
             </div>
+
+            {/* 4. Portaled Slide-Over Drawer for Creating / Requesting Stock Transfer */}
+            {isTransferDrawerOpen &&
+              typeof document !== 'undefined' &&
+              createPortal(
+                <div
+                  className={`${theme === 'dark' ? 'dark' : ''} fixed inset-0 z-[105] flex justify-end bg-black/60 backdrop-blur-xs gm-backdrop-fade`}
+                  onClick={() => setIsTransferDrawerOpen(false)}
+                >
+                  <aside
+                    data-testid="transfer-create-drawer"
+                    onClick={(e) => e.stopPropagation()}
+                    className={`w-full max-w-lg h-full flex flex-col border-l shadow-2xl overflow-hidden ${
+                      isLight
+                        ? 'bg-white border-slate-200 text-slate-900'
+                        : 'bg-[#12141C] border-slate-800 text-slate-100'
+                    }`}
+                  >
+                    <div
+                      className={`px-5 py-3.5 border-b flex items-center justify-between ${
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-7 h-7 rounded-lg bg-[#164E29] text-white flex items-center justify-center shrink-0">
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                        </div>
+                        <h3 className="text-sm font-bold truncate">
+                          {isWarehouseStaff ? tt.drawerRequestTitle : tt.drawerCreateTitle}
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsTransferDrawerOpen(false)}
+                        className={`p-1.5 rounded-lg cursor-pointer ${
+                          isLight ? 'hover:bg-slate-200 text-slate-500' : 'hover:bg-slate-800 text-slate-400'
+                        }`}
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                      {isWarehouseStaff && (
+                        <div className="p-3 rounded-xl border border-amber-300 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/25 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                          <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          <span>{tt.drawerApprovalHint}</span>
+                        </div>
+                      )}
+
+                      <div>
+                        <label className={labelClass}>{tt.fieldSku}</label>
+                        <select
+                          value={transferSku}
+                          onChange={(e) => setTransferSku(e.target.value)}
+                          className={`w-full border ${inputClass}`}
+                        >
+                          {uniqueTransferSkuTiers.map((t, idx) => (
+                            <option key={`${t.sku}-${idx}`} value={t.sku}>
+                              {t.sku} - {t.productName} ({t.category})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <div className="flex items-center justify-between mb-1.5">
+                            <label className={`text-[13px] font-semibold ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
+                              {tt.fieldSourceOutlet}
+                            </label>
+                            {(isWarehouseStaff || isBranchScoped) && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#164E29] dark:text-emerald-400">
+                                <Lock className="w-2.5 h-2.5" />
+                                Locked
+                              </span>
+                            )}
+                          </div>
+                          <select
+                            data-testid="transfer-source-select"
+                            disabled={isWarehouseStaff || isBranchScoped}
+                            value={isWarehouseStaff || isBranchScoped ? lockedBranchId : transferSourceStore}
+                            onChange={(e) => setTransferSourceStore(e.target.value)}
+                            className={`w-full border ${inputClass} disabled:opacity-70 disabled:cursor-not-allowed`}
+                          >
+                            {storeOutlets.map((st) => (
+                              <option key={st.storeId} value={st.storeId}>
+                                {st.storeName} ({st.city})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className={labelClass}>{tt.fieldDestOutlet}</label>
+                          <select
+                            data-testid="transfer-dest-select"
+                            value={transferDestStore}
+                            onChange={(e) => setTransferDestStore(e.target.value)}
+                            className={`w-full border ${inputClass}`}
+                          >
+                            {storeOutlets
+                              .filter((st) =>
+                                isWarehouseStaff || isBranchScoped ? st.storeId !== lockedBranchId : true
+                              )
+                              .map((st) => (
+                                <option key={st.storeId} value={st.storeId}>
+                                  {st.storeName} ({st.city})
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>{tt.fieldQuantity}</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={500}
+                          value={transferQty}
+                          onChange={(e) => setTransferQty(Math.max(1, Number(e.target.value) || 1))}
+                          className={`w-full border font-mono ${inputClass}`}
+                        />
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                        <div>
+                          <label className={labelClass}>{tt.fieldAssetType}</label>
+                          <select
+                            value={transferAssetType}
+                            onChange={(e) => setTransferAssetType(e.target.value)}
+                            className={`w-full border ${inputClass}`}
+                          >
+                            <option value="NONE">{tt.assetNone}</option>
+                            <option value="KRAT_PLASTIK_BUAH">{tt.assetCrate}</option>
+                            <option value="PALLET_KAYU_B2B">{tt.assetPallet}</option>
+                            <option value="COLD_CHAIN_THERMAL_BOX">{tt.assetColdBox}</option>
+                          </select>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className={labelClass}>{tt.fieldAssetIds}</label>
+                            <input
+                              type="text"
+                              disabled={transferAssetType === 'NONE'}
+                              value={transferAssetIds}
+                              onChange={(e) => setTransferAssetIds(e.target.value)}
+                              placeholder={
+                                transferAssetType === 'NONE'
+                                  ? tt.assetIdsPlaceholderDisabled
+                                  : tt.assetIdsPlaceholderActive
+                              }
+                              className={`w-full border font-mono text-xs ${inputClass} disabled:opacity-50`}
+                            />
+                          </div>
+                          <div>
+                            <label className={labelClass}>{tt.fieldAssetQty}</label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={200}
+                              disabled={transferAssetType === 'NONE'}
+                              value={transferAssetQty}
+                              onChange={(e) => setTransferAssetQty(Math.max(1, Number(e.target.value) || 1))}
+                              className={`w-full border font-mono ${inputClass} disabled:opacity-50`}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className={labelClass}>{tt.fieldNotes}</label>
+                        <input
+                          type="text"
+                          value={transferNotes}
+                          onChange={(e) => setTransferNotes(e.target.value)}
+                          placeholder={tt.notesPlaceholder}
+                          className={`w-full border text-xs ${inputClass}`}
+                        />
+                      </div>
+                    </div>
+
+                    <div
+                      className={`px-5 py-3.5 border-t flex items-center justify-end gap-2 ${
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setIsTransferDrawerOpen(false)}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-semibold border cursor-pointer ${
+                          isLight
+                            ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
+                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        {dict.common.cancel}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="submit-transfer-btn"
+                        onClick={handleExecuteTransfer}
+                        disabled={isTransferring || !canMutateStock}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#164E29] hover:bg-[#0F4C3A] text-white text-xs font-bold rounded-lg shadow-xs transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                      >
+                        {isTransferring ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isWarehouseStaff ? tt.ctaSubmitRequest : tt.ctaExecuteTransfer}</span>
+                      </button>
+                    </div>
+                  </aside>
+                </div>,
+                document.body
+              )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ========================================================================= */}
       {/* 5. APPROVAL WORKFLOW & MATRIX CONFIGURATION TAB */}

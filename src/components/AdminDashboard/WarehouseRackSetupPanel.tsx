@@ -21,7 +21,8 @@ import type {
   WarehouseRackStorageZone,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
-import { isBranchScopedRole } from '../../utils/rbac';
+import { canSessionViewValuation, isBranchScopedRole, normalizeEnterpriseRole } from '../../utils/rbac';
+import { useTranslation } from '../../i18n/I18nContext';
 
 interface WarehouseRackSetupPanelProps {
   theme: 'light' | 'dark';
@@ -30,6 +31,7 @@ interface WarehouseRackSetupPanelProps {
   selectedOutletFilter: string;
   inventory: InventoryItem[];
   batches: InventoryBatch[];
+  readOnly?: boolean;
   onRefreshAll: () => Promise<void> | void;
   onShowToast: (title: string, message: string) => void;
 }
@@ -48,10 +50,15 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
   selectedOutletFilter,
   inventory,
   batches,
+  readOnly = false,
   onRefreshAll,
   onShowToast,
 }) => {
+  const { dict } = useTranslation();
   const isLight = theme === 'light';
+  const canonicalRole = activeStaffSession ? normalizeEnterpriseRole(activeStaffSession.userRole) : 'super_admin';
+  const isReadOnly =
+    readOnly || (canonicalRole === 'warehouse' && !canSessionViewValuation(activeStaffSession));
   const branchScoped = isBranchScopedRole(activeStaffSession?.userRole);
   const lockedBranchId =
     branchScoped && activeStaffSession?.assignedBranchId && activeStaffSession.assignedBranchId !== 'ALL'
@@ -266,7 +273,16 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
         </div>
       </div>
 
-      {/* Two-Column Configurator: Add/Edit Rack + SKU-to-Rack & FEFO/FIFO Assignment */}
+      {/* Read-Only Banner for WAREHOUSE Staff or Two-Column Configurator for Owner / Branch Manager */}
+      {isReadOnly ? (
+        <div
+          data-testid="rack-setup-readonly-banner"
+          className="px-4 py-2.5 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 text-xs font-medium text-amber-800 dark:text-amber-200 flex items-center gap-2"
+        >
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+          <span>{dict.inventory.readOnlyRackBanner}</span>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <form onSubmit={handleSaveRack} className={`${cardClass} p-4 sm:p-5 space-y-3`}>
           <div className="flex items-center justify-between">
@@ -468,6 +484,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
           </div>
         </form>
       </div>
+      )}
 
       {/* Rack Directory Table */}
       <div className={`${cardClass} overflow-hidden`}>
@@ -480,7 +497,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                 <th className="py-2.5 px-3 font-semibold">Rotation Policy</th>
                 <th className="py-2.5 px-3 font-semibold">Occupancy</th>
                 <th className="py-2.5 px-3 font-semibold">Assigned SKUs</th>
-                <th className="py-2.5 px-3 font-semibold text-right">Action</th>
+                {!isReadOnly && <th className="py-2.5 px-3 font-semibold text-right">Action</th>}
               </tr>
             </thead>
             <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
@@ -552,31 +569,35 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                     <td className={`py-2.5 px-3 font-mono text-[11px] ${textMuted}`}>
                       {rack.assignedSkus.length > 0 ? rack.assignedSkus.join(', ') : 'Empty Bin'}
                     </td>
-                    <td className="py-2.5 px-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingRackId(rack.id);
-                          setRackBinCode(rack.rackBinCode);
-                          setStorageZone(rack.storageZone);
-                          setRotationPolicy(rack.rotationPolicy);
-                          setRackHalalZone(rack.rackHalalZone || 'HALAL_DEDICATED');
-                          setMaxCapacity(rack.maxCapacity);
-                          setRackNotes(rack.notes || '');
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-800/80 dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-                      >
-                        <Edit3 className="w-3 h-3" />
-                        Edit
-                      </button>
-                    </td>
+                    {!isReadOnly && (
+                      <td className="py-2.5 px-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingRackId(rack.id);
+                            setRackBinCode(rack.rackBinCode);
+                            setStorageZone(rack.storageZone);
+                            setRotationPolicy(rack.rotationPolicy);
+                            setRackHalalZone(rack.rackHalalZone || 'HALAL_DEDICATED');
+                            setMaxCapacity(rack.maxCapacity);
+                            setRackNotes(rack.notes || '');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-800/80 dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          Edit
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
               {racks.length === 0 && (
                 <tr>
-                  <td colSpan={6} className={`py-8 text-center text-xs ${textMuted}`}>
-                    No racks configured for this outlet yet. Use the form above to add a Rack / Bin.
+                  <td colSpan={isReadOnly ? 5 : 6} className={`py-8 text-center text-xs ${textMuted}`}>
+                    {isReadOnly
+                      ? 'No racks configured for this outlet yet.'
+                      : 'No racks configured for this outlet yet. Use the form above to add a Rack / Bin.'}
                   </td>
                 </tr>
               )}

@@ -357,7 +357,7 @@ export const DIVISION_ROLE_PRESETS: Record<DivisionRoleCode, DivisionRolePreset>
       fefoBatches: makePerm({ view: true }),
       wasteShrinkage: makePerm({ view: true, create: true }),
       fulfillment: makePerm({ view: true, create: true, edit: true }),
-      warehouseTransfers: makePerm({ view: true }),
+      warehouseTransfers: makePerm({ view: true, create: true }), // Submit PENDING_APPROVAL transfer requests only; manager approves
       logistics: makePerm({ view: true, create: true, edit: true }),
       procurement: makePerm({ view: true }), // View incoming POs for dock GR; physical GR authorized via inventory.create
     }),
