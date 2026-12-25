@@ -423,7 +423,7 @@ button:not(:disabled):active {
 
   /* Universal Smoked Alabaster Cards, Modals, Drawers & Popovers (Zero #FFFFFF Glare) */
   html:not(.dark) .gm-surface-card,
-  html:not(.dark) :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/70, .bg-\[\#FFFFFF\], .bg-\[\#ffffff\]):not(.rounded-full):not(button):not(input):not(select):not(textarea):not([class*="via-white"]):not(.gm-hero-banner):not(#printable-document-root):not(#printable-document-root *) {
+  html:not(.dark) :is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/85, .bg-white\/80, .bg-white\/70, .bg-\[\#FFFFFF\], .bg-\[\#ffffff\]):not(.rounded-full):not(button):not(input):not(select):not(textarea):not([class*="via-white"]):not(.gm-hero-banner):not(#printable-document-root):not(#printable-document-root *):not(#gr-receipt-print-sheet):not(#gr-receipt-print-sheet *) {
     background-color: var(--gm-surface-card-solid) !important;
     background-image: var(--gm-surface-card) !important;
     border-color: var(--gm-border-hairline) !important;
@@ -692,5 +692,62 @@ html.dark,
   .print-page-label50x30:last-child {
     page-break-after: auto;
     break-after: auto;
+  }
+
+  /* Dedicated Goods Receipt Slip (A4 & 80mm Thermal) Print Isolation */
+  body.gm-printing-gr-receipt > *:not(#gr-receipt-print-portal) {
+    display: none !important;
+  }
+
+  body.gm-printing-gr-receipt #gr-receipt-print-portal {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    overflow: visible !important;
+  }
+
+  body.gm-printing-gr-receipt #gr-receipt-print-portal > div {
+    max-width: none !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body.gm-printing-gr-receipt #gr-receipt-print-portal > div > div {
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body.gm-printing-gr-receipt .gm-gr-no-print {
+    display: none !important;
+  }
+
+  body.gm-printing-gr-receipt #gr-receipt-print-sheet {
+    page: auto;
+    width: 100% !important;
+    max-width: 182mm !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.gm-printing-gr-receipt.gm-printing-gr-thermal80 #gr-receipt-print-sheet {
+    page: thermal80;
+    width: 74mm !important;
+    max-width: 74mm !important;
+    margin: 0 auto !important;
   }
 }

@@ -72,6 +72,7 @@ import { DocumentDispatchModal } from './DocumentDispatchModal';
 import { VendorScorecardTab } from './VendorScorecardTab';
 import { SmartDemandForecastTab } from './SmartDemandForecastTab';
 import { QuickBarcodeScannerBar } from './QuickBarcodeScannerBar';
+import { GoodsReceiptPrintModal } from './GoodsReceiptPrintModal';
 
 const MobileBarcodeScannerModal = React.lazy(() =>
   import('../MobileBarcodeScannerModal').then((m) => ({ default: m.MobileBarcodeScannerModal }))
@@ -150,6 +151,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         )
       : ['purchasing', 'admin', 'coo', 'super_admin'].includes(canonicalRole));
   const canViewValuation = !isWarehouseRole && canSessionViewValuation(activeStaffSession);
+  const canViewAccountingPreview =
+    !isWarehouseRole &&
+    (isOwnerRoleCode(activeStaffSession?.roleCode) ||
+      ['super_admin', 'coo', 'finance', 'admin'].includes(canonicalRole) ||
+      Boolean(activeStaffSession?.modulePermissions?.accounting?.view));
   const canIssuePurchaseReturn =
     !isWarehouseRole &&
     (!activeStaffSession?.roleCode ||
@@ -159,7 +165,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   const [approvingPoId, setApprovingPoId] = useState<string | null>(null);
   const [highlightedDocId, setHighlightedDocId] = useState<string | null>(null);
 
-  // Odoo Workspace UI State (More Tabs Dropdown, GR Control Panel, Slide-Over Inspector, Open-PO Picker)
+  // Odoo Workspace UI State (More Tabs Dropdown, GR Control Panel, Slide-Over Inspector, Open-PO Picker, GR Print Preview)
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const [grShipmentFilter, setGrShipmentFilter] = useState<'ALL' | 'partial' | 'full' | 'cold'>('ALL');
@@ -168,6 +174,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   const [grDensity, setGrDensity] = useState<'compact' | 'comfortable'>('compact');
   const [grPage, setGrPage] = useState<number>(1);
   const [inspectedGr, setInspectedGr] = useState<GoodsReceiptRecord | null>(null);
+  const [printingGr, setPrintingGr] = useState<GoodsReceiptRecord | null>(null);
+  const [lastRecordedGr, setLastRecordedGr] = useState<GoodsReceiptRecord | null>(null);
   const [isPoPickerOpen, setIsPoPickerOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -864,11 +872,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   ).length;
 
   const handlePrintGrSlip = (gr: GoodsReceiptRecord) => {
-    onShowToast(
-      tp.actionPrintGr,
-      `${gr.id} · ${gr.deliveryNoteNumber} (${gr.vendorName})`
-    );
-    window.print();
+    setPrintingGr(gr);
   };
 
   // Actions
@@ -1094,20 +1098,36 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         idempotencyKey: grIdempotencyKey,
       });
 
-      const landedNote = res.landedCostSummary
-        ? ` Landed Cost ${formatIDR(res.landedCostSummary.totalLandedCostIDR)} capitalized into FEFO batch HPP.`
-        : '';
-      const unloadingNote = res.unloadingLaborSummary
-        ? ` Biaya bongkar muat ${formatIDR(res.unloadingLaborSummary.unloadingLaborFeeIDR)} (${
-            res.unloadingLaborSummary.capitalizedToLandedCost ? 'dikapitalisasi ke HPP' : 'dicatat sebagai beban'
-          }).`
-        : '';
+      const landedNote =
+        canViewAccountingPreview && res.landedCostSummary
+          ? ` Landed Cost ${formatIDR(res.landedCostSummary.totalLandedCostIDR)} capitalized into FEFO batch HPP.`
+          : '';
+      const unloadingNote =
+        canViewAccountingPreview && res.unloadingLaborSummary
+          ? ` Biaya bongkar muat ${formatIDR(res.unloadingLaborSummary.unloadingLaborFeeIDR)} (${
+              res.unloadingLaborSummary.capitalizedToLandedCost ? 'dikapitalisasi ke HPP' : 'dicatat sebagai beban'
+            }).`
+          : '';
 
-      onShowToast(
-        res.isPartial ? 'Partial Goods Receipt Recorded' : 'PO 100% Fulfilled',
-        `GR #${res.goodsReceipt.id} processed. ${res.remainingBackorder} units backorder remaining. GL #${res.journalEntryIds[0] || 'GLE-Posted'} auto-posted.${landedNote}${unloadingNote}`
-      );
+      if (isWarehouseRole) {
+        onShowToast(
+          res.isPartial
+            ? (language === 'id' ? 'Penerimaan Parsial Tercatat' : 'Partial Goods Receipt Recorded')
+            : (language === 'id' ? 'Penerimaan Barang (GR) Tercatat' : 'Goods Receipt Recorded'),
+          language === 'id'
+            ? `Resi ${res.goodsReceipt.id} berhasil disimpan (${res.remainingBackorder} unit sisa backorder). Siap cetak resi untuk tanda tangan supir.`
+            : `Receipt ${res.goodsReceipt.id} recorded (${res.remainingBackorder} units backorder remaining). Ready to print slip for driver sign-off.`
+        );
+      } else {
+        onShowToast(
+          res.isPartial ? 'Partial Goods Receipt Recorded' : 'PO 100% Fulfilled',
+          `GR #${res.goodsReceipt.id} processed. ${res.remainingBackorder} units backorder remaining. GL #${res.journalEntryIds[0] || 'GLE-Posted'} auto-posted.${landedNote}${unloadingNote}`
+        );
+      }
 
+      if (res.goodsReceipt) {
+        setLastRecordedGr(res.goodsReceipt);
+      }
       grIdempotencyKeyRef.current = null;
       setActiveReceivingPO(null);
       onRefreshData();
@@ -3163,6 +3183,17 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                 </button>
                                 <button
                                   type="button"
+                                  data-testid={`gr-print-btn-${gr.id}`}
+                                  onClick={() => handlePrintGrSlip(gr)}
+                                  className={`p-1 rounded-md border transition-colors cursor-pointer ${
+                                    isLight ? 'border-slate-200 text-slate-700 hover:bg-slate-100' : 'border-slate-800 text-slate-300 hover:bg-slate-800'
+                                  }`}
+                                  title={tp.actionPrintGr}
+                                >
+                                  <Printer className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() =>
                                     setDispatchDoc({
                                       channel: 'whatsapp',
@@ -3439,112 +3470,719 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       )}
       </div>
 
-      {/* MODAL: INTERACTIVE PARTIAL GOODS RECEIPT */}
+      {/* MODAL: INTERACTIVE PARTIAL GOODS RECEIPT (SPACIOUS 2-ROW BILINGUAL LAYOUT + STRICT RBAC) */}
       {activeReceivingPO && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
+        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto gm-backdrop-fade">
           <div
-            className={`border rounded-2xl w-full max-w-[95vw] sm:max-w-2xl p-4 sm:p-6 space-y-4 sm:space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto my-auto gm-modal-pop ${
+            data-testid="receive-goods-modal"
+            className={`border rounded-2xl w-full max-w-4xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden my-auto gm-modal-pop ${
               isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
             }`}
           >
-            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
-              <div>
+            {/* Sticky Header */}
+            <div className={`px-5 sm:px-6 py-4 flex items-center justify-between border-b shrink-0 ${isLight ? 'border-gray-200 bg-white' : 'border-slate-800/80 bg-[#12141C]'}`}>
+              <div className="min-w-0">
                 <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  <Truck className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400" />
-                  Receive Goods: PO #{activeReceivingPO.id}
+                  <Truck className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+                  <span className="truncate">{tp.receiveModalTitle}: PO #{activeReceivingPO.id}</span>
                 </h3>
-                <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Vendor: <strong>{activeReceivingPO.supplierName}</strong> • Destination: <strong>{activeReceivingPO.storeName}</strong>
+                <p className={`text-xs mt-0.5 truncate ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                  {tp.receiveVendorLabel}: <strong>{activeReceivingPO.supplierName}</strong> • {tp.receiveDestLabel}: <strong>{activeReceivingPO.storeName}</strong>
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setActiveReceivingPO(null)}
-                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors ${
+                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 ${
                   isLight ? 'text-gray-500' : 'text-slate-400'
                 }`}
+                aria-label={dict.common.close}
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/70 dark:bg-[#090A0F]">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setReceiveMode('standard')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    receiveMode === 'standard'
-                      ? 'bg-[#0F4C3A] text-white shadow-xs'
-                      : isLight
-                      ? 'bg-white text-gray-700 border border-gray-200'
-                      : 'bg-slate-900/90 text-slate-300 border border-slate-800/80'
-                  }`}
-                >
-                  Standard CDC Putaway (GR)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setReceiveMode('cross_dock')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    receiveMode === 'cross_dock'
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : isLight
-                      ? 'bg-white text-gray-700 border border-gray-200'
-                      : 'bg-slate-900/90 text-slate-300 border border-slate-800/80'
-                  }`}
-                >
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>Cross-Dock Direct to Branch</span>
-                </button>
+            {/* Smooth Internal Vertical Scroll Body */}
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4 sm:space-y-5">
+              {/* Receiving Mode Switcher */}
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/70 dark:bg-[#090A0F]">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setReceiveMode('standard')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      receiveMode === 'standard'
+                        ? 'bg-[#0F4C3A] text-white shadow-xs'
+                        : isLight
+                        ? 'bg-white text-gray-700 border border-gray-200'
+                        : 'bg-slate-900/90 text-slate-300 border border-slate-800/80'
+                    }`}
+                  >
+                    {tp.receiveModeStandard}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReceiveMode('cross_dock')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      receiveMode === 'cross_dock'
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : isLight
+                        ? 'bg-white text-gray-700 border border-gray-200'
+                        : 'bg-slate-900/90 text-slate-300 border border-slate-800/80'
+                    }`}
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>{tp.receiveModeCrossDock}</span>
+                  </button>
+                </div>
+                {activeReceivingPO.items.some((it) => it.isConsignment) && (
+                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                    {tp.receiveConsignmentBadge}
+                  </span>
+                )}
               </div>
-              {activeReceivingPO.items.some((it) => it.isConsignment) && (
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                  Konsinyasi (Titip Jual · Tanpa Pencatatan Hutang Awal)
-                </span>
+
+              {receiveMode === 'cross_dock' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/20">
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1 text-indigo-900 dark:text-indigo-200">
+                      {tp.receiveDriverLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={crossDockDriver}
+                      onChange={(e) => setCrossDockDriver(e.target.value)}
+                      className={`w-full px-3 py-1.5 text-xs rounded-lg border ${
+                        isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold mb-1 text-indigo-900 dark:text-indigo-200">
+                      {tp.receivePlateLabel}
+                    </label>
+                    <input
+                      type="text"
+                      value={crossDockPlate}
+                      onChange={(e) => setCrossDockPlate(e.target.value)}
+                      className={`w-full px-3 py-1.5 text-xs rounded-lg border font-mono ${
+                        isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      }`}
+                    />
+                  </div>
+                </div>
               )}
-            </div>
 
-            {receiveMode === 'cross_dock' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/50 dark:bg-indigo-950/20">
+              {/* Surat Jalan & Receiving Officer */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1 text-indigo-900 dark:text-indigo-200">
-                    Dispatch Driver Name
+                  <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                    {tp.receiveSuratJalanLabel}
                   </label>
                   <input
                     type="text"
-                    value={crossDockDriver}
-                    onChange={(e) => setCrossDockDriver(e.target.value)}
-                    className={`w-full px-3 py-1.5 text-xs rounded-lg border ${
-                      isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    value={deliveryNoteInput}
+                    onChange={(e) => setDeliveryNoteInput(e.target.value)}
+                    placeholder={tp.receiveSuratJalanPlaceholder}
+                    className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
+                      isLight
+                        ? 'bg-white border-gray-300 text-gray-900'
+                        : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
                     }`}
                   />
                 </div>
+
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1 text-indigo-900 dark:text-indigo-200">
-                    Fleet Vehicle Plate #
+                  <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                    {tp.receiveOfficerLabel}
                   </label>
                   <input
                     type="text"
-                    value={crossDockPlate}
-                    onChange={(e) => setCrossDockPlate(e.target.value)}
-                    className={`w-full px-3 py-1.5 text-xs rounded-lg border font-mono ${
-                      isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    value={receivedByInput}
+                    onChange={(e) => setReceivedByInput(e.target.value)}
+                    className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
+                      isLight
+                        ? 'bg-white border-gray-300 text-gray-900'
+                        : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                     }`}
                   />
                 </div>
               </div>
-            )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Items Section with Single-Row Inline Scanner Toolbar */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+                  <h4 className={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                    {receiveMode === 'cross_dock'
+                      ? tp.receiveItemsHeadingCrossDock
+                      : tp.receiveItemsHeadingStandard}
+                  </h4>
+                  {receiveMode === 'standard' && (
+                    <div className="flex items-center gap-2 shrink-0 flex-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setShowGrCameraScanner(true)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                          isLight
+                            ? 'bg-white border-[#0F4C3A] text-[#0F4C3A] hover:bg-emerald-50'
+                            : 'bg-[#090A0F] border-emerald-700/70 text-emerald-300 hover:bg-slate-900'
+                        }`}
+                      >
+                        <Camera className="w-3.5 h-3.5" />
+                        <span>{tp.receiveScanCameraBtn}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowGrScanner((v) => !v)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                          showGrScanner
+                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            : isLight
+                            ? 'bg-white border-emerald-300 text-[#0F4C3A] hover:bg-emerald-50'
+                            : 'bg-slate-900/90 border-emerald-800/50 text-emerald-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        <Barcode className="w-3.5 h-3.5" />
+                        <span>{showGrScanner ? tp.receiveQuickScanHideBtn : tp.receiveQuickScanShowBtn}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {showGrScanner && receiveMode === 'standard' && (
+                  <QuickBarcodeScannerBar
+                    theme={theme}
+                    title={language === 'id' ? 'Scanner Dus / Karton Penerimaan (+1 Unit)' : 'Goods Receipt Box / Carton Scanner (+1 Unit)'}
+                    placeholder={
+                      language === 'id'
+                        ? 'Scan barcode EAN-13 atau SKU untuk menambah qty terima (Enter)...'
+                        : 'Scan item EAN-13 barcode or SKU to increment received qty (Enter)...'
+                    }
+                    allowDecrement={false}
+                    sampleCodes={activeReceivingPO.items.slice(0, 4).map((it) => {
+                      const invMatch = inventory.find((i) => i.sku === it.sku);
+                      return {
+                        label: it.productName.split(' ').slice(0, 2).join(' '),
+                        code: invMatch?.barcode || it.sku,
+                      };
+                    })}
+                    onScan={(code) => {
+                      const q = code.toLowerCase();
+                      const poItem = activeReceivingPO.items.find((it) => {
+                        const invMatch = inventory.find((i) => i.sku === it.sku);
+                        return (
+                          it.sku.toLowerCase() === q ||
+                          (invMatch?.barcode && invMatch.barcode.toLowerCase() === q)
+                        );
+                      });
+                      if (!poItem) {
+                        return { matched: false, detail: `Barcode "${code}" is not on PO ${activeReceivingPO.id}` };
+                      }
+                      const currentItem = receivingItemsState[poItem.sku];
+                      const curQty = currentItem ? currentItem.quantityReceived : 0;
+                      if (curQty >= poItem.remainingBackorder) {
+                        return {
+                          matched: false,
+                          detail: `${poItem.productName} already reached max remaining qty (${poItem.remainingBackorder})`,
+                        };
+                      }
+                      const nextQty = curQty + 1;
+                      setReceivingItemsState((prev) => ({
+                        ...prev,
+                        [poItem.sku]: {
+                          ...(prev[poItem.sku] || {
+                            quantityReceived: 0,
+                            bonusQty: poItem.bonusQty || 0,
+                            batchNumber: `BAT-${Date.now().toString().slice(-6)}`,
+                            expiryDate: new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString().split('T')[0],
+                            qualityCondition: 'Cold-Chain Verified' as const,
+                            tempCheckCelsius: 3.8,
+                          }),
+                          quantityReceived: nextQty,
+                        },
+                      }));
+                      return {
+                        matched: true,
+                        label: `${poItem.productName} (${poItem.sku})`,
+                        detail: `Qty = ${nextQty} / ${poItem.remainingBackorder}`,
+                      };
+                    }}
+                  />
+                )}
+
+                {activeReceivingPO.items.map((item, idx) => {
+                  const itemState = receivingItemsState[item.sku] || {
+                    quantityReceived: item.remainingBackorder,
+                    bonusQty: item.bonusQty || 0,
+                    batchNumber: 'BAT-NEW',
+                    expiryDate: '',
+                    qualityCondition: 'Cold-Chain Verified' as const,
+                    tempCheckCelsius: 4.0,
+                  };
+
+                  const currentBackorder = Math.max(0, item.remainingBackorder - itemState.quantityReceived);
+
+                  return (
+                    <div
+                      key={`${item.sku}-${idx}`}
+                      ref={(el) => {
+                        grRowRefs.current[item.sku] = el;
+                      }}
+                      data-testid={`gr-receive-item-card-${item.sku}`}
+                      className={`border p-4 rounded-xl space-y-3.5 transition-all ${
+                        highlightedGrSku === item.sku
+                          ? 'ring-2 ring-[#0F4C3A] dark:ring-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20 border-[#0F4C3A] dark:border-emerald-500'
+                          : isLight
+                          ? 'bg-slate-50/50 border-gray-200 shadow-2xs'
+                          : 'bg-[#090A0F] border-slate-800/80'
+                      }`}
+                    >
+                      {/* Item Header Row */}
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-slate-800/80">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h5 className={`font-bold text-xs sm:text-[13px] ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                              {item.productName}
+                            </h5>
+                            <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 font-mono text-[10px] font-semibold text-[#0F4C3A] dark:text-emerald-300 whitespace-nowrap">
+                              {tp.receiveRackZoneLabel}: {activeReceivingPO.warehouseZoneId || 'WH-JKT-SEN-COLD'}
+                            </span>
+                          </div>
+                          <span className={`font-mono text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                            {item.sku}
+                          </span>
+                        </div>
+                        <div className={`text-xs font-mono whitespace-nowrap ${isLight ? 'text-gray-600' : 'text-slate-300'}`}>
+                          {tp.receiveOrderedLabel}: <strong>{item.orderedQuantity}</strong>
+                          {(item.bonusQty || 0) > 0 && (
+                            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
+                              +{item.bonusQty} FOC
+                            </span>
+                          )}{' '}
+                          | {tp.receiveRemainingLabel}: <strong className="text-amber-600 dark:text-amber-400">{item.remainingBackorder}</strong>
+                        </div>
+                      </div>
+
+                      {/* Breathable 2-Row Responsive Operational Grid (Zero Clipping on Date & QC Status) */}
+                      <div className="space-y-3">
+                        {/* Input Row A (3 generous columns): Qty Received, Bonus/FOC, Batch/Lot */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                              {tp.receiveQtyNowLabel}
+                            </label>
+                            <input
+                              ref={(el) => {
+                                grQtyInputRefs.current[item.sku] = el;
+                              }}
+                              type="number"
+                              min={0}
+                              max={item.remainingBackorder}
+                              value={itemState.quantityReceived}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setReceivingItemsState((prev) => ({
+                                  ...prev,
+                                  [item.sku]: { ...itemState, quantityReceived: val },
+                                }));
+                              }}
+                              className={`w-full px-3 py-2 text-xs font-mono font-bold rounded-lg border text-[#0F4C3A] dark:text-emerald-400 ${
+                                isLight
+                                  ? 'bg-white border-slate-300 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
+                                  : 'bg-[#12141C] border-slate-800/80'
+                              }`}
+                            />
+                          </div>
+
+                          <div>
+                            <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                              {tp.receiveBonusFocLabel}
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={itemState.bonusQty || 0}
+                              onChange={(e) => {
+                                const val = Math.max(0, Number(e.target.value) || 0);
+                                setReceivingItemsState((prev) => ({
+                                  ...prev,
+                                  [item.sku]: { ...itemState, bonusQty: val },
+                                }));
+                              }}
+                              className={`w-full px-3 py-2 text-xs font-mono font-bold rounded-lg border text-emerald-700 dark:text-emerald-300 ${
+                                isLight
+                                  ? 'bg-white border-slate-300 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
+                                  : 'bg-[#12141C] border-slate-800/80'
+                              }`}
+                            />
+                          </div>
+
+                          <div>
+                            <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                              {tp.receiveBatchLotLabel}
+                            </label>
+                            <input
+                              type="text"
+                              value={itemState.batchNumber}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setReceivingItemsState((prev) => ({
+                                  ...prev,
+                                  [item.sku]: { ...itemState, batchNumber: val },
+                                }));
+                              }}
+                              className={`w-full px-3 py-2 text-xs font-mono rounded-lg border ${
+                                isLight
+                                  ? 'bg-white border-slate-300 text-slate-900 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
+                                  : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                              }`}
+                            />
+                          </div>
+                        </div>
+
+                        {/* Input Row B (3 generous columns): Expiry Date (min-w-165px), Cold Temp, Quality Status */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="min-w-[165px]">
+                            <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                              {tp.receiveExpiryDateLabel}
+                            </label>
+                            <input
+                              type="date"
+                              value={itemState.expiryDate}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setReceivingItemsState((prev) => ({
+                                  ...prev,
+                                  [item.sku]: { ...itemState, expiryDate: val },
+                                }));
+                              }}
+                              className={`w-full min-w-[165px] px-3 py-2 text-xs font-mono rounded-lg border ${
+                                isLight
+                                  ? 'bg-white border-slate-300 text-slate-900 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
+                                  : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                              }`}
+                            />
+                          </div>
+
+                          <div>
+                            <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                              {tp.receiveColdTempLabel}
+                            </label>
+                            <input
+                              type="number"
+                              step="0.1"
+                              value={itemState.tempCheckCelsius}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setReceivingItemsState((prev) => ({
+                                  ...prev,
+                                  [item.sku]: { ...itemState, tempCheckCelsius: val },
+                                }));
+                              }}
+                              className={`w-full px-3 py-2 text-xs font-mono rounded-lg border text-sky-700 dark:text-sky-300 ${
+                                isLight
+                                  ? 'bg-white border-slate-300 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
+                                  : 'bg-[#12141C] border-slate-800/80'
+                              }`}
+                            />
+                          </div>
+
+                          <div>
+                            <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
+                              {tp.receiveQualityStatusLabel}
+                            </label>
+                            <select
+                              value={itemState.qualityCondition}
+                              onChange={(e) => {
+                                const val = e.target.value as any;
+                                setReceivingItemsState((prev) => ({
+                                  ...prev,
+                                  [item.sku]: { ...itemState, qualityCondition: val },
+                                }));
+                              }}
+                              className={`w-full px-3 py-2 text-xs rounded-lg border ${
+                                isLight
+                                  ? 'bg-white border-slate-300 text-slate-900 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
+                                  : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                              }`}
+                            >
+                              <option value="Cold-Chain Verified">{tp.receiveQcColdVerified}</option>
+                              <option value="Passed - Grade A">{tp.receiveQcPassedGradeA}</option>
+                              <option value="Minor Discrepancy">{tp.receiveQcQuarantine}</option>
+                              <option value="Rejected / Damaged">{tp.receiveQcRejected}</option>
+                            </select>
+                          </div>
+                        </div>
+                      </div>
+
+                      {receiveMode === 'cross_dock' && (
+                        <div className="pt-2 border-t border-indigo-200/70 dark:border-slate-800/80 space-y-2">
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                            <span>{tp.receiveItemsHeadingCrossDock}:</span>
+                            <span className="font-mono">
+                              {Object.values(crossDockAllocations[item.sku] || {}).reduce(
+                                (sum, v) => sum + (Number(v) || 0),
+                                0
+                              )}{' '}
+                              / {item.remainingBackorder} max
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {crossDockTargetBranches.map((br) => (
+                              <div key={br.storeId}>
+                                <label className="block text-[10px] truncate opacity-80 mb-0.5">{br.storeName}</label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={item.remainingBackorder}
+                                  value={crossDockAllocations[item.sku]?.[br.storeId] ?? 0}
+                                  onChange={(e) => {
+                                    const q = Math.max(0, Number(e.target.value) || 0);
+                                    setCrossDockAllocations((prev) => ({
+                                      ...prev,
+                                      [item.sku]: {
+                                        ...(prev[item.sku] || {}),
+                                        [br.storeId]: q,
+                                      },
+                                    }));
+                                  }}
+                                  className={`w-full px-2 py-1 text-xs font-mono font-bold rounded-lg border ${
+                                    isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                                  }`}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/60 dark:border-slate-800/60">
+                        <span className={isLight ? 'text-gray-500' : 'text-slate-400'}>
+                          {tp.receiveResultingBackorder}:
+                        </span>
+                        <span className={`font-mono font-semibold ${currentBackorder > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                          {currentBackorder > 0 ? `${currentBackorder} ${tp.receiveBackorderPartial}` : tp.receiveBackorderFulfilled}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Advanced Landed Cost & Import Allocation — Strictly Hidden for WAREHOUSE */}
+              {!isWarehouseRole && receiveMode === 'standard' && (() => {
+                const totalLandedExtras =
+                  Math.max(0, Number(grFreightCost) || 0) +
+                  Math.max(0, Number(grInsuranceCost) || 0) +
+                  Math.max(0, Number(grCustomsDuty) || 0) +
+                  Math.max(0, Number(grColdChainCost) || 0);
+                const ownedTotalQty = activeReceivingPO.items.reduce((sum, it) => {
+                  if (it.isConsignment) return sum;
+                  const st = receivingItemsState[it.sku];
+                  const q = (Number(st?.quantityReceived) || 0) + (Number(st?.bonusQty) || 0);
+                  return sum + q;
+                }, 0);
+                const ownedTotalBaseCost = activeReceivingPO.items.reduce((sum, it) => {
+                  if (it.isConsignment) return sum;
+                  const st = receivingItemsState[it.sku];
+                  return sum + (Number(st?.quantityReceived) || 0) * it.unitCost;
+                }, 0);
+                const avgExtraPerUnit = ownedTotalQty > 0 ? Math.round(totalLandedExtras / ownedTotalQty) : 0;
+
+                return (
+                  <div
+                    className={`p-3.5 rounded-xl border space-y-3 ${
+                      isLight
+                        ? 'bg-slate-50/90 border-slate-200'
+                        : 'bg-[#090A0F] border-slate-800/80'
+                    }`}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h5 className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                          <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span>Import &amp; Landed Cost Allocation (HPP Basis Only)</span>
+                        </h5>
+                        <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                          Optional freight, insurance, customs &amp; cold-chain costs update FEFO batch HPP without altering selling price.
+                        </p>
+                      </div>
+                      <select
+                        value={grLandedMethod}
+                        onChange={(e) => setGrLandedMethod(e.target.value as 'BY_QUANTITY' | 'BY_VALUE')}
+                        className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border ${
+                          isLight
+                            ? 'bg-white border-slate-300 text-slate-800'
+                            : 'bg-[#12141C] border-slate-800/80 text-slate-200'
+                        }`}
+                      >
+                        <option value="BY_QUANTITY">Allocate by Quantity</option>
+                        <option value="BY_VALUE">Allocate by Value</option>
+                      </select>
+                    </div>
+
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      <div>
+                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                          Freight (IDR)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={5000}
+                          value={grFreightCost || ''}
+                          placeholder="0"
+                          onChange={(e) => setGrFreightCost(Math.max(0, Number(e.target.value) || 0))}
+                          className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
+                            isLight
+                              ? 'bg-white border-slate-300 text-slate-900'
+                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                          Insurance (IDR)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={5000}
+                          value={grInsuranceCost || ''}
+                          placeholder="0"
+                          onChange={(e) => setGrInsuranceCost(Math.max(0, Number(e.target.value) || 0))}
+                          className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
+                            isLight
+                              ? 'bg-white border-slate-300 text-slate-900'
+                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                          Import Duties (IDR)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={5000}
+                          value={grCustomsDuty || ''}
+                          placeholder="0"
+                          onChange={(e) => setGrCustomsDuty(Math.max(0, Number(e.target.value) || 0))}
+                          className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
+                            isLight
+                              ? 'bg-white border-slate-300 text-slate-900'
+                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                          Cold Chain Logistics (IDR)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={5000}
+                          value={grColdChainCost || ''}
+                          placeholder="0"
+                          onChange={(e) => setGrColdChainCost(Math.max(0, Number(e.target.value) || 0))}
+                          className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
+                            isLight
+                              ? 'bg-white border-slate-300 text-slate-900'
+                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Biaya Bongkar Muat SPSI */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80 items-end">
+                      <div>
+                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                          Biaya Bongkar Muat SPSI (IDR)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={5000}
+                          value={grUnloadingLaborFee || ''}
+                          placeholder="0"
+                          onChange={(e) => setGrUnloadingLaborFee(Math.max(0, Number(e.target.value) || 0))}
+                          className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
+                            isLight
+                              ? 'bg-white border-slate-300 text-slate-900'
+                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                          }`}
+                        />
+                      </div>
+                      <div>
+                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
+                          Sumber Pembayaran Bongkar Muat
+                        </label>
+                        <select
+                          value={grUnloadingPayerCoa}
+                          onChange={(e) => setGrUnloadingPayerCoa(e.target.value as '1011' | '1010' | '2010')}
+                          className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${
+                            isLight
+                              ? 'bg-white border-slate-300 text-slate-900'
+                              : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                          }`}
+                        >
+                          <option value="1011">Kas Kecil / Laci Kasir</option>
+                          <option value="1010">Kas Bank Utama</option>
+                          <option value="2010">Hutang Usaha (AP)</option>
+                        </select>
+                      </div>
+                      <label className="flex items-center gap-2 pb-1.5 cursor-pointer text-[11px] font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={grCapitalizedToLandedCost}
+                          onChange={(e) => setGrCapitalizedToLandedCost(e.target.checked)}
+                          className="rounded accent-[#0F4C3A]"
+                        />
+                        <span>Kapitalisasi ke HPP Persediaan</span>
+                      </label>
+                    </div>
+
+                    {totalLandedExtras > 0 && (
+                      <div
+                        className={`pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono ${
+                          isLight ? 'border-slate-200 text-slate-700' : 'border-slate-800/80 text-slate-300'
+                        }`}
+                      >
+                        <span>
+                          Total Extras: <strong className="text-emerald-600 dark:text-emerald-400">{formatIDR(totalLandedExtras)}</strong>
+                          {' '}({ownedTotalQty} owned units)
+                        </span>
+                        <span>
+                          Avg Landed +/Unit: <strong className="text-amber-600 dark:text-amber-400">+{formatIDR(avgExtraPerUnit)}</strong>
+                        </span>
+                        <span>
+                          Actual Landed Cost Basis:{' '}
+                          <strong className="text-slate-900 dark:text-slate-100">
+                            {ownedTotalQty > 0
+                              ? `${formatIDR(Math.round((ownedTotalBaseCost + totalLandedExtras) / ownedTotalQty))}/unit`
+                              : 'Rp 0'}
+                          </strong>
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* Receiving Remarks */}
               <div>
                 <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                  Surat Jalan / Delivery Note #
+                  {tp.receiveRemarksLabel}
                 </label>
                 <input
                   type="text"
-                  value={deliveryNoteInput}
-                  onChange={(e) => setDeliveryNoteInput(e.target.value)}
-                  placeholder="e.g. SJ-BLC-2026-9921"
+                  value={receiverNotesInput}
+                  onChange={(e) => setReceiverNotesInput(e.target.value)}
+                  placeholder={tp.receiveRemarksPlaceholder}
                   className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                     isLight
                       ? 'bg-white border-gray-300 text-gray-900'
@@ -3553,643 +4191,68 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 />
               </div>
 
-              <div>
-                <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                  Receiving Officer Name
-                </label>
-                <input
-                  type="text"
-                  value={receivedByInput}
-                  onChange={(e) => setReceivedByInput(e.target.value)}
-                  className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
-                    isLight
-                      ? 'bg-white border-gray-300 text-gray-900'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
-                  }`}
-                />
-              </div>
-            </div>
-
-            {/* Items with partial quantity inputs */}
-            <div className="space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h4 className={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                  {receiveMode === 'cross_dock'
-                    ? 'Cross-Dock Branch Allocation (Zero CDC Shelf Putaway)'
-                    : 'Specify Received Items (Partial Fulfillment Supported)'}
-                </h4>
-                {receiveMode === 'standard' && (
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => setShowGrCameraScanner(true)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
-                        isLight
-                          ? 'bg-white border-[#0F4C3A] text-[#0F4C3A] hover:bg-emerald-50'
-                          : 'bg-[#090A0F] border-emerald-700/70 text-emerald-300 hover:bg-slate-900'
-                      }`}
-                    >
-                      <Camera className="w-3.5 h-3.5" />
-                      Scan Barcode GR
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowGrScanner((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
-                        showGrScanner
-                          ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : isLight
-                          ? 'bg-white border-emerald-300 text-[#0F4C3A] hover:bg-emerald-50'
-                          : 'bg-slate-900/90 border-emerald-800/50 text-emerald-300 hover:bg-slate-800'
-                      }`}
-                    >
-                      <Barcode className="w-3.5 h-3.5" />
-                      {showGrScanner ? 'Hide GR Barcode Scanner' : 'Quick Scan Box (+1 Receive)'}
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {showGrScanner && receiveMode === 'standard' && (
-                <QuickBarcodeScannerBar
-                  theme={theme}
-                  title="Goods Receipt Box / Carton Scanner (+1 Unit)"
-                  placeholder="Scan item EAN-13 barcode or SKU to increment received qty (Enter)..."
-                  allowDecrement={false}
-                  sampleCodes={activeReceivingPO.items.slice(0, 4).map((it) => {
-                    const invMatch = inventory.find((i) => i.sku === it.sku);
-                    return {
-                      label: it.productName.split(' ').slice(0, 2).join(' '),
-                      code: invMatch?.barcode || it.sku,
-                    };
-                  })}
-                  onScan={(code) => {
-                    const q = code.toLowerCase();
-                    const poItem = activeReceivingPO.items.find((it) => {
-                      const invMatch = inventory.find((i) => i.sku === it.sku);
-                      return (
-                        it.sku.toLowerCase() === q ||
-                        (invMatch?.barcode && invMatch.barcode.toLowerCase() === q)
-                      );
-                    });
-                    if (!poItem) {
-                      return { matched: false, detail: `Barcode "${code}" is not on PO ${activeReceivingPO.id}` };
-                    }
-                    const currentItem = receivingItemsState[poItem.sku];
-                    const curQty = currentItem ? currentItem.quantityReceived : 0;
-                    if (curQty >= poItem.remainingBackorder) {
-                      return {
-                        matched: false,
-                        detail: `${poItem.productName} already reached max remaining qty (${poItem.remainingBackorder})`,
-                      };
-                    }
-                    const nextQty = curQty + 1;
-                    setReceivingItemsState((prev) => ({
-                      ...prev,
-                      [poItem.sku]: {
-                        ...(prev[poItem.sku] || {
-                          quantityReceived: 0,
-                          bonusQty: poItem.bonusQty || 0,
-                          batchNumber: `BAT-${Date.now().toString().slice(-6)}`,
-                          expiryDate: new Date(Date.now() + 10 * 24 * 3600 * 1000).toISOString().split('T')[0],
-                          qualityCondition: 'Cold-Chain Verified' as const,
-                          tempCheckCelsius: 3.8,
-                        }),
-                        quantityReceived: nextQty,
-                      },
-                    }));
-                    return {
-                      matched: true,
-                      label: `${poItem.productName} (${poItem.sku})`,
-                      detail: `Received Qty = ${nextQty} / ${poItem.remainingBackorder}`,
-                    };
-                  }}
-                />
-              )}
-
-              {activeReceivingPO.items.map((item, idx) => {
-                const itemState = receivingItemsState[item.sku] || {
-                  quantityReceived: item.remainingBackorder,
-                  bonusQty: item.bonusQty || 0,
-                  batchNumber: 'BAT-NEW',
-                  expiryDate: '',
-                  qualityCondition: 'Cold-Chain Verified' as const,
-                  tempCheckCelsius: 4.0,
-                };
-
-                const currentBackorder = Math.max(0, item.remainingBackorder - itemState.quantityReceived);
-
-                return (
-                  <div
-                    key={`${item.sku}-${idx}`}
-                    ref={(el) => {
-                      grRowRefs.current[item.sku] = el;
-                    }}
-                    className={`border p-4 rounded-xl space-y-3 transition-all ${
-                      highlightedGrSku === item.sku
-                        ? 'ring-2 ring-[#0F4C3A] dark:ring-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20 border-[#0F4C3A] dark:border-emerald-500'
-                        : isLight
-                        ? 'bg-white border-gray-200 shadow-2xs'
-                        : 'bg-[#090A0F] border-slate-800/80'
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h5 className={`font-bold text-xs ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                            {item.productName}
-                          </h5>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-mono text-[10px] font-semibold text-[#0F4C3A] dark:text-emerald-400">
-                            Rak / Zona: {activeReceivingPO.warehouseZoneId || 'WH-JKT-SEN-COLD'}
-                          </span>
-                        </div>
-                        <span className={`font-mono text-[10px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                          {item.sku}
-                        </span>
-                      </div>
-                      <div className={`text-xs font-mono ${isLight ? 'text-gray-600' : 'text-slate-300'}`}>
-                        Ordered: <strong>{item.orderedQuantity}</strong>
-                        {(item.bonusQty || 0) > 0 && (
-                          <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold text-[10px]">
-                            +{item.bonusQty} FOC
-                          </span>
-                        )}{' '}
-                        | Remaining: <strong className="text-amber-600 dark:text-amber-400">{item.remainingBackorder}</strong>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-                      <div>
-                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                          Quantity Received Now
-                        </label>
-                        <input
-                          ref={(el) => {
-                            grQtyInputRefs.current[item.sku] = el;
-                          }}
-                          type="number"
-                          min={0}
-                          max={item.remainingBackorder}
-                          value={itemState.quantityReceived}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setReceivingItemsState((prev) => ({
-                              ...prev,
-                              [item.sku]: { ...itemState, quantityReceived: val },
-                            }));
-                          }}
-                          className={`w-full px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg border text-[#0F4C3A] dark:text-emerald-400 ${
-                            isLight
-                              ? 'bg-white border-slate-300 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                              : 'bg-[#12141C] border-slate-800/80'
-                          }`}
-                        />
-                      </div>
-
-                      <div>
-                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                          FOC Bonus Qty (Gratis)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={itemState.bonusQty || 0}
-                          onChange={(e) => {
-                            const val = Math.max(0, Number(e.target.value) || 0);
-                            setReceivingItemsState((prev) => ({
-                              ...prev,
-                              [item.sku]: { ...itemState, bonusQty: val },
-                            }));
-                          }}
-                          className={`w-full px-2.5 py-1.5 text-xs font-mono font-bold rounded-lg border text-emerald-700 dark:text-emerald-300 ${
-                            isLight
-                              ? 'bg-white border-slate-300 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                              : 'bg-[#12141C] border-slate-800/80'
-                          }`}
-                          title="Free bonus goods dilute WAC without creating AP liability"
-                        />
-                      </div>
-
-                      <div>
-                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                          Batch / Lot #
-                        </label>
-                        <input
-                          type="text"
-                          value={itemState.batchNumber}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setReceivingItemsState((prev) => ({
-                              ...prev,
-                              [item.sku]: { ...itemState, batchNumber: val },
-                            }));
-                          }}
-                          className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
-                            isLight
-                              ? 'bg-white border-slate-300 text-slate-900 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                              : 'bg-[#12141C] border-slate-800/80 text-slate-100'
-                          }`}
-                        />
-                      </div>
-
-                      <div>
-                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                          Expired Date
-                        </label>
-                        <input
-                          type="date"
-                          value={itemState.expiryDate}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setReceivingItemsState((prev) => ({
-                              ...prev,
-                              [item.sku]: { ...itemState, expiryDate: val },
-                            }));
-                          }}
-                          className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
-                            isLight
-                              ? 'bg-white border-slate-300 text-slate-900 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                              : 'bg-[#12141C] border-slate-800/80 text-slate-100'
-                          }`}
-                        />
-                      </div>
-
-                      <div>
-                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                          Cold Temp (°C)
-                        </label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          value={itemState.tempCheckCelsius}
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            setReceivingItemsState((prev) => ({
-                              ...prev,
-                              [item.sku]: { ...itemState, tempCheckCelsius: val },
-                            }));
-                          }}
-                          className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border text-blue-600 dark:text-blue-300 ${
-                            isLight
-                              ? 'bg-white border-slate-300 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                              : 'bg-[#12141C] border-slate-800/80'
-                          }`}
-                        />
-                      </div>
-
-                      <div>
-                        <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                          Quality Status
-                        </label>
-                        <select
-                          value={itemState.qualityCondition}
-                          onChange={(e) => {
-                            const val = e.target.value as any;
-                            setReceivingItemsState((prev) => ({
-                              ...prev,
-                              [item.sku]: { ...itemState, qualityCondition: val },
-                            }));
-                          }}
-                          className={`w-full px-2 py-1.5 text-xs rounded-lg border ${
-                            isLight
-                              ? 'bg-white border-slate-300 text-slate-900 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                              : 'bg-[#12141C] border-slate-800/80 text-slate-100'
-                          }`}
-                        >
-                          <option value="Cold-Chain Verified">Cold-Chain Verified</option>
-                          <option value="Passed - Grade A">Passed - Grade A</option>
-                          <option value="Minor Discrepancy">Minor Discrepancy</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    {receiveMode === 'cross_dock' && (
-                      <div className="pt-2 border-t border-indigo-200/70 dark:border-slate-800/80 space-y-2">
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
-                          <span>Direct Branch Allocations (Zero CDC Storage):</span>
-                          <span className="font-mono">
-                            Allocated:{' '}
-                            {Object.values(crossDockAllocations[item.sku] || {}).reduce(
-                              (sum, v) => sum + (Number(v) || 0),
-                              0
-                            )}{' '}
-                            / {item.remainingBackorder} max
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {crossDockTargetBranches.map((br) => (
-                            <div key={br.storeId}>
-                              <label className="block text-[10px] truncate opacity-80 mb-0.5">{br.storeName}</label>
-                              <input
-                                type="number"
-                                min={0}
-                                max={item.remainingBackorder}
-                                value={crossDockAllocations[item.sku]?.[br.storeId] ?? 0}
-                                onChange={(e) => {
-                                  const q = Math.max(0, Number(e.target.value) || 0);
-                                  setCrossDockAllocations((prev) => ({
-                                    ...prev,
-                                    [item.sku]: {
-                                      ...(prev[item.sku] || {}),
-                                      [br.storeId]: q,
-                                    },
-                                  }));
-                                }}
-                                className={`w-full px-2 py-1 text-xs font-mono font-bold rounded-lg border ${
-                                  isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
-                                }`}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between text-[11px] pt-1">
-                      <span className={isLight ? 'text-gray-500' : 'text-slate-400'}>
-                        Resulting Backorder on PO:
-                      </span>
-                      <span className={`font-mono font-semibold ${currentBackorder > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                        {currentBackorder > 0 ? `${currentBackorder} units (Partially Received)` : '0 units (Fully Fulfilled)'}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Advanced Landed Cost & Import Allocation — Strictly Hidden for WAREHOUSE */}
-            {!isWarehouseRole && receiveMode === 'standard' && (() => {
-              const totalLandedExtras =
-                Math.max(0, Number(grFreightCost) || 0) +
-                Math.max(0, Number(grInsuranceCost) || 0) +
-                Math.max(0, Number(grCustomsDuty) || 0) +
-                Math.max(0, Number(grColdChainCost) || 0);
-              const ownedTotalQty = activeReceivingPO.items.reduce((sum, it) => {
-                if (it.isConsignment) return sum;
-                const st = receivingItemsState[it.sku];
-                const q = (Number(st?.quantityReceived) || 0) + (Number(st?.bonusQty) || 0);
-                return sum + q;
-              }, 0);
-              const ownedTotalBaseCost = activeReceivingPO.items.reduce((sum, it) => {
-                if (it.isConsignment) return sum;
-                const st = receivingItemsState[it.sku];
-                return sum + (Number(st?.quantityReceived) || 0) * it.unitCost;
-              }, 0);
-              const avgExtraPerUnit = ownedTotalQty > 0 ? Math.round(totalLandedExtras / ownedTotalQty) : 0;
-
-              return (
+              {/* Automated Double-Entry Accounting Posting — STRICTLY HIDDEN from ADMIN GUDANG / non-Finance (Anti-Fraud) */}
+              {canViewAccountingPreview && (
                 <div
-                  className={`p-3.5 rounded-xl border space-y-3 ${
-                    isLight
-                      ? 'bg-slate-50/90 border-slate-200'
-                      : 'bg-[#090A0F] border-slate-800/80'
+                  data-testid="gr-accounting-posting-preview"
+                  className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                    isLight ? 'bg-emerald-50/60 border-emerald-200 text-gray-700' : 'bg-emerald-950/30 border-emerald-800/50 text-slate-300'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h5 className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                        <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        <span>Import &amp; Landed Cost Allocation (HPP Basis Only)</span>
-                      </h5>
-                      <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                        Optional freight, insurance, customs &amp; cold-chain costs update FEFO batch HPP without altering selling price.
-                      </p>
-                    </div>
-                    <select
-                      value={grLandedMethod}
-                      onChange={(e) => setGrLandedMethod(e.target.value as 'BY_QUANTITY' | 'BY_VALUE')}
-                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border ${
-                        isLight
-                          ? 'bg-white border-slate-300 text-slate-800'
-                          : 'bg-[#12141C] border-slate-800/80 text-slate-200'
-                      }`}
-                    >
-                      <option value="BY_QUANTITY">Allocate by Quantity</option>
-                      <option value="BY_VALUE">Allocate by Value</option>
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                    <div>
-                      <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
-                        Freight (IDR)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={5000}
-                        value={grFreightCost || ''}
-                        placeholder="0"
-                        onChange={(e) => setGrFreightCost(Math.max(0, Number(e.target.value) || 0))}
-                        className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
-                          isLight
-                            ? 'bg-white border-slate-300 text-slate-900'
-                            : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
-                        }`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
-                        Insurance (IDR)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={5000}
-                        value={grInsuranceCost || ''}
-                        placeholder="0"
-                        onChange={(e) => setGrInsuranceCost(Math.max(0, Number(e.target.value) || 0))}
-                        className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
-                          isLight
-                            ? 'bg-white border-slate-300 text-slate-900'
-                            : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
-                        }`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
-                        Import Duties (IDR)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={5000}
-                        value={grCustomsDuty || ''}
-                        placeholder="0"
-                        onChange={(e) => setGrCustomsDuty(Math.max(0, Number(e.target.value) || 0))}
-                        className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
-                          isLight
-                            ? 'bg-white border-slate-300 text-slate-900'
-                            : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
-                        }`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
-                        Cold Chain Logistics (IDR)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={5000}
-                        value={grColdChainCost || ''}
-                        placeholder="0"
-                        onChange={(e) => setGrColdChainCost(Math.max(0, Number(e.target.value) || 0))}
-                        className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
-                          isLight
-                            ? 'bg-white border-slate-300 text-slate-900'
-                            : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
-                        }`}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Biaya Bongkar Muat SPSI */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80 items-end">
-                    <div>
-                      <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
-                        Biaya Bongkar Muat SPSI (IDR)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={5000}
-                        value={grUnloadingLaborFee || ''}
-                        placeholder="0"
-                        onChange={(e) => setGrUnloadingLaborFee(Math.max(0, Number(e.target.value) || 0))}
-                        className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
-                          isLight
-                            ? 'bg-white border-slate-300 text-slate-900'
-                            : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
-                        }`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
-                        Sumber Pembayaran Bongkar Muat
-                      </label>
-                      <select
-                        value={grUnloadingPayerCoa}
-                        onChange={(e) => setGrUnloadingPayerCoa(e.target.value as '1011' | '1010' | '2010')}
-                        className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${
-                          isLight
-                            ? 'bg-white border-slate-300 text-slate-900'
-                            : 'bg-[#12141C] border-slate-800/80 text-slate-100'
-                        }`}
-                      >
-                        <option value="1011">Kas Kecil / Laci Kasir</option>
-                        <option value="1010">Kas Bank Utama</option>
-                        <option value="2010">Hutang Usaha (AP)</option>
-                      </select>
-                    </div>
-                    <label className="flex items-center gap-2 pb-1.5 cursor-pointer text-[11px] font-semibold">
-                      <input
-                        type="checkbox"
-                        checked={grCapitalizedToLandedCost}
-                        onChange={(e) => setGrCapitalizedToLandedCost(e.target.checked)}
-                        className="rounded accent-[#0F4C3A]"
-                      />
-                      <span>Kapitalisasi ke HPP Persediaan</span>
-                    </label>
-                  </div>
-
-                  {totalLandedExtras > 0 && (
-                    <div
-                      className={`pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono ${
-                        isLight ? 'border-slate-200 text-slate-700' : 'border-slate-800/80 text-slate-300'
-                      }`}
-                    >
-                      <span>
-                        Total Extras: <strong className="text-emerald-600 dark:text-emerald-400">{formatIDR(totalLandedExtras)}</strong>
-                        {' '}({ownedTotalQty} owned units)
-                      </span>
-                      <span>
-                        Avg Landed +/Unit: <strong className="text-amber-600 dark:text-amber-400">+{formatIDR(avgExtraPerUnit)}</strong>
-                      </span>
-                      <span>
-                        Actual Landed Cost Basis:{' '}
-                        <strong className="text-slate-900 dark:text-slate-100">
-                          {ownedTotalQty > 0
-                            ? `${formatIDR(Math.round((ownedTotalBaseCost + totalLandedExtras) / ownedTotalQty))}/unit`
-                            : 'Rp 0'}
-                        </strong>
-                      </span>
-                    </div>
+                  <p className="font-semibold flex items-center gap-1.5 text-[#0F4C3A] dark:text-emerald-400">
+                    <Scale className="w-3.5 h-3.5" />
+                    {receiveMode === 'cross_dock'
+                      ? 'Cross-Dock GL & Logistics Automation:'
+                      : activeReceivingPO.items.every((it) => it.isConsignment)
+                      ? 'Consignment (Titip Jual) Zero-Valuation Entry:'
+                      : 'Automated Double-Entry Accounting Posting:'}
+                  </p>
+                  {receiveMode === 'cross_dock' ? (
+                    <>
+                      <p>• <strong>Bypass CDC Putaway</strong>: Creates GR + auto-issues Inter-Warehouse Transfers (`in_transit`) &amp; Surat Jalan directly to destination branches.</p>
+                      <p>• <strong>Debit 1040 / Credit 2010</strong>: Recognized for owned goods (skipped for consignment SKUs).</p>
+                    </>
+                  ) : activeReceivingPO.items.every((it) => it.isConsignment) ? (
+                    <p>• <strong>Rp 0 GL Impact</strong>: Consignment items enter physical shelf tracking only; COGS &amp; Payable (#2015) are recognized only when sold at POS.</p>
+                  ) : (
+                    <>
+                      <p>• <strong>Debit 1040 Merchandise Inventory Asset</strong>: +Value of received items into store warehouse</p>
+                      <p>• <strong>Credit 2010 Trade Accounts Payable</strong>: +Liability recognized for vendor settlement</p>
+                    </>
                   )}
                 </div>
-              );
-            })()}
-
-            <div>
-              <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                Receiving Remarks / Cold-Chain Notes
-              </label>
-              <input
-                type="text"
-                value={receiverNotesInput}
-                onChange={(e) => setReceiverNotesInput(e.target.value)}
-                placeholder="e.g. Items transferred directly to walk-in chiller WH-JKT-SEN-COLD; seals inspected."
-                className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
-                  isLight
-                    ? 'bg-white border-gray-300 text-gray-900'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
-                }`}
-              />
-            </div>
-
-            <div className={`p-3.5 rounded-xl border text-xs space-y-1 ${
-              isLight ? 'bg-emerald-50/60 border-emerald-200 text-gray-700' : 'bg-emerald-950/30 border-emerald-800/50 text-slate-300'
-            }`}>
-              <p className="font-semibold flex items-center gap-1.5 text-[#0F4C3A] dark:text-emerald-400">
-                <Scale className="w-3.5 h-3.5" />
-                {receiveMode === 'cross_dock'
-                  ? 'Cross-Dock GL & Logistics Automation:'
-                  : activeReceivingPO.items.every((it) => it.isConsignment)
-                  ? 'Consignment (Titip Jual) Zero-Valuation Entry:'
-                  : 'Automated Double-Entry Accounting Posting:'}
-              </p>
-              {receiveMode === 'cross_dock' ? (
-                <>
-                  <p>• <strong>Bypass CDC Putaway</strong>: Creates GR + auto-issues Inter-Warehouse Transfers (`in_transit`) &amp; Surat Jalan directly to destination branches.</p>
-                  <p>• <strong>Debit 1040 / Credit 2010</strong>: Recognized for owned goods (skipped for consignment SKUs).</p>
-                </>
-              ) : activeReceivingPO.items.every((it) => it.isConsignment) ? (
-                <p>• <strong>Rp 0 GL Impact</strong>: Consignment items enter physical shelf tracking only; COGS &amp; Payable (#2015) are recognized only when sold at POS.</p>
-              ) : (
-                <>
-                  <p>• <strong>Debit 1040 Merchandise Inventory Asset</strong>: +Value of received items into store warehouse</p>
-                  <p>• <strong>Credit 2010 Trade Accounts Payable</strong>: +Liability recognized for vendor settlement</p>
-                </>
               )}
             </div>
 
-            <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+            {/* Sticky Footer */}
+            <div className={`px-5 sm:px-6 py-3.5 flex justify-end gap-2 border-t shrink-0 ${isLight ? 'border-gray-200 bg-white' : 'border-slate-800/80 bg-[#12141C]'}`}>
               <button
+                type="button"
                 onClick={() => setActiveReceivingPO(null)}
-                className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${
+                className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
                   isLight
                     ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 shadow-2xs'
                     : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                Cancel
+                {dict.common.cancel}
               </button>
               <button
+                type="button"
                 onClick={handleSubmitPartialGR}
                 disabled={isSubmittingGR}
-                className={`px-5 py-2 text-xs font-semibold text-white rounded-xl shadow-sm transition-all disabled:opacity-50 ${
+                data-testid="confirm-receive-goods-btn"
+                className={`px-5 py-2 text-xs font-semibold text-white rounded-xl shadow-sm transition-all disabled:opacity-50 cursor-pointer ${
                   receiveMode === 'cross_dock'
                     ? 'bg-indigo-600 hover:bg-indigo-500'
                     : 'bg-[#0F4C3A] hover:bg-[#0b382b]'
                 }`}
               >
                 {isSubmittingGR
-                  ? 'Processing...'
+                  ? tp.receiveProcessingBtn
                   : receiveMode === 'cross_dock'
-                  ? 'Dispatch Cross-Dock Direct to Branches'
-                  : 'Confirm Goods Receipt & Update Stock'}
+                  ? tp.receiveConfirmCrossDockBtn
+                  : tp.receiveConfirmBtn}
               </button>
             </div>
           </div>
@@ -5084,6 +5147,53 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           </div>,
           document.body
         )}
+
+      {/* POST-GR INSTANT PRINT RECEIPT BAR (FOR IMMEDIATE DRIVER SIGN-OFF) */}
+      {lastRecordedGr && typeof document !== 'undefined' && createPortal(
+        <div className="fixed bottom-4 right-4 z-[95] max-w-md w-[calc(100vw-2rem)] rounded-2xl border border-emerald-300 dark:border-emerald-700/70 bg-white dark:bg-[#12141C] shadow-2xl p-4 flex items-center justify-between gap-3 gm-toast-enter">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F4C3A] dark:text-emerald-400">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span className="truncate">{lastRecordedGr.id} · {tp.statusVerified}</span>
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+              {lastRecordedGr.deliveryNoteNumber} · {lastRecordedGr.vendorName}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-testid="post-gr-print-btn"
+              onClick={() => {
+                setPrintingGr(lastRecordedGr);
+                setLastRecordedGr(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>{tp.receiveSuccessPrintCta}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLastRecordedGr(null)}
+              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              aria-label={dict.common.close}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* DEDICATED GOODS RECEIPT PRINT PREVIEW & PRINT ENGINE (A4 & 80MM THERMAL) */}
+      <GoodsReceiptPrintModal
+        gr={printingGr}
+        linkedPo={printingGr ? purchaseOrders.find((p) => p.id === printingGr.poId) || null : null}
+        isWarehouseRole={isWarehouseRole}
+        theme={theme}
+        onClose={() => setPrintingGr(null)}
+      />
     </div>
   );
 };

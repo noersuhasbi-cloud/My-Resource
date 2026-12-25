@@ -428,7 +428,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
           </div>
 
           <div className="flex items-center gap-2 pb-2 shrink-0">
-            {activeTab === 'markdown_engine' && (
+            {activeTab === 'markdown_engine' && !isWarehouseRole && (
               <button
                 type="button"
                 onClick={handleApplyAllMarkdowns}
@@ -1006,27 +1006,60 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                                 : tf.statusFresh}
                             </span>
 
+                            {/* Markdown Action: STRICTLY ONLY on CRITICAL (<=2d) or WARNING (3-5d) lots — NEVER on SEGAR/FRESH lots */}
                             {batch.currentStock > 0 &&
+                              (isCritical || isNear) &&
                               batch.daysUntilExpiry > 0 &&
-                              batch.daysUntilExpiry <= 7 &&
                               batch.status !== 'recalled' &&
                               batch.status !== 'quarantined' && (
-                                <button
-                                  type="button"
-                                  onClick={() => setFlashSaleBatch(batch)}
-                                  title={
-                                    (batch.markdownDiscountPercent || 0) >= 50
-                                      ? ti.btnFlashMarkdownActive
-                                      : ti.btnFlashMarkdown50
-                                  }
-                                  className={`p-1 rounded-md transition-colors cursor-pointer ${
-                                    (batch.markdownDiscountPercent || 0) >= 50
-                                      ? 'bg-emerald-100 text-[#164E29] dark:bg-emerald-950 dark:text-emerald-400'
-                                      : 'bg-amber-500 hover:bg-amber-600 text-white'
-                                  }`}
-                                >
-                                  <Zap className="w-3.5 h-3.5" />
-                                </button>
+                                isWarehouseRole ? (
+                                  batch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL' ? (
+                                    <span
+                                      data-testid={`batch-pending-markdown-${batch.batchId}`}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-700/60 whitespace-nowrap"
+                                    >
+                                      <Clock className="w-3 h-3 shrink-0" />
+                                      <span>{tf.statusPendingMarkdown}</span>
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      data-testid={`batch-request-markdown-${batch.batchId}`}
+                                      onClick={() => setFlashSaleBatch(batch)}
+                                      title={tf.btnRequestMarkdownTooltip}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-[#0F4C3A]/10 hover:bg-[#0F4C3A] text-[#0F4C3A] hover:text-white border border-[#0F4C3A]/30 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700/60 dark:hover:bg-emerald-700 dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+                                    >
+                                      <Tag className="w-3 h-3 shrink-0" />
+                                      <span>{tf.btnRequestMarkdown}</span>
+                                    </button>
+                                  )
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setFlashSaleBatch(batch)}
+                                    title={
+                                      batch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL'
+                                        ? tf.markdownReqPendingBanner
+                                        : (batch.markdownDiscountPercent || 0) >= 50
+                                        ? ti.btnFlashMarkdownActive
+                                        : ti.btnFlashMarkdown50
+                                    }
+                                    className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md transition-colors cursor-pointer ${
+                                      (batch.markdownDiscountPercent || 0) >= 50
+                                        ? 'bg-emerald-100 text-[#164E29] dark:bg-emerald-950 dark:text-emerald-400'
+                                        : batch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL'
+                                        ? 'bg-amber-600 hover:bg-amber-700 text-white ring-2 ring-amber-300/70'
+                                        : 'bg-amber-500 hover:bg-amber-600 text-white'
+                                    }`}
+                                  >
+                                    <Zap className="w-3.5 h-3.5" />
+                                    {batch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL' && (
+                                      <span className="text-[10px] font-bold whitespace-nowrap">
+                                        {language === 'id' ? 'Setujui' : 'Approve'}
+                                      </span>
+                                    )}
+                                  </button>
+                                )
                               )}
 
                             <button
@@ -1192,10 +1225,14 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   <th className="py-2.5 px-2.5 font-semibold w-[14%]">{tf.colBatchLot}</th>
                   <th className="py-2.5 px-2.5 font-semibold w-[13%]">{tf.colExpiry}</th>
                   <th className="py-2.5 px-2.5 font-semibold w-[14%]">
-                    {language === 'id' ? 'Harga Diskon' : 'Markdown Price'}
+                    {isWarehouseRole
+                      ? (language === 'id' ? 'Usulan Tier' : 'Suggested Tier')
+                      : (language === 'id' ? 'Harga Diskon' : 'Markdown Price')}
                   </th>
                   <th className="py-2.5 px-2.5 font-semibold w-[12%]">{tf.colRemainingStock}</th>
-                  <th className="py-2.5 px-2.5 font-semibold w-[13%]">Barcode</th>
+                  <th className="py-2.5 px-2.5 font-semibold w-[13%]">
+                    {isWarehouseRole ? (language === 'id' ? 'Status Pengajuan' : 'Request Status') : 'Barcode'}
+                  </th>
                   <th className="py-2.5 px-3 font-semibold text-right w-[12%]">{dict.common.actions}</th>
                 </tr>
               </thead>
@@ -1214,6 +1251,8 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 ) : (
                   markdownCandidates.map((candidate) => {
                     const isApplied = appliedMarkdownBatches.has(candidate.batchId);
+                    const matchingBatch = unifiedMetrics.activeBatches.find((b) => b.batchId === candidate.batchId);
+                    const isPendingReq = matchingBatch?.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL';
                     return (
                       <tr
                         key={candidate.batchId}
@@ -1252,17 +1291,25 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                           </span>
                         </td>
                         <td className="py-2.5 px-2.5 font-mono tabular-nums overflow-hidden">
-                          <div className="font-bold text-emerald-600 dark:text-emerald-400 truncate">
-                            {formatRp(candidate.markdownPrice)}
-                          </div>
-                          <div className="flex items-center gap-1 text-[10px]">
-                            <span className="line-through text-slate-400 truncate">
-                              {formatRp(candidate.originalPrice)}
+                          {isWarehouseRole ? (
+                            <span className="inline-flex px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/25 text-[11px] font-bold">
+                              {language === 'id' ? 'Rekomendasi' : 'Suggested'} -{candidate.discountPercent}%
                             </span>
-                            <span className="px-1 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold">
-                              -{candidate.discountPercent}%
-                            </span>
-                          </div>
+                          ) : (
+                            <>
+                              <div className="font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                                {formatRp(candidate.markdownPrice)}
+                              </div>
+                              <div className="flex items-center gap-1 text-[10px]">
+                                <span className="line-through text-slate-400 truncate">
+                                  {formatRp(candidate.originalPrice)}
+                                </span>
+                                <span className="px-1 rounded bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold">
+                                  -{candidate.discountPercent}%
+                                </span>
+                              </div>
+                            </>
+                          )}
                         </td>
                         <td className="py-2.5 px-2.5 font-mono tabular-nums">
                           <div className="font-semibold text-slate-900 dark:text-slate-100">
@@ -1270,38 +1317,75 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                           </div>
                         </td>
                         <td className="py-2.5 px-2.5 overflow-hidden">
-                          <span className="inline-block max-w-full truncate font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/25">
-                            {candidate.markdownBarcode}
-                          </span>
+                          {isWarehouseRole ? (
+                            isPendingReq ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/50 dark:text-amber-300">
+                                <Clock className="w-3 h-3" />
+                                {tf.statusPendingMarkdown}
+                              </span>
+                            ) : isApplied ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                                <Check className="w-3 h-3" />
+                                {language === 'id' ? 'Disetujui' : 'Approved'}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {language === 'id' ? 'Siap diajukan' : 'Ready to request'}
+                              </span>
+                            )
+                          ) : (
+                            <span className="inline-block max-w-full truncate font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/25">
+                              {candidate.markdownBarcode}
+                            </span>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => setSelectedBatchForSticker(candidate)}
-                              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                isLight
-                                  ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                                  : 'bg-[#090A0F] border-slate-800 text-slate-200 hover:bg-slate-800'
-                              }`}
-                              title={language === 'id' ? 'Cetak Stiker Diskon' : 'Print Yellow Clearance Sticker'}
-                            >
-                              <Printer className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleApplySingleMarkdown(candidate)}
-                              disabled={isApplied}
-                              className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
-                                isApplied
-                                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-[#0F4C3A] hover:bg-[#0b382b] text-white'
-                              }`}
-                            >
-                              {isApplied ? <Check className="w-3 h-3" /> : <Zap className="w-3 h-3" />}
-                              <span>{isApplied ? (language === 'id' ? 'Aktif' : 'Active') : 'POS'}</span>
-                            </button>
-                          </div>
+                          {isWarehouseRole ? (
+                            isPendingReq ? (
+                              <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                                {language === 'id' ? 'Diajukan' : 'Submitted'}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={!matchingBatch || isApplied}
+                                onClick={() => matchingBatch && setFlashSaleBatch(matchingBatch)}
+                                title={tf.btnRequestMarkdownTooltip}
+                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 text-white transition-colors cursor-pointer"
+                              >
+                                <Tag className="w-3 h-3" />
+                                <span>{tf.btnRequestMarkdown}</span>
+                              </button>
+                            )
+                          ) : (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedBatchForSticker(candidate)}
+                                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                  isLight
+                                    ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
+                                    : 'bg-[#090A0F] border-slate-800 text-slate-200 hover:bg-slate-800'
+                                }`}
+                                title={language === 'id' ? 'Cetak Stiker Diskon' : 'Print Yellow Clearance Sticker'}
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleApplySingleMarkdown(candidate)}
+                                disabled={isApplied}
+                                className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer ${
+                                  isApplied
+                                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-[#0F4C3A] hover:bg-[#0b382b] text-white'
+                                }`}
+                              >
+                                {isApplied ? <Check className="w-3 h-3" /> : <Zap className="w-3 h-3" />}
+                                <span>{isApplied ? (language === 'id' ? 'Aktif' : 'Active') : 'POS'}</span>
+                              </button>
+                            </div>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1710,19 +1794,42 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   <div className="grid grid-cols-2 gap-2">
                     {inspectedBatch.currentStock > 0 &&
                       inspectedBatch.daysUntilExpiry > 0 &&
-                      inspectedBatch.daysUntilExpiry <= 7 &&
-                      inspectedBatch.status !== 'recalled' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFlashSaleBatch(inspectedBatch);
-                            setInspectedBatch(null);
-                          }}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
-                        >
-                          <Zap className="w-3.5 h-3.5" />
-                          <span>{ti.btnFlashMarkdownShort}</span>
-                        </button>
+                      inspectedBatch.daysUntilExpiry <= 5 &&
+                      inspectedBatch.status !== 'recalled' &&
+                      inspectedBatch.status !== 'quarantined' && (
+                        isWarehouseRole ? (
+                          inspectedBatch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL' ? (
+                            <div className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/50 dark:text-amber-300">
+                              <Clock className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">{tf.statusPendingMarkdown}</span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFlashSaleBatch(inspectedBatch);
+                                setInspectedBatch(null);
+                              }}
+                              title={tf.btnRequestMarkdownTooltip}
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer"
+                            >
+                              <Tag className="w-3.5 h-3.5" />
+                              <span>{tf.btnRequestMarkdown}</span>
+                            </button>
+                          )
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFlashSaleBatch(inspectedBatch);
+                              setInspectedBatch(null);
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+                          >
+                            <Zap className="w-3.5 h-3.5" />
+                            <span>{ti.btnFlashMarkdownShort}</span>
+                          </button>
+                        )
                       )}
                     <button
                       type="button"
@@ -1956,6 +2063,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
         theme={theme}
         batch={flashSaleBatch}
         inventory={inventory}
+        activeStaffSession={activeStaffSession}
         onCompleted={() => loadBatches()}
         onShowToast={onShowToast}
       />

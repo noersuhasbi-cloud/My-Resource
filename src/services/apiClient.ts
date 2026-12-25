@@ -1923,11 +1923,17 @@ export const apiClient = {
     targetRackBinCode?: string;
     requestMarkdownApproval?: boolean;
     notes?: string;
+    suggestedDiscountPercent?: number;
+    routingTarget?: string;
+    notifyPosOnApproval?: boolean;
+    conditionNote?: string;
+    readyForFrontRack?: boolean;
   }): Promise<{
     success: boolean;
     batchId: string;
     targetRackBinCode: string;
     approvalRequested: boolean;
+    markdownRequestStatus?: 'PENDING_MARKDOWN_APPROVAL' | 'APPROVED' | 'REJECTED';
     message: string;
   }> {
     const res = await fetchApi('/api/admin/warehouse/rack-rotation-request', {
@@ -1937,7 +1943,7 @@ export const apiClient = {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || 'Failed to confirm physical rack rotation');
+      throw new Error(data.error || 'Failed to submit warehouse rotation / markdown request');
     }
     return data;
   },

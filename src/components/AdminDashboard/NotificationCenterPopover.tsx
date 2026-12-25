@@ -223,7 +223,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
           if (!isOpen) updatePopoverPosition();
           setIsOpen((prev) => !prev);
         }}
-        className={`relative p-2 rounded-xl border text-xs font-medium transition-all flex items-center justify-center cursor-pointer ${
+        className={`relative w-9 h-9 rounded-lg border text-xs font-medium transition-all flex items-center justify-center cursor-pointer ${
           isLight
             ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700 shadow-2xs'
             : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-200'

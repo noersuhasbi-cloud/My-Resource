@@ -14,6 +14,7 @@ import {
   isOwnerRoleCode,
   isSuperAdminSession,
   isTabEnabledByFeatureFlags,
+  normalizeEnterpriseRole,
 } from '../../utils/rbac';
 import {
   isAccountingAreaAllowedByGovernance,
@@ -254,6 +255,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   const sidebarBrandName = companyBranding?.companyName || 'GroceMart';
   const sidebarLogo = isSafeLogoUrl(companyBranding?.logoUrl) ? companyBranding!.logoUrl! : '';
   const sidebarMonogram = getCompanyMonogram(sidebarBrandName);
+  const isWarehouseRole = normalizeEnterpriseRole(activeStaffSession?.userRole) === 'warehouse';
 
   // Single-open accordion group state — automatically follows active route
   const [openGroupId, setOpenGroupId] = useState<AccordionGroupId | null>(() =>
@@ -468,7 +470,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         items: [
           {
             id: 'procurement',
-            label: s.procurement,
+            label: isWarehouseRole ? s.procurementWarehouse : s.procurement,
             tab: 'procurement',
             icon: Truck,
             iconColorClass: 'text-sky-600 dark:text-sky-400',
@@ -777,23 +779,23 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           )}
 
           {!compact && (
-            <div className="ml-2.5 min-w-0 flex-1">
+            <div className="ml-2.5 mr-1 min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
                   title={sidebarBrandName}
-                  className={`text-[13px] font-bold tracking-tight min-w-0 flex-1 truncate ${
+                  className={`text-[12.5px] font-bold tracking-tight leading-tight min-w-0 flex-1 truncate ${
                     isLight ? 'text-slate-900' : 'text-slate-100'
                   }`}
                 >
                   {sidebarBrandName}
                 </span>
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/20 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50 whitespace-nowrap shrink-0">
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold leading-none bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/20 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50 whitespace-nowrap shrink-0">
                   ERP
                 </span>
               </div>
               <p
                 title={companyBranding?.partnerName || s.brandSubtitle}
-                className={`text-[10.5px] truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}
+                className={`text-[10.5px] leading-tight mt-0.5 truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}
               >
                 {companyBranding?.partnerName || s.brandSubtitle}
               </p>

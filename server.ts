@@ -12533,7 +12533,31 @@ async function startServer() {
             ...(isWarehouseStaff ? { sellingPrice: 0, markdownPrice: 0 } : {}),
             costMasked: true,
           }))
-        : list
+        : list.map((b) => {
+            const skuMaster = inventoryList.find((inv) => inv.sku === b.sku);
+            const resolvedUnitCost =
+              Number(b.unitCost) > 0
+                ? Number(b.unitCost)
+                : Number(skuMaster?.unitCost) > 0
+                ? Number(skuMaster?.unitCost)
+                : 0;
+            const resolvedSellingPrice =
+              Number(b.sellingPrice) > 0
+                ? Number(b.sellingPrice)
+                : Number(skuMaster?.sellingPrice) > 0
+                ? Number(skuMaster?.sellingPrice)
+                : resolvedUnitCost > 0
+                ? Math.round(resolvedUnitCost * 1.35)
+                : 0;
+            if (resolvedUnitCost !== b.unitCost || resolvedSellingPrice !== b.sellingPrice) {
+              return {
+                ...b,
+                unitCost: resolvedUnitCost,
+                sellingPrice: resolvedSellingPrice,
+              };
+            }
+            return b;
+          })
     );
   });
 
@@ -28817,12 +28841,24 @@ async function startServer() {
         if (appliedPct > 0) {
           b.markdownDiscountPercent = appliedPct;
           b.markdownStatus = 'Marked Down';
+          if (b.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL') {
+            b.markdownRequestStatus = 'APPROVED';
+          }
           b.markedDownAt = nowIso;
           const lotSuffix = (b.lotNumber || b.batchId).replace(/[^A-Z0-9]/gi, '').slice(-4).toUpperCase();
           b.dynamicDiscountSku = `${b.sku}-MD${appliedPct}-${lotSuffix}`;
-          const basePrice = b.sellingPrice || Math.round(b.unitCost * 1.45);
-          const mdPrice = Math.round(basePrice * (1 - appliedPct / 100));
           const matchingInv = inventoryList.find((i) => i.sku === b.sku);
+          const resolvedUnitCost = Number(b.unitCost) > 0 ? Number(b.unitCost) : Number(matchingInv?.unitCost || 0);
+          const basePrice =
+            Number(b.sellingPrice) > 0
+              ? Number(b.sellingPrice)
+              : Number(matchingInv?.sellingPrice) > 0
+              ? Number(matchingInv?.sellingPrice)
+              : Math.round(resolvedUnitCost * 1.45);
+          if (Number(b.sellingPrice) <= 0 && basePrice > 0) {
+            b.sellingPrice = basePrice;
+          }
+          const mdPrice = Math.round(basePrice * (1 - appliedPct / 100));
           if (matchingInv) {
             matchingInv.priceUpdatedAt = nowIso;
           }
@@ -32424,13 +32460,28 @@ async function startServer() {
     res.json({ racks: filtered });
   });
 
-  // Physical rack rotation & markdown suggestion request for Warehouse staff (NO POS price activation)
+  // Physical rack rotation & markdown recommendation request for Warehouse staff (NO POS price activation)
   app.post('/api/admin/warehouse/rack-rotation-request', (req: Request, res: Response) => {
-    const { batchId, targetRackBinCode, requestMarkdownApproval = false, notes } = (req.body || {}) as {
+    const {
+      batchId,
+      targetRackBinCode,
+      requestMarkdownApproval = false,
+      notes,
+      suggestedDiscountPercent,
+      routingTarget,
+      notifyPosOnApproval = false,
+      conditionNote,
+      readyForFrontRack = true,
+    } = (req.body || {}) as {
       batchId?: string;
       targetRackBinCode?: string;
       requestMarkdownApproval?: boolean;
       notes?: string;
+      suggestedDiscountPercent?: number;
+      routingTarget?: string;
+      notifyPosOnApproval?: boolean;
+      conditionNote?: string;
+      readyForFrontRack?: boolean;
     };
     if (!batchId) {
       return res.status(400).json({ success: false, error: 'batchId is required.' });
@@ -32449,16 +32500,41 @@ async function startServer() {
       batch.storageZone === 'cold_chilled' ? 'CHL' : batch.storageZone === 'freezer' ? 'FRZ' : 'AMB';
     const resolvedTargetBin = (targetRackBinCode || `${prefix}-${zoneCode}-FRONT-01`).trim();
     const prevBin = batch.rackBinCode || 'Rak Utama';
-    batch.rackBinCode = resolvedTargetBin;
+    if (readyForFrontRack) {
+      batch.rackBinCode = resolvedTargetBin;
+    }
     const operatorName = getEffectiveOperatorName(req);
+    const clampedSuggestedPct =
+      typeof suggestedDiscountPercent === 'number' && Number.isFinite(suggestedDiscountPercent)
+        ? Math.max(10, Math.min(70, Math.round(suggestedDiscountPercent)))
+        : 50;
+    const resolvedRouting = (routingTarget || 'Kepala Cabang / Head Gudang').trim();
+    const resolvedNote = (conditionNote || notes || '').trim();
+
+    if (requestMarkdownApproval) {
+      // Strictly record recommendation ONLY — NEVER modify live POS price or markdownDiscountPercent
+      batch.markdownRequestStatus = 'PENDING_MARKDOWN_APPROVAL';
+      batch.markdownRequest = {
+        requestedBy: operatorName,
+        requestedAt: new Date().toISOString(),
+        suggestedDiscountPercent: clampedSuggestedPct,
+        routingTarget: resolvedRouting,
+        notifyPosOnApproval: Boolean(notifyPosOnApproval),
+        conditionNote: resolvedNote || undefined,
+        targetRackBinCode: readyForFrontRack ? resolvedTargetBin : batch.rackBinCode,
+        readyForFrontRack: Boolean(readyForFrontRack),
+      };
+    }
 
     appendAuditTrailLog({
       req,
       branchScope: batch.storeId,
       module: 'INVENTORY',
-      action: requestMarkdownApproval ? 'WAREHOUSE_CLEARANCE_ROTATION_AND_REQUEST' : 'WAREHOUSE_PHYSICAL_RACK_ROTATION',
+      action: requestMarkdownApproval ? 'WAREHOUSE_MARKDOWN_REQUEST_SUBMITTED' : 'WAREHOUSE_PHYSICAL_RACK_ROTATION',
       referenceId: batch.batchId,
-      summary: `${operatorName} memindahkan ${batch.productName} (${batch.lotNumber}, ${batch.currentStock} unit) dari ${prevBin} ke ${resolvedTargetBin}${requestMarkdownApproval ? ' dan mengajukan usulan diskon obral ke Kepala Cabang' : ''}.`,
+      summary: requestMarkdownApproval
+        ? `${operatorName} mengajukan rekomendasi obral ${clampedSuggestedPct}% untuk ${batch.productName} (${batch.lotNumber}, ${batch.currentStock} unit) ke ${resolvedRouting}${readyForFrontRack ? ` • Siap rotasi ke ${resolvedTargetBin}` : ''}${resolvedNote ? ` • Catatan: ${resolvedNote}` : ''}.`
+        : `${operatorName} memindahkan ${batch.productName} (${batch.lotNumber}, ${batch.currentStock} unit) dari ${prevBin} ke ${resolvedTargetBin}.`,
     });
 
     if (requestMarkdownApproval) {
@@ -32466,10 +32542,10 @@ async function startServer() {
         dedupeKey: `WH_MARKDOWN_REQ:${batch.batchId}`,
         category: 'PERISHABLES',
         severity: 'ACTION_REQUIRED',
-        title: `Usulan Obral Kilat (${batch.lotNumber})`,
-        message: `${operatorName} merotasi ${batch.productName} (${batch.currentStock} unit) ke ${resolvedTargetBin} dan mengusulkan diskon obral untuk disetujui Kepala Cabang.`,
-        metadataLabel: `${batch.sku} • ${batch.lotNumber} • ${resolvedTargetBin}`,
-        targetTab: 'inventory',
+        title: `Pengajuan Obral ${clampedSuggestedPct}% (${batch.lotNumber})`,
+        message: `${operatorName} mengajukan rekomendasi obral ${clampedSuggestedPct}% untuk ${batch.productName} (${batch.currentStock} unit) ke ${resolvedRouting}.${notifyPosOnApproval ? ' Beritahu tim Kasir (POS) setelah disetujui.' : ''}${resolvedNote ? ` Catatan: ${resolvedNote}` : ''}`,
+        metadataLabel: `${batch.sku} • ${batch.lotNumber} • ${readyForFrontRack ? resolvedTargetBin : prevBin}`,
+        targetTab: 'fefo',
       });
     }
 
@@ -32477,10 +32553,12 @@ async function startServer() {
     res.json({
       success: true,
       batchId: batch.batchId,
-      targetRackBinCode: resolvedTargetBin,
+      targetRackBinCode: readyForFrontRack ? resolvedTargetBin : prevBin,
       approvalRequested: Boolean(requestMarkdownApproval),
+      markdownRequestStatus: batch.markdownRequestStatus,
+      markdownRequest: batch.markdownRequest,
       message: requestMarkdownApproval
-        ? `Rotasi fisik ke ${resolvedTargetBin} tercatat dan usulan diskon dikirim ke Kepala Cabang.`
+        ? `Pengajuan obral (${clampedSuggestedPct}%) dikirim ke ${resolvedRouting}. Menunggu persetujuan sebelum harga POS berubah.`
         : `Rotasi fisik ${batch.productName} (${batch.lotNumber}) ke ${resolvedTargetBin} berhasil dicatat.`,
     });
   });

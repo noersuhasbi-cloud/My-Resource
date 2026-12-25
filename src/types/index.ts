@@ -743,6 +743,17 @@ export interface InventoryBatch {
   notes?: string;
   markdownDiscountPercent?: number;
   markdownStatus?: 'Marked Down';
+  markdownRequestStatus?: 'PENDING_MARKDOWN_APPROVAL' | 'APPROVED' | 'REJECTED';
+  markdownRequest?: {
+    requestedBy: string;
+    requestedAt: string;
+    suggestedDiscountPercent: number;
+    routingTarget: string;
+    notifyPosOnApproval: boolean;
+    conditionNote?: string;
+    targetRackBinCode?: string;
+    readyForFrontRack?: boolean;
+  };
   dynamicDiscountSku?: string;
   markedDownAt?: string;
   landedCostPerUnitDelta?: number;

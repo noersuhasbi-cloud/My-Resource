@@ -9,6 +9,7 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  Send,
   ShieldCheck,
   Thermometer,
   X,
@@ -22,6 +23,8 @@ import type {
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
+import { canSessionViewValuation, normalizeEnterpriseRole } from '../../utils/rbac';
+import { useTranslation } from '../../i18n/I18nContext';
 import { FlashSaleClearanceModal } from './FlashSaleClearanceModal';
 
 export type FefoZoneTier = 'SAFE' | 'WARNING' | 'CRITICAL';
@@ -43,11 +46,19 @@ const classifyFefoTier = (daysUntilExpiry: number): FefoZoneTier => {
   return 'SAFE';
 };
 
-const formatExpiryCountdown = (daysUntilExpiry: number): string => {
-  if (daysUntilExpiry < 0) return `Expired ${Math.abs(daysUntilExpiry)}d`;
-  if (daysUntilExpiry === 0) return 'Expired Hari Ini';
-  if (daysUntilExpiry === 1) return '1 Hari Lagi';
-  return `${daysUntilExpiry} Hari Lagi`;
+const formatExpiryCountdown = (daysUntilExpiry: number, locale: 'id' | 'en'): string => {
+  if (daysUntilExpiry < 0) {
+    return locale === 'id'
+      ? `Kedaluwarsa ${Math.abs(daysUntilExpiry)}h`
+      : `Expired ${Math.abs(daysUntilExpiry)}d`;
+  }
+  if (daysUntilExpiry === 0) {
+    return locale === 'id' ? 'Kedaluwarsa Hari Ini' : 'Expires Today';
+  }
+  if (daysUntilExpiry === 1) {
+    return locale === 'id' ? '1 Hari Lagi' : '1 Day Left';
+  }
+  return locale === 'id' ? `${daysUntilExpiry} Hari Lagi` : `${daysUntilExpiry} Days Left`;
 };
 
 const mapBatchStorageZoneToRackZone = (
@@ -64,10 +75,41 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
   batches: propBatches,
   racks: propRacks,
   inventory = [],
+  activeStaffSession = null,
   onRefreshData,
   onShowToast,
 }) => {
   const isLight = theme === 'light';
+  const { language: locale, dict } = useTranslation();
+  const tf = dict.fefo;
+  const numLocale = locale === 'id' ? 'id-ID' : 'en-US';
+
+  // Strict RBAC hygiene: ADMIN GUDANG / WAREHOUSE staff NEVER see Rupiah valuation or direct POS flash-sale activation
+  const isWarehouseStaff =
+    normalizeEnterpriseRole(activeStaffSession?.userRole) === 'warehouse' &&
+    !canSessionViewValuation(activeStaffSession);
+
+  // SKU master unitCost lookup to prevent Rp 0 waste risk valuation bug for Owner / Finance / Branch Manager
+  const skuCostMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of inventory) {
+      if (item.sku && Number(item.unitCost) > 0) {
+        map.set(item.sku, Number(item.unitCost));
+      }
+    }
+    return map;
+  }, [inventory]);
+
+  const resolveBatchUnitCost = React.useCallback(
+    (batch: InventoryBatch): number => {
+      if (isWarehouseStaff) return 0;
+      const directCost = Number(batch.unitCost) || 0;
+      if (directCost > 0) return directCost;
+      return skuCostMap.get(batch.sku) || 0;
+    },
+    [isWarehouseStaff, skuCostMap]
+  );
+
   const [localRacks, setLocalRacks] = useState<WarehouseRackConfig[]>(propRacks || []);
   const [localBatches, setLocalBatches] = useState<InventoryBatch[]>(propBatches || []);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -113,13 +155,17 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
       setLocalBatches(batchRes || []);
     } catch (err: unknown) {
       onShowToastRef.current(
-        'FEFO Visualizer Error',
-        err instanceof Error ? err.message : 'Gagal memuat peta rak FEFO.'
+        locale === 'id' ? 'Gagal Memuat Peta Rak FEFO' : 'FEFO Visualizer Error',
+        err instanceof Error
+          ? err.message
+          : locale === 'id'
+          ? 'Gagal memuat peta rak FEFO.'
+          : 'Failed to load FEFO rack heatmap.'
       );
     } finally {
       setIsLoading(false);
     }
-  }, [selectedStore]);
+  }, [selectedStore, locale]);
 
   useEffect(() => {
     void loadVisualizerData();
@@ -144,7 +190,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
       .sort((a, b) => a.daysUntilExpiry - b.daysUntilExpiry);
   }, [localBatches, selectedStore]);
 
-  // Owner Summary Header Metrics (3-second audit)
+  // Summary Header Metrics (3-second audit — operational only for Warehouse Staff, cost-valued for Owner/Manager)
   const summary = useMemo(() => {
     let safeCount = 0;
     let safeUnits = 0;
@@ -157,7 +203,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
 
     for (const b of activeBatches) {
       const tier = classifyFefoTier(b.daysUntilExpiry);
-      const val = Math.round(b.currentStock * b.unitCost);
+      const val = Math.round(b.currentStock * resolveBatchUnitCost(b));
       if (tier === 'SAFE') {
         safeCount += 1;
         safeUnits += b.currentStock;
@@ -183,7 +229,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
       criticalUnits,
       criticalLossIDR,
     };
-  }, [activeBatches]);
+  }, [activeBatches, resolveBatchUnitCost]);
 
   // Filtered batches for grid cells
   const filteredBatches = useMemo(() => {
@@ -261,7 +307,6 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
     }
 
     const list = Array.from(rackMap.values());
-    // When filtering by tier/search, keep racks that actually have matching cells, or all racks when unfiltered
     const visible =
       tierFilter !== 'ALL' || searchQuery.trim()
         ? list.filter((r) => r.batches.length > 0)
@@ -303,7 +348,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
     }, 160);
   };
 
-  // Action 2: 1-Click Move to Front Rack ("Pindah ke Rak Depan")
+  // Action: 1-Click Move to Front Rack ("Pindah ke Rak Depan")
   const handleMoveToFrontRack = async (batch: InventoryBatch) => {
     setBusyBatchId(batch.batchId);
     try {
@@ -313,7 +358,6 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
       const desiredStorageZone = mapBatchStorageZoneToRackZone(batch.storageZone);
       const storeRacks = localRacks.filter((r) => r.storeId === batch.storeId);
 
-      // Prefer an existing front/display rack in matching store + Halal zone + thermal zone (different from current)
       const isFrontNamed = (code: string, notes?: string) =>
         /FRONT|DISP|R01|B01/i.test(code) || /front|display|primary|depan/i.test(notes || '');
 
@@ -333,7 +377,6 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
             isFrontNamed(r.rackBinCode, r.notes)
         );
 
-      // If batch is already on the sole R01 rack or no distinct front display rack exists yet, provision dedicated Front Display Rack
       if (!destinationRack) {
         const prefix = batch.storeId.replace('store-', '').split('-').pop()?.toUpperCase().slice(0, 3) || 'STR';
         const zoneCode =
@@ -369,15 +412,21 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
       });
 
       onShowToast(
-        'Rotasi Rak Depan Berhasil',
-        `${batch.productName} (${batch.lotNumber}) dipindahkan ke ${moveRes.rack.rackBinCode} dengan prioritas FEFO.`
+        locale === 'id' ? 'Rotasi Rak Depan Berhasil' : 'Front-Rack Rotation Complete',
+        locale === 'id'
+          ? `${batch.productName} (${batch.lotNumber}) dipindahkan ke ${moveRes.rack.rackBinCode} dengan prioritas FEFO.`
+          : `${batch.productName} (${batch.lotNumber}) moved to ${moveRes.rack.rackBinCode} with FEFO priority.`
       );
       await loadVisualizerData();
       await onRefreshData();
     } catch (err: unknown) {
       onShowToast(
-        'Gagal Pindah Rak',
-        err instanceof Error ? err.message : 'Gagal memindahkan batch ke Rak Depan.'
+        locale === 'id' ? 'Gagal Pindah Rak' : 'Rack Transfer Failed',
+        err instanceof Error
+          ? err.message
+          : locale === 'id'
+          ? 'Gagal memindahkan batch ke Rak Depan.'
+          : 'Failed to move batch to Front Rack.'
       );
     } finally {
       setBusyBatchId(null);
@@ -387,26 +436,29 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
   };
 
   return (
-    <div className="space-y-4 rounded-2xl p-4 sm:p-5 border transition-colors bg-slate-50 dark:bg-[#090A0F] border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100">
-      {/* 1. OWNER SUMMARY HEADER (3-SECOND AUDIT BAR) */}
+    <div
+      data-testid="fefo-rack-heatmap"
+      className="space-y-4 rounded-2xl p-4 sm:p-5 border transition-colors bg-slate-50 dark:bg-[#090A0F] border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100"
+    >
+      {/* 1. SUMMARY HEADER (3-SECOND AUDIT BAR) */}
       <div className="rounded-xl p-4 border bg-white dark:bg-[#12141C] border-slate-200 dark:border-slate-800/80 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wide bg-[#164E29] text-white dark:bg-emerald-950 dark:text-emerald-400 dark:border dark:border-emerald-700/70">
                 <Layers className="w-3.5 h-3.5 text-emerald-300 dark:text-emerald-400" />
-                FEFO Rack Heatmap
+                {tf.tabHeatmap}
               </span>
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Pemantauan Kesegaran Rak &amp; Audit Risiko Waste 3-Detik
+                {tf.heatmapSubtitle}
               </span>
             </div>
             <h3 className="text-base sm:text-lg font-bold mt-1.5 text-slate-900 dark:text-slate-100">
-              Live Color-Coded FEFO Matrix &amp; Rack Visualizer
+              {tf.heatmapTitle}
             </h3>
           </div>
 
-          {/* 3-Second Owner Audit Strip */}
+          {/* 3-Second Audit Strip — Strict RBAC: Warehouse Staff sees physical lots/units ONLY (ZERO Rp) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
             <button
               type="button"
@@ -418,12 +470,13 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
               <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                 <span className="inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  Aman (&gt; 7 Hari)
+                  {locale === 'id' ? 'Aman (> 7 Hari)' : 'Safe (> 7 Days)'}
                 </span>
                 <span className="font-mono tabular-nums">{summary.safeCount} lot</span>
               </div>
               <div className="text-xs font-extrabold font-mono tabular-nums mt-0.5">
-                {summary.safeUnits.toLocaleString('id-ID')} unit siap jual
+                {summary.safeUnits.toLocaleString(numLocale)}{' '}
+                {locale === 'id' ? 'unit siap jual' : 'sellable units'}
               </div>
             </button>
 
@@ -437,12 +490,14 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
               <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                 <span className="inline-flex items-center gap-1">
                   <Clock className="w-3.5 h-3.5" />
-                  Waspada (3–7 Hari)
+                  {locale === 'id' ? 'Waspada (3–7 Hari)' : 'Warning (3–7 Days)'}
                 </span>
                 <span className="font-mono tabular-nums">{summary.warningCount} lot</span>
               </div>
               <div className="text-xs font-extrabold font-mono tabular-nums mt-0.5">
-                {summary.warningUnits.toLocaleString('id-ID')} unit · {formatIDR(summary.warningValueIDR)}
+                {isWarehouseStaff
+                  ? `${summary.warningUnits.toLocaleString(numLocale)} ${locale === 'id' ? 'unit pantau rotasi' : 'units to rotate'}`
+                  : `${summary.warningUnits.toLocaleString(numLocale)} unit · ${formatIDR(summary.warningValueIDR)}`}
               </div>
             </button>
 
@@ -456,12 +511,14 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
               <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                 <span className="inline-flex items-center gap-1">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  Kritis (≤ 2 Hari / Exp)
+                  {locale === 'id' ? 'Kritis (≤ 2 Hari / Exp)' : 'Critical (≤ 2 Days / Exp)'}
                 </span>
                 <span className="font-mono tabular-nums">{summary.criticalCount} lot</span>
               </div>
               <div className="text-xs font-extrabold font-mono tabular-nums mt-0.5">
-                Risiko Waste: {formatIDR(summary.criticalLossIDR)}
+                {isWarehouseStaff
+                  ? `${summary.criticalUnits.toLocaleString(numLocale)} unit · ${tf.heatmapPriorityRotate}`
+                  : `${tf.heatmapWasteRiskValue}: ${formatIDR(summary.criticalLossIDR)}`}
               </div>
             </button>
           </div>
@@ -480,7 +537,11 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari item, SKU, lot, atau kode rak..."
+                placeholder={
+                  locale === 'id'
+                    ? 'Cari item, SKU, lot, atau kode rak...'
+                    : 'Search item, SKU, lot, or rack code...'
+                }
                 className={`pl-8 pr-3 py-1.5 rounded-lg text-xs border w-60 focus:outline-none focus:border-[#164E29] ${
                   isLight
                     ? 'bg-[#F8FAFC] border-slate-200 text-[#1E293B]'
@@ -498,10 +559,14 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                   : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
               }`}
             >
-              <option value="ALL">Semua Rak Gudang ({rackFilterOptions.length})</option>
+              <option value="ALL">
+                {locale === 'id'
+                  ? `Semua Rak Gudang (${rackFilterOptions.length})`
+                  : `All Warehouse Racks (${rackFilterOptions.length})`}
+              </option>
               {rackFilterOptions.map((code) => (
                 <option key={code} value={code}>
-                  Rak {code}
+                  {locale === 'id' ? `Rak ${code}` : `Rack ${code}`}
                 </option>
               ))}
             </select>
@@ -513,14 +578,24 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#164E29] text-white cursor-pointer"
               >
                 <X className="w-3 h-3" />
-                Reset Filter Zona
+                {tf.resetFilters}
               </button>
             )}
           </div>
 
           <div className="flex items-center gap-3 text-[11px]">
             <span className={isLight ? 'text-slate-500' : 'text-slate-400'}>
-              Ketuk atau arahkan kursor pada sel <strong className="text-[#991B1B] dark:text-rose-400">Merah (Kritis)</strong> untuk aksi cepat 1-klik
+              {locale === 'id' ? (
+                <>
+                  Ketuk atau arahkan kursor pada sel{' '}
+                  <strong className="text-[#991B1B] dark:text-rose-400">Merah (Kritis)</strong> untuk aksi cepat
+                </>
+              ) : (
+                <>
+                  Tap or hover a{' '}
+                  <strong className="text-[#991B1B] dark:text-rose-400">Red (Critical)</strong> slot for quick actions
+                </>
+              )}
             </span>
             <button
               type="button"
@@ -528,7 +603,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 ${isLoading ? 'animate-spin' : ''}`} />
-              Sinkronkan Rak
+              {locale === 'id' ? 'Sinkronkan Rak' : 'Sync Racks'}
             </button>
           </div>
         </div>
@@ -538,9 +613,13 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
       {rackColumns.length === 0 ? (
         <div className="rounded-xl p-10 text-center border bg-white dark:bg-[#12141C] border-slate-200 dark:border-slate-800/80">
           <Boxes className="w-9 h-9 mx-auto text-[#164E29] dark:text-emerald-400 opacity-75 mb-2" />
-          <div className="text-sm font-bold text-slate-900 dark:text-slate-100">Tidak ada batch pada filter rak ini</div>
+          <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            {locale === 'id' ? 'Tidak ada batch pada filter rak ini' : 'No batches match this rack filter'}
+          </div>
           <p className="text-xs mt-1 text-slate-500 dark:text-slate-400">
-            Ubah filter status kedaluwarsa atau pilih semua rak untuk melihat matriks stok aktif.
+            {locale === 'id'
+              ? 'Ubah filter status kedaluwarsa atau pilih semua rak untuk melihat matriks stok aktif.'
+              : 'Adjust the expiry status filter or choose all racks to view active stock cells.'}
           </p>
         </div>
       ) : (
@@ -559,7 +638,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                 key={`${rack.storeId}::${rack.rackBinCode}`}
                 className="rounded-xl border border-b-4 transition-all flex flex-col bg-white dark:bg-[#12141C] border-slate-200 dark:border-slate-800/80 border-b-slate-300 dark:border-b-slate-700/80 shadow-xs"
               >
-                {/* 3D-Styled Isometric Rack Bay Header */}
+                {/* Rack Bay Header */}
                 <div className="px-3.5 py-3 border-b rounded-t-xl flex items-start justify-between gap-2 bg-slate-50/90 dark:bg-[#090A0F] border-slate-200 dark:border-slate-800/80">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -587,11 +666,12 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
 
                   <div className="text-right shrink-0">
                     <div className="text-[11px] font-mono font-bold tabular-nums">
-                      {rack.batches.length} batch · {utilPct}% isi
+                      {rack.batches.length} {locale === 'id' ? 'batch' : 'lots'} · {utilPct}%{' '}
+                      {locale === 'id' ? 'isi' : 'full'}
                     </div>
                     {rackCritCount > 0 ? (
                       <div className="text-[10px] font-bold text-[#991B1B] bg-[#FEE2E2] px-1.5 py-0.5 rounded mt-0.5 inline-block">
-                        {rackCritCount} Kritis
+                        {rackCritCount} {locale === 'id' ? 'Kritis' : 'Critical'}
                       </div>
                     ) : (
                       <div className="text-[10px] font-medium text-[#065F46] dark:text-emerald-400 mt-0.5">
@@ -619,17 +699,20 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                           : 'border-slate-800/80 text-slate-400 bg-[#090A0F]'
                       }`}
                     >
-                      Slot Rak Kosong (Siap Putaway)
+                      {tf.heatmapEmptyRack}
                     </div>
                   ) : (
                     rack.batches.map((batch) => {
                       const tier = classifyFefoTier(batch.daysUntilExpiry);
+                      const isMarkdownEligible = batch.daysUntilExpiry <= 5;
+                      const isPendingMarkdown = batch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL';
                       const isOverlayVisible =
                         hoveredBatchId === batch.batchId || pinnedBatchId === batch.batchId;
                       const isBusy = busyBatchId === batch.batchId;
                       const activeDiscount =
                         batch.markdownDiscountPercent ||
                         (flashSaleBatchIds.has(batch.batchId) ? 50 : 0);
+                      const batchCostVal = Math.round(batch.currentStock * resolveBatchUnitCost(batch));
 
                       const semanticCellClasses =
                         tier === 'CRITICAL'
@@ -639,7 +722,20 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                           : 'bg-[#D1FAE5] text-[#065F46] border-[#6EE7B7]';
 
                       const tierBadgeLabel =
-                        tier === 'CRITICAL' ? 'CRITICAL' : tier === 'WARNING' ? 'WARNING' : 'SAFE';
+                        tier === 'CRITICAL'
+                          ? tf.statusCritical
+                          : tier === 'WARNING'
+                          ? tf.statusNearExpiry
+                          : tf.statusFresh;
+
+                      const zoneChipLabel =
+                        batch.storageZone === 'cold_chilled'
+                          ? locale === 'id'
+                            ? 'Chiller'
+                            : 'Chilled'
+                          : batch.storageZone === 'freezer'
+                          ? 'Freezer'
+                          : 'Ambient';
 
                       return (
                         <div
@@ -666,7 +762,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                 {tierBadgeLabel}
                               </span>
                               <span className="text-[10px] font-mono font-bold tabular-nums">
-                                {formatExpiryCountdown(batch.daysUntilExpiry)}
+                                {formatExpiryCountdown(batch.daysUntilExpiry, locale)}
                               </span>
                             </div>
 
@@ -679,19 +775,29 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                               <span className="font-bold tabular-nums">{batch.currentStock} pcs</span>
                             </div>
 
-                            <div className="mt-1 pt-1 border-t border-current/15 flex items-center justify-between text-[10px] font-mono">
-                              <span className="tabular-nums">
-                                {formatIDR(batch.currentStock * batch.unitCost)}
-                              </span>
-                              {activeDiscount > 0 && (
+                            <div className="mt-1 pt-1 border-t border-current/15 flex items-center justify-between gap-1 text-[10px] font-mono">
+                              {isWarehouseStaff ? (
+                                <span className="truncate opacity-85">
+                                  {zoneChipLabel} · FEFO
+                                </span>
+                              ) : (
+                                <span className="tabular-nums">
+                                  {formatIDR(batchCostVal)}
+                                </span>
+                              )}
+                              {isPendingMarkdown ? (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-700 text-white font-bold text-[9px] truncate">
+                                  {locale === 'id' ? 'Diajukan' : 'Pending'}
+                                </span>
+                              ) : !isWarehouseStaff && activeDiscount > 0 ? (
                                 <span className="px-1 py-0.2 rounded bg-[#164E29] text-white font-bold">
                                   -{activeDiscount}% POS
                                 </span>
-                              )}
+                              ) : null}
                             </div>
                           </button>
 
-                          {/* 3. ACTIONABLE 1-CLICK OVERLAY CARD (CRITICAL & INSPECTED CELLS) */}
+                          {/* 3. ACTIONABLE OVERLAY CARD (CRITICAL & INSPECTED CELLS) */}
                           {isOverlayVisible && (
                             <div
                               onMouseEnter={() => openOverlay(batch.batchId)}
@@ -714,7 +820,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                           : 'bg-[#D1FAE5] text-[#065F46]'
                                       }`}
                                     >
-                                      {formatExpiryCountdown(batch.daysUntilExpiry)}
+                                      {formatExpiryCountdown(batch.daysUntilExpiry, locale)}
                                     </span>
                                     <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                                       {batch.batchId}
@@ -724,7 +830,9 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                     {batch.productName}
                                   </div>
                                   <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                                    {batch.lotNumber} · {batch.currentStock} pcs ({formatIDR(batch.currentStock * batch.unitCost)})
+                                    {isWarehouseStaff
+                                      ? `${batch.lotNumber} · ${batch.currentStock} pcs`
+                                      : `${batch.lotNumber} · ${batch.currentStock} pcs (${formatIDR(batchCostVal)})`}
                                   </div>
                                 </div>
                                 <button
@@ -734,7 +842,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                     setPinnedBatchId(null);
                                     setHoveredBatchId(null);
                                   }}
-                                  aria-label="Tutup aksi batch"
+                                  aria-label={locale === 'id' ? 'Tutup aksi batch' : 'Close batch actions'}
                                   className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                                 >
                                   <X className="w-3.5 h-3.5" />
@@ -742,21 +850,55 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                               </div>
 
                               <div className="mt-2.5 flex flex-col gap-1.5">
-                                {(tier === 'CRITICAL' || tier === 'WARNING') && (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setPinnedBatchId(null);
-                                      setHoveredBatchId(null);
-                                      setFlashSaleModalBatch(batch);
-                                    }}
-                                    className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-md shadow-amber-900/20 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                                  >
-                                    <Zap className="w-3.5 h-3.5" />
-                                    {isBusy ? 'Memproses...' : 'Obral Kilat 50%'}
-                                  </button>
+                                {isMarkdownEligible && (
+                                  isWarehouseStaff ? (
+                                    isPendingMarkdown ? (
+                                      <div className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                                        <span className="truncate">{tf.statusPendingMarkdown}</span>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setPinnedBatchId(null);
+                                          setHoveredBatchId(null);
+                                          setFlashSaleModalBatch(batch);
+                                        }}
+                                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-sm transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                      >
+                                        <Send className="w-3.5 h-3.5" />
+                                        {isBusy
+                                          ? locale === 'id'
+                                            ? 'Memproses...'
+                                            : 'Processing...'
+                                          : tf.btnRequestMarkdown}
+                                      </button>
+                                    )
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={isBusy}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setPinnedBatchId(null);
+                                        setHoveredBatchId(null);
+                                        setFlashSaleModalBatch(batch);
+                                      }}
+                                      className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-md shadow-amber-900/20 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                    >
+                                      <Zap className="w-3.5 h-3.5" />
+                                      {isBusy
+                                        ? locale === 'id'
+                                          ? 'Memproses...'
+                                          : 'Processing...'
+                                        : locale === 'id'
+                                        ? 'Obral Kilat 50%'
+                                        : '50% Flash Markdown'}
+                                    </button>
+                                  )
                                 )}
 
                                 <button
@@ -769,18 +911,24 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                   className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-[#090A0F] text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                 >
                                   <ArrowRightLeft className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400" />
-                                  {isBusy ? 'Memindahkan...' : '🔄 Pindah ke Rak Depan'}
+                                  {isBusy
+                                    ? locale === 'id'
+                                      ? 'Memindahkan...'
+                                      : 'Moving...'
+                                    : locale === 'id'
+                                    ? 'Pindah ke Rak Depan'
+                                    : 'Move to Front Rack'}
                                 </button>
                               </div>
 
                               <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                                 <span className="inline-flex items-center gap-1">
                                   <MapPin className="w-3 h-3" />
-                                  Rak: {rack.rackBinCode}
+                                  {locale === 'id' ? 'Rak' : 'Rack'}: {rack.rackBinCode}
                                 </span>
                                 <span className="inline-flex items-center gap-1">
                                   <ShieldCheck className="w-3 h-3 text-[#22C55E]" />
-                                  FEFO Aktif
+                                  {locale === 'id' ? 'FEFO Aktif' : 'FEFO Active'}
                                 </span>
                               </div>
                             </div>
@@ -803,8 +951,9 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
         batch={flashSaleModalBatch}
         inventory={inventory}
         racks={localRacks}
+        activeStaffSession={activeStaffSession}
         onCompleted={async () => {
-          if (flashSaleModalBatch) {
+          if (flashSaleModalBatch && !isWarehouseStaff) {
             setFlashSaleBatchIds((prev) => new Set([...prev, flashSaleModalBatch.batchId]));
           }
           await loadVisualizerData();

@@ -1234,16 +1234,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {/* Right: Active Staff Session + Branch Scope (RBAC-enforced) + Controls — Single Row */}
-            <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap shrink-0">
               {activeStaffSession && (
                 <div
-                  className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
+                  data-testid="header-user-pill"
+                  className={`flex items-center gap-2 px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
                     isLight ? 'bg-emerald-500/10 border-emerald-500/25 text-[#0F4C3A]' : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300'
                   }`}
-                  title={t('header.sessionIdentityTooltip')}
+                  title={`${activeStaffSession.userName} • ${activeStaffSession.divisionLabel || activeStaffSession.userRole.replace(/_/g, ' ')}`}
                 >
-                  <span className="font-bold truncate max-w-[84px] 2xl:max-w-[125px]">{activeStaffSession.userName}</span>
-                  <span className="inline-flex items-center whitespace-nowrap truncate max-w-[82px] 2xl:max-w-[110px] text-[10px] px-1.5 py-0.5 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono">
+                  <span className="font-bold truncate max-w-[115px] lg:max-w-[165px] xl:max-w-none">
+                    {activeStaffSession.userName}
+                  </span>
+                  <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] leading-none px-2 py-1 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono tracking-tight">
                     {activeStaffSession.divisionLabel || activeStaffSession.userRole.replace(/_/g, ' ')}
                   </span>
                 </div>
@@ -1267,7 +1270,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         val === 'CONSOLIDATED' ? dict.header.showingAllBranches : `${dict.header.filteredToBranch} ${val}`
                       );
                     }}
-                    className={`px-2 py-1.5 rounded-lg text-xs font-semibold border transition-all max-w-[132px] 2xl:max-w-[175px] truncate ${
+                    className={`h-9 px-2.5 rounded-lg text-xs font-semibold border transition-all max-w-[155px] xl:max-w-[215px] 2xl:max-w-[240px] truncate ${
                       isLight
                         ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50 focus:border-[#0F4C3A]'
                         : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
@@ -1297,7 +1300,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               ) : (
                 <div
-                  className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 ${
+                  data-testid="header-branch-pill"
+                  className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 ${
                     isLight
                       ? 'bg-slate-100 border-slate-200 text-slate-700'
                       : 'bg-[#12141C] border-slate-800/80 text-slate-300'
@@ -1305,14 +1309,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   title={`${dict.header.lockedBranchTooltip} ${lockedBranchName}`}
                 >
                   <Lock className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                  <span className="truncate max-w-[124px] 2xl:max-w-[165px]">{lockedBranchName}</span>
+                  <span className="truncate max-w-[145px] lg:max-w-[205px] xl:max-w-[245px] 2xl:max-w-none">
+                    {lockedBranchName}
+                  </span>
                 </div>
               )}
 
-              {/* Dark / Light Mode Instant Toggle Switch */}
+              {/* Dark / Light Mode Instant Toggle Switch (Compact 36x36px) */}
               <button
                 onClick={toggleTheme}
-                className={`p-1.5 rounded-lg border text-xs font-medium transition-all flex items-center justify-center shrink-0 cursor-pointer ${
+                className={`w-9 h-9 rounded-lg border text-xs font-medium transition-all flex items-center justify-center shrink-0 cursor-pointer ${
                   isLight
                     ? 'bg-white hover:bg-gray-100 border-gray-200 text-gray-700 shadow-2xs'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-amber-400'
@@ -1384,7 +1390,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       inventoryMetrics,
                     })
                   }
-                  className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 2xl:w-auto 2xl:px-2.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     isLight
                       ? 'bg-[#0F4C3A] hover:bg-[#0b382b] border-[#0F4C3A] text-white shadow-2xs'
                       : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow-2xs'
@@ -1396,12 +1402,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               )}
 
-              {/* Refresh Sync Button — single global refresh control (icon at <=1366px, label at >=2xl) */}
+              {/* Refresh Sync Button — compact 36x36px square at <=1366px, labeled at >=2xl */}
               <button
                 onClick={() => refreshAllData()}
                 disabled={isLoading}
                 data-testid="header-refresh-btn"
-                className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 2xl:w-auto 2xl:px-2.5 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 ${
                   isLight
                     ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700 shadow-2xs'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-300'
@@ -1413,12 +1419,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span className="hidden 2xl:inline">{t('common.refresh')}</span>
               </button>
 
-              {/* Lock / Sign Out Button — strictly inside viewport at all desktop widths */}
+              {/* Lock / Sign Out Button — compact h-9 strictly inside viewport at all desktop widths */}
               {onLogout && (
                 <button
                   onClick={onLogout}
                   data-testid="header-signout-btn"
-                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     isLight
                       ? 'bg-red-50 hover:bg-red-100 border-red-200 text-red-700 shadow-2xs'
                       : 'bg-red-950/40 hover:bg-red-900/50 border-red-800/40 text-red-300'

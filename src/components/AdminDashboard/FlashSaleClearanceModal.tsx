@@ -1,11 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRightLeft,
   Check,
+  Clock,
   Copy,
   MapPin,
-  PackageCheck,
+  Send,
   Sparkles,
   Tag,
   X,
@@ -53,17 +54,32 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
   onCompleted,
   onShowToast,
 }) => {
-  const { dict } = useTranslation();
+  const { dict, language } = useTranslation();
   const inv = dict.inventory;
+  const tf = dict.fefo;
   const canonicalRole = activeStaffSession ? normalizeEnterpriseRole(activeStaffSession.userRole) : 'super_admin';
   const canViewValuation = canSessionViewValuation(activeStaffSession);
   const isWarehouseStaff = canonicalRole === 'warehouse' && !canViewValuation;
 
   const [rotateToFrontRack, setRotateToFrontRack] = useState<boolean>(true);
-  const [requestMarkdownApproval, setRequestMarkdownApproval] = useState<boolean>(true);
   const [targetBinInput, setTargetBinInput] = useState<string>('');
+  const [routingTarget, setRoutingTarget] = useState<string>(tf.markdownReqRoutingManager);
+  const [notifyPosOnApproval, setNotifyPosOnApproval] = useState<boolean>(true);
+  const [suggestedDiscountPercent, setSuggestedDiscountPercent] = useState<number>(50);
+  const [conditionNote, setConditionNote] = useState<string>('');
+  const [readyForFrontRack, setReadyForFrontRack] = useState<boolean>(true);
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [copiedPromo, setCopiedPromo] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!batch) return;
+    setTargetBinInput(batch.markdownRequest?.targetRackBinCode || '');
+    setRoutingTarget(batch.markdownRequest?.routingTarget || tf.markdownReqRoutingManager);
+    setNotifyPosOnApproval(batch.markdownRequest?.notifyPosOnApproval ?? true);
+    setSuggestedDiscountPercent(batch.markdownRequest?.suggestedDiscountPercent || 50);
+    setConditionNote(batch.markdownRequest?.conditionNote || '');
+    setReadyForFrontRack(batch.markdownRequest?.readyForFrontRack ?? true);
+  }, [batch?.batchId, tf.markdownReqRoutingManager]);
 
   if (!isOpen || !batch || typeof document === 'undefined') return null;
 
@@ -85,19 +101,24 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
   const resolvedTargetBin = targetBinInput.trim() || defaultFrontBin;
 
   // =========================================================================
-  // WAREHOUSE (PICKER/CHECKER) MODE: PHYSICAL ROTATION & CLEARANCE RELOCATION
-  // Strictly ZERO Rupiah prices, ZERO POS promo codes, ZERO POS activation
+  // ADMIN GUDANG / WAREHOUSE MODE: FORMULIR PENGAJUAN OBRAL & ROTASI RAK
+  // Strictly ZERO Rupiah prices, ZERO POS promo codes, ZERO direct POS change
   // =========================================================================
   if (isWarehouseStaff) {
-    const handleConfirmWarehouseRotation = async () => {
+    const handleSubmitMarkdownRequest = async () => {
       setIsProcessing(true);
       try {
         const res = await apiClient.submitWarehouseRackRotationRequest({
           batchId: batch.batchId,
           targetRackBinCode: resolvedTargetBin,
-          requestMarkdownApproval: !isExpired && requestMarkdownApproval,
+          requestMarkdownApproval: !isExpired,
+          suggestedDiscountPercent,
+          routingTarget,
+          notifyPosOnApproval,
+          conditionNote: conditionNote.trim() || undefined,
+          readyForFrontRack,
         });
-        onShowToast(inv.rackRotationSuccessTitle, res.message);
+        onShowToast(tf.markdownReqSuccessTitle, res.message);
         await onCompleted();
         onClose();
       } catch (err: unknown) {
@@ -115,7 +136,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
         className={`${theme === 'dark' ? 'dark' : ''} fixed inset-0 z-[120] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto gm-backdrop-fade`}
       >
         <div
-          data-testid="warehouse-rack-rotation-modal"
+          data-testid="warehouse-markdown-request-modal"
           className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#12141C] text-slate-900 dark:text-slate-100 p-5 sm:p-6 space-y-4 shadow-2xl my-auto transition-colors gm-modal-pop"
         >
           {/* Header */}
@@ -123,16 +144,19 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-[#164E29] text-white dark:bg-emerald-950/80 dark:text-emerald-300 dark:border dark:border-emerald-800/50">
-                  <ArrowRightLeft className="w-3 h-3" />
-                  {inv.rackRotationBadge}
+                  <Tag className="w-3 h-3" />
+                  {tf.btnRequestMarkdown}
                 </span>
                 <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                   {batch.batchId}
                 </span>
               </div>
               <h3 className="text-base font-bold mt-1 text-slate-900 dark:text-slate-100">
-                {inv.rackRotationTitle}
+                {tf.markdownReqModalTitle}
               </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                {tf.markdownReqModalSubtitle}
+              </p>
             </div>
             <button
               type="button"
@@ -144,8 +168,8 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
             </button>
           </div>
 
-          {/* Operational Batch Summary (Zero Prices, Zero Promo Codes) */}
-          <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/25 p-4 space-y-3">
+          {/* Operational Batch Info Card (Zero Prices, Zero Promo Codes) */}
+          <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 bg-emerald-50/50 dark:bg-emerald-950/25 p-3.5 space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
@@ -166,16 +190,16 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-emerald-200/80 dark:border-emerald-800/50 text-xs">
-              <div className="p-2.5 rounded-lg bg-white/90 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80">
+            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-emerald-200/80 dark:border-emerald-800/50 text-xs">
+              <div className="p-2 rounded-lg bg-white/90 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {inv.rackRotationPhysicalQty}
                 </div>
-                <div className="text-base font-black font-mono tabular-nums text-[#164E29] dark:text-emerald-400 mt-0.5">
+                <div className="text-sm font-bold font-mono tabular-nums text-[#164E29] dark:text-emerald-400 mt-0.5">
                   {batch.currentStock} {dict.common.units}
                 </div>
               </div>
-              <div className="p-2.5 rounded-lg bg-white/90 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80">
+              <div className="p-2 rounded-lg bg-white/90 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {inv.rackRotationExpiryLabel}
                 </div>
@@ -183,53 +207,106 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
                   {batch.expiryDate.split('T')[0]}
                 </div>
               </div>
-            </div>
-
-            {/* Source Bin -> Target Front Clearance Bin */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs">
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+              <div className="p-2 rounded-lg bg-white/90 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {inv.rackRotationSourceBin}
-                </label>
-                <div className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800 font-mono text-xs font-bold text-slate-700 dark:text-slate-200">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="truncate">{batch.rackBinCode || 'Rak Utama'}</span>
                 </div>
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                  {inv.rackRotationTargetBin}
-                </label>
-                <input
-                  type="text"
-                  value={targetBinInput}
-                  onChange={(e) => setTargetBinInput(e.target.value)}
-                  placeholder={defaultFrontBin}
-                  className="w-full px-3 py-2 rounded-lg bg-white dark:bg-[#090A0F] border border-emerald-400/70 dark:border-emerald-700/70 font-mono text-xs font-bold text-[#164E29] dark:text-emerald-300 focus:outline-none focus:ring-2 focus:ring-[#164E29]"
-                />
+                <div className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 mt-1 truncate">
+                  {batch.rackBinCode || 'Rak Utama'}
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Optional Request to Branch Manager (Never modifies POS directly) */}
-          {!isExpired && (
-            <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/80 dark:bg-[#090A0F] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={requestMarkdownApproval}
-                onChange={(e) => setRequestMarkdownApproval(e.target.checked)}
-                className="mt-0.5 rounded accent-[#164E29]"
-              />
-              <div className="text-xs">
-                <div className="font-bold text-slate-900 dark:text-slate-100">
-                  {inv.rackRotationCheckboxRequest}
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  {inv.rackRotationCheckboxHint}
-                </div>
+          {/* Operational Recommendation Form */}
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  {tf.markdownReqRoutingLabel}
+                </label>
+                <select
+                  value={routingTarget}
+                  onChange={(e) => setRoutingTarget(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#090A0F] text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0F4C3A]"
+                >
+                  <option value={tf.markdownReqRoutingManager}>{tf.markdownReqRoutingManager}</option>
+                  <option value={tf.markdownReqRoutingHead}>{tf.markdownReqRoutingHead}</option>
+                </select>
               </div>
-            </label>
-          )}
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  {tf.markdownReqSuggestedTier}
+                </label>
+                <select
+                  value={suggestedDiscountPercent}
+                  onChange={(e) => setSuggestedDiscountPercent(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#090A0F] text-xs font-bold font-mono text-[#0F4C3A] dark:text-emerald-400 focus:outline-none focus:border-[#0F4C3A]"
+                >
+                  <option value={30}>30% ({language === 'id' ? 'Rekomendasi Awal' : 'Early Clearance'})</option>
+                  <option value={50}>50% ({language === 'id' ? 'Prioritas Kritis H-1/H-2' : 'Critical Priority D-1/D-2'})</option>
+                </select>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-1">
+              {tf.markdownReqTierHint}
+            </p>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {tf.markdownReqConditionLabel}
+              </label>
+              <textarea
+                rows={2}
+                value={conditionNote}
+                onChange={(e) => setConditionNote(e.target.value)}
+                placeholder={tf.markdownReqConditionPlaceholder}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#090A0F] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0F4C3A]"
+              />
+            </div>
+
+            <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#090A0F] space-y-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={readyForFrontRack}
+                  onChange={(e) => setReadyForFrontRack(e.target.checked)}
+                  className="mt-0.5 rounded accent-[#164E29]"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-slate-900 dark:text-slate-100">
+                    {tf.markdownReqFrontRackCheck}
+                  </div>
+                  {readyForFrontRack && (
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <MapPin className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 shrink-0" />
+                      <input
+                        type="text"
+                        value={targetBinInput}
+                        onChange={(e) => setTargetBinInput(e.target.value)}
+                        placeholder={defaultFrontBin}
+                        className="w-full px-2.5 py-1 rounded-md bg-white dark:bg-[#12141C] border border-emerald-400/70 dark:border-emerald-700/70 font-mono text-xs font-bold text-[#164E29] dark:text-emerald-300 focus:outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+              </label>
+
+              <label className="flex items-center gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={notifyPosOnApproval}
+                  onChange={(e) => setNotifyPosOnApproval(e.target.checked)}
+                  className="rounded accent-[#164E29]"
+                />
+                <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                  {tf.markdownReqNotifyPos}
+                </span>
+              </label>
+            </div>
+          </div>
 
           {/* Footer Actions */}
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/80">
@@ -243,18 +320,12 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
             <button
               type="button"
               disabled={isProcessing}
-              onClick={handleConfirmWarehouseRotation}
-              data-testid="warehouse-confirm-rack-rotation-btn"
+              onClick={handleSubmitMarkdownRequest}
+              data-testid="warehouse-submit-markdown-request-btn"
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#164E29] hover:bg-[#0F4C3A] text-white shadow-sm transition-colors cursor-pointer disabled:opacity-50"
             >
-              <PackageCheck className="w-3.5 h-3.5" />
-              <span>
-                {isProcessing
-                  ? inv.flashProcessing
-                  : !isExpired && requestMarkdownApproval
-                  ? inv.rackRotationRequestCta
-                  : inv.rackRotationConfirmCta}
-              </span>
+              <Send className="w-3.5 h-3.5" />
+              <span>{isProcessing ? inv.flashProcessing : tf.markdownReqSubmitBtn}</span>
             </button>
           </div>
         </div>
@@ -265,14 +336,27 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
 
   // =========================================================================
   // OWNER & BRANCH MANAGER MODE: FULL 1-CLICK FLASH SALE GENERATOR (INTACT)
+  // Resolve retail price with SKU master fallback so BAT-2026-042 never shows Rp 0
   // =========================================================================
-  const normalPrice = batch.sellingPrice || Math.round(batch.unitCost * 1.35);
-  const flashSalePrice = Math.round(normalPrice * 0.5);
+  const skuMaster = inventory.find((i) => i.sku === batch.sku);
+  const resolvedUnitCost =
+    Number(batch.unitCost) > 0 ? Number(batch.unitCost) : Number(skuMaster?.unitCost || 0);
+  const normalPrice =
+    Number(batch.sellingPrice) > 0
+      ? Number(batch.sellingPrice)
+      : Number(skuMaster?.sellingPrice) > 0
+      ? Number(skuMaster?.sellingPrice)
+      : Math.round(resolvedUnitCost * 1.35);
+  const activeDiscountPct =
+    batch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL' && batch.markdownRequest?.suggestedDiscountPercent
+      ? batch.markdownRequest.suggestedDiscountPercent
+      : 50;
+  const flashSalePrice = Math.round(normalPrice * (1 - activeDiscountPct / 100));
   const potentialRecovery = Math.round(flashSalePrice * batch.currentStock);
-  const promoCode = `KILAT50-${batch.sku.replace(/[^A-Z0-9]/g, '').slice(-4)}-${batch.batchId.slice(-3)}`;
+  const promoCode = `KILAT${activeDiscountPct}-${batch.sku.replace(/[^A-Z0-9]/g, '').slice(-4)}-${batch.batchId.slice(-3)}`;
 
   const handleCopyPromo = () => {
-    const caption = `OBRAL KILAT 50% GROCEMART! ${batch.productName} (Lot ${batch.lotNumber}) ${formatIDR(flashSalePrice)} (${inv.flashNormalPrice} ${formatIDR(normalPrice)}). ${inv.flashPromoCodeLabel}: ${promoCode}. ${batch.currentStock} ${dict.common.units}.`;
+    const caption = `OBRAL KILAT ${activeDiscountPct}% GROCEMART! ${batch.productName} (Lot ${batch.lotNumber}) ${formatIDR(flashSalePrice)} (${inv.flashNormalPrice} ${formatIDR(normalPrice)}). ${inv.flashPromoCodeLabel}: ${promoCode}. ${batch.currentStock} ${dict.common.units}.`;
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(caption).catch(() => {});
     }
@@ -284,7 +368,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
   const handleConfirmFlashSale = async () => {
     setIsProcessing(true);
     try {
-      const mdRes = await apiClient.applyDynamicBatchMarkdowns([batch.batchId], 50);
+      const mdRes = await apiClient.applyDynamicBatchMarkdowns([batch.batchId], activeDiscountPct);
 
       let rotationNote = '';
       if (rotateToFrontRack && !isExpired) {
@@ -390,6 +474,25 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Pending Warehouse Markdown Request Banner for Manager/Owner Approval */}
+        {batch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL' && batch.markdownRequest && (
+          <div className="p-3 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50/90 dark:bg-amber-950/30 text-xs space-y-1">
+            <div className="flex items-center justify-between gap-2 font-bold text-amber-900 dark:text-amber-300">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                {tf.markdownReqPendingBanner}
+              </span>
+              <span className="font-mono px-1.5 py-0.5 rounded bg-amber-200/70 dark:bg-amber-900/60 text-[10px]">
+                -{batch.markdownRequest.suggestedDiscountPercent}%
+              </span>
+            </div>
+            <div className="text-[11px] text-amber-800 dark:text-amber-200/90">
+              {batch.markdownRequest.requestedBy} → {batch.markdownRequest.routingTarget}
+              {batch.markdownRequest.conditionNote ? ` · "${batch.markdownRequest.conditionNote}"` : ''}
+            </div>
+          </div>
+        )}
 
         {/* Generated Promotional Poster / Shelf Badge Preview */}
         <div className="rounded-xl border-2 border-dashed border-[#164E29]/40 dark:border-[#22C55E]/40 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-3">
