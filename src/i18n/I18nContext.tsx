@@ -11,7 +11,8 @@ import type {
 
 const SYSTEM_DEFAULT_STORAGE_KEY = 'grocemart_system_default_lang';
 const LEGACY_STORAGE_KEY = 'grocemart_erp_language';
-const USER_LANG_KEY_PREFIX = 'grocemart_lang_';
+const USER_LANG_KEY_PREFIX = 'grocemart_user_lang_';
+const LEGACY_USER_LANG_KEY_PREFIX = 'grocemart_lang_';
 
 interface I18nContextValue {
   language: AppLanguage;
@@ -131,6 +132,10 @@ function getUserLangStorageKey(userId: string): string {
   return `${USER_LANG_KEY_PREFIX}${userId.trim()}`;
 }
 
+function getLegacyUserLangStorageKey(userId: string): string {
+  return `${LEGACY_USER_LANG_KEY_PREFIX}${userId.trim()}`;
+}
+
 function readStoredSystemDefaultLanguage(): AppLanguage {
   if (typeof window === 'undefined') return 'id';
   try {
@@ -147,7 +152,9 @@ function readStoredSystemDefaultLanguage(): AppLanguage {
 export function readStoredUserLanguage(userId: string | null | undefined): AppLanguage | null {
   if (!userId || typeof window === 'undefined') return null;
   try {
-    return normalizeLang(window.localStorage.getItem(getUserLangStorageKey(userId)));
+    const current = normalizeLang(window.localStorage.getItem(getUserLangStorageKey(userId)));
+    if (current) return current;
+    return normalizeLang(window.localStorage.getItem(getLegacyUserLangStorageKey(userId)));
   } catch {
     return null;
   }
@@ -252,8 +259,9 @@ export const I18nProvider: React.FC<{
 
   /**
    * Switch active user session context cleanly on login/logout.
-   * Loads `grocemart_lang_${userId}` if saved; otherwise inherits `systemDefaultLanguage`
-   * and pins it to this user's session key so background tenant-default changes never jolt an active shift.
+   * Priority 1: Per-user preference `grocemart_user_lang_${user.id}` (with legacy `grocemart_lang_` fallback).
+   * Priority 2: Tenant System Default (inherited WITHOUT pinning a personal key so unset users keep following tenant defaults).
+   * Priority 3: Safe hard fallback `'id'`.
    */
   const setActiveUserId = useCallback((rawUserId: string | null | undefined) => {
     const normalizedId = rawUserId && rawUserId.trim().length > 0 ? rawUserId.trim() : null;
@@ -264,22 +272,16 @@ export const I18nProvider: React.FC<{
 
     if (!normalizedId) {
       // Clean logout: reset UI smoothly to tenant system default with zero previous-user bleed
-      setLanguageState(systemDefaultRef.current);
+      setLanguageState(systemDefaultRef.current || 'id');
       return;
     }
 
     const userPref = readStoredUserLanguage(normalizedId);
-    if (userPref) {
-      setLanguageState(userPref);
-    } else {
-      const inherited = systemDefaultRef.current;
-      writeStoredUserLanguage(normalizedId, inherited);
-      setLanguageState(inherited);
-    }
+    setLanguageState(userPref || systemDefaultRef.current || 'id');
   }, []);
 
   /**
-   * Immediately switch active user's display language in memory (<16ms) and persist per user_id.
+   * Immediately switch active user's personal display language in memory (<16ms) and persist per user_id.
    */
   const setLanguage = useCallback((lang: AppLanguage) => {
     if (lang !== 'id' && lang !== 'en') return;
@@ -289,22 +291,24 @@ export const I18nProvider: React.FC<{
 
   /**
    * Super Admin action in System Settings:
-   * Updates System Default Language for new logins/accounts AND immediately updates Super Admin's own screen
-   * without touching other users' saved `grocemart_lang_${otherUserId}` keys.
+   * Updates Tenant Default Language for new/unset user profiles WITHOUT overriding ANY user's saved personal preference.
+   * If the active Super Admin has not chosen a personal preference, their view updates immediately too.
    */
   const setSystemDefaultLanguage = useCallback((lang: AppLanguage) => {
     if (lang !== 'id' && lang !== 'en') return;
     systemDefaultRef.current = lang;
     setSystemDefaultLanguageState(lang);
     writeStoredSystemDefaultLanguage(lang);
-    setLanguageState(lang);
-    writeStoredUserLanguage(activeUserIdRef.current, lang);
+
+    const currentUser = activeUserIdRef.current;
+    if (!currentUser || !readStoredUserLanguage(currentUser)) {
+      setLanguageState(lang);
+    }
   }, []);
 
   /**
    * Passive background sync from server `systemSettings.language`:
-   * Updates `systemDefaultLanguage` without abruptly flipping an active staff session mid-shift
-   * if that user already has a scoped session language preference.
+   * Updates `systemDefaultLanguage` without overriding an active user's saved personal preference.
    */
   const syncSystemDefaultLanguage = useCallback((lang: AppLanguage) => {
     if (lang !== 'id' && lang !== 'en') return;
@@ -319,7 +323,6 @@ export const I18nProvider: React.FC<{
     }
     const existingUserPref = readStoredUserLanguage(currentUser);
     if (!existingUserPref) {
-      writeStoredUserLanguage(currentUser, lang);
       setLanguageState((prev) => (prev === lang ? prev : lang));
     }
   }, []);

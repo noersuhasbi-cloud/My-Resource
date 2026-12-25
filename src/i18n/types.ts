@@ -79,6 +79,9 @@ export interface TranslationDictionary {
     printPdfTitle: string;
     refreshTitle: string;
     signOutTitle: string;
+    switchLanguageTooltip: string;
+    languageSwitchedToId: string;
+    languageSwitchedToEn: string;
   };
   notifications: {
     title: string;

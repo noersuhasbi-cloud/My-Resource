@@ -368,18 +368,20 @@ export function getEnterpriseSkuProfile(
 
 export function formatMultiUomStock(
   baseQty: number,
-  uom: UoMConversionMeta
+  uom: UoMConversionMeta,
+  language: 'id' | 'en' = 'id'
 ): { wholesaleSummary: string; baseSummary: string } {
   const safeQty = Math.max(0, Number(baseQty) || 0);
   const uomConversionFactor = Math.max(1, uom.unitsPerCarton || 1);
   const fullBulkUnits = Math.floor(safeQty / uomConversionFactor);
   const looseBaseUnits = Number((safeQty - fullBulkUnits * uomConversionFactor).toFixed(2));
+  const looseLabel = language === 'en' ? 'loose' : 'eceran';
   const wholesaleSummary =
     fullBulkUnits > 0 && looseBaseUnits > 0
-      ? `${fullBulkUnits} ${uom.wholesaleUnitLabel} + ${looseBaseUnits} loose`
+      ? `${fullBulkUnits} ${uom.wholesaleUnitLabel} + ${looseBaseUnits} ${looseLabel}`
       : fullBulkUnits > 0 && looseBaseUnits === 0
       ? `${fullBulkUnits} ${uom.wholesaleUnitLabel}`
-      : `0 ${uom.wholesaleUnitLabel} (${looseBaseUnits} loose)`;
+      : `0 ${uom.wholesaleUnitLabel} (${looseBaseUnits} ${looseLabel})`;
   return {
     wholesaleSummary,
     baseSummary: `${safeQty.toLocaleString('id-ID')} ${uom.baseUnitLabel}`,

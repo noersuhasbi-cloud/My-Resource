@@ -120,6 +120,7 @@ import { NotificationCenterPopover } from './NotificationCenterPopover';
 import { OwnerAppLauncherPopover } from './OwnerAppLauncherPopover';
 import { ExecutiveStockTicker } from './ExecutiveStockTicker';
 import { useTranslation } from '../../i18n/I18nContext';
+import type { AppLanguage } from '../../i18n/types';
 import {
   normalizeEnterpriseRole,
   isBranchScopedRole,
@@ -303,8 +304,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [activeStaffSession?.userId, handleTrialGovernanceUpdated]);
 
-  const { dict, t, syncSystemDefaultLanguage } = useTranslation();
+  const { language, setLanguage, dict, t, syncSystemDefaultLanguage } = useTranslation();
   const [blockedRouteGuard, setBlockedRouteGuard] = useState<'ACCESS_DENIED' | 'MODULE_DISABLED' | null>(null);
+  const [headerLangToast, setHeaderLangToast] = useState<{ id: number; text: string } | null>(null);
+  const headerLangToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (headerLangToastTimerRef.current) {
+        clearTimeout(headerLangToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleHeaderLanguageSwitch = useCallback(
+    (nextLang: AppLanguage) => {
+      if (nextLang === language) return;
+      setLanguage(nextLang);
+      if (headerLangToastTimerRef.current) {
+        clearTimeout(headerLangToastTimerRef.current);
+      }
+      const message =
+        nextLang === 'en' ? dict.header.languageSwitchedToEn : dict.header.languageSwitchedToId;
+      setHeaderLangToast({ id: Date.now(), text: message });
+      headerLangToastTimerRef.current = setTimeout(() => {
+        setHeaderLangToast(null);
+        headerLangToastTimerRef.current = null;
+      }, 2000);
+    },
+    [language, setLanguage, dict.header.languageSwitchedToEn, dict.header.languageSwitchedToId]
+  );
 
   // Enterprise & System Settings (Feature Flags, RBAC, COA Mapping, Business Rules)
   const [enterpriseSettings, setEnterpriseSettings] = useState<EnterpriseSettingsConfig | null>(null);
@@ -1235,22 +1264,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* Right: Active Staff Session + Branch Scope (RBAC-enforced) + Controls — Single Row */}
             <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap shrink-0">
-              {activeStaffSession && (
-                <div
-                  data-testid="header-user-pill"
-                  className={`flex items-center gap-2 px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
-                    isLight ? 'bg-emerald-500/10 border-emerald-500/25 text-[#0F4C3A]' : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300'
-                  }`}
-                  title={`${activeStaffSession.userName} • ${activeStaffSession.divisionLabel || activeStaffSession.userRole.replace(/_/g, ' ')}`}
-                >
-                  <span className="font-bold truncate max-w-[115px] lg:max-w-[165px] xl:max-w-none">
-                    {activeStaffSession.userName}
-                  </span>
-                  <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] leading-none px-2 py-1 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono tracking-tight">
-                    {activeStaffSession.divisionLabel || activeStaffSession.userRole.replace(/_/g, ' ')}
-                  </span>
-                </div>
-              )}
+              {activeStaffSession && (() => {
+                const roleBadgeText =
+                  activeStaffSession.divisionLabel || activeStaffSession.userRole.replace(/_/g, ' ');
+                const cleanUserName =
+                  activeStaffSession.userName.replace(/\s*\([^)]+\)\s*$/, '').trim() ||
+                  activeStaffSession.userName;
+                return (
+                  <div
+                    data-testid="header-user-pill"
+                    className={`flex items-center gap-1.5 h-9 px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
+                      isLight ? 'bg-emerald-500/10 border-emerald-500/25 text-[#0F4C3A]' : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300'
+                    }`}
+                    title={`${cleanUserName} • ${roleBadgeText}`}
+                  >
+                    <span className="font-bold truncate max-w-[105px] lg:max-w-[135px] xl:max-w-[165px] 2xl:max-w-none">
+                      {cleanUserName}
+                    </span>
+                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] leading-none px-1.5 py-1 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono tracking-tight">
+                      {roleBadgeText}
+                    </span>
+                  </div>
+                );
+              })()}
 
               {/* Global Outlet Selector: ONLY visible for Owner & Finance; Branch Staff strictly locked to single branch */}
               {allowAllOutletsSelector ? (
@@ -1270,7 +1306,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         val === 'CONSOLIDATED' ? dict.header.showingAllBranches : `${dict.header.filteredToBranch} ${val}`
                       );
                     }}
-                    className={`h-9 px-2.5 rounded-lg text-xs font-semibold border transition-all max-w-[155px] xl:max-w-[215px] 2xl:max-w-[240px] truncate ${
+                    className={`h-9 px-2.5 rounded-lg text-xs font-semibold border transition-all max-w-[140px] lg:max-w-[170px] xl:max-w-[195px] 2xl:max-w-[240px] truncate ${
                       isLight
                         ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50 focus:border-[#0F4C3A]'
                         : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
@@ -1309,11 +1345,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   title={`${dict.header.lockedBranchTooltip} ${lockedBranchName}`}
                 >
                   <Lock className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                  <span className="truncate max-w-[145px] lg:max-w-[205px] xl:max-w-[245px] 2xl:max-w-none">
+                  <span className="truncate max-w-[125px] lg:max-w-[165px] xl:max-w-[205px] 2xl:max-w-none">
                     {lockedBranchName}
                   </span>
                 </div>
               )}
+
+              {/* Universal Self-Service Bilingual Language Switcher [ ID | EN ] — Visible to ALL roles */}
+              <div
+                role="group"
+                data-testid="header-lang-switcher"
+                aria-label={dict.header.switchLanguageTooltip}
+                title={dict.header.switchLanguageTooltip}
+                className={`relative inline-grid grid-cols-2 w-[78px] h-[34px] p-0.5 rounded-lg border select-none shrink-0 ${
+                  isLight
+                    ? 'bg-white border-gray-200 shadow-2xs'
+                    : 'bg-[#12141C] border-slate-800/80'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  data-testid="header-lang-pill"
+                  className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-[#0F4C3A] shadow-2xs transition-transform duration-200 ease-out ${
+                    language === 'en' ? 'translate-x-full' : 'translate-x-0'
+                  }`}
+                />
+                <button
+                  type="button"
+                  data-testid="header-lang-id"
+                  aria-pressed={language === 'id'}
+                  onClick={() => handleHeaderLanguageSwitch('id')}
+                  className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 ease-out active:scale-95 cursor-pointer ${
+                    language === 'id'
+                      ? 'text-white'
+                      : isLight
+                        ? 'text-slate-600 hover:text-[#0F4C3A]'
+                        : 'text-slate-300 hover:text-emerald-300'
+                  }`}
+                >
+                  ID
+                </button>
+                <button
+                  type="button"
+                  data-testid="header-lang-en"
+                  aria-pressed={language === 'en'}
+                  onClick={() => handleHeaderLanguageSwitch('en')}
+                  className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 ease-out active:scale-95 cursor-pointer ${
+                    language === 'en'
+                      ? 'text-white'
+                      : isLight
+                        ? 'text-slate-600 hover:text-[#0F4C3A]'
+                        : 'text-slate-300 hover:text-emerald-300'
+                  }`}
+                >
+                  EN
+                </button>
+              </div>
 
               {/* Dark / Light Mode Instant Toggle Switch (Compact 36x36px) */}
               <button
@@ -3124,6 +3211,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         );
         })()}
       </div>
+
+      {/* Floating Auto-Dismiss Toast for Top-Header Language Switch (CLS = 0, 2s auto-dismiss) */}
+      {headerLangToast &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="header-lang-toast"
+            className={`${theme === 'dark' ? 'dark' : ''} fixed top-[62px] right-4 z-[80] pointer-events-none max-w-xs`}
+          >
+            <div
+              key={headerLangToast.id}
+              className="pointer-events-auto flex items-center gap-2 px-3.5 py-2 rounded-xl border shadow-lg backdrop-blur-md text-xs font-semibold transition-all duration-200 ease-out gm-toast-enter bg-white/95 dark:bg-[#12141C]/95 border-emerald-200 dark:border-emerald-800/70 text-[#0F4C3A] dark:text-emerald-300"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span className="leading-snug whitespace-nowrap">{headerLangToast.text}</span>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

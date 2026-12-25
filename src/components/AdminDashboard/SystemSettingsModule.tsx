@@ -76,8 +76,13 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   onSettingsUpdated,
   onNotify,
 }) => {
-  const { language, setSystemDefaultLanguage, syncSystemDefaultLanguage, dict, getRoleLabel } =
-    useTranslation();
+  const {
+    systemDefaultLanguage,
+    setSystemDefaultLanguage,
+    syncSystemDefaultLanguage,
+    dict,
+    getRoleLabel,
+  } = useTranslation();
   const t = dict.settings;
   const isAllowed = isSuperAdminSession(activeStaffSession);
 
@@ -118,7 +123,9 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   }, []);
 
   const [selectedLang, setSelectedLang] = useState<AppLanguage>(
-    systemSettings?.language === 'en' ? 'en' : language
+    systemSettings?.language === 'en' || systemSettings?.language === 'id'
+      ? systemSettings.language
+      : systemDefaultLanguage
   );
   const [activeModules, setActiveModules] = useState<ActiveModulesFlags>(
     systemSettings?.activeModules || DEFAULT_ACTIVE_MODULES_FLAGS
@@ -227,7 +234,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   };
 
   const handleLanguageSwitch = async (nextLang: AppLanguage) => {
-    if (nextLang === selectedLang && nextLang === language) return;
+    if (nextLang === selectedLang && nextLang === systemDefaultLanguage) return;
     const reqId = ++langRequestSeqRef.current;
 
     // Instant in-memory switch (<16ms) with zero reload, zero layout shift
@@ -412,17 +419,18 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
         <div className="flex flex-wrap items-center gap-3">
           {/* Bilingual System Default Language Switcher (ID | EN) with Smooth Sliding Active Pill */}
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]">
-            <Globe className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-            <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap min-w-[96px]">
-              {t.languageLabel}
-            </span>
-            <InfoTooltip text={t.languageTooltip} />
-            <div
-              role="group"
-              aria-label={t.languageLabel}
-              className="relative inline-grid grid-cols-2 w-[88px] h-[28px] p-0.5 rounded-lg border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#171A1C] select-none shrink-0"
-            >
+          <div className="flex flex-col items-start lg:items-end gap-1">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]">
+              <Globe className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+              <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap min-w-[96px]">
+                {t.languageLabel}
+              </span>
+              <InfoTooltip text={t.languageTooltip} />
+              <div
+                role="group"
+                aria-label={t.languageLabel}
+                className="relative inline-grid grid-cols-2 w-[88px] h-[28px] p-0.5 rounded-lg border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#171A1C] select-none shrink-0"
+              >
               {/* Smooth Sliding Active Pill Indicator */}
               <span
                 aria-hidden="true"
@@ -458,6 +466,13 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                 EN
               </button>
             </div>
+            </div>
+            <span
+              data-testid="settings-lang-default-hint"
+              className="text-[10px] text-[#6B7280] dark:text-[#9CA3AF] leading-tight"
+            >
+              {t.languageDefaultHint}
+            </span>
           </div>
 
           <button

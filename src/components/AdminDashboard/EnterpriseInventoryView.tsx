@@ -494,8 +494,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         const safePhysical = Math.max(0, Number(row.physicalStock) || 0);
         const safeReserved = Math.max(0, Number(row.reservedStock) || 0);
         const safeAvailable = Math.max(0, Number((safePhysical - safeReserved).toFixed(2)));
-        const uomBreakdown = formatMultiUomStock(safePhysical, profile.uomConversion);
-        const availableUom = formatMultiUomStock(safeAvailable, profile.uomConversion);
+        const uomBreakdown = formatMultiUomStock(safePhysical, profile.uomConversion, language);
+        const availableUom = formatMultiUomStock(safeAvailable, profile.uomConversion, language);
         const totalValuation = safePhysical * (row.unitCost || 0);
         const invMeta = inventory.find((it) => it.sku === row.sku);
         const itemClassification: ItemClassification =
@@ -602,6 +602,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     channelFilter,
     strategyFilter,
     classificationFilter,
+    language,
   ]);
 
   const PAGE_SIZE = 25;
@@ -3837,7 +3838,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           mediaInspector.unit
         );
         const skuLots = batches.filter((b) => b.sku === mediaInspector.sku);
-        const multiUom = formatMultiUomStock(mediaInspector.physicalStock, profile.uomConversion);
+        const multiUom = formatMultiUomStock(mediaInspector.physicalStock, profile.uomConversion, language);
 
         return createPortal(
           <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-4 gm-backdrop-fade">
@@ -3849,17 +3850,23 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                       {mediaInspector.sku}
                     </span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300">
-                      Channel: {profile.salesChannel === 'BOTH' ? 'B2C Retail + B2B Wholesale' : profile.salesChannel}
+                      {language === 'id' ? 'Kanal:' : 'Channel:'}{' '}
+                      {profile.salesChannel === 'BOTH'
+                        ? language === 'id'
+                          ? 'Ritel B2C + Grosir B2B'
+                          : 'B2C Retail + B2B Wholesale'
+                        : profile.salesChannel}
                     </span>
                     <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-sky-500/15 text-sky-700 dark:text-sky-300">
-                      {mediaInspector.strategy} Removal
+                      {language === 'id' ? `Strategi ${mediaInspector.strategy}` : `${mediaInspector.strategy} Removal`}
                     </span>
                   </div>
                   <h3 className={`text-base font-bold ${textTitle} mt-1`}>
                     {mediaInspector.productName}
                   </h3>
                   <p className={`text-xs ${textMuted}`}>
-                    {mediaInspector.storeName} · Bin: <span className="font-mono">{mediaInspector.binLocation}</span>
+                    {mediaInspector.storeName} · {language === 'id' ? 'Rak:' : 'Bin:'}{' '}
+                    <span className="font-mono">{mediaInspector.binLocation}</span>
                   </p>
                 </div>
                 <button
