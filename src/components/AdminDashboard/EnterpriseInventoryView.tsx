@@ -34,6 +34,7 @@ import {
   normalizeEnterpriseRole,
   isSessionBranchScoped,
   getSessionAssignedBranchId,
+  isOwnerRoleCode,
 } from '../../utils/rbac';
 import {
   formatMultiUomStock,
@@ -129,10 +130,12 @@ interface EnterpriseInventoryViewProps {
   onEditTier: (tier: StoreInventoryStock) => void;
   onRefreshData?: () => Promise<void> | void;
   onShowToast: (title: string, message: string) => void;
+  allowWarehouseStockOpname?: boolean;
   renderStocktakeImport?: () => React.ReactNode;
+  renderStockAdjustmentImport?: () => React.ReactNode;
 }
 
-type InventoryViewMode = 'kanban' | 'list' | 'racks' | 'fefo_heatmap' | 'stocktake_opname' | 'repack_bundle' | 'returnables';
+type InventoryViewMode = 'kanban' | 'list' | 'racks' | 'fefo_heatmap' | 'stocktake_opname' | 'stock_adjustment' | 'repack_bundle' | 'returnables';
 type ListDisplayMode = 'table' | 'grid';
 type InventoryGroupBy = 'none' | 'zone' | 'strategy' | 'channel' | 'branch';
 type ChannelFilter = 'ALL' | 'B2C' | 'B2B' | 'BOTH';
@@ -228,7 +231,9 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   onEditTier,
   onRefreshData,
   onShowToast,
+  allowWarehouseStockOpname = false,
   renderStocktakeImport,
+  renderStockAdjustmentImport,
 }) => {
   const { dict, language } = useTranslation();
   const inv = dict.inventory;
@@ -243,7 +248,36 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     canonicalRole === 'coo' ||
     canonicalRole === 'super_admin';
   const isWarehouseStaff = canonicalRole === 'warehouse' && !canViewValuation;
-  const canEditWarehouseRules = !isWarehouseStaff && canManageWarehouseTopology;
+  const canAccessStockOpname = canManageWarehouseTopology && (!isWarehouseStaff || allowWarehouseStockOpname);
+  const canAccessStockAdjustment =
+    !isWarehouseStaff &&
+    (canonicalRole === 'super_admin' || canonicalRole === 'coo' || canonicalRole === 'store_manager');
+  const roleCodeUpper = String(activeStaffSession?.roleCode || '').toUpperCase();
+  const isFinanceRole =
+    roleCodeUpper === 'FINANCE_MANAGER' ||
+    roleCodeUpper === 'AP_STAFF' ||
+    roleCodeUpper === 'AR_STAFF' ||
+    roleCodeUpper === 'ACCOUNTING_TAX' ||
+    roleCodeUpper === 'HEAD_ACCOUNTING';
+  const canViewReturnableDeposits =
+    !isWarehouseStaff &&
+    (canViewValuation ||
+      isFinanceRole ||
+      canonicalRole === 'super_admin' ||
+      canonicalRole === 'admin' ||
+      canonicalRole === 'coo' ||
+      canonicalRole === 'store_manager');
+  const canEditFefoRules =
+    !activeStaffSession ||
+    isOwnerRoleCode(activeStaffSession.roleCode) ||
+    (!activeStaffSession.roleCode && canonicalRole === 'super_admin');
+  const canViewFefoRulesReadOnly =
+    !canEditFefoRules &&
+    (canonicalRole === 'store_manager' ||
+      canonicalRole === 'coo' ||
+      roleCodeUpper === 'WAREHOUSE_HEAD');
+  const canOpenFefoRules = canEditFefoRules || canViewFefoRulesReadOnly;
+  const canEditWarehouseRules = canEditFefoRules;
   const [viewMode, setViewMode] = useState<InventoryViewMode>('list');
   const [listDisplayMode, setListDisplayMode] = useState<ListDisplayMode>('table');
   const [isTelemetryCollapsed, setIsTelemetryCollapsed] = useState<boolean>(false);
@@ -310,11 +344,20 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     totalIssuedUnits: number;
     totalReturnedUnits: number;
     totalOutstandingUnits: number;
+    supplierHeldUnits?: number;
     customerDepositLiabilityIDR: number;
     supplierDepositAssetIDR: number;
   } | null>(null);
   const [isLoadingReturnables, setIsLoadingReturnables] = useState<boolean>(false);
   const [isSubmittingReturnable, setIsSubmittingReturnable] = useState<boolean>(false);
+  useEffect(() => {
+    if (viewMode === 'stocktake_opname' && !canAccessStockOpname) {
+      setViewMode('list');
+    }
+    if (viewMode === 'stock_adjustment' && !canAccessStockAdjustment) {
+      setViewMode('list');
+    }
+  }, [viewMode, canAccessStockOpname, canAccessStockAdjustment]);
   const [retDirection, setRetDirection] = useState<ReturnableDirection>('OUT_TO_CUSTOMER');
   const [retContainerType, setRetContainerType] = useState<string>('KRAT_PLASTIK_BUAH');
   const [retCounterparty, setRetCounterparty] = useState<string>('');
@@ -1245,6 +1288,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   ]);
 
   const handleToggleRowStrategy = async (sku: string, current: RemovalStrategyType) => {
+    if (!canEditFefoRules) {
+      onShowToast(inv.fefoOwnerOnlyToastTitle, inv.fefoOwnerOnlyToastDesc);
+      return;
+    }
     const nextStrategy: RemovalStrategyType = current === 'FEFO' ? 'FIFO' : 'FEFO';
     setSavingStrategy(true);
     try {
@@ -1266,6 +1313,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   };
 
   const handleCategoryStrategyChange = async (cat: string, value: RemovalStrategyType) => {
+    if (!canEditFefoRules) {
+      onShowToast(inv.fefoOwnerOnlyToastTitle, inv.fefoOwnerOnlyToastDesc);
+      return;
+    }
     setSavingStrategy(true);
     try {
       await onSaveRemovalStrategies({
@@ -1340,7 +1391,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   const tabButtonInactive =
     'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700';
 
-  const isSecondaryTabActive = viewMode === 'repack_bundle' || viewMode === 'returnables';
+  const isSecondaryTabActive = viewMode === 'repack_bundle' || viewMode === 'returnables' || viewMode === 'stock_adjustment';
 
   const handleToggleZoneFilter = (zone: 'ambient' | 'cold_chilled' | 'freezer') => {
     onStorageZoneFilterChange(selectedStorageZoneFilter === zone ? 'ALL' : zone);
@@ -1533,9 +1584,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* ===================================================================== */}
       {/* 2. ZERO-SCROLLBAR SINGLE-LINE SUB-NAVIGATION BAR + "MORE" DROPDOWN    */}
       {/* ===================================================================== */}
+      {/* ROW 1: FULL-WIDTH CLEAN SUB-NAVIGATION BAR (ZERO ACTION BUTTONS OVERLAP) */}
       <div
         data-testid="inv-subnav-bar"
-        className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#12141C] px-2 rounded-t-xl"
+        className="w-full flex items-center gap-4 border-b border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#12141C] px-2 rounded-t-xl"
         role="tablist"
         aria-label={inv.tabStockList}
       >
@@ -1566,19 +1618,21 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
 
           {canManageWarehouseTopology && (
             <>
-              <button
-                type="button"
-                role="tab"
-                data-testid="inv-tab-stocktake"
-                aria-selected={viewMode === 'stocktake_opname'}
-                onClick={() => setViewMode('stocktake_opname')}
-                className={`${tabButtonBase} ${
-                  viewMode === 'stocktake_opname' ? tabButtonActive : tabButtonInactive
-                }`}
-              >
-                <ClipboardList className="w-3.5 h-3.5 shrink-0" />
-                {inv.tabStocktake}
-              </button>
+              {canAccessStockOpname && (
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="inv-tab-stocktake"
+                  aria-selected={viewMode === 'stocktake_opname'}
+                  onClick={() => setViewMode('stocktake_opname')}
+                  className={`${tabButtonBase} ${
+                    viewMode === 'stocktake_opname' ? tabButtonActive : tabButtonInactive
+                  }`}
+                >
+                  <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                  {inv.tabStocktake}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1619,7 +1673,9 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   }`}
                 >
                   <span>
-                    {viewMode === 'repack_bundle'
+                    {viewMode === 'stock_adjustment'
+                      ? inv.tabStockAdjustmentImport
+                      : viewMode === 'repack_bundle'
                       ? inv.tabRepacking
                       : viewMode === 'returnables'
                       ? inv.tabCratesDeposits
@@ -1636,8 +1692,31 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   <div
                     role="menu"
                     data-testid="inv-more-tabs-menu"
-                    className="absolute left-0 top-full mt-1 w-52 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12141C] shadow-lg py-1.5 z-40"
+                    className="absolute right-0 sm:left-0 sm:right-auto top-full mt-1 w-60 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12141C] shadow-lg py-1.5 z-40"
                   >
+                    {canAccessStockAdjustment && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="inv-tab-stock-adjustment"
+                        onClick={() => {
+                          setViewMode('stock_adjustment');
+                          setIsMoreTabsOpen(false);
+                        }}
+                        className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          viewMode === 'stock_adjustment'
+                            ? 'bg-emerald-50 text-[#164E29] font-semibold dark:bg-emerald-950/60 dark:text-emerald-300'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/80'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                          {inv.tabStockAdjustmentImport}
+                        </span>
+                        {viewMode === 'stock_adjustment' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       role="menuitem"
@@ -1675,7 +1754,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                     >
                       <span className="inline-flex items-center gap-2">
                         <Boxes className="w-3.5 h-3.5 shrink-0" />
-                        {inv.tabCratesDeposits}
+                        {isWarehouseStaff ? inv.retTitlePhysical : inv.tabCratesDeposits}
                       </span>
                       {viewMode === 'returnables' && <Check className="w-3.5 h-3.5 shrink-0" />}
                     </button>
@@ -1685,28 +1764,6 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
             </>
           )}
         </div>
-
-        {/* Non-list views quick access to FEFO Rules & Barcode Labels */}
-        {viewMode !== 'list' && (
-          <div className="hidden lg:flex items-center gap-1.5 py-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowStrategyModal(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 whitespace-nowrap cursor-pointer"
-            >
-              <Settings2 className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400" />
-              {inv.btnFefoRules}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowBarcodeLabelModal(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold bg-[#164E29] hover:bg-[#0F4C3A] text-white whitespace-nowrap cursor-pointer"
-            >
-              <Barcode className="w-3.5 h-3.5" />
-              {inv.btnBarcodeLabels}
-            </button>
-          </div>
-        )}
       </div>
 
       <div key={viewMode} className="gm-tab-enter">
@@ -1906,17 +1963,22 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           >
             {/* LEFT: Contextual Primary Actions */}
             <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setShowStrategyModal(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Settings2 className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 shrink-0" />
-                <span>{inv.btnFefoRules}</span>
-              </button>
+              {canOpenFefoRules && (
+                <button
+                  type="button"
+                  data-testid="inv-fefo-rules-btn"
+                  onClick={() => setShowStrategyModal(true)}
+                  title={!canEditFefoRules ? inv.fefoReadOnlyBadge : undefined}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Settings2 className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 shrink-0" />
+                  <span>{inv.btnFefoRules}</span>
+                </button>
+              )}
 
               <button
                 type="button"
+                data-testid="inv-barcode-labels-btn"
                 onClick={() => setShowBarcodeLabelModal(true)}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-950/90 dark:hover:bg-emerald-900 dark:text-emerald-200 dark:border dark:border-emerald-800/60 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
@@ -3097,11 +3159,15 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                         </span>
                         <button
                           type="button"
-                          disabled={savingStrategy || !canManageWarehouseTopology}
-                          onClick={() =>
-                            handleToggleRowStrategy(inspectedEntry.row.sku, inspectedEntry.strategy)
-                          }
-                          className="px-2 py-0.5 rounded-md text-[10px] font-bold font-mono border border-emerald-500/30 bg-emerald-500/10 text-[#164E29] dark:text-emerald-300 cursor-pointer disabled:opacity-60"
+                          disabled={savingStrategy || !canEditFefoRules}
+                          onClick={() => {
+                            if (!canEditFefoRules) return;
+                            handleToggleRowStrategy(inspectedEntry.row.sku, inspectedEntry.strategy);
+                          }}
+                          title={canEditFefoRules ? inv.strategyToggleHint : inv.fefoReadOnlyBadge}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold font-mono border border-emerald-500/30 bg-emerald-500/10 text-[#164E29] dark:text-emerald-300 disabled:opacity-60 ${
+                            canEditFefoRules ? 'cursor-pointer' : 'cursor-default'
+                          }`}
                         >
                           {inspectedEntry.strategy}
                         </button>
@@ -3368,36 +3434,50 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       )}
 
       {/* ===================================================================== */}
-      {/* VIEW 4: UNIFIED STOCKTAKE, BLIND OPNAME & BULK CSV IMPORT */}
+      {/* VIEW 4: STOCK OPNAME (STRICT 2-LAYER WORKSPACE — PHYSICAL COUNTING) */}
       {/* ===================================================================== */}
-      {viewMode === 'stocktake_opname' && canManageWarehouseTopology && (
-        <div className="space-y-4">
-          {renderStocktakeImport && (
-            <div className={`${cardClass} p-2 flex flex-wrap items-center justify-between gap-2`}>
-              <div className="inline-flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setOpnameWorkspaceMode('standard_import')}
-                  className={`${tabButtonBase} ${
-                    opnameWorkspaceMode === 'standard_import' ? tabButtonActive : tabButtonInactive
-                  }`}
-                >
-                  <ClipboardList className="w-3.5 h-3.5" />
-                  {inv.opnameStandardTab}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOpnameWorkspaceMode('rack_blind')}
-                  className={`${tabButtonBase} ${
-                    opnameWorkspaceMode === 'rack_blind' ? tabButtonActive : tabButtonInactive
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  {inv.opnameRackBlindTab}
-                </button>
-              </div>
+      {viewMode === 'stocktake_opname' && canAccessStockOpname && (
+        <div className="space-y-3">
+          <div className={`${cardClass} px-3 py-2 flex flex-wrap items-center justify-between gap-2`}>
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80">
+              <button
+                type="button"
+                data-testid="opname-layer2-blind-btn"
+                onClick={() => setOpnameWorkspaceMode('standard_import')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  opnameWorkspaceMode === 'standard_import'
+                    ? 'bg-[#0F4C3A] text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+                <span>{inv.opnameModeBlind}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="opname-layer2-rack-blind-btn"
+                onClick={() => setOpnameWorkspaceMode('rack_blind')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  opnameWorkspaceMode === 'rack_blind'
+                    ? 'bg-[#0F4C3A] text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span>{inv.opnameModeRackBlindShort}</span>
+              </button>
             </div>
-          )}
+            {canAccessStockAdjustment && (
+              <button
+                type="button"
+                onClick={() => setViewMode('stock_adjustment')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 whitespace-nowrap cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 text-[#0F4C3A] dark:text-emerald-400" />
+                <span>{inv.tabStockAdjustmentImport}</span>
+              </button>
+            )}
+          </div>
 
           {renderStocktakeImport && opnameWorkspaceMode === 'standard_import' ? (
             renderStocktakeImport()
@@ -3415,6 +3495,15 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               onShowToast={onShowToast}
             />
           )}
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* VIEW 4B: STOCK ADJUSTMENT & BULK CSV/EXCEL IMPORT (OWNER/MANAGER ONLY) */}
+      {/* ===================================================================== */}
+      {viewMode === 'stock_adjustment' && canAccessStockAdjustment && (
+        <div className="space-y-3" data-testid="stock-adjustment-view">
+          {renderStockAdjustmentImport ? renderStockAdjustmentImport() : null}
         </div>
       )}
 
@@ -3440,76 +3529,93 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       )}
 
       {/* ===================================================================== */}
-      {/* VIEW 6: RETURNABLE PACKAGING / KRAT & GALON DEPOSIT LEDGER */}
+      {/* VIEW 6: RETURNABLE CONTAINERS (PHYSICAL LOG vs FINANCIAL DEPOSIT) */}
       {/* ===================================================================== */}
       {viewMode === 'returnables' && canManageWarehouseTopology && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className={`${cardClass} p-4`}>
-              <div className={`text-xs font-medium ${textMuted}`}>Total Issued Containers</div>
-              <div className={`text-xl font-bold mt-1 font-mono ${textTitle}`}>
-                {returnableSummary?.totalIssuedUnits ?? 0} units
+        <div className="space-y-3" data-testid="returnables-view">
+          {/* Compact 1-Row KPI Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className={`${cardClass} px-3.5 py-2.5`}>
+              <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiIssuedLabel}</div>
+              <div className={`text-lg font-bold font-mono ${textTitle}`}>
+                {returnableSummary?.totalIssuedUnits ?? 0} {inv.retUnitsWord}
               </div>
-              <div className={`text-[11px] mt-0.5 ${textMuted}`}>Terpisah dari stok barang dagang</div>
+              <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiIssuedHint}</div>
             </div>
-            <div className={`${cardClass} p-4`}>
-              <div className={`text-xs font-medium ${textMuted}`}>Outstanding / Unreturned</div>
-              <div className="text-xl font-bold mt-1 font-mono text-amber-600 dark:text-amber-400">
-                {returnableSummary?.totalOutstandingUnits ?? 0} units
+            <div className={`${cardClass} px-3.5 py-2.5`}>
+              <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiUnreturnedLabel}</div>
+              <div className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400">
+                {returnableSummary?.totalOutstandingUnits ?? 0} {inv.retUnitsWord}
               </div>
-              <div className={`text-[11px] mt-0.5 ${textMuted}`}>
-                Returned: {returnableSummary?.totalReturnedUnits ?? 0} units
+              <div className={`text-[10.5px] ${textMuted}`}>
+                {inv.retKpiReturnedLabel}: {returnableSummary?.totalReturnedUnits ?? 0} {inv.retUnitsWord}
               </div>
             </div>
-            <div className={`${cardClass} p-4`}>
-              <div className={`text-xs font-medium ${textMuted}`}>Deposit Wadah Pelanggan</div>
-              <div className="text-xl font-bold mt-1 font-mono text-[#0F4C3A] dark:text-emerald-400">
-                {formatIDR(returnableSummary?.customerDepositLiabilityIDR ?? 0)}
-              </div>
-              <div className={`text-[11px] mt-0.5 ${textMuted}`}>Krat/Galon on loan to HORECA/B2B</div>
-            </div>
-            <div className={`${cardClass} p-4`}>
-              <div className={`text-xs font-medium ${textMuted}`}>Supplier Deposit Receivable (#1120)</div>
-              <div className="text-xl font-bold mt-1 font-mono text-indigo-600 dark:text-indigo-400">
-                {formatIDR(returnableSummary?.supplierDepositAssetIDR ?? 0)}
-              </div>
-              <div className={`text-[11px] mt-0.5 ${textMuted}`}>Supplier crates/cylinders held in store</div>
-            </div>
+            {canViewReturnableDeposits ? (
+              <>
+                <div className={`${cardClass} px-3.5 py-2.5`} data-testid="ret-kpi-cust-deposit">
+                  <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiCustDepositLabel}</div>
+                  <div className="text-lg font-bold font-mono text-[#0F4C3A] dark:text-emerald-400">
+                    {formatIDR(returnableSummary?.customerDepositLiabilityIDR ?? 0)}
+                  </div>
+                  <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiCustDepositHint}</div>
+                </div>
+                <div className={`${cardClass} px-3.5 py-2.5`} data-testid="ret-kpi-sup-deposit">
+                  <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiSupDepositLabel}</div>
+                  <div className="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400">
+                    {formatIDR(returnableSummary?.supplierDepositAssetIDR ?? 0)}
+                  </div>
+                  <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiSupDepositHint}</div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className={`${cardClass} px-3.5 py-2.5`} data-testid="ret-kpi-returned-phys">
+                  <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiReturnedLabel}</div>
+                  <div className="text-lg font-bold font-mono text-[#0F4C3A] dark:text-emerald-400">
+                    {returnableSummary?.totalReturnedUnits ?? 0} {inv.retUnitsWord}
+                  </div>
+                  <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiIssuedHint}</div>
+                </div>
+                <div className={`${cardClass} px-3.5 py-2.5`} data-testid="ret-kpi-supplier-held">
+                  <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiSupplierHeldLabel}</div>
+                  <div className="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400">
+                    {returnableSummary?.supplierHeldUnits ??
+                      returnableRecords
+                        .filter((r) => r.direction === 'IN_FROM_SUPPLIER')
+                        .reduce((s, r) => s + Math.max(0, r.qtyIssued - r.qtyReturned), 0)}{' '}
+                    {inv.retUnitsWord}
+                  </div>
+                  <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiSupplierHeldHint}</div>
+                </div>
+              </>
+            )}
           </div>
 
-          <div className={`${cardClass} p-5 space-y-4`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className={`text-sm font-bold ${textTitle}`}>
-                  Issue Returnable Container &amp; Book Security Deposit (COA #2150 / #1120)
-                </h3>
-                <p className={`text-xs ${textMuted}`}>
-                  Tracks reusable crates, 19L mineral water galon, LPG cylinders, and wooden pallets cleanly off-inventory.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={loadReturnables}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-              >
-                {isLoadingReturnables ? 'Refreshing...' : 'Refresh Ledger'}
-              </button>
+          <div className={`${cardClass} p-4 space-y-3`}>
+            <div>
+              <h3 className={`text-sm font-bold ${textTitle}`}>
+                {canViewReturnableDeposits ? inv.retTitleFinancial : inv.retTitlePhysical}
+              </h3>
+              <p className={`text-xs ${textMuted}`}>
+                {canViewReturnableDeposits ? inv.retSubtitleFinancial : inv.retSubtitlePhysical}
+              </p>
             </div>
 
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!retCounterparty.trim() || retQtyIssued <= 0) {
-                  onShowToast('Missing Container Details', 'Enter counterparty name and positive issued quantity.');
+                  onShowToast(inv.retTitlePhysical, inv.retCounterpartyLabel);
                   return;
                 }
                 setIsSubmittingReturnable(true);
                 try {
                   const labelMap: Record<string, string> = {
-                    KRAT_PLASTIK_BUAH: 'Krat Plastik Buah/Sayur',
-                    GALON_AIR_19L: 'Galon Air Mineral 19L',
-                    TABUNG_GAS_LPG_12KG: 'Tabung Gas LPG 12kg',
-                    PALLET_KAYU_B2B: 'Pallet Kayu B2B',
+                    KRAT_PLASTIK_BUAH: inv.retTypeCrate,
+                    GALON_AIR_19L: inv.retTypeGalon,
+                    TABUNG_GAS_LPG_12KG: inv.retTypeLpg,
+                    PALLET_KAYU_B2B: inv.retTypePallet,
                   };
                   const res = await apiClient.postReturnableContainer({
                     action: 'ISSUE',
@@ -3519,59 +3625,67 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                     containerLabel: labelMap[retContainerType] || retContainerType,
                     counterpartyName: retCounterparty.trim(),
                     qtyIssued: retQtyIssued,
-                    depositPerUnitIDR: retDepositPerUnit,
+                    depositPerUnitIDR: canViewReturnableDeposits ? retDepositPerUnit : 0,
                     referenceDoc: retRefDoc.trim() || undefined,
-                    settlementAccountCode: retSettlementAccount,
+                    settlementAccountCode: canViewReturnableDeposits ? retSettlementAccount : '1010',
                   });
-                  onShowToast('Returnable Deposit Recorded', res.message);
+                  onShowToast(
+                    canViewReturnableDeposits ? inv.retBtnSaveFinancial : inv.retBtnSavePhysical,
+                    res.message
+                  );
                   setRetCounterparty('');
                   setRetRefDoc('');
                   await loadReturnables();
                   if (onRefreshData) await onRefreshData();
                 } catch (err: unknown) {
-                  onShowToast('Returnable Issue Failed', err instanceof Error ? err.message : String(err));
+                  onShowToast('Error', err instanceof Error ? err.message : String(err));
                 } finally {
                   setIsSubmittingReturnable(false);
                 }
               }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end"
             >
-              <div>
-                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Direction</label>
+              <div className="lg:col-span-3 min-w-[200px]">
+                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retDirectionLabel}</label>
                 <select
+                  data-testid="ret-direction-select"
                   value={retDirection}
                   onChange={(e) => setRetDirection(e.target.value as ReturnableDirection)}
                   className={`w-full px-2.5 py-2 rounded-lg text-xs ${inputClass}`}
                 >
-                  <option value="OUT_TO_CUSTOMER">Out to B2B/HORECA Customer (#2150)</option>
-                  <option value="IN_FROM_SUPPLIER">Held from Supplier (#1120)</option>
+                  <option value="OUT_TO_CUSTOMER">
+                    {canViewReturnableDeposits ? inv.retDirOutCustFinancial : inv.retDirOutCustPhysical}
+                  </option>
+                  <option value="IN_FROM_SUPPLIER">
+                    {canViewReturnableDeposits ? inv.retDirInSupFinancial : inv.retDirInSupPhysical}
+                  </option>
                 </select>
               </div>
-              <div>
-                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Container Type</label>
+              <div className="lg:col-span-2">
+                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retContainerTypeLabel}</label>
                 <select
                   value={retContainerType}
                   onChange={(e) => setRetContainerType(e.target.value)}
                   className={`w-full px-2.5 py-2 rounded-lg text-xs ${inputClass}`}
                 >
-                  <option value="KRAT_PLASTIK_BUAH">Krat Plastik Buah/Sayur</option>
-                  <option value="GALON_AIR_19L">Galon Air Mineral 19L</option>
-                  <option value="TABUNG_GAS_LPG_12KG">Tabung Gas LPG 12kg</option>
-                  <option value="PALLET_KAYU_B2B">Pallet Kayu B2B</option>
+                  <option value="KRAT_PLASTIK_BUAH">{inv.retTypeCrate}</option>
+                  <option value="GALON_AIR_19L">{inv.retTypeGalon}</option>
+                  <option value="TABUNG_GAS_LPG_12KG">{inv.retTypeLpg}</option>
+                  <option value="PALLET_KAYU_B2B">{inv.retTypePallet}</option>
                 </select>
               </div>
-              <div>
-                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Counterparty Name</label>
+              <div className={canViewReturnableDeposits ? 'lg:col-span-2' : 'lg:col-span-3'}>
+                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retCounterpartyLabel}</label>
                 <input
                   type="text"
                   value={retCounterparty}
                   onChange={(e) => setRetCounterparty(e.target.value)}
-                  placeholder="e.g. Hotel Mulia Senayan"
+                  placeholder={inv.retCounterpartyPlaceholder}
                   className={`w-full px-2.5 py-2 rounded-lg text-xs ${inputClass}`}
                 />
               </div>
-              <div>
-                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Qty Issued</label>
+              <div className="lg:col-span-1">
+                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retQtyIssuedLabel}</label>
                 <input
                   type="number"
                   min={1}
@@ -3580,36 +3694,52 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono ${inputClass}`}
                 />
               </div>
-              <div>
-                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Deposit / Unit (IDR)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step={1000}
-                  value={retDepositPerUnit}
-                  onChange={(e) => setRetDepositPerUnit(Math.max(0, Number(e.target.value) || 0))}
-                  className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono ${inputClass}`}
-                />
-              </div>
-              <div className="flex gap-2 items-center">
-                <select
-                  value={retSettlementAccount}
-                  onChange={(e) => setRetSettlementAccount(e.target.value as '1010' | '1020' | '1200')}
-                  className={`w-24 px-2 py-2 rounded-lg text-xs font-mono ${inputClass}`}
-                  title="Cash/Bank/AR Counter Account"
-                >
-                  <option value="1010">1010 Kas</option>
-                  <option value="1020">1020 BCA</option>
-                  <option value="1200">1200 AR</option>
-                </select>
-                <button
-                  type="submit"
-                  disabled={isSubmittingReturnable}
-                  className="flex-1 px-3 py-2 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-950/80 dark:hover:bg-emerald-900/80 dark:text-emerald-300 dark:border dark:border-emerald-800/50 text-white transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50"
-                >
-                  {isSubmittingReturnable ? 'Saving...' : 'Issue Deposit'}
-                </button>
-              </div>
+              {canViewReturnableDeposits ? (
+                <>
+                  <div className="lg:col-span-2">
+                    <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retDepositPerUnitLabel}</label>
+                    <input
+                      data-testid="ret-deposit-input"
+                      type="number"
+                      min={0}
+                      step={1000}
+                      value={retDepositPerUnit}
+                      onChange={(e) => setRetDepositPerUnit(Math.max(0, Number(e.target.value) || 0))}
+                      className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono ${inputClass}`}
+                    />
+                  </div>
+                  <div className="lg:col-span-2 flex gap-2 items-center">
+                    <select
+                      data-testid="ret-account-select"
+                      value={retSettlementAccount}
+                      onChange={(e) => setRetSettlementAccount(e.target.value as '1010' | '1020' | '1200')}
+                      className={`w-24 px-2 py-2 rounded-lg text-xs font-mono ${inputClass}`}
+                    >
+                      <option value="1010">{inv.retAccountCash}</option>
+                      <option value="1020">{inv.retAccountBank}</option>
+                      <option value="1200">{inv.retAccountAr}</option>
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={isSubmittingReturnable}
+                      className="flex-1 px-3 py-2 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] text-white transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
+                    >
+                      {isSubmittingReturnable ? inv.retBtnSaving : inv.retBtnSaveFinancial}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="lg:col-span-3 flex items-center">
+                  <button
+                    type="submit"
+                    data-testid="ret-submit-physical-btn"
+                    disabled={isSubmittingReturnable}
+                    className="w-full px-4 py-2 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] text-white transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  >
+                    {isSubmittingReturnable ? inv.retBtnSaving : inv.retBtnSavePhysical}
+                  </button>
+                </div>
+              )}
             </form>
           </div>
 
@@ -3618,45 +3748,71 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               <table className="w-full text-left text-xs">
                 <thead className={tableHeaderClass}>
                   <tr>
-                    <th className="py-3 px-4">Ref / Store</th>
-                    <th className="py-3 px-4">Container &amp; Direction</th>
-                    <th className="py-3 px-4">Counterparty</th>
-                    <th className="py-3 px-4">Issued / Returned</th>
-                    <th className="py-3 px-4">Deposit Held</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4 text-right">Return Units</th>
+                    <th className="py-2.5 px-4">{inv.retColRefStore}</th>
+                    <th className="py-2.5 px-4">{inv.retColContainerDir}</th>
+                    <th className="py-2.5 px-4">{inv.retColCounterparty}</th>
+                    <th className="py-2.5 px-4">{inv.retColIssuedReturned}</th>
+                    {canViewReturnableDeposits && (
+                      <th className="py-2.5 px-4" data-testid="ret-col-deposit-held">{inv.retColDepositHeld}</th>
+                    )}
+                    <th className="py-2.5 px-4">{inv.retColStatus}</th>
+                    <th className="py-2.5 px-4 text-right">{inv.retColReturnUnits}</th>
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
                   {returnableRecords.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className={`py-8 text-center text-xs ${textMuted}`}>
-                        No returnable container movements recorded yet.
+                      <td colSpan={canViewReturnableDeposits ? 7 : 6} className={`py-8 text-center text-xs ${textMuted}`}>
+                        {inv.retEmptyState}
                       </td>
                     </tr>
                   ) : (
                     returnableRecords.map((rec) => {
                       const outstanding = Math.max(0, rec.qtyIssued - rec.qtyReturned);
                       const returnInput = retPartialReturnMap[rec.id] ?? outstanding;
+                      const localizedTypeLabel =
+                        rec.containerType === 'KRAT_PLASTIK_BUAH'
+                          ? inv.retTypeCrate
+                          : rec.containerType === 'GALON_AIR_19L'
+                          ? inv.retTypeGalon
+                          : rec.containerType === 'TABUNG_GAS_LPG_12KG'
+                          ? inv.retTypeLpg
+                          : rec.containerType === 'PALLET_KAYU_B2B'
+                          ? inv.retTypePallet
+                          : rec.containerLabel;
+                      const statusLabel =
+                        rec.status === 'RETURNED'
+                          ? inv.retStatusReturned
+                          : rec.status === 'PARTIAL_RETURNED'
+                          ? inv.retStatusPartial
+                          : inv.retStatusOpen;
                       return (
                         <tr key={rec.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/70 transition-colors">
-                          <td className="py-3 px-4">
+                          <td className="py-2.5 px-4">
                             <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{rec.id}</div>
                             <div className={`text-[11px] ${textMuted}`}>{rec.storeName}</div>
                           </td>
-                          <td className="py-3 px-4">
-                            <div className="font-semibold">{rec.containerLabel}</div>
-                            <div className={`text-[10px] font-mono ${textMuted}`}>
-                              {rec.direction === 'OUT_TO_CUSTOMER' ? 'Out to Customer (#2150)' : 'In from Supplier (#1120)'}
+                          <td className="py-2.5 px-4">
+                            <div className="font-semibold">{localizedTypeLabel}</div>
+                            <div className={`text-[10.5px] ${textMuted}`}>
+                              {rec.direction === 'OUT_TO_CUSTOMER'
+                                ? canViewReturnableDeposits
+                                  ? inv.retDirOutCustFinancial
+                                  : inv.retDirOutCustPhysical
+                                : canViewReturnableDeposits
+                                ? inv.retDirInSupFinancial
+                                : inv.retDirInSupPhysical}
                             </div>
                           </td>
-                          <td className="py-3 px-4 font-medium">{rec.counterpartyName}</td>
-                          <td className="py-3 px-4 font-mono">
-                            <span className="font-bold">{rec.qtyIssued}</span> issued ·{' '}
-                            <span className="text-emerald-600 dark:text-emerald-400">{rec.qtyReturned}</span> returned
+                          <td className="py-2.5 px-4 font-medium">{rec.counterpartyName}</td>
+                          <td className="py-2.5 px-4 font-mono">
+                            <span className="font-bold">{rec.qtyIssued}</span> {inv.retIssuedWord} ·{' '}
+                            <span className="text-emerald-600 dark:text-emerald-400">{rec.qtyReturned}</span> {inv.retReturnedWord}
                           </td>
-                          <td className="py-3 px-4 font-mono font-semibold">{formatIDR(rec.depositHeldIDR)}</td>
-                          <td className="py-3 px-4">
+                          {canViewReturnableDeposits && (
+                            <td className="py-2.5 px-4 font-mono font-semibold">{formatIDR(rec.depositHeldIDR)}</td>
+                          )}
+                          <td className="py-2.5 px-4">
                             <span
                               className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
                                 rec.status === 'RETURNED'
@@ -3666,10 +3822,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                   : 'bg-blue-500/15 text-blue-700 dark:text-blue-400'
                               }`}
                             >
-                              {rec.status}
+                              {statusLabel}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-right">
+                          <td className="py-2.5 px-4 text-right">
                             {outstanding > 0 ? (
                               <div className="inline-flex items-center gap-1.5">
                                 <input
@@ -3696,22 +3852,22 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                         id: rec.id,
                                         qtyReturned: returnInput,
                                       });
-                                      onShowToast('Containers Returned', res.message);
+                                      onShowToast(inv.retBtnReturn, res.message);
                                       await loadReturnables();
                                       if (onRefreshData) await onRefreshData();
                                     } catch (err: unknown) {
-                                      onShowToast('Return Failed', err instanceof Error ? err.message : String(err));
+                                      onShowToast('Error', err instanceof Error ? err.message : String(err));
                                     } finally {
                                       setIsSubmittingReturnable(false);
                                     }
                                   }}
-                                  className="px-2.5 py-1 rounded-md bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-950/80 dark:hover:bg-emerald-900/80 dark:text-emerald-300 dark:border dark:border-emerald-800/50 text-white text-[11px] font-semibold transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50"
+                                  className="px-2.5 py-1 rounded-md bg-[#164E29] hover:bg-[#0F4C3A] text-white text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                 >
-                                  Return
+                                  {inv.retBtnReturn}
                                 </button>
                               </div>
                             ) : (
-                              <span className={`text-[11px] font-mono ${textMuted}`}>Settled</span>
+                              <span className={`text-[11px] font-medium ${textMuted}`}>{inv.retStatusReturned}</span>
                             )}
                           </td>
                         </tr>
@@ -3731,22 +3887,38 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* MODAL 1: FEFO / FIFO REMOVAL STRATEGY CONFIGURATION */}
       {/* ===================================================================== */}
       {showStrategyModal &&
+        canOpenFefoRules &&
         createPortal(
           <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-4 gm-backdrop-fade">
           <div className={`${modalClass} max-w-2xl w-full p-6 space-y-4 my-auto gm-modal-pop`}>
             <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-slate-200' : 'border-slate-800/80'}`}>
-              <div>
-                <h3 className={`text-base font-bold ${textTitle}`}>
-                  GroceMatrix™ Removal Strategy Rules (FEFO vs. FIFO)
-                </h3>
-                <p className={`text-xs ${textMuted}`}>
-                  Controls batch picking order across POS Checkout, B2C Picker, B2B Wholesale Dispatch, and FEFO Allocator.
+              <div className="min-w-0 pr-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className={`text-base font-bold ${textTitle}`}>
+                    {inv.fefoModalTitle}
+                  </h3>
+                  {!canEditFefoRules && (
+                    <span
+                      data-testid="fefo-rules-readonly-badge"
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${
+                        isLight
+                          ? 'bg-amber-50 border-amber-200 text-amber-800'
+                          : 'bg-amber-950/40 border-amber-800/60 text-amber-300'
+                      }`}
+                    >
+                      <ShieldAlert className="w-3 h-3 shrink-0" />
+                      {inv.fefoReadOnlyBadge}
+                    </span>
+                  )}
+                </div>
+                <p className={`text-xs mt-0.5 ${textMuted}`}>
+                  {inv.fefoModalSubtitle}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowStrategyModal(false)}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                className={`p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 ${
                   isLight ? 'hover:bg-slate-100 text-slate-500' : 'hover:bg-slate-900 text-slate-300'
                 }`}
               >
@@ -3754,7 +3926,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               </button>
             </div>
 
-            {!canEditWarehouseRules && (
+            {!canEditFefoRules && (
               <div
                 data-testid="fefo-rules-readonly-banner"
                 className={`px-3 py-2 rounded-xl border text-xs flex items-center gap-2 ${
@@ -3764,7 +3936,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 }`}
               >
                 <ShieldAlert className="w-4 h-4 shrink-0" />
-                <span>{inv.readOnlyRulesBanner}</span>
+                <span>{inv.fefoReadOnlyBadge}</span>
               </div>
             )}
 
@@ -3787,16 +3959,16 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                       <div className={`text-[10px] font-mono ${textMuted}`}>{catKey}</div>
                     </div>
                     <select
-                      disabled={savingStrategy || !canEditWarehouseRules}
+                      disabled={savingStrategy || !canEditFefoRules}
                       value={activeStrat}
                       onChange={(e) => {
-                        if (!canEditWarehouseRules) return;
+                        if (!canEditFefoRules) return;
                         handleCategoryStrategyChange(catKey, e.target.value as RemovalStrategyType);
                       }}
                       className={`px-2.5 py-1 text-xs font-mono font-bold rounded-lg disabled:opacity-60 disabled:cursor-not-allowed ${inputClass}`}
                     >
-                      <option value="FEFO">FEFO (Earliest Expiry)</option>
-                      <option value="FIFO">FIFO (First Received)</option>
+                      <option value="FEFO">{inv.fefoOptionFefo}</option>
+                      <option value="FIFO">{inv.fefoOptionFifo}</option>
                     </select>
                   </div>
                 );
@@ -3805,7 +3977,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
 
             {removalStrategies && Object.keys(removalStrategies.skuOverrides || {}).length > 0 && (
               <div className={`p-3 rounded-xl border text-xs ${subCardClass}`}>
-                <div className="font-semibold mb-1.5">Active SKU-Level Overrides</div>
+                <div className="font-semibold mb-1.5">{inv.fefoSkuOverridesTitle}</div>
                 <div className="flex flex-wrap gap-1.5">
                   {Object.entries(removalStrategies.skuOverrides).map(([sku, strat]) => (
                     <span
@@ -3825,7 +3997,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 onClick={() => setShowStrategyModal(false)}
                 className="px-4 py-2 text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-950/80 dark:hover:bg-emerald-900/80 dark:text-emerald-300 dark:border dark:border-emerald-800/50 text-white rounded-xl transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
               >
-                Done
+                {inv.fefoDoneBtn}
               </button>
             </div>
           </div>

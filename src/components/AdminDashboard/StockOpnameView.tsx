@@ -7,7 +7,13 @@ import type {
   StaffShiftSession,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient.ts';
-import { isSessionBranchScoped, getSessionAssignedBranchId } from '../../utils/rbac.ts';
+import {
+  isSessionBranchScoped,
+  getSessionAssignedBranchId,
+  normalizeEnterpriseRole,
+  canSessionViewValuation,
+} from '../../utils/rbac.ts';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   FileCheck2,
   Boxes,
@@ -54,9 +60,16 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
   onRefreshData,
   onShowToast,
 }) => {
+  const { dict } = useTranslation();
+  const inv = dict.inventory;
   const isLight = theme === 'light';
+  const canonicalRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
+  const canViewValuation = canSessionViewValuation(activeStaffSession);
+  const isWarehouseStaff = canonicalRole === 'warehouse' && !canViewValuation;
   const isBranchScoped = isSessionBranchScoped(activeStaffSession);
+  const isStoreLocked = isBranchScoped || isWarehouseStaff || canonicalRole === 'store_manager';
   const lockedBranchId = getSessionAssignedBranchId(activeStaffSession);
+  const safeZero = (n: number): number => (Object.is(n, -0) || n === 0 ? 0 : n);
 
   // Base card and UI styling
   const cardClass = isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80 text-slate-100';
@@ -362,128 +375,149 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
           </div>
 
           {/* Warehouse / Store Location Picker */}
-          <div className="flex items-center gap-2.5 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap shrink-0">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/50 dark:bg-[#090A0F]">
-              <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-              <span className={`text-xs font-semibold ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                Warehouse / Store:
+              <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+              <span className={`text-xs font-semibold whitespace-nowrap ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                {inv.opnameSelectStore}
               </span>
-              <select
-                disabled={isBranchScoped}
-                value={isBranchScoped && lockedBranchId ? lockedBranchId : selectedWarehouseId}
-                onChange={(e) => {
-                  if (isBranchScoped) return;
-                  setSelectedWarehouseId(e.target.value);
-                  setPhysicalCounts({});
-                }}
-                className={`px-3 py-1 text-xs rounded-lg font-bold border ${inputClass} ${
-                  isBranchScoped ? 'opacity-75 cursor-not-allowed' : ''
-                }`}
-              >
-                {storeOutlets
-                  .filter((st) => !isBranchScoped || !lockedBranchId || st.storeId === lockedBranchId)
-                  .map((st) => (
+              {isStoreLocked ? (
+                <span className="text-xs font-bold text-[#0F4C3A] dark:text-emerald-300 whitespace-nowrap">
+                  {currentOutlet.storeName} ({currentOutlet.city})
+                </span>
+              ) : (
+                <select
+                  value={selectedWarehouseId}
+                  onChange={(e) => {
+                    setSelectedWarehouseId(e.target.value);
+                    setPhysicalCounts({});
+                  }}
+                  className={`px-3 py-1 text-xs rounded-lg font-bold border min-w-[260px] ${inputClass}`}
+                >
+                  {storeOutlets.map((st) => (
                     <option key={st.storeId} value={st.storeId}>
                       {st.storeName} ({st.city})
                     </option>
                   ))}
-              </select>
+                </select>
+              )}
             </div>
           </div>
         </div>
 
         {/* Real-time Summary Metric Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2">
-          {/* 1. System Book Count */}
-          <div className={subCardClass}>
-            <span className="text-[11px] text-gray-500 dark:text-slate-400 font-semibold block">
-              System Book Balance
-            </span>
-            <span
-              className={`text-base sm:text-lg font-bold font-mono mt-1 block ${
-                isLight ? 'text-gray-900' : 'text-slate-100'
-              }`}
-            >
-              {opnameStats.totalSys} units
-            </span>
-            <span className="text-[10px] text-slate-400">Registered across {warehouseTiers.length} SKUs</span>
-          </div>
+        {(() => {
+          const safeSurplusQty = safeZero(Number(opnameStats.totalSurplusQty.toFixed(2)));
+          const safeDeficitQty = safeZero(Number(opnameStats.totalDeficitQty.toFixed(2)));
+          const safeNetQty = safeZero(Number(opnameStats.netVarianceQty.toFixed(2)));
+          const pendingApprovalCount = pastSessions.filter((s) => s.status === 'PENDING_APPROVAL').length;
+          return (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-2">
+              {/* 1. System Book Count */}
+              <div className={subCardClass}>
+                <span className="text-[11px] text-gray-500 dark:text-slate-400 font-semibold block">
+                  {inv.opnameSystemBookCount}
+                </span>
+                <span
+                  className={`text-base sm:text-lg font-bold font-mono mt-1 block ${
+                    isLight ? 'text-gray-900' : 'text-slate-100'
+                  }`}
+                >
+                  {safeZero(opnameStats.totalSys)} {inv.opnameUnitsLabel}
+                </span>
+                <span className="text-[10px] text-slate-400">{inv.opnameTotalRegistered} ({warehouseTiers.length} {inv.opnameSkusLabel})</span>
+              </div>
 
-          {/* 2. Physical Counted */}
-          <div className={subCardClass}>
-            <span className="text-[11px] text-gray-500 dark:text-slate-400 font-semibold block">
-              Physical Counted
-            </span>
-            <span className="text-base sm:text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-1 block">
-              {opnameStats.totalCounted} units
-            </span>
-            <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/80 font-medium">
-              {opnameStats.matchedCount} SKUs perfectly matched
-            </span>
-          </div>
+              {/* 2. Physical Counted */}
+              <div className={subCardClass}>
+                <span className="text-[11px] text-gray-500 dark:text-slate-400 font-semibold block">
+                  {inv.opnamePhysicalCounted}
+                </span>
+                <span className="text-base sm:text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-1 block">
+                  {safeZero(opnameStats.totalCounted)} {inv.opnameUnitsLabel}
+                </span>
+                <span className="text-[10px] text-indigo-600/80 dark:text-indigo-400/80 font-medium">
+                  {opnameStats.matchedCount} {inv.opnameSkusLabel}
+                </span>
+              </div>
 
-          {/* 3. Surplus (Lebih) */}
-          <div
-            className={`p-3.5 rounded-xl border ${
-              isLight ? 'bg-emerald-50/60 border-emerald-200' : 'bg-emerald-950/20 border-emerald-800/40'
-            }`}
-          >
-            <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-bold block flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-              Surplus (Lebih)
-            </span>
-            <span className="text-base sm:text-lg font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-1 block">
-              +{opnameStats.totalSurplusQty} units
-            </span>
-            <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium block">
-              {opnameStats.surplusCount} SKUs (+{formatIDR(opnameStats.totalSurplusIDR)})
-            </span>
-          </div>
+              {/* 3. Surplus */}
+              <div
+                className={`p-3.5 rounded-xl border ${
+                  isLight ? 'bg-emerald-50/60 border-emerald-200' : 'bg-emerald-950/20 border-emerald-800/40'
+                }`}
+              >
+                <span className="text-[11px] text-emerald-800 dark:text-emerald-300 font-bold block flex items-center gap-1">
+                  <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
+                  {inv.opnameSurplusLabel}
+                </span>
+                <span className="text-base sm:text-lg font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-1 block">
+                  {safeSurplusQty > 0 ? `+${safeSurplusQty}` : '0'} {inv.opnameUnitsLabel}
+                </span>
+                <span className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium block">
+                  {opnameStats.surplusCount} {inv.opnameSkusLabel}
+                  {!isWarehouseStaff ? ` (+${formatIDR(safeZero(opnameStats.totalSurplusIDR))})` : ''}
+                </span>
+              </div>
 
-          {/* 4. Deficit (Kurang / Shrinkage) */}
-          <div
-            className={`p-3.5 rounded-xl border ${
-              isLight ? 'bg-rose-50/60 border-rose-200' : 'bg-rose-950/20 border-rose-800/40'
-            }`}
-          >
-            <span className="text-[11px] text-rose-800 dark:text-rose-300 font-bold block flex items-center gap-1">
-              <TrendingDown className="w-3.5 h-3.5 text-rose-600" />
-              Deficit (Kurang / Spoilage)
-            </span>
-            <span className="text-base sm:text-lg font-bold font-mono text-rose-600 dark:text-rose-400 mt-1 block">
-              -{opnameStats.totalDeficitQty} units
-            </span>
-            <span className="text-[10px] text-rose-700 dark:text-rose-300 font-medium block">
-              {opnameStats.shortageCount} SKUs (-{formatIDR(opnameStats.totalDeficitIDR)})
-            </span>
-          </div>
+              {/* 4. Deficit */}
+              <div
+                className={`p-3.5 rounded-xl border ${
+                  isLight ? 'bg-rose-50/60 border-rose-200' : 'bg-rose-950/20 border-rose-800/40'
+                }`}
+              >
+                <span className="text-[11px] text-rose-800 dark:text-rose-300 font-bold block flex items-center gap-1">
+                  <TrendingDown className="w-3.5 h-3.5 text-rose-600" />
+                  {inv.opnameDeficitLabel}
+                </span>
+                <span className="text-base sm:text-lg font-bold font-mono text-rose-600 dark:text-rose-400 mt-1 block">
+                  {safeDeficitQty > 0 ? `-${safeDeficitQty}` : '0'} {inv.opnameUnitsLabel}
+                </span>
+                <span className="text-[10px] text-rose-700 dark:text-rose-300 font-medium block">
+                  {opnameStats.shortageCount} {inv.opnameSkusLabel}
+                  {!isWarehouseStaff
+                    ? ` (${safeZero(opnameStats.totalDeficitIDR) > 0 ? `-${formatIDR(safeZero(opnameStats.totalDeficitIDR))}` : formatIDR(0)})`
+                    : ''}
+                </span>
+              </div>
 
-          {/* 5. Net Financial Variance */}
-          <div className={subCardClass}>
-            <span className="text-[11px] text-gray-500 dark:text-slate-400 font-semibold block">
-              Net Financial Variance
-            </span>
-            <span
-              className={`text-base sm:text-lg font-bold font-mono mt-1 block ${
-                opnameStats.netFinancialIDR < 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : opnameStats.netFinancialIDR > 0
-                  ? 'text-blue-600 dark:text-blue-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-              }`}
-            >
-              {opnameStats.netFinancialIDR > 0
-                ? `+${formatIDR(opnameStats.netFinancialIDR)}`
-                : formatIDR(opnameStats.netFinancialIDR)}
-            </span>
-            <span className="text-[10px] text-gray-400">
-              {opnameStats.netVarianceQty > 0
-                ? `+${opnameStats.netVarianceQty}`
-                : opnameStats.netVarianceQty}{' '}
-              net units
-            </span>
-          </div>
-        </div>
+              {/* 5. Net Financial Variance OR Pending Approval (Warehouse Staff) */}
+              {isWarehouseStaff ? (
+                <div className={subCardClass}>
+                  <span className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold block">
+                    {inv.opnamePendingApproval}
+                  </span>
+                  <span className="text-base sm:text-lg font-bold font-mono text-amber-600 dark:text-amber-400 mt-1 block">
+                    {pendingApprovalCount}
+                  </span>
+                  <span className="text-[10px] text-gray-400">{inv.opnamePendingApprovalHint}</span>
+                </div>
+              ) : (
+                <div className={subCardClass}>
+                  <span className="text-[11px] text-gray-500 dark:text-slate-400 font-semibold block">
+                    {inv.opnameNetGlVariance}
+                  </span>
+                  <span
+                    className={`text-base sm:text-lg font-bold font-mono mt-1 block ${
+                      opnameStats.netFinancialIDR < 0
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : opnameStats.netFinancialIDR > 0
+                        ? 'text-blue-600 dark:text-blue-400'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    {opnameStats.netFinancialIDR > 0
+                      ? `+${formatIDR(safeZero(opnameStats.netFinancialIDR))}`
+                      : formatIDR(safeZero(opnameStats.netFinancialIDR))}
+                  </span>
+                  <span className="text-[10px] text-gray-400">
+                    {safeNetQty > 0 ? `+${safeNetQty}` : safeNetQty} {inv.opnameNetUnitsLabel}
+                  </span>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Filter & Action Toolbar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-gray-100 dark:border-slate-800/80">
@@ -700,14 +734,16 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
                     : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
                 }`}
               >
-                <th className="py-3 px-3.5">SKU &amp; Product Details</th>
-                <th className="py-3 px-3">Warehouse Zone</th>
-                <th className="py-3 px-3 text-center">System Book</th>
-                <th className="py-3 px-3 text-center">Physical Count (Actual)</th>
-                <th className="py-3 px-3 text-center">Variance (Units)</th>
-                <th className="py-3 px-3 text-center">Variance Status</th>
-                <th className="py-3 px-3 text-right">Variance Impact (IDR)</th>
-                <th className="py-3 px-3">Auditor Remarks</th>
+                <th className="py-3 px-3.5">{inv.opnameColSkuProduct}</th>
+                <th className="py-3 px-3">{inv.opnameColZone}</th>
+                <th className="py-3 px-3 text-center">{inv.opnameColSystemBook}</th>
+                <th className="py-3 px-3 text-center">{inv.opnameColPhysicalCount}</th>
+                <th className="py-3 px-3 text-center">{inv.opnameColVarianceUnits}</th>
+                <th className="py-3 px-3 text-center">{inv.opnameColStatus}</th>
+                {!isWarehouseStaff && (
+                  <th className="py-3 px-3 text-right">{inv.opnameColCostVariance}</th>
+                )}
+                <th className="py-3 px-3">{inv.opnameColNotes}</th>
               </tr>
             </thead>
             <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
@@ -825,41 +861,43 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
                         {isSurplus && (
                           <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-500/15 text-blue-800 dark:text-blue-300 border border-blue-500/30">
                             <TrendingUp className="w-3 h-3 text-blue-600 dark:text-blue-400" />
-                            LEBIH (+{variance})
+                            {inv.opnameStatusSurplus} (+{safeZero(variance)})
                           </span>
                         )}
                         {isShortage && (
                           <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500/15 text-rose-800 dark:text-rose-300 border border-rose-500/30">
                             <TrendingDown className="w-3 h-3 text-rose-600 dark:text-rose-400" />
-                            KURANG ({variance})
+                            {inv.opnameStatusDeficit} ({safeZero(variance)})
                           </span>
                         )}
                         {!isSurplus && !isShortage && (
                           <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                             <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                            SESUAI (0)
+                            {inv.opnameStatusMatched}
                           </span>
                         )}
                       </td>
 
                       {/* Cost Variance in IDR */}
-                      <td className="py-3 px-3 text-right font-mono font-bold">
-                        <span
-                          className={
-                            isShortage
-                              ? 'text-rose-600 dark:text-rose-400'
-                              : isSurplus
-                              ? 'text-blue-600 dark:text-blue-400'
-                              : 'text-gray-400'
-                          }
-                        >
-                          {isSurplus
-                            ? `+${formatIDR(varianceCost)}`
-                            : isShortage
-                            ? `${formatIDR(varianceCost)}`
-                            : 'Rp 0'}
-                        </span>
-                      </td>
+                      {!isWarehouseStaff && (
+                        <td className="py-3 px-3 text-right font-mono font-bold">
+                          <span
+                            className={
+                              isShortage
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : isSurplus
+                                ? 'text-blue-600 dark:text-blue-400'
+                                : 'text-gray-400'
+                            }
+                          >
+                            {isSurplus
+                              ? `+${formatIDR(safeZero(varianceCost))}`
+                              : isShortage
+                              ? `${formatIDR(safeZero(varianceCost))}`
+                              : 'Rp 0'}
+                          </span>
+                        </td>
+                      )}
 
                       {/* Auditor Remarks */}
                       <td className="py-3 px-3">
@@ -914,22 +952,24 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="text-right hidden sm:block">
-              <span className="text-[11px] text-gray-500 block">Net Reconciliation</span>
-              <span
-                className={`text-sm font-mono font-bold ${
-                  opnameStats.netFinancialIDR < 0
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : opnameStats.netFinancialIDR > 0
-                    ? 'text-blue-600 dark:text-blue-400'
-                    : 'text-emerald-600 dark:text-emerald-400'
-                }`}
-              >
-                {opnameStats.netFinancialIDR > 0
-                  ? `+${formatIDR(opnameStats.netFinancialIDR)}`
-                  : formatIDR(opnameStats.netFinancialIDR)}
-              </span>
-            </div>
+            {!isWarehouseStaff && (
+              <div className="text-right hidden sm:block">
+                <span className="text-[11px] text-gray-500 block">{inv.opnameNetGlVariance}</span>
+                <span
+                  className={`text-sm font-mono font-bold ${
+                    opnameStats.netFinancialIDR < 0
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : opnameStats.netFinancialIDR > 0
+                      ? 'text-blue-600 dark:text-blue-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
+                  {opnameStats.netFinancialIDR > 0
+                    ? `+${formatIDR(safeZero(opnameStats.netFinancialIDR))}`
+                    : formatIDR(safeZero(opnameStats.netFinancialIDR))}
+                </span>
+              </div>
+            )}
 
             <button
               onClick={handleExecuteReconciliation}
@@ -939,12 +979,12 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
               {isReconciling ? (
                 <>
                   <RefreshCw className="w-4 h-4 animate-spin" />
-                  <span>Posting GL Journal Entries...</span>
+                  <span>{inv.flashProcessing}</span>
                 </>
               ) : (
                 <>
                   <FileCheck2 className="w-4 h-4" />
-                  <span>Reconcile Stock &amp; Post to GL</span>
+                  <span>{isWarehouseStaff ? inv.opnameSubmitPendingBtn : inv.opnameSubmitPostBtn}</span>
                 </>
               )}
             </button>

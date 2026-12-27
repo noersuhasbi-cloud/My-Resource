@@ -1,26 +1,14 @@
 import express from 'express';
 import type { Request, Response } from 'express';
+import { createServer as createViteServer } from 'vite';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
 import path from 'path';
 import http from 'http';
+import https from 'https';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
-import { EventEmitter } from 'events';
-import {
-  ensureSchemaAndSeed,
-  getDbLastError,
-  getDbMode,
-  getPgPool,
-  isDatabaseConfigured,
-  isPgSslEnabled,
-  lookupSyncIdempotencyLog,
-  persistErpStateToPostgres,
-  saveSyncIdempotencyLog,
-  withTransaction,
-  type ErpSeedSource,
-} from './src/db/pool.ts';
 
 import {
   INITIAL_STORE_STATUS,
@@ -62,10 +50,6 @@ import {
   getDefaultModulePermissions,
   divisionRoleToCanonicalRole,
   isOwnerRoleCode,
-  mergeRbac15RoleMatrix,
-  applyRbac15RowToModulePermissions,
-  countActiveModulePermissions,
-  normalizeApprovalRoleCode,
 } from './src/utils/rbac.ts';
 import {
   createDefaultTrialGovernanceConfig,
@@ -108,9 +92,6 @@ import type {
   FEFOAllocationTrace,
   ProductCategory,
   Order,
-  OrderStatus,
-  CustomerAccount,
-  SavedAddress,
   WeightToleranceConfig,
   NaturalShrinkageAdjustment,
   SubstitutionPromptRecord,
@@ -647,7 +628,6 @@ function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpCo
     src.coldStorageMode === 'iot_sensor' ? 'iot_sensor' : 'manual_log';
   const businessRules = mergeBusinessRules(src.businessRules);
   const rbacSixRoleMatrix = mergeRbacSixRoleMatrix(src.rbacSixRoleMatrix);
-  const rbac15RoleMatrix = mergeRbac15RoleMatrix(src.rbac15RoleMatrix);
   const language: 'id' | 'en' = src.language === 'en' ? 'en' : 'id';
   return {
     ...base,
@@ -662,7 +642,7 @@ function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpCo
     coldStorageMode,
     businessRules,
     rbacSixRoleMatrix,
-    rbac15RoleMatrix,
+    allowWarehouseStockOpname: Boolean(src.allowWarehouseStockOpname),
     ojolChannelRates: {
       grabMart: { ...base.ojolChannelRates.grabMart, ...(src.ojolChannelRates?.grabMart || {}) },
       goMart: { ...base.ojolChannelRates.goMart, ...(src.ojolChannelRates?.goMart || {}) },
@@ -2719,6 +2699,23 @@ function applyBlindOpnameApproval(sheet: BlindOpnameSheet, approverName: string)
     }
     if (variance !== 0) {
       syncBatchesForStockVariance(line.sku, sheet.storeId, variance, unitCost, line.countedLotNumber);
+      appendStockLedgerEntry({
+        storeId: sheet.storeId,
+        storeName: sheet.storeName,
+        sku: line.sku,
+        productName: line.productName,
+        lotNumber: line.countedLotNumber || line.expectedLotNumber,
+        movementType: 'STOCK_OPNAME_ADJ',
+        quantityDisplayDelta: variance,
+        displayUnit: line.unit || inv?.unit || 'pcs',
+        unitCostIDR: inv?.isConsignment ? 0 : unitCost,
+        referenceType: 'BLIND_STOCK_OPNAME',
+        referenceId: sheet.sheetNumber,
+        actorName: approverName,
+        actorRole: 'SUPERVISOR',
+        notes: line.notes || `Blind Opname ${sheet.sheetNumber} approved`,
+        timestamp,
+      });
     }
 
     return {
@@ -3827,7 +3824,7 @@ let approvalRulesList: ApprovalTierRule[] = [
     tierName: 'Store Supervisor Clearance',
     minThresholdIDR: 0,
     maxThresholdIDR: 10000000,
-    requiredRole: 'STORE_MANAGER' as any,
+    requiredRole: 'store_manager',
     requiresPin: false,
     autoApproveBelowMin: false,
     slaHours: 24,
@@ -3837,27 +3834,27 @@ let approvalRulesList: ApprovalTierRule[] = [
     id: 'RULE-PO-02',
     module: 'procurement_po',
     tierLevel: 2,
-    tierName: 'Head Purchasing / Finance Capital PO',
+    tierName: 'Regional GM Capital PO',
     minThresholdIDR: 10000001,
     maxThresholdIDR: 50000000,
-    requiredRole: 'FINANCE_MANAGER' as any,
+    requiredRole: 'store_manager',
     requiresPin: true,
     autoApproveBelowMin: false,
     slaHours: 24,
-    description: 'Bulk fresh intakes between 10M and 50M IDR require Finance Manager or Head Purchasing PIN confirmation',
+    description: 'Bulk fresh intakes between 10M and 50M IDR require managerial PIN confirmation',
   },
   {
     id: 'RULE-PO-03',
     module: 'procurement_po',
     tierLevel: 3,
-    tierName: 'Owner & Controller Executive PO',
+    tierName: 'CFO & Executive Board PO',
     minThresholdIDR: 50000001,
     maxThresholdIDR: null,
-    requiredRole: 'CLIENT_OWNER' as any,
+    requiredRole: 'executive',
     requiresPin: true,
     autoApproveBelowMin: false,
     slaHours: 48,
-    description: 'Enterprise farm partnership contracts > 50M IDR require Client Owner / Head Accounting sign-off',
+    description: 'Enterprise farm partnership contracts > 50M IDR require C-level executive sign-off',
   },
   {
     id: 'RULE-WASTE-01',
@@ -3866,7 +3863,7 @@ let approvalRulesList: ApprovalTierRule[] = [
     tierName: 'Perishable Shrinkage Scrap Clearance',
     minThresholdIDR: 0,
     maxThresholdIDR: 15000000,
-    requiredRole: 'STORE_MANAGER' as any,
+    requiredRole: 'store_manager',
     requiresPin: false,
     autoApproveBelowMin: false,
     slaHours: 12,
@@ -3879,11 +3876,11 @@ let approvalRulesList: ApprovalTierRule[] = [
     tierName: 'Stocktake Variance Reconcile',
     minThresholdIDR: 0,
     maxThresholdIDR: 20000000,
-    requiredRole: 'WAREHOUSE_HEAD' as any,
+    requiredRole: 'store_manager',
     requiresPin: false,
     autoApproveBelowMin: false,
     slaHours: 12,
-    description: 'Stock opname variances require Warehouse Head / Controller approval before posting to GL',
+    description: 'Stock opname variances require store manager approval before posting to GL',
   },
 ];
 
@@ -5814,104 +5811,6 @@ function isHttpsRequestContext(req: Request): boolean {
   return Boolean(req.secure || forwardedProto === 'https');
 }
 
-const CUSTOMER_SESSION_COOKIE_NAME = 'grocemart_customer_session';
-
-declare global {
-  // Ephemeral random signing key fallback for local dev when AUTH_SECRET is unset
-  // eslint-disable-next-line no-var
-  var __grocemartEphemeralJwtSecret: string | undefined;
-}
-
-function getAuthJwtSecret(): string {
-  const configured = (process.env.AUTH_SECRET || process.env.JWT_SECRET || '').trim();
-  if (configured.length >= 16) return configured;
-  if (!globalThis.__grocemartEphemeralJwtSecret) {
-    globalThis.__grocemartEphemeralJwtSecret = crypto.randomBytes(32).toString('hex');
-  }
-  return globalThis.__grocemartEphemeralJwtSecret;
-}
-
-function base64UrlEncode(input: string | Buffer): string {
-  return Buffer.from(input)
-    .toString('base64')
-    .replace(/=/g, '')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_');
-}
-
-function base64UrlDecode(input: string): string {
-  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
-  const padLen = (4 - (padded.length % 4)) % 4;
-  return Buffer.from(padded + '='.repeat(padLen), 'base64').toString('utf8');
-}
-
-interface StaffJwtPayload {
-  typ: 'staff_erp';
-  sub: string;
-  email: string;
-  username?: string;
-  role: string;
-  roleCode: DivisionRoleCode;
-  branchId: string;
-  name: string;
-  iat: number;
-  exp: number;
-}
-
-interface CustomerJwtPayload {
-  typ: 'b2c_customer';
-  sub: string;
-  email: string;
-  phone: string;
-  name: string;
-  iat: number;
-  exp: number;
-}
-
-function signStatelessJwt(payload: Record<string, unknown>, ttlSeconds: number): string {
-  const nowSec = Math.floor(Date.now() / 1000);
-  const headerB64 = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const bodyB64 = base64UrlEncode(
-    JSON.stringify({
-      ...payload,
-      iat: nowSec,
-      exp: nowSec + Math.max(60, Math.floor(ttlSeconds)),
-    })
-  );
-  const signingInput = `${headerB64}.${bodyB64}`;
-  const sig = crypto.createHmac('sha256', getAuthJwtSecret()).update(signingInput).digest();
-  return `${signingInput}.${base64UrlEncode(sig)}`;
-}
-
-function verifyStatelessJwt<T extends object>(
-  token: string
-): (T & { iat: number; exp: number }) | null {
-  if (!token || typeof token !== 'string') return null;
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  const [headerB64, bodyB64, sigB64] = parts;
-  if (!headerB64 || !bodyB64 || !sigB64) return null;
-  try {
-    const signingInput = `${headerB64}.${bodyB64}`;
-    const expectedSigB64 = base64UrlEncode(
-      crypto.createHmac('sha256', getAuthJwtSecret()).update(signingInput).digest()
-    );
-    const sigBuf = Buffer.from(sigB64);
-    const expBuf = Buffer.from(expectedSigB64);
-    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-      return null;
-    }
-    const decoded = JSON.parse(base64UrlDecode(bodyB64));
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (!decoded || typeof decoded.exp !== 'number' || decoded.exp <= nowSec) {
-      return null;
-    }
-    return decoded as T & { iat: number; exp: number };
-  } catch {
-    return null;
-  }
-}
-
 function setSessionCookie(req: Request, res: Response, token: string, ttlSeconds: number): void {
   const maxAge = Math.max(60, Math.floor(ttlSeconds));
   const encoded = encodeURIComponent(token);
@@ -5932,115 +5831,6 @@ function clearSessionCookie(req: Request, res: Response): void {
     parts.push('SameSite=Lax');
   }
   res.setHeader('Set-Cookie', parts.join('; '));
-}
-
-function setCustomerSessionCookie(req: Request, res: Response, token: string, ttlSeconds: number): void {
-  const maxAge = Math.max(60, Math.floor(ttlSeconds));
-  const encoded = encodeURIComponent(token);
-  const parts = [`${CUSTOMER_SESSION_COOKIE_NAME}=${encoded}`, 'Path=/', 'HttpOnly', `Max-Age=${maxAge}`];
-  if (isHttpsRequestContext(req)) {
-    parts.push('SameSite=None', 'Secure', 'Partitioned');
-  } else {
-    parts.push('SameSite=Lax');
-  }
-  res.setHeader('Set-Cookie', parts.join('; '));
-}
-
-function clearCustomerSessionCookie(req: Request, res: Response): void {
-  const parts = [`${CUSTOMER_SESSION_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT'];
-  if (isHttpsRequestContext(req)) {
-    parts.push('SameSite=None', 'Secure', 'Partitioned');
-  } else {
-    parts.push('SameSite=Lax');
-  }
-  res.setHeader('Set-Cookie', parts.join('; '));
-}
-
-const customerAccountsStore: Array<CustomerAccount & { passwordHash?: string }> = [
-  {
-    id: 'cust-sarah-882',
-    name: 'Sarah Wijaya',
-    email: 'sarah.wijaya@example.com',
-    phone: '+62 812 8899 4432',
-    memberTier: 'Gold Member',
-    grocePoints: 1450,
-    memberSince: 'March 2023',
-    savedAddresses: [
-      {
-        id: 'addr-home',
-        label: 'Home (Senopati Residence)',
-        recipient: 'Sarah Wijaya',
-        phone: '+62 812 8899 4432',
-        addressLine: 'Jl. Suryo No. 42A, Kebayoran Baru',
-        city: 'Jakarta',
-        postalCode: '12180',
-        isDefault: true,
-      },
-      {
-        id: 'addr-office',
-        label: 'Office (SCBD Pacific Century)',
-        recipient: 'Sarah Wijaya (c/o Reception Floor 18)',
-        phone: '+62 812 8899 4432',
-        addressLine: 'Pacific Century Place, SCBD Lot 10, Jl. Jend. Sudirman',
-        city: 'Jakarta',
-        postalCode: '12190',
-        isDefault: false,
-      },
-    ],
-  },
-  {
-    id: 'cust-budi-991',
-    name: 'Budi Santoso',
-    email: 'budi.santoso@example.com',
-    phone: '+62 811 3344 5566',
-    memberTier: 'Silver Member',
-    grocePoints: 650,
-    memberSince: 'July 2024',
-    savedAddresses: [
-      {
-        id: 'addr-office-budi',
-        label: 'Office (Pakuwon Tower)',
-        recipient: 'Budi Santoso',
-        phone: '+62 811 3344 5566',
-        addressLine: 'Pakuwon Tower Lt. 22, Jl. Casablanca Raya Kav. 88',
-        city: 'Jakarta',
-        postalCode: '12870',
-        isDefault: true,
-      },
-    ],
-  },
-];
-
-function stripCustomerPassword(acc: CustomerAccount & { passwordHash?: string }): CustomerAccount {
-  const { passwordHash: _ignored, ...clean } = acc;
-  return clean;
-}
-
-function getAuthenticatedCustomerFromRequest(req: Request): CustomerAccount | null {
-  const cookies = parseRequestCookies(req);
-  const rawToken = cookies[CUSTOMER_SESSION_COOKIE_NAME];
-  if (!rawToken) return null;
-  const payload = verifyStatelessJwt<CustomerJwtPayload>(rawToken);
-  if (!payload || payload.typ !== 'b2c_customer' || !payload.sub) return null;
-  const existing = customerAccountsStore.find(
-    (c) =>
-      c.id === payload.sub ||
-      (payload.email && c.email.toLowerCase() === payload.email.toLowerCase())
-  );
-  if (existing) return stripCustomerPassword(existing);
-  // Stateless cold-start rehydration for customer accounts
-  const rehydrated: CustomerAccount = {
-    id: payload.sub,
-    name: payload.name || 'GroceMart Member',
-    email: payload.email || 'member@grocemart.id',
-    phone: payload.phone || '+62 811 000 000',
-    memberTier: 'Silver Member',
-    grocePoints: 500,
-    memberSince: '2026',
-    savedAddresses: [],
-  };
-  customerAccountsStore.push(rehydrated);
-  return rehydrated;
 }
 
 let systemUsers: SystemUserAccount[] = ensureSystemUsersPasswordHashes(createInitialSystemUsers());
@@ -6574,25 +6364,7 @@ function validateSessionTokenAndHeaders(req: Request): {
       source,
     };
   }
-  let tokenEntry = activeAuthTokens.get(token);
-  if (!tokenEntry) {
-    // Stateless HMAC-SHA256 JWT verification across Vercel serverless cold starts
-    const verifiedJwt = verifyStatelessJwt<StaffJwtPayload>(token);
-    if (verifiedJwt && verifiedJwt.typ === 'staff_erp' && verifiedJwt.sub) {
-      const matchedUser =
-        systemUsers.find((u) => u.id === verifiedJwt.sub) ||
-        systemUsers.find((u) => verifiedJwt.email && u.email.toLowerCase() === verifiedJwt.email.toLowerCase());
-      if (matchedUser) {
-        tokenEntry = {
-          userId: matchedUser.id,
-          roleCode: verifiedJwt.roleCode || matchedUser.roleCode,
-          issuedAtMs: verifiedJwt.iat * 1000,
-          expiresAtMs: verifiedJwt.exp * 1000,
-        };
-        activeAuthTokens.set(token, tokenEntry);
-      }
-    }
-  }
+  const tokenEntry = activeAuthTokens.get(token);
   if (!tokenEntry) {
     return {
       ok: false,
@@ -6613,7 +6385,7 @@ function validateSessionTokenAndHeaders(req: Request): {
     };
   }
 
-  const user = systemUsers.find((u) => u.id === tokenEntry!.userId);
+  const user = systemUsers.find((u) => u.id === tokenEntry.userId);
   if (!user) {
     activeAuthTokens.delete(token);
     return {
@@ -6762,6 +6534,7 @@ function evaluateSystemUserModulePermission(
     ((urlPath === '/admin/settings/outlets' || urlPath.startsWith('/admin/settings/outlets/')) && method !== 'GET') ||
     (urlPath.startsWith('/admin/settings/coa-account') && method === 'DELETE') ||
     (urlPath === '/admin/compliance/sku-tax-rules' && method === 'PUT') ||
+    (urlPath === '/admin/inventory/removal-strategies' && method !== 'GET') ||
     (urlPath === '/admin/system-settings' && method !== 'GET')
   ) {
     return deny('settings', 'approve');
@@ -9585,112 +9358,6 @@ let snapshotWritePending = false;
 let snapshotWriteInFlight = false;
 let isResettingState = false;
 
-function buildErpSeedSource(): ErpSeedSource {
-  return {
-    getInitialStatePayload: () => captureServerState() as unknown as Record<string, unknown>,
-    applyHydratedStatePayload: (payload: Record<string, unknown>) => {
-      applyServerState(payload);
-      ensureRegulatoryCoaAccounts();
-      ensureHalalComplianceMetadata();
-      ensurePromoGimmickRuleSeeded();
-      ensureConsignmentSeedItems();
-      syncAllBatchesExpiryStatus(Date.now());
-      syncWarehouseRackOccupancy();
-      backfillProcurementRelationalLinks();
-      if (stockLedger.length === 0) {
-        seedStockLedgerFromBatches();
-      }
-    },
-    getSeedEntities: () => {
-      const erp = getErpSettings();
-      return {
-        tenant: {
-          id: 'tenant-grocemart-primary',
-          companyName: String((erp as any).storeProfile?.storeName || (erp as any).companyName || 'GroceMart Enterprise'),
-          partnerName: String((erp as any).storeProfile?.partnerName || 'GroceMart Retail Group'),
-          defaultLanguage: String((erp as any).defaultLanguage || 'id'),
-        },
-        branches: storeSchedules.map((s, idx) => ({
-          id: s.storeId || `store-branch-${idx + 1}`,
-          code: String((s as any).branchCode || `BR-${String(idx + 1).padStart(2, '0')}`),
-          name: s.storeName || `GroceMart Outlet ${idx + 1}`,
-          city: String((s as any).city || 'Jakarta'),
-          outletType: s.outletType || 'RETAIL_STORE',
-          isActive: s.isActive !== false,
-          isEmergencyClosed: Boolean((s as any).isEmergencyClosed),
-        })),
-        users: systemUsers.map((u) => ({
-          id: u.id,
-          branchId: u.branchId || 'ALL',
-          username: u.username || u.email.split('@')[0],
-          email: u.email,
-          fullName: u.fullName,
-          passwordHash: u.password || '',
-          role: divisionRoleToCanonicalRole(u.roleCode),
-          roleCode: u.roleCode,
-          divisionLabel: u.divisionLabel,
-          isActive: u.isActive !== false,
-          hideFinancialCost: Boolean(u.hideFinancialCost),
-          modulePermissions: (u.modulePermissions || {}) as unknown as Record<string, unknown>,
-        })),
-        products: inventoryList.map((p) => ({
-          sku: p.sku,
-          name: p.productName,
-          category: String(p.category || 'fresh_produce'),
-          unit: p.unit || 'pcs',
-          barcode: (p as any).barcode || undefined,
-          unitCost: Number(p.unitCost || 0),
-          sellingPrice: Number((p as any).sellingPrice || (p as any).retailPrice || Math.round(Number(p.unitCost || 0) * 1.35)),
-          storageZone: String((p as any).storageZone || 'cold_chilled'),
-          rotationStrategy: String((p as any).rotationStrategy || 'FEFO'),
-          halalStatus: String((p as any).halalStatus || 'HALAL_CERTIFIED'),
-          reorderPoint: Number((p as any).reorderPoint || p.minimumThreshold || 10),
-        })),
-        racks: warehouseRacks.map((r, idx) => ({
-          id: (r as any).id || `RACK-${idx + 1}-${r.rackBinCode}`,
-          branchId: r.storeId || 'store-jkt-senopati',
-          rackBinCode: r.rackBinCode,
-          storageZone: String(r.storageZone || 'cold_chilled'),
-          rackHalalZone: String((r as any).rackHalalZone || 'HALAL_DEDICATED'),
-          rotationPolicy: String((r as any).rotationPolicy || 'STRICT_FEFO'),
-          maxCapacity: Number((r as any).maxCapacity || 250),
-          currentOccupancy: Number((r as any).currentOccupancy || 0),
-          notes: (r as any).notes || undefined,
-        })),
-        batches: inventoryBatches.map((b) => ({
-          batchId: b.batchId,
-          branchId: b.storeId || 'store-jkt-senopati',
-          sku: b.sku,
-          productName: b.productName,
-          lotNumber: (b as any).lotNumber || b.batchId,
-          rackBinCode: b.rackBinCode || undefined,
-          storageZone: String(b.storageZone || 'cold_chilled'),
-          rotationStrategy: String((b as any).rotationStrategy || 'FEFO'),
-          receivedDate: b.receivedDate || new Date().toISOString(),
-          expiryDate: b.expiryDate || new Date(Date.now() + 7 * 86400000).toISOString(),
-          initialQuantity: Number(b.initialQuantity || b.currentStock || 0),
-          currentStock: Number(b.currentStock || 0),
-          unitCost: Number(b.unitCost || 0),
-          sellingPrice: Number((b as any).sellingPrice || Math.round(Number(b.unitCost || 0) * 1.35)),
-          markdownDiscountPercent: Number((b as any).markdownDiscountPercent || 0),
-          markdownRequestStatus: (b as any).markdownRequestStatus || undefined,
-          status: String(b.status || 'active'),
-        })),
-        systemSettings: {
-          defaultLanguage: (erp as any).defaultLanguage || 'id',
-          coldStorageMode: (erp as any).coldStorageMode || 'manual_log',
-          activeModules: (erp.activeModules || {}) as unknown as Record<string, unknown>,
-          rbacMatrix: Array.isArray((erp as any).rbacMatrix) ? (erp as any).rbacMatrix : [],
-          allowWarehouseStockOpname: (erp as any).allowWarehouseStockOpname !== false,
-          coaMapping: coaMappingConfig as unknown as Record<string, unknown>,
-          businessRules: (erp.businessRules || {}) as unknown as Record<string, unknown>,
-          weightTolerances: weightToleranceConfigs as unknown as unknown[],
-        },
-      };
-    },
-  };
-}
-
 function flushSnapshotAtomic(force: boolean = false): Promise<void> {
   if (isResettingState && !force) return snapshotWriteQueue;
   snapshotWritePending = true;
@@ -9706,53 +9373,9 @@ function flushSnapshotAtomic(force: boolean = false): Promise<void> {
           snapshotWritePending = false;
           if (isResettingState && !force) break;
           try {
-            const stateObj = captureServerState();
-            if (getDbMode() === 'cloud_sql') {
-              await persistErpStateToPostgres(stateObj as unknown as Record<string, unknown>, {
-                ledgerEntries: stockLedger.slice(0, 20).map((le) => ({
-                  entryId: le.id,
-                  branchId: le.storeId || 'store-jkt-senopati',
-                  sku: le.sku,
-                  batchId: le.batchId,
-                  lotNumber: le.lotNumber || le.batchId,
-                  movementType: le.movementType,
-                  deltaBaseQty: Number(le.quantityBaseDelta || 0),
-                  balanceAfterQty: Number(le.balanceAfterBase || 0),
-                  unitCostIdr: Number(le.unitCostIDR || 0),
-                  referenceDoc: le.referenceId || 'ERP-SYNC',
-                  operatorName: le.actorName || 'System',
-                  notes: le.notes,
-                })),
-                coaJournals: generalLedger.slice(0, 20).map((gl) => ({
-                  id: gl.id,
-                  voucherNumber: gl.referenceId || gl.id,
-                  branchId: (gl as any).storeId || 'store-jkt-senopati',
-                  accountCode: gl.accountCode,
-                  accountName: gl.accountName,
-                  debitIdr: Number(gl.debit || 0),
-                  creditIdr: Number(gl.credit || 0),
-                  referenceDoc: gl.referenceId,
-                  description: gl.description,
-                  postedBy: (gl as any).postedBy || 'ERP Auto-GL',
-                })),
-                auditLogs: auditTrailLogs.slice(0, 15).map((al) => ({
-                  id: al.id,
-                  branchId: al.branchScope || 'ALL',
-                  module: al.module,
-                  action: al.action,
-                  referenceId: al.referenceId,
-                  actorId: (al as any).actorId,
-                  actorName: (al as any).actorName || (al as any).userName || 'Operator',
-                  actorRole: (al as any).actorRole || (al as any).userRole,
-                  summary: al.summary,
-                })),
-              });
-            }
-            if (!process.env.VERCEL) {
-              const payload = JSON.stringify(stateObj);
-              await fsPromises.writeFile(STATE_SNAPSHOT_TMP_PATH, payload, 'utf-8');
-              await fsPromises.rename(STATE_SNAPSHOT_TMP_PATH, STATE_SNAPSHOT_PATH);
-            }
+            const payload = JSON.stringify(captureServerState());
+            await fsPromises.writeFile(STATE_SNAPSHOT_TMP_PATH, payload, 'utf-8');
+            await fsPromises.rename(STATE_SNAPSHOT_TMP_PATH, STATE_SNAPSHOT_PATH);
           } catch (err) {
             console.warn('[GroceMart Snapshot] Failed to persist state snapshot:', err);
           }
@@ -9775,7 +9398,7 @@ function scheduleStateSave() {
 
 function hydrateStateFromSnapshot() {
   try {
-    if (!process.env.VERCEL && fs.existsSync(STATE_SNAPSHOT_PATH)) {
+    if (fs.existsSync(STATE_SNAPSHOT_PATH)) {
       const raw = fs.readFileSync(STATE_SNAPSHOT_PATH, 'utf-8');
       if (raw && raw.trim()) {
         const parsed = JSON.parse(raw);
@@ -10016,49 +9639,127 @@ async function initializeCleanProductionStore(req?: Request) {
 
 hydrateStateFromSnapshot();
 
-export const app = express();
-app.set('trust proxy', 1);
+async function startServer() {
+  const app = express();
+  app.set('trust proxy', 1);
 
-// Express 4 async route safety wrapper: forwards any unhandled Promise rejection to error middleware
-(['get', 'post', 'put', 'patch', 'delete'] as const).forEach((httpMethod) => {
-  const orig = (app as any)[httpMethod].bind(app);
-  (app as any)[httpMethod] = (routePath: any, ...handlers: any[]) => {
-    if (httpMethod === 'get' && handlers.length === 0) {
-      return orig(routePath);
-    }
-    const wrapped = handlers.map((fn) => {
-      if (typeof fn !== 'function' || fn.length >= 4) return fn;
-      return function asyncSafeRouteWrapper(req: Request, res: Response, next: express.NextFunction) {
-        try {
-          const ret = fn(req, res, next);
-          if (ret && typeof ret.then === 'function') {
-            ret.catch(next);
+  // Express 4 async route safety wrapper: forwards any unhandled Promise rejection to error middleware
+  (['get', 'post', 'put', 'patch', 'delete'] as const).forEach((httpMethod) => {
+    const orig = (app as any)[httpMethod].bind(app);
+    (app as any)[httpMethod] = (routePath: any, ...handlers: any[]) => {
+      if (httpMethod === 'get' && handlers.length === 0) {
+        return orig(routePath);
+      }
+      const wrapped = handlers.map((fn) => {
+        if (typeof fn !== 'function' || fn.length >= 4) return fn;
+        return function asyncSafeRouteWrapper(req: Request, res: Response, next: express.NextFunction) {
+          try {
+            const ret = fn(req, res, next);
+            if (ret && typeof ret.then === 'function') {
+              ret.catch(next);
+            }
+            return ret;
+          } catch (syncErr) {
+            return next(syncErr);
           }
-          return ret;
-        } catch (syncErr) {
-          return next(syncErr);
+        };
+      });
+      return orig(routePath, ...wrapped);
+    };
+  });
+  const portArgIdx = process.argv.findIndex((arg) => arg === '--port' || arg === '-p');
+  const portArgEq = process.argv.find((arg) => arg.startsWith('--port='));
+  const cliPort = portArgEq
+    ? parseInt(portArgEq.split('=')[1], 10)
+    : portArgIdx !== -1 && process.argv[portArgIdx + 1]
+    ? parseInt(process.argv[portArgIdx + 1], 10)
+    : NaN;
+  const prodEnvPort =
+    process.env.NODE_ENV === 'production' && process.env.PORT
+      ? parseInt(process.env.PORT, 10)
+      : NaN;
+  const PORT = Number.isFinite(cliPort) ? cliPort : Number.isFinite(prodEnvPort) ? prodEnvPort : 3000;
+  const httpServer = http.createServer(app);
+  httpServer.keepAliveTimeout = 65000;
+  httpServer.headersTimeout = 66000;
+
+  // Same-origin Firestore WebChannel & RPC streaming proxy (prevents browser/proxy/extension WebChannel blocks)
+  app.all('/google.firestore.v1.Firestore/*', (req: Request, res: Response) => {
+    const forwardHeaders: Record<string, string | string[]> = {};
+    for (const [key, val] of Object.entries(req.headers)) {
+      const lower = key.toLowerCase();
+      if (
+        val !== undefined &&
+        !['host', 'connection', 'origin', 'referer', 'cookie', 'accept-encoding'].includes(lower)
+      ) {
+        forwardHeaders[key] = val;
+      }
+    }
+    forwardHeaders['host'] = 'firestore.googleapis.com';
+
+    const proxyReq = https.request(
+      {
+        hostname: 'firestore.googleapis.com',
+        port: 443,
+        path: req.originalUrl,
+        method: req.method,
+        headers: forwardHeaders,
+      },
+      (proxyRes) => {
+        res.status(proxyRes.statusCode || 200);
+        for (const [key, val] of Object.entries(proxyRes.headers)) {
+          const lower = key.toLowerCase();
+          if (
+            val !== undefined &&
+            !['transfer-encoding', 'connection', 'content-encoding', 'alt-svc', 'x-frame-options'].includes(lower)
+          ) {
+            res.setHeader(key, val);
+          }
         }
-      };
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('X-Accel-Buffering', 'no');
+        if (typeof res.flushHeaders === 'function') {
+          res.flushHeaders();
+        }
+        proxyRes.on('error', () => {
+          if (!res.writableEnded) {
+            res.end();
+          }
+        });
+        proxyRes.pipe(res);
+      }
+    );
+
+    proxyReq.on('error', (err) => {
+      if (!res.headersSent) {
+        res.status(502).json({ error: { code: 502, status: 'UNAVAILABLE', message: err.message } });
+      } else {
+        res.end();
+      }
     });
-    return orig(routePath, ...wrapped);
-  };
-});
 
-app.use(express.json({ limit: '25mb' }));
-app.use((req: Request, _res: Response, next) => {
-  if (req.body === undefined || req.body === null) {
-    req.body = {};
-  }
-  next();
-});
+    req.on('error', () => {
+      if (!proxyReq.destroyed) {
+        proxyReq.destroy();
+      }
+    });
 
-// Lazy Cloud SQL PostgreSQL schema & idempotent seed bootstrap (runs once per cold start when DATABASE_URL is configured)
-app.use('/api', async (_req: Request, _res: Response, next) => {
-  if (isDatabaseConfigured()) {
-    await ensureSchemaAndSeed(buildErpSeedSource());
-  }
-  next();
-});
+    res.on('close', () => {
+      if (!res.writableEnded && !proxyReq.destroyed) {
+        proxyReq.destroy();
+      }
+    });
+
+    req.pipe(proxyReq);
+  });
+
+  app.use(express.json({ limit: '25mb' }));
+  app.use((req: Request, _res: Response, next) => {
+    if (req.body === undefined || req.body === null) {
+      req.body = {};
+    }
+    next();
+  });
 
   // 7-Role Enterprise RBAC & Branch-Scope Express Guard Middleware
   app.use('/api', (req: Request, res: Response, next) => {
@@ -10121,7 +9822,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       });
     };
 
-    // Public / auth / health / read-only storefront / B2C customer portal routes
+    // Public / auth / health / read-only storefront lookup exceptions
     const isPublicReadOnlyLookup =
       method === 'GET' &&
       (urlPath === '/health' ||
@@ -10138,8 +9839,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       isPublicReadOnlyLookup ||
       urlPath === '/auth/login' ||
       urlPath === '/admin/auth/login' ||
-      urlPath === '/admin/auth/logout' ||
-      urlPath.startsWith('/customer/')
+      urlPath === '/admin/auth/logout'
     ) {
       return next();
     }
@@ -10190,8 +9890,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       (urlPath.startsWith('/admin/') ||
         urlPath.startsWith('/pos/') ||
         urlPath.startsWith('/b2b/') ||
-        urlPath.startsWith('/inventory/') ||
-        urlPath.startsWith('/sync/'))
+        urlPath.startsWith('/inventory/'))
     ) {
       const authCheck = validateSessionTokenAndHeaders(req);
       if (!authCheck.ok || !authCheck.user) {
@@ -10706,115 +10405,6 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     next();
   });
 
-  // In-memory idempotency cache synchronized with PostgreSQL sync_idempotency_log
-  const syncIdempotencyMemoryCache = new Map<
-    string,
-    {
-      client_mutation_id: string;
-      entity_type: string;
-      branch_id: string | null;
-      user_id: string | null;
-      status: string;
-      response_json: unknown;
-      processed_at: string;
-    }
-  >();
-
-  // Online Synchronous Idempotency Guard for direct mutations carrying X-Client-Mutation-Id
-  app.use('/api', async (req: Request, res: Response, next) => {
-    const method = req.method.toUpperCase();
-    const isDirectMutation = ['POST', 'PUT', 'PATCH'].includes(method);
-    const isSyncBatchOrInternal =
-      req.path === '/sync/batch' ||
-      req.originalUrl.startsWith('/api/sync/batch') ||
-      req.headers['x-sync-internal-dispatch'] === '1';
-
-    if (!isDirectMutation || isSyncBatchOrInternal) {
-      return next();
-    }
-
-    const rawHeaderId = req.headers['x-client-mutation-id'];
-    const clientMutationId =
-      typeof rawHeaderId === 'string' && rawHeaderId.trim().length >= 8 && rawHeaderId.trim().length <= 128
-        ? rawHeaderId.trim()
-        : '';
-
-    if (!clientMutationId) {
-      return next();
-    }
-
-    // 1. Check in-memory cache and PostgreSQL sync_idempotency_log
-    const cachedMem = syncIdempotencyMemoryCache.get(clientMutationId);
-    if (cachedMem) {
-      return res.status(200).json(
-        cachedMem.response_json && typeof cachedMem.response_json === 'object'
-          ? { ...(cachedMem.response_json as Record<string, unknown>), idempotentReplay: true }
-          : { success: true, idempotentReplay: true, result: cachedMem.response_json }
-      );
-    }
-
-    if (getDbMode() === 'cloud_sql') {
-      const cachedPg = await lookupSyncIdempotencyLog(clientMutationId);
-      if (cachedPg) {
-        syncIdempotencyMemoryCache.set(clientMutationId, cachedPg);
-        return res.status(200).json(
-          cachedPg.response_json && typeof cachedPg.response_json === 'object'
-            ? { ...(cachedPg.response_json as Record<string, unknown>), idempotentReplay: true }
-            : { success: true, idempotentReplay: true, result: cachedPg.response_json }
-        );
-      }
-    }
-
-    // 2. Intercept successful JSON response to record idempotency entry
-    const originalJson = res.json.bind(res);
-    res.json = ((body: unknown) => {
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        const caller = resolveSystemUserForRequest(req);
-        const branchId =
-          (typeof req.body?.storeId === 'string' && req.body.storeId) ||
-          (typeof req.body?.sourceStoreId === 'string' && req.body.sourceStoreId) ||
-          (typeof req.headers['x-branch-id'] === 'string' && req.headers['x-branch-id']) ||
-          caller?.branchId ||
-          'ALL';
-        const entityType = req.path.includes('/pos/checkout')
-          ? 'POS_SALE'
-          : req.path.includes('/procurement/gr')
-          ? 'GOODS_RECEIPT'
-          : req.path.includes('/waste')
-          ? 'WASTE_LOG'
-          : req.path.includes('/stocktake') || req.path.includes('/stock-opname')
-          ? 'STOCK_OPNAME'
-          : req.path.includes('/transfer')
-          ? 'STOCK_TRANSFER'
-          : req.path.includes('/rack-rotation-request')
-          ? 'MARKDOWN_REQUEST'
-          : 'SETTINGS_UPDATE';
-
-        const entry = {
-          client_mutation_id: clientMutationId,
-          entity_type: entityType,
-          branch_id: branchId,
-          user_id: caller?.id || null,
-          status: 'SYNCED',
-          response_json: body,
-          processed_at: new Date().toISOString(),
-        };
-        syncIdempotencyMemoryCache.set(clientMutationId, entry);
-        void saveSyncIdempotencyLog({
-          clientMutationId,
-          entityType,
-          branchId,
-          userId: caller?.id || null,
-          status: 'SYNCED',
-          responseJson: body,
-        });
-      }
-      return originalJson(body);
-    }) as typeof res.json;
-
-    return next();
-  });
-
   // Debounced atomic snapshot persistence on every successful mutating API request
   app.use('/api', (req: Request, res: Response, next) => {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
@@ -10834,517 +10424,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    const dbError = getDbLastError();
-    const nowUtc = new Date().toISOString();
-    res.json({
-      ok: true,
-      status: 'ok',
-      dbMode: getDbMode(),
-      cloudSqlConfigured: isDatabaseConfigured(),
-      serverTimeUtc: nowUtc,
-      sslEnabled: isPgSslEnabled(),
-      timestamp: nowUtc,
-      ...(dbError ? { dbNotice: dbError } : {}),
-    });
-  });
-
-  // Helper: In-process Express sub-dispatch (works identically on local Node & Vercel Serverless with zero TCP sockets)
-  const dispatchInternalSyncRoute = (
-    parentReq: Request,
-    method: 'POST' | 'PUT' | 'PATCH',
-    targetUrl: string,
-    payload: Record<string, unknown>
-  ): Promise<{ statusCode: number; body: any }> => {
-    return new Promise((resolve) => {
-      const forwardedHeaders: Record<string, string | string[] | undefined> = {
-        'content-type': 'application/json',
-        'x-sync-internal-dispatch': '1',
-      };
-      const copyHeaderKeys = [
-        'authorization',
-        'cookie',
-        'x-session-token',
-        'x-operator-id',
-        'x-user-id',
-        'x-operator-role',
-        'x-role-code',
-        'x-operator-branch',
-        'x-branch-id',
-        'x-requested-with',
-        'host',
-        'origin',
-        'user-agent',
-      ];
-      for (const k of copyHeaderKeys) {
-        if (parentReq.headers[k] !== undefined) {
-          forwardedHeaders[k] = parentReq.headers[k];
-        }
-      }
-
-      const subReq = Object.create(http.IncomingMessage.prototype) as Request & {
-        _body?: boolean;
-        originalUrl: string;
-        url: string;
-        method: string;
-        headers: Record<string, string | string[] | undefined>;
-        body: Record<string, unknown>;
-      };
-      subReq.method = method;
-      subReq.url = targetUrl;
-      subReq.originalUrl = targetUrl;
-      subReq.headers = forwardedHeaders;
-      subReq.body = payload;
-      subReq._body = true;
-      (subReq as any).socket = parentReq.socket;
-      (subReq as any).connection = parentReq.socket;
-      (subReq as any).httpVersion = '1.1';
-      (subReq as any).httpVersionMajor = 1;
-      (subReq as any).httpVersionMinor = 1;
-      (subReq as any).query = {};
-      (subReq as any).params = {};
-
-      const responseHeaders = new Map<string, unknown>();
-      let settled = false;
-      const finish = (statusCode: number, rawBody: any) => {
-        if (settled) return;
-        settled = true;
-        let parsed = rawBody;
-        if (typeof rawBody === 'string') {
-          try {
-            parsed = JSON.parse(rawBody);
-          } catch {
-            parsed = { message: rawBody };
-          }
-        }
-        subRes.emit('finish');
-        resolve({ statusCode, body: parsed });
-      };
-
-      const subRes = new EventEmitter() as any;
-      subRes.statusCode = 200;
-      subRes.locals = {};
-      subRes.headersSent = false;
-      subRes.setHeader = (name: string, val: unknown) => {
-        responseHeaders.set(name.toLowerCase(), val);
-        return subRes;
-      };
-      subRes.getHeader = (name: string) => responseHeaders.get(name.toLowerCase());
-      subRes.removeHeader = (name: string) => {
-        responseHeaders.delete(name.toLowerCase());
-      };
-      subRes.set = subRes.header = (name: string, val: unknown) => subRes.setHeader(name, val);
-      subRes.type = (val: string) => subRes.setHeader('content-type', val);
-      subRes.status = (code: number) => {
-        subRes.statusCode = code;
-        return subRes;
-      };
-      subRes.writeHead = (code: number, hdrs?: Record<string, unknown>) => {
-        subRes.statusCode = code;
-        if (hdrs) {
-          for (const [k, v] of Object.entries(hdrs)) {
-            responseHeaders.set(k.toLowerCase(), v);
-          }
-        }
-        return subRes;
-      };
-      subRes.cookie = () => subRes;
-      subRes.clearCookie = () => subRes;
-      subRes.json = (data: unknown) => {
-        subRes.headersSent = true;
-        finish(subRes.statusCode, data);
-        return subRes;
-      };
-      subRes.send = (data: unknown) => {
-        subRes.headersSent = true;
-        finish(subRes.statusCode, data);
-        return subRes;
-      };
-      subRes.end = (data?: unknown) => {
-        subRes.headersSent = true;
-        finish(subRes.statusCode, data ?? {});
-        return subRes;
-      };
-
-      (app as any).handle(subReq, subRes, (err?: unknown) => {
-        if (!settled) {
-          finish(err ? 500 : 404, {
-            success: false,
-            error: err instanceof Error ? err.message : 'Sync dispatch target route not found',
-          });
-        }
-      });
-    });
-  };
-
-  const ALLOWED_SYNC_ENTITY_TYPES = new Set([
-    'POS_SALE',
-    'GOODS_RECEIPT',
-    'WASTE_LOG',
-    'STOCK_OPNAME',
-    'STOCK_TRANSFER',
-    'MARKDOWN_REQUEST',
-    'SETTINGS_UPDATE',
-  ]);
-
-  const resolveSyncRouteTarget = (
-    entityType: string,
-    payload: Record<string, unknown>
-  ): { method: 'POST' | 'PUT'; apiPath: string; routePathForRbac: string } | null => {
-    switch (entityType) {
-      case 'POS_SALE':
-        return { method: 'POST', apiPath: '/api/pos/checkout', routePathForRbac: '/pos/checkout' };
-      case 'GOODS_RECEIPT':
-        return {
-          method: 'POST',
-          apiPath: '/api/admin/procurement/gr/receive-partial',
-          routePathForRbac: '/admin/procurement/gr/receive-partial',
-        };
-      case 'WASTE_LOG':
-        return { method: 'POST', apiPath: '/api/admin/waste', routePathForRbac: '/admin/waste' };
-      case 'STOCK_OPNAME':
-        if (payload.opnameKind === 'RACK_BLIND_STOCKTAKE') {
-          return {
-            method: 'POST',
-            apiPath: '/api/admin/inventory/stocktake/commit',
-            routePathForRbac: '/admin/inventory/stocktake/commit',
-          };
-        }
-        return {
-          method: 'POST',
-          apiPath: '/api/admin/inventory/stock-opname/reconcile',
-          routePathForRbac: '/admin/inventory/stock-opname/reconcile',
-        };
-      case 'STOCK_TRANSFER':
-        return {
-          method: 'POST',
-          apiPath: '/api/admin/inventory/transfer',
-          routePathForRbac: '/admin/inventory/transfer',
-        };
-      case 'MARKDOWN_REQUEST':
-        return {
-          method: 'POST',
-          apiPath: '/api/admin/warehouse/rack-rotation-request',
-          routePathForRbac: '/admin/warehouse/rack-rotation-request',
-        };
-      case 'SETTINGS_UPDATE':
-        return {
-          method: 'PUT',
-          apiPath: '/api/admin/system-settings',
-          routePathForRbac: '/admin/system-settings',
-        };
-      default:
-        return null;
-    }
-  };
-
-  // Cloud SQL PostgreSQL Hybrid Offline/Online Batch Sync Endpoint (Idempotent + Atomic + RBAC-Enforced)
-  app.post('/api/sync/batch', async (req: Request, res: Response) => {
-    const authCheck = validateSessionTokenAndHeaders(req);
-    if (!authCheck.ok || !authCheck.user) {
-      return res.status(authCheck.status || 401).json({
-        success: false,
-        code: authCheck.code || 'UNAUTHENTICATED',
-        error: authCheck.error || 'Authentication required for batch sync.',
-      });
-    }
-    const callerUser = authCheck.user;
-
-    const rawMutations = Array.isArray(req.body?.mutations) ? req.body.mutations : null;
-    if (!rawMutations) {
-      return res.status(400).json({
-        success: false,
-        code: 'INVALID_SYNC_BATCH',
-        error: 'Request body must include a mutations array.',
-      });
-    }
-    if (rawMutations.length > 100) {
-      return res.status(400).json({
-        success: false,
-        code: 'SYNC_BATCH_TOO_LARGE',
-        error: 'Maximum 100 mutations allowed per sync batch.',
-      });
-    }
-
-    const results: Array<{
-      client_mutation_id: string;
-      entity_type: string;
-      status: 'SYNCED' | 'CONFLICT' | 'FAILED';
-      idempotentReplay?: boolean;
-      code?: string;
-      error?: string;
-      result?: unknown;
-    }> = [];
-
-    let syncedCount = 0;
-    let conflictCount = 0;
-    let failedCount = 0;
-    const isCloudSql = getDbMode() === 'cloud_sql';
-
-    for (const rawItem of rawMutations) {
-      const clientMutationId =
-        typeof rawItem?.client_mutation_id === 'string' ? rawItem.client_mutation_id.trim() : '';
-      const entityType =
-        typeof rawItem?.entity_type === 'string' ? rawItem.entity_type.trim().toUpperCase() : '';
-      const payload =
-        rawItem?.payload && typeof rawItem.payload === 'object' && !Array.isArray(rawItem.payload)
-          ? (rawItem.payload as Record<string, unknown>)
-          : null;
-      const requestedBranchId =
-        typeof rawItem?.branch_id === 'string' && rawItem.branch_id.trim()
-          ? rawItem.branch_id.trim()
-          : (typeof payload?.storeId === 'string' && payload.storeId) ||
-            (typeof payload?.sourceStoreId === 'string' && payload.sourceStoreId) ||
-            callerUser.branchId ||
-            'ALL';
-
-      if (!clientMutationId || clientMutationId.length < 8 || clientMutationId.length > 128) {
-        failedCount += 1;
-        results.push({
-          client_mutation_id: clientMutationId || 'INVALID',
-          entity_type: entityType || 'UNKNOWN',
-          status: 'FAILED',
-          code: 'INVALID_MUTATION_ID',
-          error: 'Each sync mutation requires a valid client_mutation_id (UUID).',
-        });
-        continue;
-      }
-
-      if (!ALLOWED_SYNC_ENTITY_TYPES.has(entityType) || !payload) {
-        failedCount += 1;
-        results.push({
-          client_mutation_id: clientMutationId,
-          entity_type: entityType || 'UNKNOWN',
-          status: 'FAILED',
-          code: 'UNSUPPORTED_ENTITY_TYPE',
-          error: `Unsupported entity_type '${entityType}' or invalid payload object.`,
-        });
-        continue;
-      }
-
-      const routeTarget = resolveSyncRouteTarget(entityType, payload);
-      if (!routeTarget) {
-        failedCount += 1;
-        results.push({
-          client_mutation_id: clientMutationId,
-          entity_type: entityType,
-          status: 'FAILED',
-          code: 'UNSUPPORTED_ENTITY_TYPE',
-          error: `No sync handler registered for '${entityType}'.`,
-        });
-        continue;
-      }
-
-      // 1. Strict Server-Side Branch Isolation & RBAC Validation (Prevents offline privilege spoofing)
-      if (requestedBranchId && requestedBranchId !== 'ALL' && requestedBranchId !== 'CONSOLIDATED') {
-        const branchErr = checkBranchIsolationViolation(req, requestedBranchId);
-        if (branchErr) {
-          conflictCount += 1;
-          results.push({
-            client_mutation_id: clientMutationId,
-            entity_type: entityType,
-            status: 'CONFLICT',
-            code: 'RBAC_BRANCH_FORBIDDEN',
-            error: branchErr,
-          });
-          continue;
-        }
-      }
-
-      const rbacCheck = evaluateSystemUserModulePermission(
-        callerUser,
-        routeTarget.routePathForRbac,
-        routeTarget.method,
-        payload
-      );
-      if (!rbacCheck.allowed) {
-        conflictCount += 1;
-        results.push({
-          client_mutation_id: clientMutationId,
-          entity_type: entityType,
-          status: 'CONFLICT',
-          code: 'RBAC_FORBIDDEN',
-          error: rbacCheck.reason || `Role '${callerUser.roleCode}' is not permitted to sync '${entityType}'.`,
-        });
-        continue;
-      }
-
-      // 2. Strict Idempotency Check BEFORE executing any mutation (Zero duplicate stock deductions or ledger entries)
-      const existingMem = syncIdempotencyMemoryCache.get(clientMutationId);
-      if (existingMem) {
-        syncedCount += 1;
-        results.push({
-          client_mutation_id: clientMutationId,
-          entity_type: entityType,
-          status: 'SYNCED',
-          idempotentReplay: true,
-          result: existingMem.response_json,
-        });
-        continue;
-      }
-
-      if (isCloudSql) {
-        const existingPg = await lookupSyncIdempotencyLog(clientMutationId);
-        if (existingPg) {
-          syncIdempotencyMemoryCache.set(clientMutationId, existingPg);
-          syncedCount += 1;
-          results.push({
-            client_mutation_id: clientMutationId,
-            entity_type: entityType,
-            status: 'SYNCED',
-            idempotentReplay: true,
-            result: existingPg.response_json,
-          });
-          continue;
-        }
-      }
-
-      // 3. Execute mutation atomically inside PostgreSQL transaction (when Cloud SQL active) or atomic memory fallback
-      try {
-        const executeMutationWork = async (): Promise<{ statusCode: number; body: any }> => {
-          const payloadWithIdem =
-            entityType === 'POS_SALE' || entityType === 'GOODS_RECEIPT'
-              ? { ...payload, idempotencyKey: (payload.idempotencyKey as string) || clientMutationId }
-              : payload;
-          return dispatchInternalSyncRoute(req, routeTarget.method, routeTarget.apiPath, payloadWithIdem);
-        };
-
-        if (isCloudSql) {
-          const txOutcome = await withTransaction(async (client) => {
-            // Re-check inside transaction FOR UPDATE / atomic isolation against concurrent replays
-            const insideTxExisting = await lookupSyncIdempotencyLog(clientMutationId, client);
-            if (insideTxExisting) {
-              return { replay: true as const, cached: insideTxExisting };
-            }
-
-            const dispatched = await executeMutationWork();
-            if (dispatched.statusCode >= 200 && dispatched.statusCode < 300) {
-              await saveSyncIdempotencyLog(
-                {
-                  clientMutationId,
-                  entityType,
-                  branchId: requestedBranchId,
-                  userId: callerUser.id,
-                  status: 'SYNCED',
-                  responseJson: dispatched.body,
-                },
-                client
-              );
-              await client.query(
-                `INSERT INTO erp_runtime_state (state_key, payload, updated_at)
-                 VALUES ($1, $2::jsonb, NOW())
-                 ON CONFLICT (state_key)
-                 DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
-                ['primary_erp_state', JSON.stringify(captureServerState({ includeAuthTokens: true }))]
-              );
-            }
-            return { replay: false as const, dispatched };
-          });
-
-          if (txOutcome?.replay && txOutcome.cached) {
-            syncIdempotencyMemoryCache.set(clientMutationId, txOutcome.cached);
-            syncedCount += 1;
-            results.push({
-              client_mutation_id: clientMutationId,
-              entity_type: entityType,
-              status: 'SYNCED',
-              idempotentReplay: true,
-              result: txOutcome.cached.response_json,
-            });
-            continue;
-          }
-
-          const dispatched = txOutcome?.dispatched;
-          if (dispatched && dispatched.statusCode >= 200 && dispatched.statusCode < 300) {
-            const entry = {
-              client_mutation_id: clientMutationId,
-              entity_type: entityType,
-              branch_id: requestedBranchId,
-              user_id: callerUser.id,
-              status: 'SYNCED',
-              response_json: dispatched.body,
-              processed_at: new Date().toISOString(),
-            };
-            syncIdempotencyMemoryCache.set(clientMutationId, entry);
-            syncedCount += 1;
-            results.push({
-              client_mutation_id: clientMutationId,
-              entity_type: entityType,
-              status: 'SYNCED',
-              idempotentReplay: false,
-              result: dispatched.body,
-            });
-          } else {
-            const isConflictStatus = dispatched?.statusCode === 403 || dispatched?.statusCode === 409;
-            if (isConflictStatus) conflictCount += 1;
-            else failedCount += 1;
-            results.push({
-              client_mutation_id: clientMutationId,
-              entity_type: entityType,
-              status: isConflictStatus ? 'CONFLICT' : 'FAILED',
-              code: dispatched?.body?.code || `HTTP_${dispatched?.statusCode || 500}`,
-              error: dispatched?.body?.error || 'Mutation rejected by server validation.',
-            });
-          }
-        } else {
-          // Graceful Fallback Memory Mode (still 100% idempotent & RBAC-validated)
-          const dispatched = await executeMutationWork();
-          if (dispatched.statusCode >= 200 && dispatched.statusCode < 300) {
-            const entry = {
-              client_mutation_id: clientMutationId,
-              entity_type: entityType,
-              branch_id: requestedBranchId,
-              user_id: callerUser.id,
-              status: 'SYNCED',
-              response_json: dispatched.body,
-              processed_at: new Date().toISOString(),
-            };
-            syncIdempotencyMemoryCache.set(clientMutationId, entry);
-            syncedCount += 1;
-            results.push({
-              client_mutation_id: clientMutationId,
-              entity_type: entityType,
-              status: 'SYNCED',
-              idempotentReplay: false,
-              result: dispatched.body,
-            });
-          } else {
-            const isConflictStatus = dispatched.statusCode === 403 || dispatched.statusCode === 409;
-            if (isConflictStatus) conflictCount += 1;
-            else failedCount += 1;
-            results.push({
-              client_mutation_id: clientMutationId,
-              entity_type: entityType,
-              status: isConflictStatus ? 'CONFLICT' : 'FAILED',
-              code: dispatched.body?.code || `HTTP_${dispatched.statusCode}`,
-              error: dispatched.body?.error || 'Mutation rejected by server validation.',
-            });
-          }
-        }
-      } catch (err: unknown) {
-        failedCount += 1;
-        results.push({
-          client_mutation_id: clientMutationId,
-          entity_type: entityType,
-          status: 'FAILED',
-          code: 'SYNC_TRANSACTION_ERROR',
-          error: err instanceof Error ? err.message : 'Unexpected sync processing error',
-        });
-      }
-    }
-
-    if (syncedCount > 0) {
-      scheduleStateSave();
-    }
-
-    return res.json({
-      success: failedCount === 0 && conflictCount === 0,
-      dbMode: getDbMode(),
-      processed: rawMutations.length,
-      syncedCount,
-      conflictCount,
-      failedCount,
-      results,
-    });
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
 
   app.get('/api/admin/system/health', (_req: Request, res: Response) => {
@@ -13555,6 +12635,14 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   app.put('/api/admin/inventory/removal-strategies', (req: Request, res: Response) => {
+    const reqUser = resolveSystemUserForRequest(req);
+    if (!reqUser || !isOwnerRoleCode(reqUser.roleCode)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Perubahan aturan FEFO / FIFO hanya diizinkan untuk Owner / Super Admin.',
+      });
+    }
     const body = req.body as Partial<RemovalStrategyConfig>;
     if (body.categoryStrategies) {
       removalStrategiesConfig.categoryStrategies = {
@@ -18933,19 +18021,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       }
 
       const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
-      const token = signStatelessJwt(
-        {
-          typ: 'staff_erp',
-          sub: matchedSystemUser.id,
-          email: matchedSystemUser.email,
-          username: matchedSystemUser.username,
-          role: session.userRole,
-          roleCode: matchedSystemUser.roleCode,
-          branchId: matchedSystemUser.branchId,
-          name: matchedSystemUser.fullName,
-        },
-        ttlMinutes * 60
-      );
+      const token = `erp-sys-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${matchedSystemUser.id}`;
       activeAuthTokens.set(token, {
         userId: matchedSystemUser.id,
         roleCode: matchedSystemUser.roleCode,
@@ -19102,24 +18178,11 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     });
 
     const legacyTtlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
+    const legacyToken = `erp-session-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${target.userId}`;
     const legacySystemUser = systemUsers.find((u) => u.id === target.userId);
-    const legacyRoleCode = target.roleCode || legacySystemUser?.roleCode || 'POS_CASHIER';
-    const legacyToken = signStatelessJwt(
-      {
-        typ: 'staff_erp',
-        sub: target.userId,
-        email: legacySystemUser?.email || `${target.userId}@grocemart.id`,
-        username: legacySystemUser?.username || target.userId,
-        role: target.userRole,
-        roleCode: legacyRoleCode,
-        branchId: target.assignedBranchId || target.storeId || 'ALL',
-        name: target.userName,
-      },
-      legacyTtlMinutes * 60
-    );
     activeAuthTokens.set(legacyToken, {
       userId: target.userId,
-      roleCode: legacyRoleCode,
+      roleCode: target.roleCode || legacySystemUser?.roleCode || 'POS_CASHIER',
       issuedAtMs: nowMs,
       expiresAtMs: nowMs + legacyTtlMinutes * 60 * 1000,
     });
@@ -19185,292 +18248,6 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     res.json({ success: true, message: 'ERP session locked and logged out.' });
   });
 
-  // =========================================================================
-  // B2C CUSTOMER STOREFRONT REST AUTH, ORDERS & ADDRESSES (Cloud SQL + Stateless JWT)
-  // =========================================================================
-  app.post('/api/customer/auth/login', async (req: Request, res: Response) => {
-    const { identifier, name, phone, password, demoProfile } = req.body || {};
-    const rawId = typeof identifier === 'string' ? identifier.trim() : '';
-    const profileKey = demoProfile === 'budi' ? 'budi' : demoProfile === 'sarah' ? 'sarah' : null;
-
-    if (!rawId && !profileKey) {
-      return res.status(400).json({
-        success: false,
-        code: 'INVALID_IDENTIFIER',
-        error: 'Email address or mobile phone number is required.',
-      });
-    }
-
-    const normalizedId = (
-      profileKey === 'budi'
-        ? 'budi.santoso@example.com'
-        : profileKey === 'sarah'
-        ? 'sarah.wijaya@example.com'
-        : rawId
-    ).toLowerCase();
-    const digitsOnly = normalizedId.replace(/\D+/g, '');
-
-    let account = customerAccountsStore.find(
-      (c) =>
-        c.email.toLowerCase() === normalizedId ||
-        (digitsOnly.length >= 7 && c.phone.replace(/\D+/g, '').endsWith(digitsOnly.slice(-9)))
-    );
-
-    if (!account) {
-      const isEmail = normalizedId.includes('@');
-      const displayName =
-        (typeof name === 'string' && name.trim()) ||
-        (isEmail ? normalizedId.split('@')[0] : 'GroceMart Member');
-      const resolvedPhone =
-        (typeof phone === 'string' && phone.trim()) ||
-        (!isEmail ? rawId : '+62 811 000 000');
-      const resolvedEmail = isEmail ? normalizedId : `${digitsOnly || Date.now()}@member.grocemart.id`;
-      account = {
-        id: `cust-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
-        name: displayName,
-        email: resolvedEmail,
-        phone: resolvedPhone,
-        passwordHash: typeof password === 'string' && password.length > 0 ? hashPasswordScrypt(password) : undefined,
-        memberTier: 'Silver Member',
-        grocePoints: 500,
-        memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-        savedAddresses: [
-          {
-            id: 'addr-primary',
-            label: 'Primary Delivery Address',
-            recipient: displayName,
-            phone: resolvedPhone,
-            addressLine: 'Jl. Senopati No. 82, Kebayoran Baru',
-            city: 'Jakarta',
-            postalCode: '12110',
-            isDefault: true,
-          },
-        ],
-      };
-      customerAccountsStore.push(account);
-    } else if (account.passwordHash && typeof password === 'string' && password.length > 0 && !profileKey) {
-      if (!verifyPasswordScrypt(password, account.passwordHash)) {
-        return res.status(401).json({
-          success: false,
-          code: 'INVALID_CREDENTIALS',
-          error: 'Invalid email/phone or password.',
-        });
-      }
-    }
-
-    if (getDbMode() === 'cloud_sql') {
-      try {
-        await withTransaction(async (client) => {
-          await client.query(
-            `INSERT INTO customer_accounts (id, email, phone, name, password_hash, member_tier, groce_points, member_since, saved_addresses)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
-             ON CONFLICT (id) DO UPDATE SET
-               name = EXCLUDED.name,
-               phone = EXCLUDED.phone,
-               saved_addresses = EXCLUDED.saved_addresses,
-               updated_at = NOW()`,
-            [
-              account!.id,
-              account!.email,
-              account!.phone,
-              account!.name,
-              account!.passwordHash || null,
-              account!.memberTier,
-              account!.grocePoints,
-              account!.memberSince,
-              JSON.stringify(account!.savedAddresses || []),
-            ]
-          );
-        });
-      } catch (err) {
-        console.warn('[CloudSQL Customer Auth] Sync notice:', err instanceof Error ? err.message : err);
-      }
-    }
-
-    const customerToken = signStatelessJwt(
-      {
-        typ: 'b2c_customer',
-        sub: account.id,
-        email: account.email,
-        phone: account.phone,
-        name: account.name,
-      },
-      7 * 24 * 60 * 60
-    );
-    setCustomerSessionCookie(req, res, customerToken, 7 * 24 * 60 * 60);
-
-    const matchingOrders = customerOrders.filter(
-      (o) =>
-        o.userId === account!.id ||
-        (o.customerEmail && o.customerEmail.toLowerCase() === account!.email.toLowerCase())
-    );
-    return res.json({
-      success: true,
-      account: stripCustomerPassword(account),
-      orders: matchingOrders,
-    });
-  });
-
-  app.get('/api/customer/auth/session', (req: Request, res: Response) => {
-    const account = getAuthenticatedCustomerFromRequest(req);
-    if (!account) {
-      return res.json({ authenticated: false, account: null, orders: [] });
-    }
-    const matchingOrders = customerOrders.filter(
-      (o) =>
-        o.userId === account.id ||
-        (o.customerEmail && o.customerEmail.toLowerCase() === account.email.toLowerCase())
-    );
-    return res.json({
-      authenticated: true,
-      account,
-      orders: matchingOrders,
-    });
-  });
-
-  app.post('/api/customer/auth/logout', (req: Request, res: Response) => {
-    clearCustomerSessionCookie(req, res);
-    return res.json({ success: true });
-  });
-
-  app.get('/api/customer/orders', (req: Request, res: Response) => {
-    const account = getAuthenticatedCustomerFromRequest(req);
-    if (!account) {
-      return res.json({ orders: [] });
-    }
-    const matchingOrders = customerOrders.filter(
-      (o) =>
-        o.userId === account.id ||
-        (o.customerEmail && o.customerEmail.toLowerCase() === account.email.toLowerCase())
-    );
-    return res.json({ orders: matchingOrders });
-  });
-
-  app.post('/api/customer/orders', async (req: Request, res: Response) => {
-    const account = getAuthenticatedCustomerFromRequest(req);
-    const incomingOrder = req.body as Order;
-    if (!incomingOrder || typeof incomingOrder.id !== 'string' || !incomingOrder.id.trim()) {
-      return res.status(400).json({ success: false, error: 'Valid order payload with id is required.' });
-    }
-    const normalizedOrder: Order = {
-      ...incomingOrder,
-      userId: account?.id || incomingOrder.userId,
-      customerEmail: account?.email || incomingOrder.customerEmail,
-    };
-    const existingIdx = customerOrders.findIndex((o) => o.id === normalizedOrder.id);
-    if (existingIdx >= 0) {
-      customerOrders[existingIdx] = normalizedOrder;
-    } else {
-      customerOrders.unshift(normalizedOrder);
-    }
-
-    if (getDbMode() === 'cloud_sql') {
-      try {
-        await withTransaction(async (client) => {
-          await client.query(
-            `INSERT INTO customer_orders (id, customer_id, customer_name, customer_email, customer_phone, delivery_method, status, payment_method, payment_status, total_idr, order_payload)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
-             ON CONFLICT (id) DO UPDATE SET
-               status = EXCLUDED.status,
-               order_payload = EXCLUDED.order_payload,
-               updated_at = NOW()`,
-            [
-              normalizedOrder.id,
-              account?.id || null,
-              normalizedOrder.customerName || 'Guest Customer',
-              normalizedOrder.customerEmail || null,
-              normalizedOrder.customerPhone || null,
-              normalizedOrder.deliveryMethod || 'delivery',
-              normalizedOrder.status || 'placed',
-              normalizedOrder.paymentMethod || 'qris',
-              normalizedOrder.paymentStatus || 'paid',
-              Number(normalizedOrder.total || 0),
-              JSON.stringify(normalizedOrder),
-            ]
-          );
-        });
-      } catch (err) {
-        console.warn('[CloudSQL Customer Order] Persist notice:', err instanceof Error ? err.message : err);
-      }
-    }
-
-    scheduleStateSave();
-    return res.json({ success: true, order: normalizedOrder });
-  });
-
-  app.patch('/api/customer/orders/:orderId/status', async (req: Request, res: Response) => {
-    const account = getAuthenticatedCustomerFromRequest(req);
-    const staffUser = resolveSystemUserForRequest(req);
-    if (!account && !staffUser) {
-      return res.status(401).json({ success: false, error: 'Authentication required to update order status.' });
-    }
-    const { orderId } = req.params;
-    const { status, timeline } = req.body || {};
-    const target = customerOrders.find((o) => o.id === orderId);
-    if (!target) {
-      return res.status(404).json({ success: false, error: 'Order not found.' });
-    }
-    if (account && !staffUser) {
-      const ownsOrder =
-        (target.userId && target.userId === account.id) ||
-        (target.customerEmail && target.customerEmail.toLowerCase() === account.email.toLowerCase());
-      if (!ownsOrder) {
-        return res.status(403).json({ success: false, error: 'Forbidden: You can only update your own orders.' });
-      }
-    }
-    if (typeof status === 'string' && status.trim()) {
-      target.status = status as OrderStatus;
-    }
-    if (Array.isArray(timeline)) {
-      target.timeline = timeline;
-    }
-
-    if (getDbMode() === 'cloud_sql') {
-      try {
-        await withTransaction(async (client) => {
-          await client.query(
-            `UPDATE customer_orders SET status = $2, order_payload = $3::jsonb, updated_at = NOW() WHERE id = $1`,
-            [orderId, target.status, JSON.stringify(target)]
-          );
-        });
-      } catch (err) {
-        console.warn('[CloudSQL Customer Order Status] Persist notice:', err instanceof Error ? err.message : err);
-      }
-    }
-
-    scheduleStateSave();
-    return res.json({ success: true, order: target });
-  });
-
-  app.put('/api/customer/addresses', async (req: Request, res: Response) => {
-    const account = getAuthenticatedCustomerFromRequest(req);
-    if (!account) {
-      return res.status(401).json({ success: false, error: 'Customer authentication required.' });
-    }
-    const { savedAddresses } = req.body || {};
-    if (!Array.isArray(savedAddresses)) {
-      return res.status(400).json({ success: false, error: 'savedAddresses array is required.' });
-    }
-    const stored = customerAccountsStore.find((c) => c.id === account.id);
-    if (stored) {
-      stored.savedAddresses = savedAddresses as SavedAddress[];
-    }
-    if (getDbMode() === 'cloud_sql') {
-      try {
-        const pool = getPgPool();
-        if (pool) {
-          await pool.query(
-            `UPDATE customer_accounts SET saved_addresses = $2::jsonb, updated_at = NOW() WHERE id = $1`,
-            [account.id, JSON.stringify(savedAddresses)]
-          );
-        }
-      } catch (err) {
-        console.warn('[CloudSQL Customer Addresses] Persist notice:', err instanceof Error ? err.message : err);
-      }
-    }
-    return res.json({ success: true, savedAddresses });
-  });
-
   app.get('/api/admin/rbac/current-session', (req: Request, res: Response) => {
     syncAssignmentsOntoProfiles();
     const verifiedUser = resolveSystemUserForRequest(req);
@@ -19517,21 +18294,9 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     const nextSession = buildSessionFromSystemUser(targetSysUser);
     currentActiveStaffSession = nextSession;
 
-    // Issue a fresh stateless HS256 JWT bound to the switched target user
+    // Issue a fresh server-verified session token bound to the switched target user
     const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
-    const nextToken = signStatelessJwt(
-      {
-        typ: 'staff_erp',
-        sub: targetSysUser.id,
-        email: targetSysUser.email,
-        username: targetSysUser.username,
-        role: nextSession.userRole,
-        roleCode: targetSysUser.roleCode,
-        branchId: targetSysUser.branchId,
-        name: targetSysUser.fullName,
-      },
-      ttlMinutes * 60
-    );
+    const nextToken = `erp-sys-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${targetSysUser.id}`;
     activeAuthTokens.set(nextToken, {
       userId: targetSysUser.id,
       roleCode: targetSysUser.roleCode,
@@ -22886,19 +21651,6 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   // --- 2. SYSTEM SETTINGS (SUPER ADMIN ONLY) & COA MAPPING ---
-  const hydrateRbac15MatrixWithLiveCounts = (raw?: any[]) => {
-    return mergeRbac15RoleMatrix(raw).map((row) => {
-      const sampleUser = systemUsers.find((u) => u.roleCode === row.roleCode);
-      const liveCount = sampleUser
-        ? countActiveModulePermissions(sampleUser.modulePermissions)
-        : row.activeModulesCount;
-      return {
-        ...row,
-        activeModulesCount: liveCount,
-      };
-    });
-  };
-
   app.get('/api/admin/system-settings', (req: Request, res: Response) => {
     const erp = getErpSettings();
     const isSuperAdmin = isCallerSuperAdminForUserMgmt(req);
@@ -22908,7 +21660,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       coldStorageMode: erp.coldStorageMode === 'iot_sensor' ? 'iot_sensor' : 'manual_log',
       businessRules: mergeBusinessRules(erp.businessRules),
       rbacMatrix: mergeRbacSixRoleMatrix(erp.rbacSixRoleMatrix),
-      rbac15RoleMatrix: hydrateRbac15MatrixWithLiveCounts(erp.rbac15RoleMatrix),
+      allowWarehouseStockOpname: Boolean(erp.allowWarehouseStockOpname),
       coaMapping: isSuperAdmin
         ? {
             ...coaMappingConfig,
@@ -22962,26 +21714,10 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     const nextRbacMatrix = body.rbacMatrix
       ? mergeRbacSixRoleMatrix(body.rbacMatrix)
       : mergeRbacSixRoleMatrix(currentErp.rbacSixRoleMatrix);
-    const nextRbac15Matrix = Array.isArray(body.rbac15RoleMatrix)
-      ? mergeRbac15RoleMatrix(body.rbac15RoleMatrix)
-      : mergeRbac15RoleMatrix(currentErp.rbac15RoleMatrix);
-
-    // Synchronize 15-Role RBAC Matrix edits directly into live systemUsers accounts
-    if (Array.isArray(body.rbac15RoleMatrix) && body.rbac15RoleMatrix.length > 0) {
-      systemUsers = systemUsers.map((user) => {
-        if (isOwnerRoleCode(user.roleCode)) return user;
-        const row = nextRbac15Matrix.find((r) => r.roleCode === user.roleCode);
-        if (!row) return user;
-        const syncedPerms = applyRbac15RowToModulePermissions(user.modulePermissions, row);
-        return {
-          ...user,
-          modulePermissions: syncedPerms,
-          hideFinancialCost: row.hideFinancialCost,
-          viewCost: !row.hideFinancialCost,
-          updatedAt: new Date().toISOString(),
-        };
-      });
-    }
+    const nextAllowWarehouseStockOpname =
+      typeof body.allowWarehouseStockOpname === 'boolean'
+        ? body.allowWarehouseStockOpname
+        : Boolean(currentErp.allowWarehouseStockOpname);
 
     const nowIso = new Date().toISOString();
     const operatorName = getEffectiveOperatorName(req);
@@ -23030,7 +21766,6 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     }
 
     // Persist on enterpriseSettings.erpSettings
-    const hydratedRbac15 = hydrateRbac15MatrixWithLiveCounts(nextRbac15Matrix);
     const updatedErp: ErpConfigurationSettings = {
       ...currentErp,
       language: nextLanguage,
@@ -23038,7 +21773,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       coldStorageMode: nextColdStorageMode,
       businessRules: nextBusinessRules,
       rbacSixRoleMatrix: nextRbacMatrix,
-      rbac15RoleMatrix: hydratedRbac15,
+      allowWarehouseStockOpname: nextAllowWarehouseStockOpname,
       updatedAt: nowIso,
       updatedBy: operatorName,
     };
@@ -23053,7 +21788,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       module: 'SECURITY',
       action: 'SYSTEM_SETTINGS_UPDATED',
       referenceId: 'SYSTEM_SETTINGS',
-      summary: `Pengaturan Sistem diperbarui oleh ${operatorName} (Bahasa=${nextLanguage.toUpperCase()}, IoT Cold-Chain=${nextActiveModules.iotColdChain ? 'ON' : 'OFF'}, Stok Negatif=${nextBusinessRules.allow_negative_stock ? 'ON' : 'OFF'}, Blind Close=${nextBusinessRules.pos_blind_close ? 'ON' : 'OFF'}).`,
+      summary: `Pengaturan Sistem diperbarui oleh ${operatorName} (Bahasa=${nextLanguage.toUpperCase()}, IoT Cold-Chain=${nextActiveModules.iotColdChain ? 'ON' : 'OFF'}, Stok Negatif=${nextBusinessRules.allow_negative_stock ? 'ON' : 'OFF'}, Blind Close=${nextBusinessRules.pos_blind_close ? 'ON' : 'OFF'}, Warehouse Opname=${nextAllowWarehouseStockOpname ? 'ON' : 'OFF'}).`,
     });
     scheduleStateSave();
 
@@ -23063,7 +21798,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       coldStorageMode: nextColdStorageMode,
       businessRules: nextBusinessRules,
       rbacMatrix: nextRbacMatrix,
-      rbac15RoleMatrix: hydratedRbac15,
+      allowWarehouseStockOpname: nextAllowWarehouseStockOpname,
       coaMapping: coaMappingConfig,
       weightTolerances: weightToleranceConfigs,
       updatedAt: nowIso,
@@ -25679,6 +24414,13 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   app.post('/api/admin/inventory/bulk-import', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Penyesuaian & Import Stok Massal hanya untuk Owner atau Kepala Cabang.',
+      });
+    }
     const rawRows = Array.isArray((req.body as any)?.rows) ? ((req.body as any).rows as BulkInventoryImportRow[]) : [];
     const actorName = getEffectiveOperatorName(req);
     const rowCap =
@@ -25754,6 +24496,15 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     }
 
     let imported = 0;
+    const bulkTimestamp = new Date().toISOString();
+    const bulkRefId = `BLK-${Date.now().toString().slice(-6)}`;
+    const scope = resolveRequestBranchScope(req);
+    const bulkStoreId =
+      scope.isBranchScoped && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED'
+        ? scope.storeId
+        : typeof (req.body as any)?.storeId === 'string' && (req.body as any).storeId !== 'CONSOLIDATED'
+        ? String((req.body as any).storeId)
+        : 'store-jkt-senopati';
     normalizedRows.forEach((r) => {
       const existing = inventoryList.find((i) => i.sku.toLowerCase() === r.sku.toLowerCase());
       if (existing) {
@@ -25761,17 +24512,51 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
         if (r.cost !== undefined) {
           existing.unitCost = r.cost;
         }
+        const tier = storeInventoryTiers.find(
+          (t) => t.sku.toLowerCase() === r.sku.toLowerCase() && t.storeId === bulkStoreId
+        );
+        if (tier && r.qtyToAdd > 0) {
+          tier.physicalStock = Math.max(0, tier.physicalStock + r.qtyToAdd);
+          tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
+          if (r.cost !== undefined) tier.unitCost = r.cost;
+          tier.totalValuation = existing.isConsignment ? 0 : Math.round(tier.physicalStock * (tier.unitCost || existing.unitCost || 0));
+          tier.updatedAt = bulkTimestamp;
+        }
+        if (r.qtyToAdd > 0) {
+          appendStockLedgerEntry({
+            storeId: bulkStoreId,
+            storeName: tier?.storeName || resolveBranchNameById(bulkStoreId),
+            sku: existing.sku,
+            productName: existing.productName || existing.name || existing.sku,
+            movementType: 'OPENING_BALANCE',
+            quantityDisplayDelta: r.qtyToAdd,
+            displayUnit: existing.unit || 'pcs',
+            unitCostIDR: r.cost ?? existing.unitCost ?? 0,
+            referenceType: 'BULK_IMPORT',
+            referenceId: bulkRefId,
+            actorName,
+            actorRole: getEffectiveRequestRole(req),
+            notes: `Bulk stock import (${bulkRefId})`,
+            timestamp: bulkTimestamp,
+          });
+        }
         imported++;
       }
     });
     res.json({ success: true, importedCount: imported, tiersUpdatedCount: imported, message: `${imported} items imported.` });
   });
 
-  app.get('/api/admin/inventory/stock-opname', (_req: Request, res: Response) => {
+  app.get('/api/admin/inventory/stock-opname', (req: Request, res: Response) => {
+    const hideCost = shouldHideFinancialCostForRequest(req) || isWarehouseStaffRoleForRequest(req);
     const sanitizedSessions = stockOpnameSessions.map((s) => ({
       ...s,
-      glEntryIds: Array.isArray(s.glEntryIds) ? s.glEntryIds : ['GLE-2026-0099'],
-      items: Array.isArray(s.items) ? s.items : [],
+      netFinancialVarianceIDR: hideCost ? 0 : s.netFinancialVarianceIDR,
+      glEntryIds: hideCost ? [] : Array.isArray(s.glEntryIds) ? s.glEntryIds : ['GLE-2026-0099'],
+      items: Array.isArray(s.items)
+        ? s.items.map((it) =>
+            hideCost ? { ...it, unitCost: 0, financialVarianceIDR: 0 } : it
+          )
+        : [],
     }));
     res.json(sanitizedSessions);
   });
@@ -25779,8 +24564,14 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   app.post('/api/admin/inventory/stock-opname/reconcile', (req: Request, res: Response) => {
     const rawSession = req.body as Partial<StockOpnameSession>;
     const timestamp = new Date().toISOString();
-    const storeId = rawSession.storeId || 'store-jkt-senopati';
-    const storeName = rawSession.storeName || 'GroceMart Senopati Flagship';
+    const isWarehouseStaffSubmit = isWarehouseStaffRoleForRequest(req);
+    const reqScope = resolveRequestBranchScope(req);
+    const storeId =
+      isWarehouseStaffSubmit && reqScope.isBranchScoped && reqScope.storeId !== 'ALL'
+        ? reqScope.storeId
+        : rawSession.storeId || 'store-jkt-senopati';
+    const matchedOutlet = resolveOutletFromCodeOrId(storeId);
+    const storeName = matchedOutlet?.storeName || rawSession.storeName || 'GroceMart Senopati Flagship';
     const items = Array.isArray(rawSession.items) ? rawSession.items : [];
 
     let totalSystemUnits = 0;
@@ -25788,7 +24579,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     let totalVarianceUnits = 0;
     let netFinancialVarianceIDR = 0;
 
-    items.forEach((line) => {
+    const sanitizedItems = items.map((line) => {
       const tier = storeInventoryTiers.find((t) => t.sku === line.sku && t.storeId === storeId);
       const sysQty = Number(line.systemStock ?? tier?.physicalStock ?? 0);
       const counted = Math.max(0, Number(line.countedStock ?? sysQty));
@@ -25801,21 +24592,71 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       totalVarianceUnits += variance;
       netFinancialVarianceIDR += financialVar;
 
-      if (tier && variance !== 0) {
-        tier.physicalStock = counted;
-        tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
-        tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-        tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
-        tier.updatedAt = timestamp;
+      if (!isWarehouseStaffSubmit) {
+        if (tier && variance !== 0) {
+          tier.physicalStock = counted;
+          tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
+          tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
+          tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
+          tier.updatedAt = timestamp;
+        }
+        const inv = inventoryList.find((i) => i.sku === line.sku);
+        if (inv && variance !== 0) {
+          inv.currentStock = Math.max(0, Number(((inv.currentStock || 0) + variance).toFixed(2)));
+        }
+        if (variance !== 0) {
+          syncBatchesForStockVariance(line.sku, storeId, variance, unitCost);
+        }
       }
-      const inv = inventoryList.find((i) => i.sku === line.sku);
-      if (inv && variance !== 0) {
-        inv.currentStock = Math.max(0, Number(((inv.currentStock || 0) + variance).toFixed(2)));
-      }
-      if (variance !== 0) {
-        syncBatchesForStockVariance(line.sku, storeId, variance, unitCost);
-      }
+      return {
+        ...line,
+        systemStock: sysQty,
+        countedStock: counted,
+        varianceQty: variance,
+        unitCost: isWarehouseStaffSubmit ? 0 : unitCost,
+        financialVarianceIDR: isWarehouseStaffSubmit ? 0 : financialVar,
+      };
     });
+
+    if (isWarehouseStaffSubmit) {
+      const pendingSessionId =
+        rawSession.id || `OPN-2026-${(stockOpnameSessions.length + 1).toString().padStart(3, '0')}`;
+      const pendingSession: StockOpnameSession = {
+        id: pendingSessionId,
+        date: rawSession.date || timestamp,
+        storeId,
+        storeName,
+        warehouseZoneId: rawSession.warehouseZoneId || 'WH-JKT-SEN-COLD',
+        auditorId: rawSession.auditorId || 'AUD-001',
+        auditorName: rawSession.auditorName || getEffectiveOperatorName(req),
+        status: 'PENDING_APPROVAL',
+        items: sanitizedItems,
+        totalSystemUnits: Number(totalSystemUnits.toFixed(2)),
+        totalCountedUnits: Number(totalCountedUnits.toFixed(2)),
+        totalVarianceUnits: Number(totalVarianceUnits.toFixed(2)),
+        netFinancialVarianceIDR: 0,
+        glEntryIds: [],
+        notes: rawSession.notes || 'Pending manager review — submitted by warehouse staff',
+        completedAt: timestamp,
+      };
+      stockOpnameSessions.unshift(pendingSession);
+      appendAuditTrailLog({
+        req,
+        actorName: pendingSession.auditorName,
+        branchScope: storeId,
+        module: 'INVENTORY',
+        action: 'STOCKTAKE_PENDING_APPROVAL',
+        referenceId: pendingSessionId,
+        summary: `Submitted Stock Opname ${pendingSessionId} for Manager Approval (${items.length} SKU(s), zero stock/GL mutation yet).`,
+      });
+      return res.json({
+        success: true,
+        pendingApproval: true,
+        session: pendingSession,
+        journalEntryIds: [],
+        message: `Stock Opname ${pendingSessionId} diajukan (PENDING_APPROVAL). Stok & jurnal GL tidak diubah sebelum disetujui Owner / Kepala Cabang.`,
+      });
+    }
 
     const glEntryIds: string[] = [];
     const sessionId = rawSession.id || `OPN-2026-${(stockOpnameSessions.length + 1).toString().padStart(3, '0')}`;
@@ -26561,30 +25402,14 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   // --- 9. APPROVAL WORKFLOW & MATRIX APIS ---
-  const normalizeApprovalRule = (rule: ApprovalTierRule): ApprovalTierRule => {
-    let nextRole = normalizeApprovalRoleCode(rule.requiredRole);
-    // Ensure Tier 2 PO never defaults to Store Manager when migrated from legacy seed
-    if (rule.id === 'RULE-PO-02' && String(rule.requiredRole).toLowerCase() === 'store_manager') {
-      nextRole = 'FINANCE_MANAGER';
-    }
-    return {
-      ...rule,
-      requiredRole: nextRole as any,
-    };
-  };
-
   app.get('/api/admin/approvals/rules', (_req: Request, res: Response) => {
-    approvalRulesList = approvalRulesList.map(normalizeApprovalRule);
     res.json(approvalRulesList);
   });
 
   app.put('/api/admin/approvals/rules', (req: Request, res: Response) => {
     const { rules } = req.body as { rules: ApprovalTierRule[] };
     if (Array.isArray(rules)) {
-      approvalRulesList = rules.map((r) => ({
-        ...r,
-        requiredRole: normalizeApprovalRoleCode(r.requiredRole) as any,
-      }));
+      approvalRulesList = rules;
     }
     securityAuditTrail.unshift({
       id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
@@ -31257,36 +30082,69 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   // --- MODULE 2: BLIND STOCK OPNAME & SHRINKAGE VARIANCE ---
+  const sanitizeBlindSheetForWarehouse = (s: BlindOpnameSheet, hideCost: boolean) => ({
+    ...s,
+    ...(hideCost
+      ? {
+          totalSurplusValueIDR: 0,
+          totalShortageValueIDR: 0,
+          netVarianceValueIDR: 0,
+        }
+      : {}),
+    items: s.items.map((line) =>
+      s.status === 'COUNTING'
+        ? {
+            sku: line.sku,
+            productName: line.productName,
+            category: line.category,
+            unit: line.unit,
+            warehouseZoneId: line.warehouseZoneId,
+            binLocation: line.binLocation,
+            expectedLotNumber: line.expectedLotNumber,
+            countedLotNumber: line.countedLotNumber,
+            countedQty: line.countedQty,
+            notes: line.notes,
+          }
+        : hideCost
+        ? {
+            ...line,
+            unitCostIDR: undefined,
+            varianceValueIDR: undefined,
+          }
+        : line
+    ),
+  });
+
   app.get('/api/admin/compliance/blind-opname', (req: Request, res: Response) => {
+    const isWhStaff = isWarehouseStaffRoleForRequest(req);
+    if (isWhStaff && !Boolean(getErpSettings().allowWarehouseStockOpname)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OPNAME_DISABLED_FOR_WAREHOUSE',
+        error: 'Akses Stock Opname dinonaktifkan untuk Admin Gudang oleh Super Admin.',
+      });
+    }
     const { storeId } = req.query as { storeId?: string };
+    const scope = resolveRequestBranchScope(req);
     let sheets = [...blindOpnameSheetsList];
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
+    if (scope.isBranchScoped && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED') {
+      sheets = sheets.filter((s) => s.storeId === scope.storeId);
+    } else if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
       sheets = sheets.filter((s) => s.storeId === storeId);
     }
-    // Strict anti-fraud payload projection: NEVER return systemQty/varianceQty while COUNTING
-    const sanitized = sheets.map((s) => ({
-      ...s,
-      items: s.items.map((line) =>
-        s.status === 'COUNTING'
-          ? {
-              sku: line.sku,
-              productName: line.productName,
-              category: line.category,
-              unit: line.unit,
-              warehouseZoneId: line.warehouseZoneId,
-              binLocation: line.binLocation,
-              expectedLotNumber: line.expectedLotNumber,
-              countedLotNumber: line.countedLotNumber,
-              countedQty: line.countedQty,
-              notes: line.notes,
-            }
-          : line
-      ),
-    }));
-    res.json(sanitized);
+    const hideCost = isWhStaff || shouldHideFinancialCostForRequest(req);
+    res.json(sheets.map((s) => sanitizeBlindSheetForWarehouse(s, hideCost)));
   });
 
   app.post('/api/admin/compliance/blind-opname/generate', (req: Request, res: Response) => {
+    const isWhStaff = isWarehouseStaffRoleForRequest(req);
+    if (isWhStaff && !Boolean(getErpSettings().allowWarehouseStockOpname)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OPNAME_DISABLED_FOR_WAREHOUSE',
+        error: 'Akses Stock Opname dinonaktifkan untuk Admin Gudang oleh Super Admin.',
+      });
+    }
     const {
       warehouseHub = 'CDC',
       storeId = 'store-jkt-senopati',
@@ -31297,13 +30155,19 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       zoneFilter?: string;
     };
 
+    const scope = resolveRequestBranchScope(req);
     const hubDefaultStore =
       warehouseHub === 'CDC'
         ? 'store-jkt-senopati'
         : warehouseHub === 'DARK_STORE'
         ? 'store-jkt-pik'
         : storeId || 'store-bdg-dago';
-    const targetStoreId = storeId && storeId !== 'CONSOLIDATED' ? storeId : hubDefaultStore;
+    const targetStoreId =
+      scope.isBranchScoped && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED'
+        ? scope.storeId
+        : storeId && storeId !== 'CONSOLIDATED' && storeId !== 'ALL'
+        ? storeId
+        : hubDefaultStore;
     const storeInfo = storeSchedules.find((s) => s.storeId === targetStoreId);
     const storeName = storeInfo?.storeName || 'GroceMart Senopati Flagship';
 
@@ -31372,6 +30236,14 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   app.post('/api/admin/compliance/blind-opname/:id/submit', (req: Request, res: Response) => {
+    const isWhStaff = isWarehouseStaffRoleForRequest(req);
+    if (isWhStaff && !Boolean(getErpSettings().allowWarehouseStockOpname)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OPNAME_DISABLED_FOR_WAREHOUSE',
+        error: 'Akses Stock Opname dinonaktifkan untuk Admin Gudang oleh Super Admin.',
+      });
+    }
     const { id } = req.params;
     const { counts = [], submittedBy } = req.body as {
       counts: Array<{ sku: string; countedQty: number; countedLotNumber?: string; notes?: string }>;
@@ -31380,6 +30252,10 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
 
     const sheet = blindOpnameSheetsList.find((s) => s.id === id);
     if (!sheet) return res.status(404).json({ error: `Blind count sheet ${id} not found` });
+    const branchViolation = checkBranchIsolationViolation(req, sheet.storeId);
+    if (branchViolation) {
+      return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
+    }
 
     const timestamp = new Date().toISOString();
     let totalSurplus = 0;
@@ -31451,15 +30327,25 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       targetTab: 'approvals',
     });
 
+    const hideCost = isWhStaff || shouldHideFinancialCostForRequest(req);
     res.json({
       success: true,
-      sheet,
+      sheet: sanitizeBlindSheetForWarehouse(sheet, hideCost),
       approvalRequestId: approvalId,
-      message: `Blind Count ${sheet.sheetNumber} submitted. Variance revealed and routed to Supervisor Approval Matrix (${approvalId}).`,
+      message: hideCost
+        ? `Blind Count ${sheet.sheetNumber} submitted and routed to Supervisor Approval (${approvalId}).`
+        : `Blind Count ${sheet.sheetNumber} submitted. Variance revealed and routed to Supervisor Approval Matrix (${approvalId}).`,
     });
   });
 
   app.post('/api/admin/compliance/blind-opname/:id/approve', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Segregation of Duties: Admin Gudang tidak dapat menyetujui hasil Stock Opname sendiri.',
+      });
+    }
     const { id } = req.params;
     const { action = 'APPROVED', approverNotes } = req.body as {
       action?: 'APPROVED' | 'REJECTED';
@@ -34000,6 +32886,17 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       batchId?: string;
     };
 
+    if (rotationStrategy !== undefined) {
+      const reqUser = resolveSystemUserForRequest(req);
+      if (!reqUser || !isOwnerRoleCode(reqUser.roleCode)) {
+        return res.status(403).json({
+          success: false,
+          code: 'RBAC_FORBIDDEN',
+          error: 'Akses Ditolak: Perubahan strategi rotasi FEFO / FIFO hanya diizinkan untuk Owner / Super Admin.',
+        });
+      }
+    }
+
     const cleanSku = String(sku || '').trim();
     const cleanCode = String(rackBinCode || '').trim().toUpperCase();
     if (!cleanSku || !cleanCode) {
@@ -34698,6 +33595,13 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   app.post('/api/admin/inventory/import-drafts', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Penyesuaian & Import Stok hanya untuk Owner atau Kepala Cabang.',
+      });
+    }
     const { storeId, sourceFilename, rows = [] } = (req.body || {}) as {
       storeId?: string;
       sourceFilename?: string;
@@ -34791,6 +33695,13 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   app.put('/api/admin/inventory/import-drafts/:id', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Pengubahan Draft Import Stok hanya untuk Owner atau Kepala Cabang.',
+      });
+    }
     const draft = inventoryImportDrafts.find((d) => d.id === req.params.id);
     if (!draft) {
       return res.status(404).json({ error: `Import draft '${req.params.id}' not found.` });
@@ -34835,9 +33746,27 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   app.delete('/api/admin/inventory/import-drafts/:id', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Penghapusan Draft Import Stok hanya untuk Owner atau Kepala Cabang.',
+      });
+    }
     const draft = inventoryImportDrafts.find((d) => d.id === req.params.id);
     if (!draft) {
       return res.status(404).json({ error: `Import draft '${req.params.id}' not found.` });
+    }
+    const scope = resolveRequestBranchScope(req);
+    if (
+      scope.isBranchScoped &&
+      scope.storeId !== 'ALL' &&
+      scope.storeId !== 'CONSOLIDATED' &&
+      draft.storeId !== scope.storeId
+    ) {
+      return res.status(403).json({
+        error: `Branch-scoped operator locked to '${scope.storeId}' cannot discard draft for '${draft.storeId}'.`,
+      });
     }
     if (draft.status === 'APPLIED') {
       return res.status(400).json({ error: `Applied draft '${draft.id}' cannot be discarded.` });
@@ -34854,6 +33783,13 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   app.post('/api/admin/inventory/import-drafts/:id/apply', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Penerapan Import Stok hanya untuk Owner atau Kepala Cabang.',
+      });
+    }
     const draft = inventoryImportDrafts.find((d) => d.id === req.params.id);
     if (!draft) {
       return res.status(404).json({ error: `Import draft '${req.params.id}' not found.` });
@@ -35126,6 +34062,25 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       };
       inventoryBatches.push(newBatch);
       createdBatchesCount += 1;
+
+      appendStockLedgerEntry({
+        storeId: outlet.storeId,
+        storeName: outlet.storeName,
+        sku: row.sku,
+        productName: row.productName,
+        batchId: newBatch.batchId,
+        lotNumber: row.lotNumber,
+        movementType: 'OPENING_BALANCE',
+        quantityDisplayDelta: row.physicalStock,
+        displayUnit: row.unit || 'pcs',
+        unitCostIDR: row.unitCost,
+        referenceType: 'INVENTORY_IMPORT_DRAFT',
+        referenceId: draft.id,
+        actorName,
+        actorRole: getEffectiveRequestRole(req),
+        notes: `Applied from Draft ${draft.id} into ${row.rackLocation}`,
+        timestamp,
+      });
 
       const rowVal = Math.round(row.physicalStock * row.unitCost);
       totalImportedQty += row.physicalStock;
@@ -39700,22 +38655,42 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       list = list.filter((r) => r.direction === direction);
     }
 
+    const isWhStaff = isWarehouseStaffRoleForRequest(req);
+    const hideDeposits = isWhStaff || shouldHideFinancialCostForRequest(req);
     const totalIssuedUnits = list.reduce((s, r) => s + r.qtyIssued, 0);
     const totalReturnedUnits = list.reduce((s, r) => s + r.qtyReturned, 0);
     const totalOutstandingUnits = list.reduce((s, r) => s + r.qtyOutstanding, 0);
-    const customerDepositLiabilityIDR = list
-      .filter((r) => r.direction === 'OUT_TO_CUSTOMER')
-      .reduce((s, r) => s + r.depositHeldIDR, 0);
-    const supplierDepositAssetIDR = list
+    const supplierHeldUnits = list
       .filter((r) => r.direction === 'IN_FROM_SUPPLIER')
-      .reduce((s, r) => s + r.depositHeldIDR, 0);
+      .reduce((s, r) => s + r.qtyOutstanding, 0);
+    const customerDepositLiabilityIDR = hideDeposits
+      ? 0
+      : list
+          .filter((r) => r.direction === 'OUT_TO_CUSTOMER')
+          .reduce((s, r) => s + r.depositHeldIDR, 0);
+    const supplierDepositAssetIDR = hideDeposits
+      ? 0
+      : list
+          .filter((r) => r.direction === 'IN_FROM_SUPPLIER')
+          .reduce((s, r) => s + r.depositHeldIDR, 0);
+
+    const projectedRecords = hideDeposits
+      ? list.map((r) => ({
+          ...r,
+          depositPerUnitIDR: 0,
+          totalDepositIDR: 0,
+          depositHeldIDR: 0,
+          glEntryIds: [],
+        }))
+      : list;
 
     res.json({
-      records: list,
+      records: projectedRecords,
       summary: {
         totalIssuedUnits,
         totalReturnedUnits,
         totalOutstandingUnits,
+        supplierHeldUnits,
         customerDepositLiabilityIDR,
         supplierDepositAssetIDR,
       },
@@ -39894,9 +38869,11 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     }
 
     // ISSUE new returnable container record
+    const isWhStaffIssue = isWarehouseStaffRoleForRequest(req);
     const cleanCounterparty = String(counterpartyName || '').trim();
     const issued = Math.floor(Number(qtyIssued) || 0);
-    const unitDeposit = Math.max(0, roundIDR(Number(depositPerUnitIDR) || 0));
+    // Warehouse staff record physical container movements only (zero cash/deposit GL posting)
+    const unitDeposit = isWhStaffIssue ? 0 : Math.max(0, roundIDR(Number(depositPerUnitIDR) || 0));
     if (!cleanCounterparty || !Number.isFinite(issued) || issued <= 0) {
       return res.status(400).json({ error: 'counterpartyName and positive qtyIssued are required.' });
     }
@@ -41176,34 +40153,15 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     });
   });
 
-// -------------------------------------------------------------
-// LOCAL / STANDALONE SERVER BOOTSTRAP (Skipped on Vercel Serverless)
-// -------------------------------------------------------------
-async function startLocalServer() {
-  const portArgIdx = process.argv.findIndex((arg) => arg === '--port' || arg === '-p');
-  const portArgEq = process.argv.find((arg) => arg.startsWith('--port='));
-  const cliPort = portArgEq
-    ? parseInt(portArgEq.split('=')[1], 10)
-    : portArgIdx !== -1 && process.argv[portArgIdx + 1]
-    ? parseInt(process.argv[portArgIdx + 1], 10)
-    : NaN;
-  const prodEnvPort =
-    process.env.NODE_ENV === 'production' && process.env.PORT
-      ? parseInt(process.env.PORT, 10)
-      : NaN;
-  const PORT = Number.isFinite(cliPort) ? cliPort : Number.isFinite(prodEnvPort) ? prodEnvPort : 3000;
-
-  const httpServer = http.createServer(app);
-  httpServer.keepAliveTimeout = 65000;
-  httpServer.headersTimeout = 66000;
-
+  // -------------------------------------------------------------
+  // VITE OR STATIC CLIENT MOUNT
+  // -------------------------------------------------------------
   if (process.env.NODE_ENV === 'production') {
     app.use(express.static(path.resolve(__dirname, 'dist')));
     app.get('*', (_req, res) => {
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
   } else {
-    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -41221,16 +40179,12 @@ async function startLocalServer() {
   });
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`[GroceMart Backend] Server running on http://0.0.0.0:${PORT} (dbMode: ${getDbMode()})`);
+    console.log(`[GroceMart Backend] Server running on http://0.0.0.0:${PORT}`);
     console.log(`[GroceMart Backend] QRIS OpenAPI available at http://0.0.0.0:${PORT}/api/qris/openapi.json`);
   });
 }
 
-if (!process.env.VERCEL) {
-  startLocalServer().catch((err) => {
-    console.error('[GroceMart Backend] Failed to start server:', err);
-    process.exit(1);
-  });
-}
-
-export default app;
+startServer().catch((err) => {
+  console.error('[GroceMart Backend] Failed to start server:', err);
+  process.exit(1);
+});

@@ -4985,6 +4985,7 @@ export const apiClient = {
       totalIssuedUnits: number;
       totalReturnedUnits: number;
       totalOutstandingUnits: number;
+      supplierHeldUnits?: number;
       customerDepositLiabilityIDR: number;
       supplierDepositAssetIDR: number;
     };

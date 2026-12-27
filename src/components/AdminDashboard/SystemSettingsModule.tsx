@@ -14,8 +14,6 @@ import {
   Building2,
   Globe,
   X,
-  Search,
-  EyeOff,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient.ts';
 import type {
@@ -24,23 +22,13 @@ import type {
   ChartOfAccount,
   CoaMappingConfig,
   ColdStorageMode,
-  DivisionRoleCode,
-  RbacFifteenRoleMatrixRow,
   RbacSixRoleMatrixRow,
   StaffShiftSession,
   SystemBusinessRules,
   SystemSettingsSnapshot,
   WeightToleranceConfig,
 } from '../../types/index.ts';
-import {
-  DEFAULT_ACTIVE_MODULES_FLAGS,
-  MODULE_PERMISSION_META,
-  RBAC_DEPARTMENT_GROUPS,
-  buildDefaultRbac15RoleMatrix,
-  isOwnerRoleCode,
-  isSuperAdminSession,
-  mergeRbac15RoleMatrix,
-} from '../../utils/rbac.ts';
+import { DEFAULT_ACTIVE_MODULES_FLAGS, isSuperAdminSession } from '../../utils/rbac.ts';
 import { InfoTooltip } from '../InfoTooltip.tsx';
 import { useTranslation } from '../../i18n/I18nContext.tsx';
 import { idDictionary } from '../../i18n/id.ts';
@@ -52,13 +40,12 @@ interface SystemSettingsModuleProps {
   systemSettings: SystemSettingsSnapshot | null;
   chartOfAccounts: ChartOfAccount[];
   focusModulesNonce?: number;
-  onOpenStoreProfile?: () => void;
   onSettingsUpdated: (updated: SystemSettingsSnapshot, meta?: { languageOnly?: boolean }) => void;
   onNotify?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
 type SettingsTabId = 'modules' | 'rbac' | 'coa' | 'business_rules';
-type Rbac15ModuleColumnKey = keyof RbacFifteenRoleMatrixRow['modules'];
+type RbacModuleColumnKey = keyof RbacSixRoleMatrixRow['modules'];
 
 const MODULE_KEYS: ActiveModuleFlagKey[] = [
   'inventoryFefo',
@@ -71,10 +58,9 @@ const MODULE_KEYS: ActiveModuleFlagKey[] = [
   'iotColdChain',
 ];
 
-const RBAC_15_COLUMN_KEYS: Rbac15ModuleColumnKey[] = [
+const RBAC_COLUMN_KEYS: RbacModuleColumnKey[] = [
   'inventoryFefo',
   'wasteShrinkage',
-  'qualityControl',
   'purchasing',
   'posKasir',
   'akuntansiCoa',
@@ -87,12 +73,10 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   systemSettings,
   chartOfAccounts,
   focusModulesNonce = 0,
-  onOpenStoreProfile,
   onSettingsUpdated,
   onNotify,
 }) => {
   const {
-    language,
     systemDefaultLanguage,
     setSystemDefaultLanguage,
     syncSystemDefaultLanguage,
@@ -152,12 +136,9 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   const [rbacMatrix, setRbacMatrix] = useState<RbacSixRoleMatrixRow[]>(
     systemSettings?.rbacMatrix || []
   );
-  const [rbac15Matrix, setRbac15Matrix] = useState<RbacFifteenRoleMatrixRow[]>(
-    systemSettings?.rbac15RoleMatrix && systemSettings.rbac15RoleMatrix.length > 0
-      ? mergeRbac15RoleMatrix(systemSettings.rbac15RoleMatrix)
-      : buildDefaultRbac15RoleMatrix()
+  const [allowWarehouseStockOpname, setAllowWarehouseStockOpname] = useState<boolean>(
+    Boolean(systemSettings?.allowWarehouseStockOpname)
   );
-  const [rbacSearchQuery, setRbacSearchQuery] = useState('');
   const [coaMapping, setCoaMapping] = useState<CoaMappingConfig>(
     systemSettings?.coaMapping || {
       posRevenueAccountCode: '4010',
@@ -199,7 +180,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
       setActiveModules({ ...DEFAULT_ACTIVE_MODULES_FLAGS, ...snap.activeModules });
       setColdStorageMode(snap.coldStorageMode || 'manual_log');
       setRbacMatrix(Array.isArray(snap.rbacMatrix) ? snap.rbacMatrix : []);
-      setRbac15Matrix(mergeRbac15RoleMatrix(snap.rbac15RoleMatrix));
+      setAllowWarehouseStockOpname(Boolean(snap.allowWarehouseStockOpname));
       if (snap.language === 'en' || snap.language === 'id') {
         setSelectedLang(snap.language);
         syncSystemDefaultLanguage(snap.language);
@@ -294,11 +275,11 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
     });
   };
 
-  const handleToggleRbac15Cell = (roleCode: DivisionRoleCode, moduleKey: Rbac15ModuleColumnKey) => {
-    if (isOwnerRoleCode(roleCode)) return;
-    setRbac15Matrix((prev) =>
+  const handleToggleRbacCell = (roleKey: RbacSixRoleMatrixRow['roleKey'], moduleKey: RbacModuleColumnKey) => {
+    if (roleKey === 'owner_super_admin') return;
+    setRbacMatrix((prev) =>
       prev.map((row) =>
-        row.roleCode === roleCode
+        row.roleKey === roleKey
           ? {
               ...row,
               modules: {
@@ -306,33 +287,6 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                 [moduleKey]: !row.modules[moduleKey],
               },
             }
-          : row
-      )
-    );
-  };
-
-  const handleToggleRbac15BranchScope = (roleCode: DivisionRoleCode) => {
-    if (isOwnerRoleCode(roleCode)) return;
-    setRbac15Matrix((prev) =>
-      prev.map((row) => {
-        if (row.roleCode !== roleCode) return row;
-        const nextLocked = !row.branchLocked;
-        return {
-          ...row,
-          branchLocked: nextLocked,
-          canSelectAllOutlets: !nextLocked,
-          canViewExecutiveTicker: !nextLocked,
-        };
-      })
-    );
-  };
-
-  const handleToggleRbac15BlindOpname = (roleCode: DivisionRoleCode) => {
-    if (isOwnerRoleCode(roleCode)) return;
-    setRbac15Matrix((prev) =>
-      prev.map((row) =>
-        row.roleCode === roleCode
-          ? { ...row, blindOpnameOnly: !row.blindOpnameOnly }
           : row
       )
     );
@@ -400,7 +354,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         coldStorageMode,
         businessRules,
         rbacMatrix,
-        rbac15RoleMatrix: rbac15Matrix,
+        allowWarehouseStockOpname,
         coaMapping,
         weightTolerances,
       });
@@ -448,139 +402,125 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
     { id: 'business_rules', label: t.tabBusinessRules, icon: <Scale className="w-4 h-4" /> },
   ];
 
+  const getRoleDisplayLabel = (row: RbacSixRoleMatrixRow): string => {
+    return getRoleLabel(row.roleKey) || row.label;
+  };
+
   return (
-    <div className="space-y-4">
-      {/* Compact Header Card + Integrated Primary Tabs (Cleanly Above the Fold) */}
-      <div className="bg-white dark:bg-[#0C1714] border border-[#DCEBE3] dark:border-emerald-400/15 rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-xs">
-        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            {onOpenStoreProfile && (
-              <div
-                data-testid="settings-top-switcher"
-                className="inline-flex items-center p-0.5 rounded-lg border border-[#DCEBE3] dark:border-emerald-400/20 bg-[#F4F8F6] dark:bg-[#060D0B] text-[11px] font-semibold"
-              >
-                <span className="px-2.5 py-1 rounded-md bg-[#0F4C3A] text-white shadow-2xs">
-                  {dict.enterpriseConfig.tabSystemSettings}
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenStoreProfile}
-                  className="px-2.5 py-1 rounded-md text-[#4B635B] dark:text-emerald-100/70 hover:text-[#0F4C3A] dark:hover:text-emerald-300 transition-colors cursor-pointer"
-                >
-                  {dict.enterpriseConfig.tabStoreEnterprise}
-                </button>
-              </div>
-            )}
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold tracking-tight text-[#111827] dark:text-[#F9FAFB]">
-                {t.title}
-              </h1>
-              <InfoTooltip text={t.tooltip} />
-            </div>
-            <p className="text-[11.5px] text-[#6B7280] dark:text-[#9CA3AF] leading-snug">
-              {t.subtitle}
-            </p>
+    <div className="space-y-6">
+      {/* Header Bar */}
+      <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold text-[#111827] dark:text-[#F9FAFB]">
+              {t.title}
+            </h1>
+            <InfoTooltip text={t.tooltip} />
           </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Bilingual System Default Language Switcher (ID | EN) */}
-            <div className="flex flex-col items-start xl:items-end gap-0.5">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]">
-                <Globe className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap">
-                  {t.languageLabel}
-                </span>
-                <InfoTooltip text={t.languageTooltip} />
-                <div
-                  role="group"
-                  aria-label={t.languageLabel}
-                  className="relative inline-grid grid-cols-2 w-[80px] h-[26px] p-0.5 rounded-lg border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#171A1C] select-none shrink-0"
-                >
-                  <span
-                    aria-hidden="true"
-                    data-testid="lang-switch-pill"
-                    className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-[#0F4C3A] shadow-2xs transition-transform duration-200 ease-out ${
-                      selectedLang === 'en' ? 'translate-x-full' : 'translate-x-0'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    data-testid="lang-switch-id"
-                    aria-pressed={selectedLang === 'id'}
-                    onClick={() => handleLanguageSwitch('id')}
-                    className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 active:scale-95 cursor-pointer ${
-                      selectedLang === 'id'
-                        ? 'text-white'
-                        : 'text-[#374151] dark:text-[#D1D5DB] hover:text-[#0F4C3A] dark:hover:text-emerald-300'
-                    }`}
-                  >
-                    ID
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="lang-switch-en"
-                    aria-pressed={selectedLang === 'en'}
-                    onClick={() => handleLanguageSwitch('en')}
-                    className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 active:scale-95 cursor-pointer ${
-                      selectedLang === 'en'
-                        ? 'text-white'
-                        : 'text-[#374151] dark:text-[#D1D5DB] hover:text-[#0F4C3A] dark:hover:text-emerald-300'
-                    }`}
-                  >
-                    EN
-                  </button>
-                </div>
-              </div>
-              <span
-                data-testid="settings-lang-default-hint"
-                className="text-[10px] text-[#6B7280] dark:text-[#9CA3AF] leading-tight"
-              >
-                {t.languageDefaultHint}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleResetLocal}
-              disabled={isSaving || isLoading}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#1F2427] text-xs font-semibold text-[#374151] dark:text-[#E5E7EB] hover:bg-[#F9FAFB] dark:hover:bg-[#2A2F33] transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              <span>{t.resetButton}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveAll}
-              disabled={isSaving || isLoading}
-              className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
-            >
-              <Save className="w-3.5 h-3.5 shrink-0" />
-              <span>{isSaving ? dict.common.saving : t.saveButton}</span>
-            </button>
-          </div>
+          <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-1">
+            {t.subtitle}
+          </p>
         </div>
 
-        {/* 4 Primary Sub-Tabs — Tightly Integrated Above the Fold */}
-        <div className="flex flex-wrap gap-1.5 pt-2.5 border-t border-[#E5E7EB] dark:border-emerald-400/15">
-          {tabs.map((tab) => {
-            const isActive = activeSubTab === tab.id;
-            return (
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Bilingual System Default Language Switcher (ID | EN) with Smooth Sliding Active Pill */}
+          <div className="flex flex-col items-start lg:items-end gap-1">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]">
+              <Globe className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+              <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap min-w-[96px]">
+                {t.languageLabel}
+              </span>
+              <InfoTooltip text={t.languageTooltip} />
+              <div
+                role="group"
+                aria-label={t.languageLabel}
+                className="relative inline-grid grid-cols-2 w-[88px] h-[28px] p-0.5 rounded-lg border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#171A1C] select-none shrink-0"
+              >
+              {/* Smooth Sliding Active Pill Indicator */}
+              <span
+                aria-hidden="true"
+                data-testid="lang-switch-pill"
+                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-[#0F4C3A] shadow-2xs transition-transform duration-200 ease-out ${
+                  selectedLang === 'en' ? 'translate-x-full' : 'translate-x-0'
+                }`}
+              />
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setActiveSubTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-[#0F4C3A] text-white shadow-xs'
-                    : 'bg-[#F8FAF9] dark:bg-[#121D1A] text-[#374151] dark:text-[#D1D5DB] border border-[#E5E7EB] dark:border-emerald-400/15 hover:border-[#0F4C3A]/40'
+                data-testid="lang-switch-id"
+                aria-pressed={selectedLang === 'id'}
+                onClick={() => handleLanguageSwitch('id')}
+                className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 active:scale-95 cursor-pointer ${
+                  selectedLang === 'id'
+                    ? 'text-white'
+                    : 'text-[#374151] dark:text-[#D1D5DB] hover:text-[#0F4C3A] dark:hover:text-emerald-300'
                 }`}
               >
-                {tab.icon}
-                {tab.label}
+                ID
               </button>
-            );
-          })}
+              <button
+                type="button"
+                data-testid="lang-switch-en"
+                aria-pressed={selectedLang === 'en'}
+                onClick={() => handleLanguageSwitch('en')}
+                className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 active:scale-95 cursor-pointer ${
+                  selectedLang === 'en'
+                    ? 'text-white'
+                    : 'text-[#374151] dark:text-[#D1D5DB] hover:text-[#0F4C3A] dark:hover:text-emerald-300'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+            </div>
+            <span
+              data-testid="settings-lang-default-hint"
+              className="text-[10px] text-[#6B7280] dark:text-[#9CA3AF] leading-tight"
+            >
+              {t.languageDefaultHint}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleResetLocal}
+            disabled={isSaving || isLoading}
+            className="inline-flex items-center justify-center gap-1.5 min-w-[84px] px-3.5 py-2 rounded-xl border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#1F2427] text-xs font-semibold text-[#374151] dark:text-[#E5E7EB] hover:bg-[#F9FAFB] dark:hover:bg-[#2A2F33] transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <span>{t.resetButton}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveAll}
+            disabled={isSaving || isLoading}
+            className="inline-flex items-center justify-center gap-1.5 min-w-[152px] px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5 shrink-0" />
+            <span>{isSaving ? dict.common.saving : t.saveButton}</span>
+          </button>
         </div>
+      </div>
+
+      {/* Sub-Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-[#E5E7EB] dark:border-[#2C3135] pb-2">
+        {tabs.map((tab) => {
+          const isActive = activeSubTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSubTab(tab.id)}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                isActive
+                  ? 'bg-[#0F4C3A] text-white shadow-sm'
+                  : 'bg-white dark:bg-[#171A1C] text-[#374151] dark:text-[#D1D5DB] border border-[#E5E7EB] dark:border-[#2C3135] hover:border-[#0F4C3A]/40'
+              }`}
+            >
+              {tab.icon}
+              {tab.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* TAB 1: ACTIVE MODULES */}
@@ -692,186 +632,144 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         </div>
       )}
 
-      {/* TAB 2: 15-ROLE RBAC PERMISSION MATRIX (SYNCHRONIZED WITH 15 STAFF ACCOUNTS) */}
-      {activeSubTab === 'rbac' && (() => {
-        const isId = language === 'id';
-        const q = rbacSearchQuery.trim().toLowerCase();
-        const colLabel = (colKey: Rbac15ModuleColumnKey): string => {
-          if (colKey === 'qualityControl') return isId ? 'QC & Halal' : 'QC & Halal';
-          return t.modules[colKey].short;
-        };
-
-        return (
-          <div
-            data-testid="rbac-15-role-matrix"
-            className="bg-white dark:bg-[#0C1714] border border-[#D8E8E0] dark:border-emerald-400/15 rounded-2xl p-5 space-y-4 shadow-xs"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-bold text-[#0F241D] dark:text-emerald-50">
-                    {isId
-                      ? 'Matriks Akses RBAC — 15 Peran Perusahaan (Live Sync)'
-                      : 'Enterprise RBAC Matrix — All 15 Staff Roles (Live Sync)'}
-                  </h2>
-                  <InfoTooltip text={t.rbacTooltip} />
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-500/10 text-[#0A4D3C] dark:text-emerald-300 border border-emerald-500/20">
-                    15 {isId ? 'Peran' : 'Roles'} · 5 {isId ? 'Divisi' : 'Departments'}
-                  </span>
-                </div>
-                <p className="text-xs text-[#4B635B] dark:text-emerald-100/60 mt-0.5">
-                  {isId
-                    ? 'Disinkronkan langsung dengan 15 akun staf di menu Staf & Shift. Klik Simpan Pengaturan untuk menerapkan perubahan.'
-                    : 'Synchronized live with all 15 staff accounts in Staff & Shifts. Click Save Settings to apply changes.'}
-                </p>
-              </div>
-
-              <div className="relative w-full sm:w-64 shrink-0">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={rbacSearchQuery}
-                  onChange={(e) => setRbacSearchQuery(e.target.value)}
-                  placeholder={isId ? 'Cari peran atau divisi...' : 'Filter roles or department...'}
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-[#F7FAF8] dark:bg-[#060D0B] text-xs text-[#0F241D] dark:text-emerald-50 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/30"
-                />
-              </div>
-            </div>
-
-            <div className="overflow-x-auto rounded-xl border border-[#DCEBE3] dark:border-emerald-400/15">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-[#F2F7F5] dark:bg-[#060D0B] border-b border-[#DCEBE3] dark:border-emerald-400/15 text-[10.5px] font-bold uppercase tracking-wider text-[#4B635B] dark:text-emerald-100/65">
-                    <th className="py-2.5 pl-3.5 pr-3 whitespace-nowrap">{t.rbacColRole}</th>
-                    <th className="py-2.5 px-2.5 whitespace-nowrap">{t.rbacColScope}</th>
-                    {RBAC_15_COLUMN_KEYS.map((colKey) => (
-                      <th key={colKey} className="py-2.5 px-1.5 text-center whitespace-nowrap">
-                        {colLabel(colKey)}
-                      </th>
-                    ))}
-                    <th className="py-2.5 px-2 text-center whitespace-nowrap" title={isId ? 'Mode Blind Opname (Anti-Fraud)' : 'Blind Opname Mode (Anti-Fraud)'}>
-                      {isId ? 'Blind Opname' : 'Blind Opname'}
-                    </th>
-                    <th className="py-2.5 pl-2 pr-3.5 text-right whitespace-nowrap">
-                      {isId ? 'Modul Aktif' : 'Active'}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EAF2EE] dark:divide-emerald-400/10 text-xs">
-                  {RBAC_DEPARTMENT_GROUPS.map((group) => {
-                    const groupRows = rbac15Matrix.filter((row) => {
-                      if (row.department !== group.id) return false;
-                      if (!q) return true;
-                      return (
-                        row.label.toLowerCase().includes(q) ||
-                        row.roleCode.toLowerCase().includes(q) ||
-                        group.labelEn.toLowerCase().includes(q) ||
-                        group.labelId.toLowerCase().includes(q)
-                      );
-                    });
-                    if (groupRows.length === 0) return null;
-
-                    return (
-                      <React.Fragment key={group.id}>
-                        <tr className="bg-[#F7FAF8] dark:bg-[#0A1411]">
-                          <td
-                            colSpan={RBAC_15_COLUMN_KEYS.length + 4}
-                            className="py-1.5 px-3.5 text-[10.5px] font-extrabold uppercase tracking-wider text-[#0A4D3C] dark:text-emerald-400"
-                          >
-                            {isId ? group.labelId : group.labelEn} ({groupRows.length})
-                          </td>
-                        </tr>
-                        {groupRows.map((row) => {
-                          const lockedOwner = isOwnerRoleCode(row.roleCode);
-                          const isMultiBranch = !row.branchLocked;
-                          const displayRoleLabel = row.label || getRoleLabel(row.roleCode as any);
-                          const liveModCount = row.activeModulesCount ?? Object.values(row.modules).filter(Boolean).length;
-
-                          return (
-                            <tr
-                              key={row.roleCode}
-                              data-testid={`rbac-row-${row.roleCode}`}
-                              className="hover:bg-[#F7FAF8]/90 dark:hover:bg-emerald-950/30 transition-colors"
-                            >
-                              <td className="py-2.5 pl-3.5 pr-3 whitespace-nowrap">
-                                <div className="font-semibold text-[#0F241D] dark:text-emerald-50 flex items-center gap-1.5">
-                                  <span>{displayRoleLabel}</span>
-                                  {lockedOwner && (
-                                    <Lock className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                  )}
-                                </div>
-                                <div className="text-[10px] font-mono text-[#4B635B] dark:text-emerald-100/50">
-                                  {row.roleCode}
-                                </div>
-                              </td>
-                              <td className="py-2.5 px-2.5 whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  disabled={lockedOwner}
-                                  onClick={() => handleToggleRbac15BranchScope(row.roleCode)}
-                                  title={
-                                    lockedOwner
-                                      ? (isId ? 'Owner selalu memiliki akses lintas cabang' : 'Owners always have multi-branch access')
-                                      : (isId ? 'Klik untuk mengubah cakupan cabang' : 'Click to toggle branch scope')
-                                  }
-                                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-semibold border transition-colors ${
-                                    isMultiBranch
-                                      ? 'bg-emerald-500/10 border-emerald-500/25 text-[#0A4D3C] dark:text-emerald-300'
-                                      : 'bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                                  } ${lockedOwner ? 'cursor-default opacity-90' : 'cursor-pointer hover:opacity-85'}`}
-                                >
-                                  <Building2 className="w-3 h-3 shrink-0" />
-                                  <span>{isMultiBranch ? dict.common.allBranchesAndTicker : dict.common.lockedSingleBranch}</span>
-                                </button>
-                              </td>
-                              {RBAC_15_COLUMN_KEYS.map((colKey) => {
-                                const checked = row.modules[colKey] === true;
-                                return (
-                                  <td key={colKey} className="py-2.5 px-1.5 text-center">
-                                    <input
-                                      type="checkbox"
-                                      checked={checked}
-                                      disabled={lockedOwner}
-                                      onChange={() => handleToggleRbac15Cell(row.roleCode, colKey)}
-                                      className="h-4 w-4 rounded border-[#C6DCD1] text-[#0A4D3C] focus:ring-[#0A4D3C] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                                      aria-label={`${displayRoleLabel} - ${colLabel(colKey)}`}
-                                    />
-                                  </td>
-                                );
-                              })}
-                              <td className="py-2.5 px-2 text-center">
-                                <button
-                                  type="button"
-                                  disabled={lockedOwner}
-                                  onClick={() => handleToggleRbac15BlindOpname(row.roleCode)}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-colors ${
-                                    row.blindOpnameOnly
-                                      ? 'bg-amber-500/15 border-amber-500/30 text-amber-800 dark:text-amber-300'
-                                      : 'bg-transparent border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500'
-                                  } ${lockedOwner ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer hover:opacity-85'}`}
-                                  title={isId ? 'Kunci opname buta & sembunyikan HPP' : 'Enforce blind opname & hide financial cost'}
-                                >
-                                  <EyeOff className="w-3 h-3 shrink-0" />
-                                  <span>{row.blindOpnameOnly ? 'ON' : 'OFF'}</span>
-                                </button>
-                              </td>
-                              <td className="py-2.5 pl-2 pr-3.5 text-right whitespace-nowrap">
-                                <span className="font-mono text-[11px] font-bold text-[#0A4D3C] dark:text-emerald-400">
-                                  {liveModCount} / {MODULE_PERMISSION_META.length}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
+      {/* TAB 2: ROLES & PERMISSIONS */}
+      {activeSubTab === 'rbac' && (
+        <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-5">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
+                {t.rbacHeading}
+              </h2>
+              <InfoTooltip text={t.rbacTooltip} />
             </div>
           </div>
-        );
-      })()}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[#E5E7EB] dark:border-[#2C3135] text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
+                  <th className="py-3 pr-4">{t.rbacColRole}</th>
+                  <th className="py-3 px-3">{t.rbacColScope}</th>
+                  {RBAC_COLUMN_KEYS.map((colKey) => (
+                    <th key={colKey} className="py-3 px-2 text-center whitespace-nowrap">
+                      {t.modules[colKey].short}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F3F4F6] dark:divide-[#24282C] text-xs">
+                {rbacMatrix.map((row) => {
+                  const isExecutiveRole = row.canSelectAllOutlets && row.canViewExecutiveTicker;
+                  const roleLabel = getRoleDisplayLabel(row);
+                  return (
+                    <tr key={row.roleKey} className="hover:bg-[#FAFAFA] dark:hover:bg-[#1C2023]">
+                      <td className="py-3.5 pr-4 font-semibold text-[#111827] dark:text-[#F9FAFB] whitespace-nowrap">
+                        {roleLabel}
+                      </td>
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
+                            isExecutiveRole
+                              ? 'bg-[#ECFDF5] dark:bg-[#064E3B]/40 text-[#0F4C3A] dark:text-[#6EE7B7]'
+                              : 'bg-[#F3F4F6] dark:bg-[#272B2F] text-[#4B5563] dark:text-[#9CA3AF]'
+                          }`}
+                        >
+                          <Building2 className="w-3 h-3" />
+                          {isExecutiveRole ? dict.common.allBranchesAndTicker : dict.common.lockedSingleBranch}
+                        </span>
+                      </td>
+                      {RBAC_COLUMN_KEYS.map((colKey) => {
+                        const checked = row.modules[colKey] === true;
+                        const lockedOwner = row.roleKey === 'owner_super_admin';
+                        return (
+                          <td key={colKey} className="py-3.5 px-2 text-center">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={lockedOwner}
+                              onChange={() => handleToggleRbacCell(row.roleKey, colKey)}
+                              className="h-4 w-4 rounded border-[#D1D5DB] text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                              aria-label={`${roleLabel} - ${t.modules[colKey].short}`}
+                            />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Dynamic Anti-Fraud Toggle: Warehouse Admin Blind Stock Opname Access */}
+          <div
+            data-testid="setting-warehouse-opname-card"
+            className="pt-4 border-t border-[#E5E7EB] dark:border-[#2C3135] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          >
+            <div className="space-y-1 max-w-2xl">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
+                {t.warehouseOpnameToggleTitle}
+              </p>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
+                  {t.warehouseOpnameToggleLabel}
+                </h3>
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                    allowWarehouseStockOpname
+                      ? 'bg-[#ECFDF5] text-[#0F4C3A] dark:bg-emerald-950/60 dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-800/60'
+                      : 'bg-[#F3F4F6] text-[#4B5563] dark:bg-[#272B2F] dark:text-[#9CA3AF] border border-[#E5E7EB] dark:border-[#374151]'
+                  }`}
+                >
+                  {allowWarehouseStockOpname ? t.warehouseOpnameToggleOn : t.warehouseOpnameToggleOff}
+                </span>
+              </div>
+              <p className="text-xs text-[#4B5563] dark:text-[#9CA3AF] leading-relaxed">
+                {t.warehouseOpnameToggleHelper}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              data-testid="toggle-allow-warehouse-opname"
+              aria-checked={allowWarehouseStockOpname}
+              aria-label={t.warehouseOpnameToggleLabel}
+              onClick={async () => {
+                const nextVal = !allowWarehouseStockOpname;
+                setAllowWarehouseStockOpname(nextVal);
+                try {
+                  const res = await apiClient.updateSystemSettings({
+                    allowWarehouseStockOpname: nextVal,
+                  });
+                  if (res?.settings) {
+                    hydrateFromSnapshot(res.settings);
+                    onSettingsUpdated(res.settings);
+                  }
+                  const msg = nextVal
+                    ? `${t.warehouseOpnameToggleLabel}: ${t.warehouseOpnameToggleOn}`
+                    : `${t.warehouseOpnameToggleLabel}: ${t.warehouseOpnameToggleOff}`;
+                  triggerFloatingToast('success', msg);
+                  onNotify?.(msg, 'success');
+                } catch (err: any) {
+                  setAllowWarehouseStockOpname(!nextVal);
+                  const msg = err?.message || t.saveError;
+                  triggerFloatingToast('error', msg);
+                  onNotify?.(msg, 'error');
+                }
+              }}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] focus:ring-offset-2 ${
+                allowWarehouseStockOpname ? 'bg-[#0F4C3A]' : 'bg-[#D1D5DB] dark:bg-[#374151]'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-200 ${
+                  allowWarehouseStockOpname ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* TAB 3: ACCOUNT MAPPING (COA) */}
       {activeSubTab === 'coa' && (

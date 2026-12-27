@@ -26,7 +26,8 @@ import { usePrint } from '../../context/PrintContext';
 import { formatIDR } from '../../utils/formatters';
 import {
   canSessionViewValuation,
-  isBranchScopedRole,
+  isSessionBranchScoped,
+  getSessionAssignedBranchId,
   normalizeEnterpriseRole,
 } from '../../utils/rbac';
 import { getEnterpriseSkuProfile } from '../../utils/inventorySkuHelper';
@@ -62,13 +63,9 @@ export const RackBlindOpnamePanel: React.FC<RackBlindOpnamePanelProps> = ({
   const canonicalRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
   const isSupervisorRole =
     canonicalRole === 'store_manager' || canonicalRole === 'coo' || canonicalRole === 'super_admin';
-  const branchScoped = isBranchScopedRole(activeStaffSession?.userRole);
-  const lockedBranchId =
-    branchScoped && activeStaffSession?.assignedBranchId && activeStaffSession.assignedBranchId !== 'ALL'
-      ? activeStaffSession.assignedBranchId
-      : branchScoped && activeStaffSession?.storeId && activeStaffSession.storeId !== 'ALL'
-      ? activeStaffSession.storeId
-      : null;
+  const isWarehouseStaff = canonicalRole === 'warehouse' && !canViewValuation;
+  const branchScoped = isSessionBranchScoped(activeStaffSession) || isWarehouseStaff || canonicalRole === 'store_manager';
+  const lockedBranchId = branchScoped ? getSessionAssignedBranchId(activeStaffSession) || 'store-jkt-senopati' : null;
 
   const [outletId, setOutletId] = useState<string>(
     lockedBranchId ||
@@ -438,29 +435,33 @@ export const RackBlindOpnamePanel: React.FC<RackBlindOpnamePanelProps> = ({
             </select>
           </div>
 
-          <div>
-            <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Tolerance (%)</label>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={tolerancePercent}
-              onChange={(e) => setTolerancePercent(Math.max(0, Number(e.target.value)))}
-              className={`${inputClass} w-full font-mono`}
-            />
-          </div>
+          {canViewValuation && !isWarehouseStaff && (
+            <>
+              <div>
+                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Tolerance (%)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={tolerancePercent}
+                  onChange={(e) => setTolerancePercent(Math.max(0, Number(e.target.value)))}
+                  className={`${inputClass} w-full font-mono`}
+                />
+              </div>
 
-          <div>
-            <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Approval Threshold (IDR)</label>
-            <input
-              type="number"
-              min={0}
-              step={50000}
-              value={toleranceValueIDR}
-              onChange={(e) => setToleranceValueIDR(Math.max(0, Number(e.target.value)))}
-              className={`${inputClass} w-full font-mono`}
-            />
-          </div>
+              <div>
+                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Approval Threshold (IDR)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={50000}
+                  value={toleranceValueIDR}
+                  onChange={(e) => setToleranceValueIDR(Math.max(0, Number(e.target.value)))}
+                  className={`${inputClass} w-full font-mono`}
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
 

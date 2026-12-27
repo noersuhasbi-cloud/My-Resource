@@ -2642,7 +2642,7 @@ export interface ErpConfigurationSettings {
   coldStorageMode?: ColdStorageMode;
   businessRules?: SystemBusinessRules;
   rbacSixRoleMatrix?: RbacSixRoleMatrixRow[];
-  rbac15RoleMatrix?: RbacFifteenRoleMatrixRow[];
+  allowWarehouseStockOpname?: boolean; // Default: false (Segregation of Duties for Admin Gudang)
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -2749,42 +2749,13 @@ export interface RbacSixRoleMatrixRow {
   };
 }
 
-export type RbacDepartmentGroup =
-  | 'executive'
-  | 'store_pos'
-  | 'warehouse_quality'
-  | 'procurement'
-  | 'finance_tax';
-
-export interface RbacFifteenRoleMatrixRow {
-  roleCode: DivisionRoleCode;
-  label: string;
-  department: RbacDepartmentGroup;
-  branchLocked: boolean;
-  canViewExecutiveTicker: boolean;
-  canSelectAllOutlets: boolean;
-  blindOpnameOnly: boolean;
-  hideFinancialCost: boolean;
-  modules: {
-    inventoryFefo: boolean;
-    wasteShrinkage: boolean;
-    qualityControl: boolean;
-    purchasing: boolean;
-    posKasir: boolean;
-    akuntansiCoa: boolean;
-    crm: boolean;
-    fleetLogistik: boolean;
-  };
-  activeModulesCount?: number;
-}
-
 export interface SystemSettingsSnapshot {
   language?: 'id' | 'en';
   activeModules: ActiveModulesFlags;
   coldStorageMode: ColdStorageMode;
   businessRules: SystemBusinessRules;
   rbacMatrix: RbacSixRoleMatrixRow[];
-  rbac15RoleMatrix?: RbacFifteenRoleMatrixRow[];
+  allowWarehouseStockOpname?: boolean;
   coaMapping: CoaMappingConfig;
   weightTolerances: WeightToleranceConfig[];
   updatedAt?: string;

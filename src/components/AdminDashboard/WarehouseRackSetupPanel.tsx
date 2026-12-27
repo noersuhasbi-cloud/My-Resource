@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRightLeft,
   CheckCircle2,
@@ -6,8 +7,9 @@ import {
   Layers,
   Lock,
   Plus,
-  RefreshCw,
+  Search,
   Warehouse,
+  X,
 } from 'lucide-react';
 import type {
   InventoryBatch,
@@ -21,7 +23,12 @@ import type {
   WarehouseRackStorageZone,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
-import { canSessionViewValuation, isBranchScopedRole, normalizeEnterpriseRole } from '../../utils/rbac';
+import {
+  canSessionViewValuation,
+  getSessionAssignedBranchId,
+  isSessionBranchScoped,
+  normalizeEnterpriseRole,
+} from '../../utils/rbac';
 import { useTranslation } from '../../i18n/I18nContext';
 
 interface WarehouseRackSetupPanelProps {
@@ -55,17 +62,15 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
   onShowToast,
 }) => {
   const { dict } = useTranslation();
+  const inv = dict.inventory;
   const isLight = theme === 'light';
   const canonicalRole = activeStaffSession ? normalizeEnterpriseRole(activeStaffSession.userRole) : 'super_admin';
   const isReadOnly =
     readOnly || (canonicalRole === 'warehouse' && !canSessionViewValuation(activeStaffSession));
-  const branchScoped = isBranchScopedRole(activeStaffSession?.userRole);
-  const lockedBranchId =
-    branchScoped && activeStaffSession?.assignedBranchId && activeStaffSession.assignedBranchId !== 'ALL'
-      ? activeStaffSession.assignedBranchId
-      : branchScoped && activeStaffSession?.storeId && activeStaffSession.storeId !== 'ALL'
-      ? activeStaffSession.storeId
-      : null;
+  const branchScoped = isSessionBranchScoped(activeStaffSession) || canonicalRole === 'store_manager' || isReadOnly;
+  const lockedBranchId = branchScoped
+    ? getSessionAssignedBranchId(activeStaffSession) || 'store-jkt-senopati'
+    : null;
 
   const [outletId, setOutletId] = useState<string>(
     lockedBranchId ||
@@ -83,6 +88,8 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
   }, [lockedBranchId, selectedOutletFilter]);
 
   const [racks, setRacks] = useState<WarehouseRackConfig[]>([]);
+  const [rackSearch, setRackSearch] = useState<string>('');
+  const [inspectedRack, setInspectedRack] = useState<WarehouseRackConfig | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSavingRack, setIsSavingRack] = useState<boolean>(false);
   const [isAssigning, setIsAssigning] = useState<boolean>(false);
@@ -202,87 +209,163 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
   const textTitle = 'text-slate-900 dark:text-slate-100';
   const textMuted = 'text-slate-500 dark:text-slate-400';
 
-  return (
-    <div className="space-y-4">
-      {/* Outlet Selector & Capacity Strip */}
-      <div className={`${cardClass} p-4 sm:p-5 space-y-4`}>
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div>
-            <h3 className={`text-sm sm:text-base font-bold ${textTitle} flex items-center gap-2`}>
-              <Warehouse className="w-4 h-4 text-[#164E29] dark:text-emerald-400" />
-              Per-Outlet Warehouse, Zone &amp; Rack/Bin Topology
-            </h3>
-            <p className={`text-xs ${textMuted} mt-0.5`}>
-              Configure storage racks, temperature zones, capacities, and strict FEFO / FIFO batch deduction priority.
-            </p>
-          </div>
+  const productNameBySku = useMemo(() => {
+    const map: Record<string, string> = {};
+    inventory.forEach((it) => {
+      map[it.sku] = it.name || it.productName || it.sku;
+    });
+    return map;
+  }, [inventory]);
 
-          <div className="flex items-center gap-2">
-            {lockedBranchId && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30">
+  const formatHalalLabel = (zone?: RackHalalZone) => {
+    if (zone === 'NON_HALAL_SEGREGATED') return inv.rackNonHalalSegregated;
+    if (zone === 'HALAL_DEDICATED') return inv.rackHalalDedicated;
+    return inv.rackGeneralAmbient;
+  };
+
+  const formatRotationLabel = (policy: RackRotationPolicy) =>
+    policy === 'STRICT_FEFO' ? inv.rackPolicyFefo : inv.rackPolicyFifo;
+
+  const formatZoneLabel = (zone: WarehouseRackStorageZone | string) => {
+    if (zone.includes('Quarantine')) return inv.rackZoneQuarantine;
+    if (zone.includes('Freeze')) return inv.rackZoneFreezer;
+    if (zone.includes('Chilled')) return inv.rackZoneChilled;
+    return inv.rackZoneAmbient;
+  };
+
+  const formatHumanRackLabel = (code: string, zone: string) => {
+    const parts = code.toUpperCase().split('-');
+    const rPart = parts.find((p) => /^R\d+$/i.test(p));
+    const bPart = parts.find((p) => /^B\d+$/i.test(p));
+    const rackLetter = rPart ? String.fromCharCode(64 + Math.min(26, Math.max(1, Number(rPart.slice(1)) || 1))) : 'A';
+    const binNum = bPart ? bPart.slice(1).padStart(2, '0') : '01';
+    const prefix = zone.includes('Quarantine')
+      ? inv.rackLabelQuarantine
+      : zone.includes('Freeze')
+      ? inv.rackLabelFreezer
+      : zone.includes('Chilled')
+      ? inv.rackLabelChilled
+      : inv.rackLabelDry;
+    return `${prefix} ${rackLetter} • ${inv.rackWordBin} ${binNum}`;
+  };
+
+  const filteredRacks = useMemo(() => {
+    const q = rackSearch.trim().toLowerCase();
+    if (!q) return racks;
+    return racks.filter((r) => {
+      const human = formatHumanRackLabel(r.rackBinCode, r.storageZone).toLowerCase();
+      const zone = formatZoneLabel(r.storageZone).toLowerCase();
+      const halal = formatHalalLabel(r.rackHalalZone).toLowerCase();
+      const skuText = r.assignedSkus
+        .map((s) => `${s} ${productNameBySku[s] || ''}`)
+        .join(' ')
+        .toLowerCase();
+      return (
+        r.rackBinCode.toLowerCase().includes(q) ||
+        human.includes(q) ||
+        zone.includes(q) ||
+        halal.includes(q) ||
+        skuText.includes(q)
+      );
+    });
+  }, [racks, rackSearch, productNameBySku, inv]);
+
+  const inspectedRackBatches = useMemo(() => {
+    if (!inspectedRack) return [];
+    return batches.filter(
+      (b) =>
+        b.storeId === inspectedRack.storeId &&
+        (b.rackBinCode === inspectedRack.rackBinCode ||
+          (inspectedRack.assignedSkus.includes(b.sku) && !b.rackBinCode)) &&
+        b.currentStock > 0
+    );
+  }, [inspectedRack, batches]);
+
+  return (
+    <div className="space-y-3" data-testid="warehouse-rack-setup-panel">
+      {/* Compact 1-Row Header, KPI Strip & Omni-Search Bar */}
+      <div className={`${cardClass} px-4 py-3 space-y-2.5`}>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <Warehouse className="w-4 h-4 text-[#164E29] dark:text-emerald-400 shrink-0" />
+            <h3 className={`text-sm font-bold ${textTitle} whitespace-nowrap`}>{inv.rackPageTitle}</h3>
+            {isReadOnly && (
+              <span
+                data-testid="rack-setup-readonly-badge"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700"
+              >
                 <Lock className="w-3 h-3" />
-                Branch Locked
+                {inv.rackReadOnlyBadge}
               </span>
             )}
-            <select
-              value={outletId}
-              disabled={Boolean(lockedBranchId)}
-              onChange={(e) => setOutletId(e.target.value)}
-              className="px-3 py-2 rounded-xl border text-xs font-semibold bg-white dark:bg-[#090A0F] border-slate-300 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 disabled:opacity-75"
-            >
-              {storeOutlets.map((s) => (
-                <option key={s.storeId} value={s.storeId}>
-                  {s.storeName}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => void loadRacks(outletId)}
-              className="p-2 rounded-xl border border-slate-300 dark:border-slate-800/80 dark:bg-[#090A0F] hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
-              title="Refresh racks"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 ${isLoading ? 'animate-spin' : ''}`} />
-            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Sleek Inline KPI Chips */}
+            <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums flex-wrap">
+              <span className={`${subCardClass} px-2.5 py-1`}>
+                <span className={textMuted}>{inv.rackKpiTotalRacks}:</span>{' '}
+                <strong className={textTitle}>{summary.totalRacks}</strong>
+              </span>
+              <span className={`${subCardClass} px-2.5 py-1`}>
+                <span className={textMuted}>{inv.rackKpiOccupancy}:</span>{' '}
+                <strong className="text-[#0F4C3A] dark:text-emerald-400">
+                  {summary.totalOcc.toLocaleString('id-ID')}/{summary.totalCap.toLocaleString('id-ID')} ({summary.utilPct}%)
+                </strong>
+              </span>
+              <span className={`${subCardClass} px-2.5 py-1`}>
+                <span className={textMuted}>{inv.rackKpiFefo}:</span>{' '}
+                <strong className="text-emerald-600 dark:text-emerald-400">{summary.fefoCount}</strong>
+              </span>
+              <span className={`${subCardClass} px-2.5 py-1`}>
+                <span className={textMuted}>{inv.rackKpiFifo}:</span>{' '}
+                <strong className="text-sky-600 dark:text-sky-400">{summary.fifoCount}</strong>
+              </span>
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className={`${subCardClass} p-3`}>
-            <span className={`text-[11px] ${textMuted} block`}>Active Racks / Bins</span>
-            <span className={`text-base font-bold font-mono ${textTitle}`}>{summary.totalRacks} Racks</span>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              data-testid="rack-omni-search"
+              value={rackSearch}
+              onChange={(e) => setRackSearch(e.target.value)}
+              placeholder={inv.rackSearchPlaceholder}
+              className={`${inputClass} pl-8 py-1.5`}
+            />
           </div>
-          <div className={`${subCardClass} p-3`}>
-            <span className={`text-[11px] ${textMuted} block`}>Live Occupancy</span>
-            <span className="text-base font-bold font-mono text-[#0F4C3A] dark:text-emerald-400">
-              {summary.totalOcc.toLocaleString('id-ID')} / {summary.totalCap.toLocaleString('id-ID')} ({summary.utilPct}%)
-            </span>
-          </div>
-          <div className={`${subCardClass} p-3`}>
-            <span className={`text-[11px] ${textMuted} block`}>Strict FEFO Racks</span>
-            <span className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400">
-              {summary.fefoCount} Zones
-            </span>
-          </div>
-          <div className={`${subCardClass} p-3`}>
-            <span className={`text-[11px] ${textMuted} block`}>Strict FIFO Racks</span>
-            <span className="text-base font-bold font-mono text-sky-600 dark:text-sky-400">
-              {summary.fifoCount} Zones
-            </span>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {lockedBranchId ? (
+              <span
+                data-testid="rack-branch-locked-pill"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-[#0F4C3A] border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60"
+              >
+                <Lock className="w-3 h-3 shrink-0" />
+                <span>{storeOutlets.find((s) => s.storeId === lockedBranchId)?.storeName || lockedBranchId}</span>
+              </span>
+            ) : (
+              <select
+                value={outletId}
+                onChange={(e) => setOutletId(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border text-xs font-semibold bg-white dark:bg-[#090A0F] border-slate-300 dark:border-slate-800/80 text-slate-900 dark:text-slate-100"
+              >
+                {storeOutlets.map((s) => (
+                  <option key={s.storeId} value={s.storeId}>
+                    {s.storeName}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Read-Only Banner for WAREHOUSE Staff or Two-Column Configurator for Owner / Branch Manager */}
-      {isReadOnly ? (
-        <div
-          data-testid="rack-setup-readonly-banner"
-          className="px-4 py-2.5 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 text-xs font-medium text-amber-800 dark:text-amber-200 flex items-center gap-2"
-        >
-          <Lock className="w-3.5 h-3.5 shrink-0" />
-          <span>{dict.inventory.readOnlyRackBanner}</span>
-        </div>
-      ) : (
+      {/* Configurator Forms for Owner / Branch Manager Only */}
+      {!isReadOnly && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <form onSubmit={handleSaveRack} className={`${cardClass} p-4 sm:p-5 space-y-3`}>
           <div className="flex items-center justify-between">
@@ -338,8 +421,8 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                 onChange={(e) => setRotationPolicy(e.target.value as RackRotationPolicy)}
                 className={inputClass}
               >
-                <option value="STRICT_FEFO">STRICT_FEFO (Earliest Expiry First)</option>
-                <option value="STRICT_FIFO">STRICT_FIFO (Earliest Received First)</option>
+                <option value="STRICT_FEFO">{inv.rackPolicyFefo}</option>
+                <option value="STRICT_FIFO">{inv.rackPolicyFifo}</option>
               </select>
             </div>
             <div>
@@ -363,9 +446,9 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                 onChange={(e) => setRackHalalZone(e.target.value as RackHalalZone)}
                 className={inputClass}
               >
-                <option value="HALAL_DEDICATED">HALAL_DEDICATED (Halal / Fresh Only)</option>
-                <option value="NON_HALAL_SEGREGATED">NON_HALAL_SEGREGATED (Dedicated Non-Halal)</option>
-                <option value="GENERAL_AMBIENT">GENERAL_AMBIENT (Sealed General Dry)</option>
+                <option value="HALAL_DEDICATED">{inv.rackHalalDedicated}</option>
+                <option value="NON_HALAL_SEGREGATED">{inv.rackNonHalalSegregated}</option>
+                <option value="GENERAL_AMBIENT">{inv.rackGeneralAmbient}</option>
               </select>
             </div>
             <div>
@@ -445,7 +528,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
               >
                 {racks.map((r) => (
                   <option key={r.id} value={r.rackBinCode}>
-                    {r.rackBinCode} ({r.storageZone}{r.rackHalalZone ? ` · ${r.rackHalalZone}` : ''})
+                    {r.rackBinCode} ({formatZoneLabel(r.storageZone)}{r.rackHalalZone ? ` · ${formatHalalLabel(r.rackHalalZone)}` : ''})
                   </option>
                 ))}
               </select>
@@ -486,71 +569,91 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
       </div>
       )}
 
-      {/* Rack Directory Table */}
+      {/* Rack Directory Table (Clickable Rows -> Right Slide-Over Inspector) */}
       <div className={`${cardClass} overflow-hidden`}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className={isLight ? 'bg-slate-50 text-slate-600 border-b border-slate-200' : 'bg-[#090A0F] text-slate-400 border-b border-slate-800/80'}>
               <tr>
-                <th className="py-2.5 px-3 font-semibold">Rack / Bin Code</th>
-                <th className="py-2.5 px-3 font-semibold">Storage Zone</th>
-                <th className="py-2.5 px-3 font-semibold">Rotation Policy</th>
-                <th className="py-2.5 px-3 font-semibold">Occupancy</th>
-                <th className="py-2.5 px-3 font-semibold">Assigned SKUs</th>
-                {!isReadOnly && <th className="py-2.5 px-3 font-semibold text-right">Action</th>}
+                <th className="py-2.5 px-3 font-semibold">{inv.rackColBinCode}</th>
+                <th className="py-2.5 px-3 font-semibold">{inv.rackColZone}</th>
+                <th className="py-2.5 px-3 font-semibold">{inv.rackColRotation}</th>
+                <th className="py-2.5 px-3 font-semibold">{inv.rackColOccupancy}</th>
+                <th className="py-2.5 px-3 font-semibold">{inv.rackColAssignedSkus}</th>
+                {!isReadOnly && <th className="py-2.5 px-3 font-semibold text-right">{inv.rackColAction}</th>}
               </tr>
             </thead>
             <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
-              {racks.map((rack) => {
+              {filteredRacks.map((rack) => {
                 const pct =
                   rack.maxCapacity > 0
                     ? Math.min(100, Math.round((rack.currentOccupancy / rack.maxCapacity) * 100))
                     : 0;
+                const assignedNames = rack.assignedSkus.map((sku) => productNameBySku[sku] || sku);
+                const fullTooltip = rack.assignedSkus
+                  .map((sku) => `${sku} — ${productNameBySku[sku] || sku}`)
+                  .join('\n');
+                const previewNames = assignedNames.slice(0, 2).map((n) => n.split(' ').slice(0, 2).join(' ')).join(', ');
+                const extraCount = Math.max(0, assignedNames.length - 2);
                 return (
-                  <tr key={rack.id} className={isLight ? 'hover:bg-slate-50/70' : 'hover:bg-slate-900/70'}>
-                    <td className="py-2.5 px-3 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
-                      {rack.rackBinCode}
+                  <tr
+                    key={rack.id}
+                    data-testid={`rack-row-${rack.rackBinCode}`}
+                    onClick={() => setInspectedRack(rack)}
+                    className={`cursor-pointer transition-colors ${
+                      isLight ? 'hover:bg-emerald-50/40' : 'hover:bg-slate-900/70'
+                    }`}
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
+                        {rack.rackBinCode}
+                      </div>
+                      <div className={`text-[11px] font-medium ${textMuted}`}>
+                        {formatHumanRackLabel(rack.rackBinCode, rack.storageZone)}
+                      </div>
                     </td>
                     <td className={`py-2.5 px-3 ${textTitle}`}>
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
-                          rack.storageZone.includes('Quarantine')
-                            ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30'
-                            : rack.storageZone.includes('Freeze')
-                            ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30'
-                            : rack.storageZone.includes('Chilled')
-                            ? 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-500/10 dark:text-cyan-300 dark:border-cyan-500/30'
-                            : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30'
-                        }`}
-                      >
-                        {rack.storageZone}
-                      </span>
-                      {rack.rackHalalZone && (
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`mt-1 inline-block px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${
-                            rack.rackHalalZone === 'NON_HALAL_SEGREGATED'
+                          className={`inline-block px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${
+                            rack.storageZone.includes('Quarantine')
                               ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30'
-                              : rack.rackHalalZone === 'HALAL_DEDICATED'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30'
-                              : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#090A0F] dark:text-slate-300 dark:border-slate-800/80'
+                              : rack.storageZone.includes('Freeze')
+                              ? 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:border-sky-500/30'
+                              : rack.storageZone.includes('Chilled')
+                              ? 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-500/10 dark:text-cyan-300 dark:border-cyan-500/30'
+                              : 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:border-amber-500/30'
                           }`}
                         >
-                          {rack.rackHalalZone}
+                          {formatZoneLabel(rack.storageZone)}
                         </span>
-                      )}
+                        {rack.rackHalalZone && (
+                          <span
+                            className={`inline-block px-1.5 py-0.5 rounded-md text-[10px] font-semibold border ${
+                              rack.rackHalalZone === 'NON_HALAL_SEGREGATED'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30'
+                                : rack.rackHalalZone === 'HALAL_DEDICATED'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30'
+                                : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#090A0F] dark:text-slate-300 dark:border-slate-800/80'
+                            }`}
+                          >
+                            {formatHalalLabel(rack.rackHalalZone)}
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td className="py-2.5 px-3 font-mono">
+                    <td className="py-2.5 px-3">
                       <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                        className={`inline-block px-2 py-0.5 rounded-md text-[10.5px] font-semibold ${
                           rack.rotationPolicy === 'STRICT_FEFO'
                             ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
                             : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
                         }`}
                       >
-                        {rack.rotationPolicy}
+                        {formatRotationLabel(rack.rotationPolicy)}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 min-w-[160px]">
+                    <td className="py-2.5 px-3 min-w-[155px]">
                       <div className="flex items-center justify-between text-[11px] font-mono mb-1">
                         <span className={textTitle}>
                           {rack.currentOccupancy} / {rack.maxCapacity}
@@ -566,11 +669,23 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                         />
                       </div>
                     </td>
-                    <td className={`py-2.5 px-3 font-mono text-[11px] ${textMuted}`}>
-                      {rack.assignedSkus.length > 0 ? rack.assignedSkus.join(', ') : 'Empty Bin'}
+                    <td className={`py-2.5 px-3 text-[11.5px] ${textMuted}`} title={fullTooltip || undefined}>
+                      {rack.assignedSkus.length > 0 ? (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/80 text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            {rack.assignedSkus.length} {inv.rackProductsCount}
+                          </span>
+                          <span className="truncate max-w-[200px] text-slate-600 dark:text-slate-300">
+                            {previewNames}
+                            {extraCount > 0 ? ` +${extraCount}` : ''}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="italic">{inv.rackEmptyBin}</span>
+                      )}
                     </td>
                     {!isReadOnly && (
-                      <td className="py-2.5 px-3 text-right">
+                      <td className="py-2.5 px-3 text-right" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
                           onClick={() => {
@@ -582,7 +697,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                             setMaxCapacity(rack.maxCapacity);
                             setRackNotes(rack.notes || '');
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-800/80 dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-800/80 dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" />
                           Edit
@@ -592,12 +707,10 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                   </tr>
                 );
               })}
-              {racks.length === 0 && (
+              {filteredRacks.length === 0 && (
                 <tr>
                   <td colSpan={isReadOnly ? 5 : 6} className={`py-8 text-center text-xs ${textMuted}`}>
-                    {isReadOnly
-                      ? 'No racks configured for this outlet yet.'
-                      : 'No racks configured for this outlet yet. Use the form above to add a Rack / Bin.'}
+                    {isLoading ? '...' : rackSearch.trim() ? inv.rackNoMatch : inv.rackEmptyBin}
                   </td>
                 </tr>
               )}
@@ -605,6 +718,98 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
           </table>
         </div>
       </div>
+
+      {/* Right Slide-Over Rack Inspector Portal */}
+      {inspectedRack &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-[1px] flex justify-end"
+            onClick={() => setInspectedRack(null)}
+          >
+            <div
+              data-testid="rack-inspector-drawer"
+              className="w-full max-w-md h-full bg-white dark:bg-[#12141C] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
+                    {inv.rackInspectorTitle}
+                  </p>
+                  <h4 className={`text-base font-bold font-mono mt-0.5 ${textTitle}`}>
+                    {inspectedRack.rackBinCode}
+                  </h4>
+                  <p className={`text-xs ${textMuted}`}>
+                    {formatHumanRackLabel(inspectedRack.rackBinCode, inspectedRack.storageZone)} ·{' '}
+                    {formatZoneLabel(inspectedRack.storageZone)} · {formatHalalLabel(inspectedRack.rackHalalZone)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectedRack(null)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  aria-label={inv.rackInspectorClose}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="px-5 py-3 bg-slate-50/70 dark:bg-[#090A0F] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                <span className={textMuted}>{inv.rackInspectorCapacity}</span>
+                <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
+                  {inspectedRack.currentOccupancy} / {inspectedRack.maxCapacity} (
+                  {inspectedRack.maxCapacity > 0
+                    ? Math.min(100, Math.round((inspectedRack.currentOccupancy / inspectedRack.maxCapacity) * 100))
+                    : 0}
+                  %)
+                </span>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
+                {inspectedRackBatches.length === 0 ? (
+                  <p className={`text-xs text-center py-8 ${textMuted}`}>{inv.rackInspectorEmpty}</p>
+                ) : (
+                  inspectedRackBatches.map((b) => (
+                    <div
+                      key={b.batchId}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 bg-white dark:bg-[#090A0F] space-y-1.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className={`text-xs font-bold truncate ${textTitle}`}>{b.productName}</div>
+                          <div className={`text-[11px] font-mono ${textMuted}`}>{b.sku}</div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[#0F4C3A] dark:bg-emerald-950/60 dark:text-emerald-300 font-mono text-xs font-bold whitespace-nowrap">
+                          {b.currentStock} {inv.retUnitsWord}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+                        <span>
+                          {inv.rackInspectorLot}: {b.lotNumber}
+                        </span>
+                        <span>
+                          {inv.rackInspectorExpiry}: {b.expiryDate.split('T')[0]}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setInspectedRack(null)}
+                  className="px-4 py-1.5 rounded-xl text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer"
+                >
+                  {inv.rackInspectorClose}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
