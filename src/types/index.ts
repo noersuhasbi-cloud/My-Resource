@@ -1154,6 +1154,36 @@ export interface CashFlowStatementReport {
   endingCash: number;
 }
 
+export interface TrialBalanceAccountRow {
+  accountCode: string;
+  accountName: string;
+  category: ChartOfAccount['category'];
+  normalBalance: ChartOfAccount['normalBalance'];
+  openingBalance: number;
+  periodDebits: number;
+  periodCredits: number;
+  endingBalance: number;
+  endingDebit: number;
+  endingCredit: number;
+}
+
+export interface TrialBalanceReport {
+  period: string;
+  storeId: string;
+  storeName: string;
+  fromDate?: string;
+  toDate?: string;
+  accounts: TrialBalanceAccountRow[];
+  totalOpeningDebits: number;
+  totalOpeningCredits: number;
+  totalPeriodDebits: number;
+  totalPeriodCredits: number;
+  totalDebits: number;
+  totalCredits: number;
+  variance: number;
+  isBalanced: boolean;
+}
+
 export interface OmzetAnalyticsReport {
   totalRevenueMTD: number;
   dodGrowthPercent: number; // Day-over-Day
@@ -1766,6 +1796,12 @@ export interface CoaMappingConfig {
   cashShortAccountName?: string;
   cashOverAccountCode?: string;
   cashOverAccountName?: string;
+  accountsPayableAccountCode?: string;
+  accountsPayableAccountName?: string;
+  consignmentPayableAccountCode?: string;
+  consignmentPayableAccountName?: string;
+  inputVatAccountCode?: string;
+  inputVatAccountName?: string;
   updatedAt: string;
   updatedBy: string;
 }
@@ -2902,6 +2938,14 @@ export interface ProductMarginRecord {
   unitsSoldMonth: number;
   totalGrossProfitMonth: number;
   isLowMarginAlert: boolean;
+  qtySold?: number;
+  grossRevenue?: number;
+  netRevenue?: number;
+  revenue?: number;
+  actualCogs?: number;
+  actualWasteCost?: number;
+  netMargin?: number;
+  marginPct?: number;
 }
 
 export interface EnterpriseQuotationItem {

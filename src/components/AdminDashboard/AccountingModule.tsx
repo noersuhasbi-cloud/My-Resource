@@ -6,6 +6,7 @@ import type {
   ProfitAndLossReport,
   BalanceSheetReport,
   CashFlowStatementReport,
+  TrialBalanceReport,
   SupportedCurrency,
   VendorBill,
   PurchaseOrder,
@@ -252,6 +253,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   const [bankAccountCode, setBankAccountCode] = useState<'1020' | '1015' | '1010'>('1020');
   const [bankMatchResult, setBankMatchResult] = useState<BankMutationCsvReconcileResponse | null>(null);
   const [isMatchingBankCsv, setIsMatchingBankCsv] = useState<boolean>(false);
+  const [serverTrialBalance, setServerTrialBalance] = useState<TrialBalanceReport | null>(null);
 
   const loadSettlementData = async () => {
     setIsLoadingSettlement(true);
@@ -315,6 +317,24 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
       void loadExecSummary();
     }
   }, [complianceSubView, loadExecSummary]);
+
+  useEffect(() => {
+    if (complianceSubView || subTab !== 'trial_balance') return;
+    let active = true;
+    apiClient
+      .getTrialBalance({ storeId: selectedStore })
+      .then((res) => {
+        if (active && res && Array.isArray(res.accounts)) {
+          setServerTrialBalance(res);
+        }
+      })
+      .catch(() => {
+        if (active) setServerTrialBalance(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [complianceSubView, subTab, selectedStore, ledgerEntries.length]);
 
   const handleClearGiro = async (giroId: string) => {
     setIsProcessingGiro(true);
@@ -577,8 +597,30 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
       }
     });
 
+    if (serverTrialBalance && Array.isArray(serverTrialBalance.accounts) && serverTrialBalance.accounts.length > 0) {
+      serverTrialBalance.accounts.forEach((row) => {
+        const existing = map.get(row.accountCode);
+        if (existing) {
+          existing.totalDebit = row.periodDebits;
+          existing.totalCredit = row.periodCredits;
+          existing.netBalance = row.endingBalance;
+        } else {
+          map.set(row.accountCode, {
+            accountCode: row.accountCode,
+            accountName: row.accountName,
+            category: row.category,
+            normalBalance: row.normalBalance,
+            totalDebit: row.periodDebits,
+            totalCredit: row.periodCredits,
+            netBalance: row.endingBalance,
+            entries: [],
+          });
+        }
+      });
+    }
+
     return Array.from(map.values()).sort((a, b) => a.accountCode.localeCompare(b.accountCode));
-  }, [filteredCOA, glAccountGroups]);
+  }, [filteredCOA, glAccountGroups, serverTrialBalance]);
 
   // Effective expanded sets: default to first 3 accounts until user toggles
   const resolvedExpandedGlCodes = useMemo(() => {
@@ -1256,9 +1298,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
       {/* SUB-TAB 2B: DEDICATED TRIAL BALANCE (HIERARCHICAL ACCOUNT TREE) */}
       {!complianceSubView && subTab === 'trial_balance' && (() => {
-        const tbTotalDebit = trialBalanceGroups.reduce((s, g) => s + g.totalDebit, 0);
-        const tbTotalCredit = trialBalanceGroups.reduce((s, g) => s + g.totalCredit, 0);
-        const tbVariance = tbTotalDebit - tbTotalCredit;
+        const tbTotalDebit = serverTrialBalance ? serverTrialBalance.totalDebits : trialBalanceGroups.reduce((s, g) => s + g.totalDebit, 0);
+        const tbTotalCredit = serverTrialBalance ? serverTrialBalance.totalCredits : trialBalanceGroups.reduce((s, g) => s + g.totalCredit, 0);
+        const tbVariance = serverTrialBalance ? serverTrialBalance.variance : tbTotalDebit - tbTotalCredit;
         const allTbExpanded = trialBalanceGroups.length > 0 && resolvedExpandedTbCodes.size >= trialBalanceGroups.length;
         return (
           <div

@@ -84,6 +84,8 @@ import type {
   GoodsReceiptRecord,
   ChartOfAccount,
   AccountCode,
+  TrialBalanceAccountRow,
+  TrialBalanceReport,
   InventoryBatch,
   WasteRecord,
   PickerOrder,
@@ -2405,7 +2407,8 @@ function getAssetCoaForClassification(classification: ItemClassification): {
   if (classification === 'CONSUMABLE') {
     return { accountCode: '1050', accountName: 'Store Supplies & Consumables' };
   }
-  return { accountCode: '1040', accountName: 'Merchandise Inventory Asset' };
+  const invCoa = resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset');
+  return { accountCode: invCoa.accountCode, accountName: invCoa.accountName };
 }
 
 function resolveSkuHalalStatus(sku: string): HalalStatus {
@@ -2802,7 +2805,7 @@ function applyBlindOpnameApproval(sheet: BlindOpnameSheet, approverName: string)
             timestamp,
             storeId: sheet.storeId,
             storeName: sheet.storeName,
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset',
             category: 'Asset',
             debit: 0,
@@ -2822,7 +2825,7 @@ function applyBlindOpnameApproval(sheet: BlindOpnameSheet, approverName: string)
             timestamp,
             storeId: sheet.storeId,
             storeName: sheet.storeName,
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset',
             category: 'Asset',
             debit: absVal,
@@ -3393,11 +3396,12 @@ function commitBalancedGlBatch(entries: GeneralLedgerEntry[], updateCoa: boolean
   const totalCredit = entries.reduce((sum, e) => sum + e.credit, 0);
   const drift = totalDebit - totalCredit;
   if (drift !== 0) {
+    const revMappedCode = resolveMappedCoaAccount('sales_revenue', '4010').accountCode;
     const revCredit = entries.find(
-      (e) => (e.accountCode === '4010' || e.accountCode === '4020') && e.credit > 0 && e.credit + drift >= 0
+      (e) => (e.accountCode === revMappedCode || e.accountCode === '4010' || e.accountCode === '4020') && e.credit > 0 && e.credit + drift >= 0
     );
     const revDebit = entries.find(
-      (e) => (e.accountCode === '4010' || e.accountCode === '4020') && e.debit > 0 && e.debit - drift >= 0
+      (e) => (e.accountCode === revMappedCode || e.accountCode === '4010' || e.accountCode === '4020') && e.debit > 0 && e.debit - drift >= 0
     );
     if (revCredit) {
       revCredit.credit += drift;
@@ -3829,9 +3833,98 @@ let coaMappingConfig: CoaMappingConfig = {
   cashShortAccountName: 'Beban Selisih Kas Kurang',
   cashOverAccountCode: '4090',
   cashOverAccountName: 'Pendapatan Selisih Kas Lebih',
+  accountsPayableAccountCode: '2010',
+  accountsPayableAccountName: 'Utang Usaha Pemasok (Trade AP)',
+  consignmentPayableAccountCode: '2015',
+  consignmentPayableAccountName: 'Utang Konsinyasi — Titip Jual UMKM',
+  inputVatAccountCode: '2026',
+  inputVatAccountName: 'PPN Masukan Dapat Dikreditkan',
   updatedAt: new Date().toISOString(),
   updatedBy: 'Super Admin',
 };
+
+type CoaMappingRoleKey =
+  | 'inventory'
+  | 'accounts_payable'
+  | 'consignment_payable'
+  | 'sales_revenue'
+  | 'cogs'
+  | 'shrinkage'
+  | 'input_vat'
+  | 'tax_payable'
+  | 'cash'
+  | 'qris'
+  | 'edc'
+  | 'cash_short'
+  | 'cash_over';
+
+function resolveMappedCoaAccount(
+  roleKey: CoaMappingRoleKey,
+  fallbackCode: string,
+  fallbackName?: string
+): { accountCode: AccountCode; accountName: string } {
+  const cfg: Partial<CoaMappingConfig> = coaMappingConfig || {};
+  let rawCode: string | undefined;
+  let rawName: string | undefined;
+  switch (roleKey) {
+    case 'inventory':
+      rawCode = cfg.inventoryAssetAccountCode;
+      rawName = cfg.inventoryAssetAccountName;
+      break;
+    case 'accounts_payable':
+      rawCode = cfg.accountsPayableAccountCode;
+      rawName = cfg.accountsPayableAccountName;
+      break;
+    case 'consignment_payable':
+      rawCode = cfg.consignmentPayableAccountCode;
+      rawName = cfg.consignmentPayableAccountName;
+      break;
+    case 'sales_revenue':
+      rawCode = cfg.posRevenueAccountCode;
+      rawName = cfg.posRevenueAccountName;
+      break;
+    case 'cogs':
+      rawCode = cfg.cogsAccountCode;
+      rawName = cfg.cogsAccountName;
+      break;
+    case 'shrinkage':
+      rawCode = cfg.shrinkageExpenseAccountCode;
+      rawName = cfg.shrinkageExpenseAccountName;
+      break;
+    case 'input_vat':
+      rawCode = cfg.inputVatAccountCode;
+      rawName = cfg.inputVatAccountName;
+      break;
+    case 'tax_payable':
+      rawCode = cfg.taxPayableAccountCode;
+      rawName = cfg.taxPayableAccountName;
+      break;
+    case 'cash':
+      rawCode = cfg.cashClearingAccountCode;
+      rawName = cfg.cashClearingAccountName;
+      break;
+    case 'qris':
+      rawCode = cfg.qrisClearingAccountCode;
+      rawName = cfg.qrisClearingAccountName;
+      break;
+    case 'edc':
+      rawCode = cfg.edcClearingAccountCode;
+      rawName = cfg.edcClearingAccountName;
+      break;
+    case 'cash_short':
+      rawCode = cfg.cashShortAccountCode;
+      rawName = cfg.cashShortAccountName;
+      break;
+    case 'cash_over':
+      rawCode = cfg.cashOverAccountCode;
+      rawName = cfg.cashOverAccountName;
+      break;
+  }
+  const accountCode = String(rawCode || fallbackCode).trim() || fallbackCode;
+  const liveCoa = chartOfAccounts.find((c) => c.accountCode === accountCode);
+  const accountName = liveCoa?.accountName || String(rawName || fallbackName || accountCode).trim();
+  return { accountCode, accountName };
+}
 
 let posCheckoutConfig: PosCheckoutConfig = {
   roundingRule: 'nearest_100',
@@ -11306,7 +11399,7 @@ async function startServer() {
               {
                 id: gleId3,
                 timestamp,
-                accountCode: '5010',
+                accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
                 accountName: 'Cost of Goods Sold (COGS)',
                 category: 'Expense',
                 debit: totalCogs,
@@ -11318,7 +11411,7 @@ async function startServer() {
               {
                 id: gleId4,
                 timestamp,
-                accountCode: '1040',
+                accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
                 accountName: 'Merchandise Inventory Asset',
                 category: 'Asset',
                 debit: 0,
@@ -12314,7 +12407,7 @@ async function startServer() {
             timestamp: adjTimestamp,
             storeId,
             storeName: tier?.storeName || 'GroceMart Retail Hub',
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset',
             category: 'Asset',
             debit: delta > 0 ? roundedCostDelta : 0,
@@ -15103,7 +15196,7 @@ async function startServer() {
               timestamp: nowIso,
               storeId: order.storeId,
               storeName: order.storeName,
-              accountCode: '5010',
+              accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
               accountName: 'Cost of Goods Sold (COGS) - FIFO / WAC',
               category: 'Expense',
               debit: totalOwnedCogsIDR,
@@ -15117,7 +15210,7 @@ async function startServer() {
               timestamp: nowIso,
               storeId: order.storeId,
               storeName: order.storeName,
-              accountCode: '1040',
+              accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
               accountName: 'Merchandise Inventory Asset',
               category: 'Asset',
               debit: 0,
@@ -15139,7 +15232,7 @@ async function startServer() {
               timestamp: nowIso,
               storeId: order.storeId,
               storeName: order.storeName,
-              accountCode: '5010',
+              accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
               accountName: 'Cost of Goods Sold (COGS) — Consignment Payout',
               category: 'Expense',
               debit: totalConsignmentPayableIDR,
@@ -15153,7 +15246,7 @@ async function startServer() {
               timestamp: nowIso,
               storeId: order.storeId,
               storeName: order.storeName,
-              accountCode: '2015',
+              accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
               accountName: 'Consignment Payable — Titip Jual UMKM',
               category: 'Liability',
               debit: 0,
@@ -16327,7 +16420,7 @@ async function startServer() {
           timestamp: grGlIso,
           storeId: po.storeId,
           storeName: po.storeName,
-          accountCode: '1040',
+          accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
           accountName: 'Merchandise Inventory Asset',
           category: 'Asset',
           debit: roundedOwnedCost,
@@ -16344,7 +16437,7 @@ async function startServer() {
         timestamp: grGlIso,
         storeId: po.storeId,
         storeName: po.storeName,
-        accountCode: '2010',
+        accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
         accountName: 'Trade Accounts Payable (Vendors)',
         category: 'Liability',
         debit: 0,
@@ -16378,7 +16471,7 @@ async function startServer() {
               timestamp: nowLcIso,
               storeId: po.storeId,
               storeName: po.storeName,
-              accountCode: '1040',
+              accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
               accountName: 'Merchandise Inventory Asset',
               category: 'Asset',
               debit: effectiveLandedExtrasOnly,
@@ -16727,34 +16820,55 @@ async function startServer() {
   const buildDynamicPnlSnapshot = (rawStoreId?: unknown) => {
     const storeIdStr = rawStoreId ? String(rawStoreId) : 'CONSOLIDATED';
     const isSingleStore = Boolean(storeIdStr && storeIdStr !== 'CONSOLIDATED' && storeIdStr !== 'ALL');
-    const factor = isSingleStore ? 0.25 : 1.0;
     const storeMeta = isSingleStore ? storeSchedules.find((st) => st.storeId === storeIdStr) : undefined;
     const storeName = storeMeta?.storeName || (isSingleStore ? storeIdStr : 'Consolidated Company-Wide');
 
     const getStoreScopedBalance = (code: string): number => {
       const liveAcc = chartOfAccounts.find((c) => c.accountCode === code);
-      if (!isSingleStore) return liveAcc?.balance ?? 0;
-      const base = isCleanProductionMode ? 0 : (BASELINE_COA_BY_CODE[code]?.balance ?? liveAcc?.balance ?? 0);
+      if (!isSingleStore) return roundIDR(liveAcc?.balance ?? 0);
       const category = liveAcc?.category || BASELINE_COA_BY_CODE[code]?.category || 'Expense';
       let delta = 0;
       generalLedger.forEach((entry) => {
-        if (entry.accountCode !== code || entry.storeId !== storeIdStr || INITIAL_SEED_GL_IDS.has(entry.id)) return;
+        if (entry.accountCode !== code || entry.storeId !== storeIdStr) return;
         const dr = roundIDR(entry.debit);
         const cr = roundIDR(entry.credit);
-        delta += category === 'Revenue' || category === 'Liability' || category === 'Equity' ? cr - dr : dr - cr;
+        const cat = entry.category || category;
+        delta += cat === 'Revenue' || cat === 'Liability' || cat === 'Equity' ? cr - dr : dr - cr;
       });
-      return Math.round(base * factor + delta);
+      return Math.round(delta);
     };
 
-    const revenueAccounts = chartOfAccounts.filter((c) => c.category === 'Revenue');
+    const collectAccountsByCategory = (cat: ChartOfAccount['category']) => {
+      const seen = new Set<string>();
+      const out: Array<{ accountCode: string; accountName: string; category: ChartOfAccount['category'] }> = [];
+      for (const acc of chartOfAccounts) {
+        if (acc.category === cat) {
+          seen.add(acc.accountCode);
+          out.push({ accountCode: acc.accountCode, accountName: acc.accountName, category: acc.category });
+        }
+      }
+      if (isSingleStore) {
+        for (const entry of generalLedger) {
+          if (entry.storeId !== storeIdStr || entry.category !== cat || seen.has(entry.accountCode)) continue;
+          seen.add(entry.accountCode);
+          out.push({ accountCode: entry.accountCode, accountName: entry.accountName, category: entry.category });
+        }
+      }
+      return out;
+    };
+
+    const cogsCode = resolveMappedCoaAccount('cogs', '5010').accountCode;
+    const revenueAccounts = collectAccountsByCategory('Revenue');
     const grossSalesRevenue = revenueAccounts.reduce((s, a) => s + getStoreScopedBalance(a.accountCode), 0);
     const discountsGiven = 0;
     const netSalesRevenue = grossSalesRevenue - discountsGiven;
-    const costOfGoodsSold = getStoreScopedBalance('5010');
+    const costOfGoodsSold = getStoreScopedBalance(cogsCode) + (cogsCode !== '5010' ? getStoreScopedBalance('5010') : 0);
     const grossProfit = netSalesRevenue - costOfGoodsSold;
     const grossMarginPercent = netSalesRevenue > 0 ? (grossProfit / netSalesRevenue) * 100 : 0;
 
-    const expenseAccounts = chartOfAccounts.filter((c) => c.category === 'Expense' && c.accountCode !== '5010');
+    const expenseAccounts = collectAccountsByCategory('Expense').filter(
+      (c) => c.accountCode !== '5010' && c.accountCode !== cogsCode
+    );
     const operatingExpenses = expenseAccounts
       .map((acc) => ({
         category: `${acc.accountName} (#${acc.accountCode})`,
@@ -16793,24 +16907,58 @@ async function startServer() {
     const { storeId } = req.query;
     const storeIdStr = storeId ? String(storeId) : 'CONSOLIDATED';
     const isSingleStore = Boolean(storeIdStr && storeIdStr !== 'CONSOLIDATED' && storeIdStr !== 'ALL');
-    const factor = isSingleStore ? 0.25 : 1.0;
+
+    // Merge COA catalog with any GL-only account codes so every posted entry is represented
+    const accountMap = new Map<string, ChartOfAccount>();
+    for (const acc of chartOfAccounts) {
+      accountMap.set(acc.accountCode, acc);
+    }
+    for (const entry of generalLedger) {
+      if (isSingleStore && entry.storeId !== storeIdStr) continue;
+      if (!accountMap.has(entry.accountCode)) {
+        const isDebitNormal = entry.category === 'Asset' || entry.category === 'Expense';
+        accountMap.set(entry.accountCode, {
+          accountCode: entry.accountCode,
+          accountName: entry.accountName || entry.accountCode,
+          category: entry.category,
+          storeId: isSingleStore ? storeIdStr : 'CONSOLIDATED',
+          normalBalance: isDebitNormal ? 'Debit' : 'Credit',
+          balance: 0,
+          description: 'Auto-discovered from General Ledger',
+        });
+      }
+    }
+    const allAccounts = Array.from(accountMap.values());
 
     const getScopedAccBalance = (acc: ChartOfAccount): number => {
-      if (!isSingleStore) return acc.balance;
-      const base = isCleanProductionMode ? 0 : (BASELINE_COA_BY_CODE[acc.accountCode]?.balance ?? acc.balance);
+      if (!isSingleStore) {
+        if (chartOfAccounts.some((c) => c.accountCode === acc.accountCode)) {
+          return roundIDR(acc.balance);
+        }
+        return roundIDR(
+          generalLedger
+            .filter((e) => e.accountCode === acc.accountCode && !INITIAL_SEED_GL_IDS.has(e.id))
+            .reduce((sum, e) => {
+              const dr = roundIDR(e.debit);
+              const cr = roundIDR(e.credit);
+              return sum + (acc.normalBalance === 'Debit' ? dr - cr : cr - dr);
+            }, 0)
+        );
+      }
+      // Single-branch balance derived strictly from this store's posted GL entries (no baseline approximation)
       let delta = 0;
       generalLedger.forEach((entry) => {
-        if (entry.accountCode !== acc.accountCode || entry.storeId !== storeIdStr || INITIAL_SEED_GL_IDS.has(entry.id)) {
+        if (entry.accountCode !== acc.accountCode || entry.storeId !== storeIdStr) {
           return;
         }
         const dr = roundIDR(entry.debit);
         const cr = roundIDR(entry.credit);
         delta += acc.normalBalance === 'Debit' ? dr - cr : cr - dr;
       });
-      return Math.round(base * factor + delta);
+      return Math.round(delta);
     };
 
-    const assetAccounts = chartOfAccounts.filter((c) => c.category === 'Asset');
+    const assetAccounts = allAccounts.filter((c) => c.category === 'Asset');
     const currentAssets = assetAccounts
       .filter((c) => c.accountCode !== '1510' && c.accountCode !== '1520')
       .map((c) => ({ category: `${c.accountName} (#${c.accountCode})`, amount: getScopedAccBalance(c) }))
@@ -16818,11 +16966,12 @@ async function startServer() {
 
     const nonCurrentAssets = assetAccounts
       .filter((c) => c.accountCode === '1510' || c.accountCode === '1520')
-      .map((c) => ({ category: `${c.accountName} (#${c.accountCode})`, amount: getScopedAccBalance(c) }));
+      .map((c) => ({ category: `${c.accountName} (#${c.accountCode})`, amount: getScopedAccBalance(c) }))
+      .filter((a) => !isSingleStore || a.amount !== 0);
 
     const totalAssets = [...currentAssets, ...nonCurrentAssets].reduce((s, a) => s + a.amount, 0);
 
-    const currentLiabilities = chartOfAccounts
+    const currentLiabilities = allAccounts
       .filter((c) => c.category === 'Liability')
       .map((c) => ({ category: `${c.accountName} (#${c.accountCode})`, amount: getScopedAccBalance(c) }))
       .filter((l) => l.amount !== 0);
@@ -16830,14 +16979,15 @@ async function startServer() {
     const totalLiabilities = currentLiabilities.reduce((s, l) => s + l.amount, 0);
 
     const livePnl = buildDynamicPnlSnapshot(storeIdStr);
-    const equityAccounts = chartOfAccounts.filter((c) => c.category === 'Equity');
+    const equityAccounts = allAccounts.filter((c) => c.category === 'Equity');
     const paidInAcc = equityAccounts.find((c) => c.accountCode === '3010');
     const retainedAcc = equityAccounts.find((c) => c.accountCode === '3020');
     const paidInEquity = paidInAcc ? getScopedAccBalance(paidInAcc) : 0;
     const retainedPrior = retainedAcc ? getScopedAccBalance(retainedAcc) : 0;
     const otherEquity = equityAccounts
       .filter((c) => c.accountCode !== '3010' && c.accountCode !== '3020')
-      .map((c) => ({ category: `${c.accountName} (#${c.accountCode})`, amount: getScopedAccBalance(c) }));
+      .map((c) => ({ category: `${c.accountName} (#${c.accountCode})`, amount: getScopedAccBalance(c) }))
+      .filter((e) => !isSingleStore || e.amount !== 0);
 
     const equityItems = [
       { category: 'Paid-In Capital & Founding Equity (#3010)', amount: paidInEquity },
@@ -16866,6 +17016,173 @@ async function startServer() {
       },
       isBalanced: Math.abs(totalAssets - (totalLiabilities + totalEquity)) < 1,
     });
+  });
+
+  app.get('/api/admin/accounting/trial-balance', (req: Request, res: Response) => {
+    syncAllBatchesExpiryStatus(Date.now());
+    const rawStoreId = req.query.storeId ? String(req.query.storeId).trim() : '';
+    const scope = resolveRequestBranchScope(req);
+    const storeIdStr =
+      rawStoreId && rawStoreId !== 'ALL' && rawStoreId !== 'CONSOLIDATED'
+        ? rawStoreId
+        : scope.isBranchScoped && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED'
+        ? scope.storeId
+        : 'CONSOLIDATED';
+    const isSingleStore = Boolean(storeIdStr && storeIdStr !== 'CONSOLIDATED' && storeIdStr !== 'ALL');
+
+    if (isSingleStore) {
+      const branchViolation = checkBranchIsolationViolation(req, storeIdStr);
+      if (branchViolation) {
+        return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
+      }
+    }
+
+    const fromDateRaw = String(req.query.fromDate || req.query.from || req.query.startDate || '').trim();
+    const toDateRaw = String(req.query.toDate || req.query.to || req.query.endDate || '').trim();
+    const fromDate = /^\d{4}-\d{2}-\d{2}/.test(fromDateRaw) ? fromDateRaw.slice(0, 10) : undefined;
+    const toDate = /^\d{4}-\d{2}-\d{2}/.test(toDateRaw) ? toDateRaw.slice(0, 10) : undefined;
+
+    const storeMeta = isSingleStore ? storeSchedules.find((st) => st.storeId === storeIdStr) : undefined;
+    const storeName = storeMeta?.storeName || (isSingleStore ? storeIdStr : 'Consolidated Company-Wide');
+
+    const accountMap = new Map<
+      string,
+      {
+        accountCode: string;
+        accountName: string;
+        category: ChartOfAccount['category'];
+        normalBalance: ChartOfAccount['normalBalance'];
+      }
+    >();
+
+    for (const acc of chartOfAccounts) {
+      accountMap.set(acc.accountCode, {
+        accountCode: acc.accountCode,
+        accountName: acc.accountName,
+        category: acc.category,
+        normalBalance: acc.normalBalance,
+      });
+    }
+    for (const entry of generalLedger) {
+      if (isSingleStore && entry.storeId !== storeIdStr) continue;
+      if (!isSingleStore && INITIAL_SEED_GL_IDS.has(entry.id)) continue;
+      if (!accountMap.has(entry.accountCode)) {
+        const isDebitNormal = entry.category === 'Asset' || entry.category === 'Expense';
+        accountMap.set(entry.accountCode, {
+          accountCode: entry.accountCode,
+          accountName: entry.accountName || entry.accountCode,
+          category: entry.category,
+          normalBalance: isDebitNormal ? 'Debit' : 'Credit',
+        });
+      }
+    }
+
+    const openingMap = new Map<string, number>();
+    const periodDrMap = new Map<string, number>();
+    const periodCrMap = new Map<string, number>();
+
+    for (const [code] of accountMap) {
+      const base = isSingleStore || isCleanProductionMode ? 0 : (BASELINE_COA_BY_CODE[code]?.balance ?? 0);
+      openingMap.set(code, roundIDR(base));
+      periodDrMap.set(code, 0);
+      periodCrMap.set(code, 0);
+    }
+
+    for (const entry of generalLedger) {
+      if (isSingleStore) {
+        if (entry.storeId !== storeIdStr) continue;
+      } else {
+        if (INITIAL_SEED_GL_IDS.has(entry.id)) continue;
+      }
+      const meta = accountMap.get(entry.accountCode);
+      if (!meta) continue;
+      const dr = roundIDR(entry.debit);
+      const cr = roundIDR(entry.credit);
+      const entryDate = String(entry.timestamp || '').slice(0, 10);
+
+      if (fromDate && entryDate && entryDate < fromDate) {
+        const signed = meta.normalBalance === 'Debit' ? dr - cr : cr - dr;
+        openingMap.set(entry.accountCode, (openingMap.get(entry.accountCode) ?? 0) + signed);
+        continue;
+      }
+      if (toDate && entryDate && entryDate > toDate) {
+        continue;
+      }
+
+      periodDrMap.set(entry.accountCode, (periodDrMap.get(entry.accountCode) ?? 0) + dr);
+      periodCrMap.set(entry.accountCode, (periodCrMap.get(entry.accountCode) ?? 0) + cr);
+    }
+
+    const accounts: TrialBalanceAccountRow[] = Array.from(accountMap.values())
+      .sort((a, b) => a.accountCode.localeCompare(b.accountCode))
+      .map((meta) => {
+        const openingBalance = roundIDR(openingMap.get(meta.accountCode) ?? 0);
+        const periodDebits = roundIDR(periodDrMap.get(meta.accountCode) ?? 0);
+        const periodCredits = roundIDR(periodCrMap.get(meta.accountCode) ?? 0);
+        const periodSigned = meta.normalBalance === 'Debit' ? periodDebits - periodCredits : periodCredits - periodDebits;
+        const endingBalance = roundIDR(openingBalance + periodSigned);
+        const endingDebit = meta.normalBalance === 'Debit' ? Math.max(0, endingBalance) : Math.max(0, -endingBalance);
+        const endingCredit = meta.normalBalance === 'Credit' ? Math.max(0, endingBalance) : Math.max(0, -endingBalance);
+
+        return {
+          accountCode: meta.accountCode,
+          accountName: meta.accountName,
+          category: meta.category,
+          normalBalance: meta.normalBalance,
+          openingBalance,
+          periodDebits,
+          periodCredits,
+          endingBalance,
+          endingDebit,
+          endingCredit,
+        };
+      });
+
+    let totalOpeningDebits = 0;
+    let totalOpeningCredits = 0;
+    let totalPeriodDebits = 0;
+    let totalPeriodCredits = 0;
+    let totalDebits = 0;
+    let totalCredits = 0;
+
+    for (const row of accounts) {
+      if (row.normalBalance === 'Debit') {
+        if (row.openingBalance >= 0) totalOpeningDebits += row.openingBalance;
+        else totalOpeningCredits += Math.abs(row.openingBalance);
+      } else {
+        if (row.openingBalance >= 0) totalOpeningCredits += row.openingBalance;
+        else totalOpeningDebits += Math.abs(row.openingBalance);
+      }
+      totalPeriodDebits += row.periodDebits;
+      totalPeriodCredits += row.periodCredits;
+      totalDebits += row.endingDebit;
+      totalCredits += row.endingCredit;
+    }
+
+    const variance = roundIDR(totalDebits - totalCredits);
+    const periodLabel =
+      fromDate || toDate
+        ? `${fromDate || 'Inception'} to ${toDate || 'Current'}`
+        : 'October 2026 MTD';
+
+    const report: TrialBalanceReport = {
+      period: periodLabel,
+      storeId: storeIdStr,
+      storeName,
+      fromDate,
+      toDate,
+      accounts,
+      totalOpeningDebits: roundIDR(totalOpeningDebits),
+      totalOpeningCredits: roundIDR(totalOpeningCredits),
+      totalPeriodDebits: roundIDR(totalPeriodDebits),
+      totalPeriodCredits: roundIDR(totalPeriodCredits),
+      totalDebits: roundIDR(totalDebits),
+      totalCredits: roundIDR(totalCredits),
+      variance,
+      isBalanced: Math.abs(variance) < 1,
+    };
+
+    res.json(report);
   });
 
   app.post('/api/admin/accounting/opening-balances', (req: Request, res: Response) => {
@@ -17013,7 +17330,7 @@ async function startServer() {
         timestamp,
         storeId,
         storeName,
-        accountCode: '2010',
+        accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
         accountName: 'Trade Accounts Payable (Vendors)',
         category: 'Liability',
         debit: 0,
@@ -17077,48 +17394,53 @@ async function startServer() {
     const { storeId } = req.query;
     const storeIdStr = storeId ? String(storeId) : 'CONSOLIDATED';
     const isSingleStore = Boolean(storeIdStr && storeIdStr !== 'CONSOLIDATED' && storeIdStr !== 'ALL');
-    const factor = isSingleStore ? 0.25 : 1.0;
 
     const cashCodes = new Set(['1010', '1015', '1020']);
     const liveCashBalance = isSingleStore
-      ? Math.round(
-          ['1010', '1015', '1020'].reduce((sum, code) => sum + (BASELINE_COA_BY_CODE[code]?.balance ?? 0), 0) * factor
-        ) +
-        generalLedger
-          .filter((e) => cashCodes.has(e.accountCode) && e.storeId === storeIdStr && !INITIAL_SEED_GL_IDS.has(e.id))
+      ? generalLedger
+          .filter((e) => cashCodes.has(e.accountCode) && e.storeId === storeIdStr)
           .reduce((sum, e) => sum + roundIDR(e.debit) - roundIDR(e.credit), 0)
       : ['1010', '1015', '1020'].reduce(
           (sum, code) => sum + (chartOfAccounts.find((c) => c.accountCode === code)?.balance ?? 0),
           0
         );
 
-    const liveCashDelta = generalLedger
-      .filter(
-        (e) =>
-          cashCodes.has(e.accountCode) &&
-          !INITIAL_SEED_GL_IDS.has(e.id) &&
-          (!isSingleStore || e.storeId === storeIdStr)
-      )
-      .reduce((sum, e) => sum + roundIDR(e.debit) - roundIDR(e.credit), 0);
+    const scopedCashEntries = generalLedger.filter(
+      (e) =>
+        cashCodes.has(e.accountCode) &&
+        (isSingleStore ? e.storeId === storeIdStr : !INITIAL_SEED_GL_IDS.has(e.id))
+    );
+    const liveCashIn = scopedCashEntries.reduce((sum, e) => sum + roundIDR(e.debit), 0);
+    const liveCashOut = scopedCashEntries.reduce((sum, e) => sum + roundIDR(e.credit), 0);
+    const liveCashDelta = liveCashIn - liveCashOut;
 
-    const operatingActivities = [
-      { category: 'Cash Receipts from QRIS Online & In-Store Sales', amount: Math.round(365000000 * factor) + Math.max(0, liveCashDelta) },
-      { category: 'Payments to Produce & Dairy Suppliers', amount: -Math.round(210000000 * factor) + Math.min(0, liveCashDelta) },
-      { category: 'Payments for Cold-Chain Refrigeration & Store Utilities', amount: -Math.round(18500000 * factor) },
-      { category: 'Salaries Paid to Storekeepers & Couriers', amount: -Math.round(24800000 * factor) },
-    ];
+    const operatingActivities = isSingleStore
+      ? [
+          { category: 'Cash Receipts from Sales & Customer Collections', amount: liveCashIn },
+          { category: 'Cash Disbursements to Suppliers & Store Operations', amount: -liveCashOut },
+        ]
+      : [
+          { category: 'Cash Receipts from QRIS Online & In-Store Sales', amount: 365000000 + Math.max(0, liveCashDelta) },
+          { category: 'Payments to Produce & Dairy Suppliers', amount: -210000000 + Math.min(0, liveCashDelta) },
+          { category: 'Payments for Cold-Chain Refrigeration & Store Utilities', amount: -18500000 },
+          { category: 'Salaries Paid to Storekeepers & Couriers', amount: -24800000 },
+        ];
     const netOperatingCash = operatingActivities.reduce((s, o) => s + o.amount, 0);
 
-    const investingActivities = [
-      { category: 'Purchase of Chilled Walk-In Expansion Units', amount: -Math.round(18000000 * factor) },
-      { category: 'Digital Scale & Thermal Barcode Upgrades', amount: -Math.round(4500000 * factor) },
-    ];
+    const investingActivities = isSingleStore
+      ? []
+      : [
+          { category: 'Purchase of Chilled Walk-In Expansion Units', amount: -18000000 },
+          { category: 'Digital Scale & Thermal Barcode Upgrades', amount: -4500000 },
+        ];
     const netInvestingCash = investingActivities.reduce((s, i) => s + i.amount, 0);
 
-    const financingActivities = [
-      { category: 'Short-Term Commercial Bank Credit Facility Drawdown', amount: Math.round(25000000 * factor) },
-      { category: 'Principal Repayment on Logistics Vehicle Lease', amount: -Math.round(6200000 * factor) },
-    ];
+    const financingActivities = isSingleStore
+      ? []
+      : [
+          { category: 'Short-Term Commercial Bank Credit Facility Drawdown', amount: 25000000 },
+          { category: 'Principal Repayment on Logistics Vehicle Lease', amount: -6200000 },
+        ];
     const netFinancingCash = financingActivities.reduce((s, f) => s + f.amount, 0);
 
     const netCashIncrease = netOperatingCash + netInvestingCash + netFinancingCash;
@@ -17448,7 +17770,7 @@ async function startServer() {
           timestamp,
           storeId,
           storeName,
-          accountCode: '1040',
+          accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
           accountName: 'Merchandise Inventory Asset',
           category: 'Asset',
           debit: 0,
@@ -17788,7 +18110,7 @@ async function startServer() {
             timestamp,
             storeId: prompt.storeId,
             storeName: order.storeName,
-            accountCode: '4010',
+            accountCode: resolveMappedCoaAccount('sales_revenue', '4010', 'Grocery Sales Revenue').accountCode,
             accountName: 'Grocery Sales Revenue',
             category: 'Revenue',
             debit: 0,
@@ -19547,7 +19869,7 @@ async function startServer() {
       timestamp,
       storeId,
       storeName,
-      accountCode: '4010',
+      accountCode: resolveMappedCoaAccount('sales_revenue', '4010', 'Grocery Sales Revenue').accountCode,
       accountName: 'Grocery Sales Revenue',
       category: 'Revenue',
       debit: 0,
@@ -19604,7 +19926,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '5010',
+            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
             accountName: 'Cost of Goods Sold (COGS)',
             category: 'Expense',
             debit: totalOwnedCogsCost,
@@ -19618,7 +19940,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset',
             category: 'Asset',
             debit: 0,
@@ -19644,7 +19966,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '5010',
+            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
             accountName: 'Cost of Goods Sold (COGS) — Consignment Payout',
             category: 'Expense',
             debit: totalConsignmentPayableIDR,
@@ -19658,7 +19980,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '2015',
+            accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
             accountName: 'Consignment Payable — Titip Jual UMKM',
             category: 'Liability',
             debit: 0,
@@ -21030,7 +21352,7 @@ async function startServer() {
           timestamp,
           storeId: po.storeId,
           storeName: po.storeName,
-          accountCode: '2010',
+          accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
           accountName: 'Trade Accounts Payable (Vendors)',
           category: 'Liability',
           debit: 0,
@@ -21870,19 +22192,52 @@ async function startServer() {
         error: 'Akses ditolak: Pemetaan COA hanya dapat diubah oleh Super Admin.',
       });
     }
-    coaMappingConfig = {
+    const resolveName = (code?: string, fallback?: string) => {
+      const clean = String(code || '').trim();
+      if (!clean) return fallback || '';
+      const found = chartOfAccounts.find((c) => c.accountCode === clean);
+      return found ? found.accountName : fallback || clean;
+    };
+    const nextCfg: CoaMappingConfig = {
       ...coaMappingConfig,
       ...req.body,
       updatedAt: new Date().toISOString(),
       updatedBy: getEffectiveOperatorName(req),
     };
+    const syncPairs: Array<[keyof CoaMappingConfig, keyof CoaMappingConfig]> = [
+      ['posRevenueAccountCode', 'posRevenueAccountName'],
+      ['inventoryAssetAccountCode', 'inventoryAssetAccountName'],
+      ['shrinkageExpenseAccountCode', 'shrinkageExpenseAccountName'],
+      ['cogsAccountCode', 'cogsAccountName'],
+      ['cashClearingAccountCode', 'cashClearingAccountName'],
+      ['qrisClearingAccountCode', 'qrisClearingAccountName'],
+      ['edcClearingAccountCode', 'edcClearingAccountName'],
+      ['taxPayableAccountCode', 'taxPayableAccountName'],
+      ['cashShortAccountCode', 'cashShortAccountName'],
+      ['cashOverAccountCode', 'cashOverAccountName'],
+      ['accountsPayableAccountCode', 'accountsPayableAccountName'],
+      ['consignmentPayableAccountCode', 'consignmentPayableAccountName'],
+      ['inputVatAccountCode', 'inputVatAccountName'],
+    ];
+    const nextCfgRecord = nextCfg as unknown as Record<string, string | undefined>;
+    for (const [codeKey, nameKey] of syncPairs) {
+      const codeVal = nextCfg[codeKey];
+      if (typeof codeVal === 'string' && codeVal.trim()) {
+        const cleanCode = codeVal.trim();
+        nextCfgRecord[codeKey] = cleanCode;
+        const providedName = typeof req.body?.[nameKey] === 'string' ? req.body[nameKey].trim() : undefined;
+        const existingName = typeof coaMappingConfig[nameKey] === 'string' ? coaMappingConfig[nameKey] : undefined;
+        nextCfgRecord[nameKey] = resolveName(cleanCode, providedName || existingName || cleanCode);
+      }
+    }
+    coaMappingConfig = nextCfg;
     appendAuditTrailLog({
       req,
       branchScope: 'CONSOLIDATED',
       module: 'FINANCE',
       action: 'COA_MAPPING_UPDATED',
       referenceId: 'COA_MAPPING',
-      summary: 'Pemetaan akun COA diperbarui.',
+      summary: `Pemetaan akun COA diperbarui (Inventory #${coaMappingConfig.inventoryAssetAccountCode}, AP #${coaMappingConfig.accountsPayableAccountCode || '2010'}, COGS #${coaMappingConfig.cogsAccountCode}, Revenue #${coaMappingConfig.posRevenueAccountCode}).`,
     });
     scheduleStateSave();
     res.json({ success: true, config: coaMappingConfig, message: 'Pemetaan akun COA berhasil disimpan.' });
@@ -22029,7 +22384,7 @@ async function startServer() {
         timestamp,
         storeId: 'CONSOLIDATED',
         storeName: 'Consolidated Company-Wide',
-        accountCode: '1040',
+        accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
         accountName: 'Merchandise Inventory Asset',
         category: 'Asset',
         debit: totalLandedCostIDR,
@@ -22598,7 +22953,7 @@ async function startServer() {
             timestamp,
             storeId: 'CONSOLIDATED',
             storeName: 'Consolidated Company-Wide',
-            accountCode: '5010',
+            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
             accountName: 'Cost of Goods Sold (COGS) - FIFO / WAC',
             category: 'Expense',
             debit: totalOwnedB2bCogsIDR,
@@ -22612,7 +22967,7 @@ async function startServer() {
             timestamp,
             storeId: 'CONSOLIDATED',
             storeName: 'Consolidated Company-Wide',
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset',
             category: 'Asset',
             debit: 0,
@@ -22638,7 +22993,7 @@ async function startServer() {
             timestamp,
             storeId: 'CONSOLIDATED',
             storeName: 'Consolidated Company-Wide',
-            accountCode: '5010',
+            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
             accountName: 'Cost of Goods Sold (COGS) — Consignment Payout',
             category: 'Expense',
             debit: totalB2bConsignmentPayableIDR,
@@ -22652,7 +23007,7 @@ async function startServer() {
             timestamp,
             storeId: 'CONSOLIDATED',
             storeName: 'Consolidated Company-Wide',
-            accountCode: '2015',
+            accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
             accountName: 'Consignment Payable — Titip Jual UMKM',
             category: 'Liability',
             debit: 0,
@@ -22802,7 +23157,7 @@ async function startServer() {
             timestamp,
             storeId: 'CONSOLIDATED',
             storeName: 'Consolidated Company-Wide',
-            accountCode: '2010',
+            accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
             accountName: 'Trade Accounts Payable (Vendors)',
             category: 'Liability',
             debit: nominal,
@@ -23107,7 +23462,7 @@ async function startServer() {
             timestamp,
             storeId: 'CONSOLIDATED',
             storeName: 'Consolidated Company-Wide',
-            accountCode: '2010',
+            accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
             accountName: 'Trade Accounts Payable (Vendors)',
             category: 'Liability',
             debit: 0,
@@ -23395,7 +23750,7 @@ async function startServer() {
         timestamp,
         storeId: bill.storeId,
         storeName: bill.storeName,
-        accountCode: '1040',
+        accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
         accountName: 'Merchandise Inventory Asset',
         category: 'Asset',
         debit: netInventoryVarianceIDR > 0 ? netInventoryVarianceIDR : 0,
@@ -23441,7 +23796,7 @@ async function startServer() {
         timestamp,
         storeId: bill.storeId,
         storeName: bill.storeName,
-        accountCode: '2010',
+        accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
         accountName: 'Trade Accounts Payable',
         category: 'Liability',
         debit: netApAdjustmentIDR < 0 ? Math.abs(netApAdjustmentIDR) : 0,
@@ -23491,7 +23846,7 @@ async function startServer() {
             timestamp,
             storeId: bill.storeId,
             storeName: bill.storeName,
-            accountCode: '2010',
+            accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
             accountName: 'Trade Accounts Payable',
             category: 'Liability',
             debit: autoOffsetIDR,
@@ -24012,7 +24367,7 @@ async function startServer() {
           timestamp: bill.paidAt,
           storeId: bill.storeId,
           storeName: bill.storeName,
-          accountCode: '2010',
+          accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
           accountName: 'Trade Accounts Payable',
           category: 'Liability',
           debit: payAmountIDR,
@@ -24141,20 +24496,130 @@ async function startServer() {
   // --- 6. ANALYTIC ACCOUNTING & MARGIN ANALYSIS ---
   app.get('/api/admin/accounting/analytic-departments', (_req: Request, res: Response) => {
     syncAllBatchesExpiryStatus(Date.now());
-    const departments: AnalyticDepartment[] = enterpriseSettings.analyticAccounting.departments.map((dept) => {
-      const variance = dept.annualBudgetIDR - dept.actualCostIDR;
-      const utilization = dept.annualBudgetIDR > 0 ? (dept.actualCostIDR / dept.annualBudgetIDR) * 100 : 0;
+    const rawDepts = enterpriseSettings.analyticAccounting.departments;
+    const defaultIds = new Set(['DEP-RET-01', 'DEP-ECOM-02', 'DEP-COLD-03', 'DEP-B2B-04']);
+    const mappedShrinkCode = resolveMappedCoaAccount('shrinkage', '6030').accountCode;
+    const mappedRevCode = resolveMappedCoaAccount('sales_revenue', '4010').accountCode;
+    const mappedCogsCode = resolveMappedCoaAccount('cogs', '5010').accountCode;
+
+    // Live aggregation of posted General Ledger revenue (4xxx) and expense/COGS (5xxx/6xxx) by department/cost center
+    const costByDept = new Map<string, number>();
+    const revByDept = new Map<string, number>();
+    for (const d of rawDepts) {
+      costByDept.set(d.id, 0);
+      revByDept.set(d.id, 0);
+    }
+
+    const resolveDeptIdForEntry = (entry: GeneralLedgerEntry): string | null => {
+      const tagged = entry as GeneralLedgerEntry & {
+        departmentId?: string;
+        departmentCode?: string;
+        costCenterCode?: string;
+      };
+      if (tagged.departmentId && costByDept.has(tagged.departmentId)) return tagged.departmentId;
+      if (tagged.departmentCode || tagged.costCenterCode) {
+        const needle = String(tagged.departmentCode || tagged.costCenterCode).trim().toUpperCase();
+        const found = rawDepts.find((d) => d.code.toUpperCase() === needle || d.id.toUpperCase() === needle);
+        if (found) return found.id;
+      }
+
+      const descUpper = String(entry.description || '').toUpperCase();
+      const refUpper = String(entry.referenceId || '').toUpperCase();
+      for (const d of rawDepts) {
+        if (defaultIds.has(d.id)) continue;
+        const codeUp = d.code.toUpperCase();
+        const idUp = d.id.toUpperCase();
+        if (
+          (codeUp && (descUpper.includes(codeUp) || refUpper.includes(codeUp))) ||
+          (idUp && (descUpper.includes(idUp) || refUpper.includes(idUp)))
+        ) {
+          return d.id;
+        }
+      }
+
+      const refType = entry.referenceType;
+      const code = entry.accountCode;
+      if (
+        refType === 'B2B_WHOLESALE_ORDER' ||
+        refType === 'B2B_AR_CREDIT' ||
+        refType === 'GIRO_CLEARING' ||
+        refType === 'GIRO_BOUNCED' ||
+        refType === 'GIRO_BOUNCED_PENALTY' ||
+        refType === 'GIRO_PDC_ISSUE' ||
+        code === '4020'
+      ) {
+        return costByDept.has('DEP-B2B-04') ? 'DEP-B2B-04' : null;
+      }
+      if (refType === 'QRIS_SALE' || refType === 'CUSTOMER_PREORDER_DP') {
+        return costByDept.has('DEP-ECOM-02') ? 'DEP-ECOM-02' : null;
+      }
+      if (
+        refType === 'WASTE_SHRINKAGE' ||
+        refType === 'DRIVER_ALLOWANCE' ||
+        refType === 'UNLOADING_LABOR' ||
+        refType === 'LANDED_COST' ||
+        refType === 'RETURNABLE_CONTAINER' ||
+        code === '6010' ||
+        code === '6020' ||
+        code === '6030' ||
+        code === mappedShrinkCode ||
+        code === '5030' ||
+        code === '5050' ||
+        code === '5060'
+      ) {
+        return costByDept.has('DEP-COLD-03') ? 'DEP-COLD-03' : null;
+      }
+      if (
+        refType === 'POS_SALE' ||
+        refType === 'POS_SHIFT_Z_REPORT' ||
+        refType === 'POS_SAFE_DROP' ||
+        refType === 'RETURN_REFUND' ||
+        refType === 'CONSIGNMENT_SALE' ||
+        code === '4010' ||
+        code === mappedRevCode ||
+        code === '5010' ||
+        code === mappedCogsCode
+      ) {
+        return costByDept.has('DEP-RET-01') ? 'DEP-RET-01' : null;
+      }
+      return costByDept.has('DEP-RET-01') ? 'DEP-RET-01' : rawDepts[0]?.id || null;
+    };
+
+    for (const entry of generalLedger) {
+      const code = String(entry.accountCode || '');
+      const isExpense = entry.category === 'Expense' || code.startsWith('5') || code.startsWith('6');
+      const isRevenue = entry.category === 'Revenue' || code.startsWith('4');
+      if (!isExpense && !isRevenue) continue;
+
+      const targetDeptId = resolveDeptIdForEntry(entry);
+      if (!targetDeptId) continue;
+
+      const dr = roundIDR(entry.debit);
+      const cr = roundIDR(entry.credit);
+      if (isExpense) {
+        costByDept.set(targetDeptId, (costByDept.get(targetDeptId) ?? 0) + (dr - cr));
+      } else if (isRevenue) {
+        revByDept.set(targetDeptId, (revByDept.get(targetDeptId) ?? 0) + (cr - dr));
+      }
+    }
+
+    const departments: AnalyticDepartment[] = rawDepts.map((dept) => {
+      const liveCost = roundIDR(costByDept.get(dept.id) ?? 0);
+      const liveRev = roundIDR(revByDept.get(dept.id) ?? 0);
+      const variance = roundIDR(dept.annualBudgetIDR - liveCost);
+      const utilization = dept.annualBudgetIDR > 0 ? (liveCost / dept.annualBudgetIDR) * 100 : 0;
       let status: 'ON_TRACK' | 'WARNING' | 'OVER_BUDGET' = 'ON_TRACK';
       if (utilization > 100) status = 'OVER_BUDGET';
       else if (utilization > 80) status = 'WARNING';
 
       return {
         ...dept,
+        actualCostIDR: liveCost,
+        actualRevenueIDR: liveRev,
         committedCostIDR: dept.committedCostIDR ?? 0,
         expectedRevenueIDR: dept.expectedRevenueIDR ?? 0,
-        actualRevenueIDR: dept.actualRevenueIDR ?? 0,
         varianceIDR: variance,
-        utilizationPercent: Number(utilization.toFixed(1)),
+        utilizationPercent: Number.isFinite(utilization) ? Number(utilization.toFixed(1)) : 0,
         status,
       };
     });
@@ -24208,35 +24673,115 @@ async function startServer() {
     syncAllBatchesExpiryStatus(Date.now());
     const warningThreshold = enterpriseSettings.analyticAccounting.marginWarningThresholdPercent || 25.0;
 
-    const margins: ProductMarginRecord[] = PRODUCTS.map((prod, idx) => {
+    const margins: ProductMarginRecord[] = PRODUCTS.map((prod) => {
       const inv = inventoryList.find((i) => i.productId === prod.id || i.productName.toLowerCase() === prod.name.toLowerCase());
       const sku = inv?.sku || `SKU-${prod.category.slice(0, 3).toUpperCase()}-001`;
       const sellingPrice = prod.price;
-
-      const totalUnitCost = inv ? inv.unitCost : Math.round(prod.price * 0.62);
+      const unitCostFallback = inv ? (Number(inv.wacUnitCost || inv.unitCost) || 0) : Math.round(prod.price * 0.62);
+      const totalUnitCost = inv ? (Number(inv.unitCost) || unitCostFallback) : unitCostFallback;
 
       let landedAbsorption = 0;
       landedCostsList.forEach((lc) => {
         const match = lc.allocatedItems.find((it) => it.sku === sku);
-        if (match) landedAbsorption += match.allocatedCostIDR;
+        if (match) landedAbsorption += Number(match.allocatedCostIDR) || 0;
       });
 
       const baseCost = Math.max(0, totalUnitCost - landedAbsorption);
       const grossProfit = sellingPrice - totalUnitCost;
-      const marginPercent = sellingPrice > 0 ? Number(((grossProfit / sellingPrice) * 100).toFixed(1)) : 0;
 
-      // Deterministic monthly volume: real orders + POS receipts + stable per-SKU retail baseline
-      const b2cQty = customerOrders.reduce((sum, ord) => {
-        const matched = ord.items.filter((it) => it.product.id === prod.id || it.product.name.toLowerCase() === prod.name.toLowerCase());
-        return sum + matched.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
-      }, 0);
-      const posQty = posTransactionsHistory.reduce((sum, rec) => {
-        const matched = rec.items.filter((it) => it.sku === sku || it.productId === prod.id);
-        return sum + matched.reduce((s, it) => s + (Number(it.quantity) || 0), 0);
-      }, 0);
-      const baselineQty = 45 + ((idx * 17) % 65);
-      const unitsSoldMonth = baselineQty + Math.round(b2cQty + posQty);
-      const totalGrossProfitMonth = grossProfit * unitsSoldMonth;
+      // Aggregate strictly from real recorded transactions (zero synthetic baselines)
+      let qtySoldRaw = 0;
+      let grossRevenueRaw = 0;
+      let netRevenueRaw = 0;
+      let actualCogsRaw = 0;
+
+      // 1. In-store POS transactions (net of proportional promo discount)
+      for (const rec of posTransactionsHistory) {
+        const recItems = Array.isArray(rec.items) ? rec.items : [];
+        const recGrossSubtotal = recItems.reduce(
+          (s, it) => s + (Number(it.lineTotal) || (Number(it.unitPrice) || 0) * (Number(it.quantity) || 0)),
+          0
+        );
+        const recPromoDiscount = Math.max(0, Number(rec.promoDiscountIDR) || Number(rec.discount) || 0);
+        for (const it of recItems) {
+          if (it.sku !== sku && it.productId !== prod.id) continue;
+          const qty = Number(it.quantity) || 0;
+          const lineGross = Number(it.lineTotal) || (Number(it.unitPrice) || sellingPrice) * qty;
+          const promoShare = recGrossSubtotal > 0 ? recPromoDiscount * (lineGross / recGrossSubtotal) : 0;
+          const lineCogs = qty * (Number(it.unitCost) || unitCostFallback);
+          qtySoldRaw += qty;
+          grossRevenueRaw += lineGross;
+          netRevenueRaw += Math.max(0, lineGross - promoShare);
+          actualCogsRaw += lineCogs;
+        }
+      }
+
+      // 2. Subtract Customer Returns / RMAs
+      for (const rma of customerRmaList) {
+        const rmaItems = Array.isArray(rma.items) ? rma.items : [];
+        for (const it of rmaItems) {
+          if (it.sku !== sku && it.productName?.toLowerCase() !== prod.name.toLowerCase()) continue;
+          const qty = Number(it.quantity) || 0;
+          const lineRev = Number(it.lineTotalIDR) || (Number(it.unitPriceIDR) || sellingPrice) * qty;
+          qtySoldRaw -= qty;
+          grossRevenueRaw -= lineRev;
+          netRevenueRaw -= lineRev;
+          if (it.disposition === 'RESTOCK_ATP') {
+            actualCogsRaw -= qty * (Number(it.unitCostIDR) || unitCostFallback);
+          }
+        }
+      }
+
+      // 3. Fulfilled / active B2C customer orders
+      for (const ord of customerOrders) {
+        const statusStr = String(ord.status || '').toLowerCase();
+        if (statusStr === 'cancelled' || statusStr === 'canceled') continue;
+        for (const it of ord.items || []) {
+          if (it.product.id !== prod.id && it.product.name.toLowerCase() !== prod.name.toLowerCase()) continue;
+          const qty = Number(it.quantity) || 0;
+          const lineGross = qty * (Number(it.product.price) || sellingPrice);
+          qtySoldRaw += qty;
+          grossRevenueRaw += lineGross;
+          netRevenueRaw += lineGross;
+          actualCogsRaw += qty * unitCostFallback;
+        }
+      }
+
+      // 4. Active / fulfilled B2B wholesale orders
+      for (const ord of b2bOrdersList) {
+        const statusStr = String(ord.status || '').toUpperCase();
+        if (statusStr === 'CANCELLED' || statusStr === 'DRAFT') continue;
+        for (const it of ord.items || []) {
+          const itemSku = it.product?.sku;
+          const itemName = it.product?.name || '';
+          if (itemSku !== sku && itemName.toLowerCase() !== prod.name.toLowerCase()) continue;
+          const qty = Number(it.baseUnitsCalculated || it.quantity) || 0;
+          const lineGross = Number(it.lineTotal) || 0;
+          qtySoldRaw += qty;
+          grossRevenueRaw += lineGross;
+          netRevenueRaw += lineGross;
+          actualCogsRaw += qty * unitCostFallback;
+        }
+      }
+
+      // 5. Real Waste / Shrinkage cost
+      let actualWasteCostRaw = 0;
+      for (const w of wasteRecords) {
+        const approvalStatus = String(w.status || w.approvalStatus || '').toUpperCase();
+        if (approvalStatus === 'REJECTED') continue;
+        if (w.sku !== sku && w.productName?.toLowerCase() !== prod.name.toLowerCase()) continue;
+        actualWasteCostRaw += Number(w.realizedLossIDR ?? w.totalShrinkageCost ?? w.estimatedLossIDR ?? 0);
+      }
+
+      const qtySold = Math.max(0, Number(qtySoldRaw.toFixed(3)));
+      const unitsSoldMonth = Math.round(qtySold);
+      const grossRevenue = Math.max(0, roundIDR(grossRevenueRaw));
+      const netRevenue = Math.max(0, roundIDR(netRevenueRaw));
+      const actualCogs = Math.max(0, roundIDR(actualCogsRaw));
+      const actualWasteCost = Math.max(0, roundIDR(actualWasteCostRaw));
+      const netMargin = roundIDR(netRevenue - actualCogs - actualWasteCost);
+      const rawMarginPct = netRevenue > 0 ? (netMargin / netRevenue) * 100 : 0;
+      const marginPct = Number.isFinite(rawMarginPct) ? Number(rawMarginPct.toFixed(1)) : 0;
 
       return {
         sku,
@@ -24247,10 +24792,18 @@ async function startServer() {
         landedCostAbsorption: landedAbsorption,
         totalUnitCost,
         grossProfit,
-        marginPercent,
+        marginPercent: marginPct,
         unitsSoldMonth,
-        totalGrossProfitMonth,
-        isLowMarginAlert: marginPercent < warningThreshold,
+        totalGrossProfitMonth: netMargin,
+        isLowMarginAlert: netRevenue > 0 && marginPct < warningThreshold,
+        qtySold,
+        grossRevenue,
+        netRevenue,
+        revenue: netRevenue,
+        actualCogs,
+        actualWasteCost,
+        netMargin,
+        marginPct,
       };
     });
 
@@ -24908,7 +25461,7 @@ async function startServer() {
               timestamp,
               storeId,
               storeName,
-              accountCode: '1040',
+              accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
               accountName: 'Merchandise Inventory Asset',
               category: 'Asset',
               debit: 0,
@@ -24928,7 +25481,7 @@ async function startServer() {
               timestamp,
               storeId,
               storeName,
-              accountCode: '1040',
+              accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
               accountName: 'Merchandise Inventory Asset',
               category: 'Asset',
               debit: absVal,
@@ -25957,7 +26510,7 @@ async function startServer() {
                       timestamp,
                       storeId: reqItem.storeId,
                       storeName: reqItem.storeName,
-                      accountCode: '6030',
+                      accountCode: resolveMappedCoaAccount('shrinkage', '6030', 'Inventory Shrinkage & Spoilage Expense').accountCode,
                       accountName: 'Inventory Shrinkage Expense',
                       category: 'Expense',
                       debit: absVal,
@@ -25971,7 +26524,7 @@ async function startServer() {
                       timestamp,
                       storeId: reqItem.storeId,
                       storeName: reqItem.storeName,
-                      accountCode: '1040',
+                      accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
                       accountName: 'Merchandise Inventory Asset',
                       category: 'Asset',
                       debit: 0,
@@ -25987,7 +26540,7 @@ async function startServer() {
                       timestamp,
                       storeId: reqItem.storeId,
                       storeName: reqItem.storeName,
-                      accountCode: '1040',
+                      accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
                       accountName: 'Merchandise Inventory Asset',
                       category: 'Asset',
                       debit: absVal,
@@ -26175,7 +26728,7 @@ async function startServer() {
                     timestamp,
                     storeId: targetStore,
                     storeName: wasteRec.storeName || reqItem.storeName,
-                    accountCode: '6030',
+                    accountCode: resolveMappedCoaAccount('shrinkage', '6030', 'Inventory Shrinkage & Spoilage Expense').accountCode,
                     accountName: 'Inventory Shrinkage & Spoilage Expense',
                     category: 'Expense',
                     debit: shrinkageIDR,
@@ -26189,7 +26742,7 @@ async function startServer() {
                     timestamp,
                     storeId: targetStore,
                     storeName: wasteRec.storeName || reqItem.storeName,
-                    accountCode: '1040',
+                    accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
                     accountName: 'Merchandise Inventory Asset',
                     category: 'Asset',
                     debit: 0,
@@ -27242,7 +27795,7 @@ async function startServer() {
                 timestamp: deliveredAt,
                 storeId: sj.senderStoreId,
                 storeName: sj.senderStoreName,
-                accountCode: '1040',
+                accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
                 accountName: 'Merchandise Inventory Asset',
                 category: 'Asset',
                 debit: totalRestockCogsIDR,
@@ -27256,7 +27809,7 @@ async function startServer() {
                 timestamp: deliveredAt,
                 storeId: sj.senderStoreId,
                 storeName: sj.senderStoreName,
-                accountCode: '5010',
+                accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
                 accountName: 'Cost of Goods Sold (COGS) - FIFO / WAC',
                 category: 'Expense',
                 debit: 0,
@@ -27278,7 +27831,7 @@ async function startServer() {
                 timestamp: deliveredAt,
                 storeId: sj.senderStoreId,
                 storeName: sj.senderStoreName,
-                accountCode: '2015',
+                accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
                 accountName: 'Consignment Payable — Titip Jual UMKM',
                 category: 'Liability',
                 debit: totalRestockConsignmentPayableIDR,
@@ -27292,7 +27845,7 @@ async function startServer() {
                 timestamp: deliveredAt,
                 storeId: sj.senderStoreId,
                 storeName: sj.senderStoreName,
-                accountCode: '5010',
+                accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
                 accountName: 'Cost of Goods Sold (COGS) — Consignment Payout',
                 category: 'Expense',
                 debit: 0,
@@ -27313,7 +27866,7 @@ async function startServer() {
                 timestamp: deliveredAt,
                 storeId: sj.senderStoreId,
                 storeName: sj.senderStoreName,
-                accountCode: '6030',
+                accountCode: resolveMappedCoaAccount('shrinkage', '6030', 'Inventory Shrinkage & Spoilage Expense').accountCode,
                 accountName: 'Inventory Shrinkage & Store Operations Expense',
                 category: 'Expense',
                 debit: totalDamagedLossIDR,
@@ -27327,7 +27880,7 @@ async function startServer() {
                 timestamp: deliveredAt,
                 storeId: sj.senderStoreId,
                 storeName: sj.senderStoreName,
-                accountCode: '5010',
+                accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
                 accountName: 'Cost of Goods Sold (COGS) - FIFO / WAC',
                 category: 'Expense',
                 debit: 0,
@@ -27594,7 +28147,7 @@ async function startServer() {
               timestamp: newQc.timestamp,
               storeId: newQc.storeId,
               storeName: newQc.storeName,
-              accountCode: '6030',
+              accountCode: resolveMappedCoaAccount('shrinkage', '6030', 'Inventory Shrinkage & Spoilage Expense').accountCode,
               accountName: 'Perishable Spoilage & Shrinkage Expense',
               category: 'Expense',
               debit: lossValue,
@@ -27608,7 +28161,7 @@ async function startServer() {
               timestamp: newQc.timestamp,
               storeId: newQc.storeId,
               storeName: newQc.storeName,
-              accountCode: '1040',
+              accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
               accountName: 'Merchandise Inventory Asset',
               category: 'Asset',
               debit: 0,
@@ -28325,7 +28878,7 @@ async function startServer() {
       timestamp,
       storeId,
       storeName: resolvedStoreName,
-      accountCode: '4010',
+      accountCode: resolveMappedCoaAccount('sales_revenue', '4010', 'Grocery Sales Revenue').accountCode,
       accountName: 'Grocery Sales Revenue',
       category: 'Revenue',
       debit: totalRefund,
@@ -28422,7 +28975,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName: resolvedStoreName,
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset',
             category: 'Asset',
             debit: totalRestockCogs,
@@ -28436,7 +28989,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName: resolvedStoreName,
-            accountCode: '5010',
+            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
             accountName: 'Cost of Goods Sold (COGS)',
             category: 'Expense',
             debit: 0,
@@ -28461,7 +29014,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName: resolvedStoreName,
-            accountCode: '6030',
+            accountCode: resolveMappedCoaAccount('shrinkage', '6030', 'Inventory Shrinkage & Spoilage Expense').accountCode,
             accountName: 'Perishable Spoilage & Shrinkage Expense',
             category: 'Expense',
             debit: totalScrapCogs,
@@ -28475,7 +29028,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName: resolvedStoreName,
-            accountCode: '5010',
+            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
             accountName: 'Cost of Goods Sold (COGS)',
             category: 'Expense',
             debit: 0,
@@ -28903,7 +29456,7 @@ async function startServer() {
         timestamp,
         storeId,
         storeName,
-        accountCode: '2010',
+        accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
         accountName: 'Trade Accounts Payable',
         category: 'Liability',
         debit: apOffsetIDR,
@@ -28937,7 +29490,7 @@ async function startServer() {
       timestamp,
       storeId,
       storeName,
-      accountCode: '1040',
+      accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
       accountName: 'Merchandise Inventory Asset',
       category: 'Asset',
       debit: 0,
@@ -29083,7 +29636,7 @@ async function startServer() {
             timestamp: tsApply,
             storeId: note.storeId,
             storeName: note.storeName,
-            accountCode: '2010',
+            accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
             accountName: 'Trade Accounts Payable',
             category: 'Liability',
             debit: 0,
@@ -29104,7 +29657,7 @@ async function startServer() {
             timestamp: tsApply,
             storeId: note.storeId,
             storeName: note.storeName,
-            accountCode: '2010',
+            accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
             accountName: 'Trade Accounts Payable',
             category: 'Liability',
             debit: appliedIDR,
@@ -29826,7 +30379,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset',
             category: 'Asset',
             debit: totalRestockCogs,
@@ -29840,7 +30393,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '5010',
+            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
             accountName: 'Cost of Goods Sold (COGS)',
             category: 'Expense',
             debit: 0,
@@ -29865,7 +30418,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '6030',
+            accountCode: resolveMappedCoaAccount('shrinkage', '6030', 'Inventory Shrinkage & Spoilage Expense').accountCode,
             accountName: 'Perishable Spoilage & Shrinkage Expense',
             category: 'Expense',
             debit: totalScrapLoss,
@@ -29879,7 +30432,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '5010',
+            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
             accountName: 'Cost of Goods Sold (COGS)',
             category: 'Expense',
             debit: 0,
@@ -29905,7 +30458,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '2015',
+            accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
             accountName: 'Consignment Payable — Titip Jual UMKM',
             category: 'Liability',
             debit: totalConsignmentReversalPayableIDR,
@@ -29919,7 +30472,7 @@ async function startServer() {
             timestamp,
             storeId,
             storeName,
-            accountCode: '5010',
+            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
             accountName: 'Cost of Goods Sold (COGS)',
             category: 'Expense',
             debit: 0,
@@ -30347,7 +30900,7 @@ async function startServer() {
         timestamp,
         storeId,
         storeName,
-        accountCode: '2010',
+        accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
         accountName: 'Trade Accounts Payable',
         category: 'Liability',
         debit: apOffsetIDR,
@@ -30381,7 +30934,7 @@ async function startServer() {
       timestamp,
       storeId,
       storeName,
-      accountCode: '1040',
+      accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
       accountName: 'Merchandise Inventory Asset',
       category: 'Asset',
       debit: 0,
@@ -32986,7 +33539,7 @@ async function startServer() {
             timestamp,
             storeId: sub.storeId,
             storeName: sub.storeName,
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset',
             category: 'Asset',
             debit: 0,
@@ -33011,7 +33564,7 @@ async function startServer() {
             timestamp,
             storeId: sub.storeId,
             storeName: sub.storeName,
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset',
             category: 'Asset',
             debit: sub.totalSurplusValueIDR,
@@ -35431,7 +35984,7 @@ async function startServer() {
             timestamp,
             storeId: po.storeId,
             storeName: po.storeName,
-            accountCode: '1040',
+            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
             accountName: 'Merchandise Inventory Asset (In-Transit Cross-Dock)',
             category: 'Asset',
             debit: roundedOwned,
@@ -35445,7 +35998,7 @@ async function startServer() {
             timestamp,
             storeId: po.storeId,
             storeName: po.storeName,
-            accountCode: '2010',
+            accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
             accountName: 'Trade Accounts Payable (Vendors)',
             category: 'Liability',
             debit: 0,
@@ -35769,7 +36322,7 @@ async function startServer() {
           timestamp,
           storeId: outlet.storeId,
           storeName: outlet.storeName,
-          accountCode: '1040',
+          accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
           accountName: 'Merchandise Inventory Asset (Repacked SKU)',
           category: 'Asset',
           debit: totalNewInventoryCostIDR,
@@ -35783,7 +36336,7 @@ async function startServer() {
           timestamp,
           storeId: outlet.storeId,
           storeName: outlet.storeName,
-          accountCode: '1040',
+          accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
           accountName: 'Merchandise Inventory Asset (Source Bulk Consumed)',
           category: 'Asset',
           debit: 0,
@@ -35908,7 +36461,7 @@ async function startServer() {
         timestamp,
         storeId: outlet.storeId,
         storeName: outlet.storeName,
-        accountCode: '1040',
+        accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
         accountName: `Merchandise Inventory Asset (Component ${comp.sku})`,
         category: 'Asset',
         debit: 0,
@@ -36093,7 +36646,7 @@ async function startServer() {
       timestamp,
       storeId: outlet.storeId,
       storeName: outlet.storeName,
-      accountCode: '1040',
+      accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
       accountName: `Merchandise Inventory Asset (Bundle ${bundleSku})`,
       category: 'Asset',
       debit: totalNewBundleInventoryCostIDR,
@@ -36593,7 +37146,7 @@ async function startServer() {
           timestamp,
           storeId: 'CONSOLIDATED',
           storeName: 'Consolidated Company-Wide',
-          accountCode: '2015',
+          accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
           accountName: 'Consignment Payable — Titip Jual UMKM',
           category: 'Liability',
           debit: totalPayableIDR,
@@ -36607,7 +37160,7 @@ async function startServer() {
           timestamp,
           storeId: 'CONSOLIDATED',
           storeName: 'Consolidated Company-Wide',
-          accountCode: '2010',
+          accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
           accountName: 'Trade Accounts Payable (Vendors)',
           category: 'Liability',
           debit: 0,
@@ -39683,7 +40236,7 @@ async function startServer() {
           timestamp,
           storeId: outlet.storeId,
           storeName: outlet.storeName,
-          accountCode: '2010',
+          accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
           accountName: 'Trade Accounts Payable (Vendors)',
           category: 'Liability',
           debit: nominal,
@@ -40600,14 +41153,13 @@ async function startServer() {
       if (!isSingleStore) {
         return roundIDR(chartOfAccounts.find((c) => c.accountCode === code)?.balance ?? 0);
       }
-      const baseline = Math.round((BASELINE_COA_BY_CODE[code]?.balance ?? 0) * 0.25);
       const delta = generalLedger
-        .filter((e) => e.accountCode === code && e.storeId === storeId && !INITIAL_SEED_GL_IDS.has(e.id))
+        .filter((e) => e.accountCode === code && e.storeId === storeId)
         .reduce((sum, e) => {
           const isDebitNormal = e.category === 'Asset' || e.category === 'Expense';
           return sum + (isDebitNormal ? roundIDR(e.debit) - roundIDR(e.credit) : roundIDR(e.credit) - roundIDR(e.debit));
         }, 0);
-      return roundIDR(baseline + delta);
+      return roundIDR(delta);
     };
 
     const vaultAndRegistersIDR = getCoaBal('1010');

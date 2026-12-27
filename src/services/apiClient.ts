@@ -14,6 +14,7 @@ import type {
   ProfitAndLossReport,
   BalanceSheetReport,
   CashFlowStatementReport,
+  TrialBalanceReport,
   OmzetAnalyticsReport,
   TransactionAuditRecord,
   QRISGenerateResponse,
@@ -2993,6 +2994,24 @@ export const apiClient = {
         displaySerialExpiryOnDeliveryDocs: true,
         requireLotScanOnFulfillment: false,
       };
+    }
+    return res.json();
+  },
+
+  async getTrialBalance(params?: {
+    storeId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }): Promise<TrialBalanceReport> {
+    const qs = new URLSearchParams();
+    if (params?.storeId && params.storeId !== 'ALL') qs.set('storeId', params.storeId);
+    if (params?.fromDate) qs.set('fromDate', params.fromDate);
+    if (params?.toDate) qs.set('toDate', params.toDate);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await fetchApi(`/api/admin/accounting/trial-balance${suffix}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Failed to fetch trial balance');
     }
     return res.json();
   },
