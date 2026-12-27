@@ -3921,6 +3921,39 @@ export const apiClient = {
     return data;
   },
 
+  async deleteAdminOutlet(id: string): Promise<{
+    success: boolean;
+    action: 'DELETED';
+    storeId: string;
+    storeName?: string;
+    outlets?: StoreOutletSchedule[];
+    companies?: CompanyProfile[];
+    quota?: { activeOutlets: number; maxAllowedOutlets: number; remainingSlots: number };
+    branchOptions?: Array<{ storeId: string; storeName: string; hubType: string }>;
+    message: string;
+  }> {
+    const res = await fetchApi(`/api/admin/settings/outlets/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || 'Gagal menghapus cabang') as Error & {
+        status?: number;
+        code?: string;
+        canArchive?: boolean;
+        totalTransactions?: number;
+        transactionCounts?: Record<string, number>;
+      };
+      err.status = res.status;
+      err.code = data.code;
+      err.canArchive = data.canArchive;
+      err.totalTransactions = data.totalTransactions;
+      err.transactionCounts = data.transactionCounts;
+      throw err;
+    }
+    return data;
+  },
+
   async getBranchMonitor(): Promise<BranchMonitorResponse> {
     const res = await fetchApi('/api/admin/settings/branch-monitor');
     if (!res.ok) {
@@ -4784,7 +4817,17 @@ export const apiClient = {
     consignmentSupplierId?: string;
     consignmentSupplier?: string;
     consignmentCommissionPercent?: number;
-  }): Promise<{ success: boolean; purchaseOrder: PurchaseOrder; message?: string }> {
+    purchaseUom?: string;
+    uomConversionFactor?: number;
+    packUnitPrice?: number;
+    unitCost?: number;
+  }): Promise<{
+    success: boolean;
+    purchaseOrder: PurchaseOrder;
+    requiresApproval?: boolean;
+    approvalRequestId?: string;
+    message?: string;
+  }> {
     const res = await fetchApi('/api/admin/procurement/orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

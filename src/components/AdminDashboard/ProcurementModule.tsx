@@ -327,6 +327,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   const [directPoNotes, setDirectPoNotes] = useState<string>('');
   const [directPoIsConsignment, setDirectPoIsConsignment] = useState<boolean>(false);
   const [directPoCommissionPct, setDirectPoCommissionPct] = useState<number>(20);
+  const [directPoPurchaseUom, setDirectPoPurchaseUom] = useState<string>('');
+  const [directPoUomFactor, setDirectPoUomFactor] = useState<number>(1);
+  const [directPoPackPrice, setDirectPoPackPrice] = useState<string>('');
   const [isSubmittingDirectPO, setIsSubmittingDirectPO] = useState<boolean>(false);
   const [showGrScanner, setShowGrScanner] = useState<boolean>(false);
   const [showGrCameraScanner, setShowGrCameraScanner] = useState<boolean>(false);
@@ -687,6 +690,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     }
     setIsSubmittingDirectPO(true);
     try {
+      const factor = Math.max(0.01, Number(directPoUomFactor) || 1);
+      const parsedPackPrice = directPoPackPrice.trim() !== '' ? Number(directPoPackPrice) : undefined;
       const res = await apiClient.createDirectPurchaseOrder({
         storeId: directPoStoreId,
         supplierName: directPoSupplier,
@@ -696,6 +701,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         expectedDeliveryDate: directPoExpectedDate,
         paymentTerms: directPoPaymentTerms,
         notes: directPoNotes,
+        purchaseUom: directPoPurchaseUom.trim() || undefined,
+        uomConversionFactor: factor,
+        ...(parsedPackPrice && Number.isFinite(parsedPackPrice) && parsedPackPrice > 0
+          ? { packUnitPrice: parsedPackPrice }
+          : {}),
         ...(directPoIsConsignment
           ? {
               isConsignment: true,
@@ -707,7 +717,19 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       setIsCreatingDirectPO(false);
       setDirectPoIsConsignment(false);
       setDirectPoCommissionPct(20);
-      onShowToast('Direct Purchase Order Issued', res.message || `PO ${res.purchaseOrder.id} created.`);
+      setDirectPoPurchaseUom('');
+      setDirectPoUomFactor(1);
+      setDirectPoPackPrice('');
+      onShowToast(
+        res.requiresApproval
+          ? language === 'id'
+            ? 'PO Menunggu Persetujuan'
+            : 'PO Queued for Approval'
+          : language === 'id'
+          ? 'Purchase Order Diterbitkan'
+          : 'Direct Purchase Order Issued',
+        res.message || `PO ${res.purchaseOrder.id} created.`
+      );
       onRefreshData();
       await loadVendorScorecard();
       setActiveTab('po');
@@ -4546,6 +4568,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   const nextSku = e.target.value;
                   setDirectPoSku(nextSku);
                   const matched = inventory.find((it) => it.sku === nextSku);
+                  setDirectPoPurchaseUom(matched?.unit || '');
+                  setDirectPoUomFactor(1);
+                  setDirectPoPackPrice('');
                   if (matched?.isConsignment) {
                     setDirectPoIsConsignment(true);
                     setDirectPoCommissionPct(matched.consignmentCommissionPercent ?? 20);
@@ -4703,6 +4728,114 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 </select>
               </div>
             </div>
+
+            {/* Compact Optional Multi-UOM Conversion */}
+            {(() => {
+              const selectedInv = inventory.find((i) => i.sku === directPoSku);
+              const baseUomLabel = selectedInv?.unit || 'unit';
+              const defaultBaseCost = Math.max(
+                1000,
+                Math.round(selectedInv?.unitCost || selectedInv?.consignmentCostIDR || 25000)
+              );
+              const factor = Math.max(0.01, Number(directPoUomFactor) || 1);
+              const parsedPackPrice =
+                directPoPackPrice.trim() !== '' && Number(directPoPackPrice) > 0
+                  ? Math.round(Number(directPoPackPrice))
+                  : Math.round(defaultBaseCost * factor);
+              const baseQtyPreview = Math.round(directPoQty * factor * 100) / 100;
+              const baseCostPreview = Math.round(parsedPackPrice / factor);
+              const estTotalWithTax = Math.round(parsedPackPrice * directPoQty * 1.11);
+              const uomLabel = directPoPurchaseUom.trim() || baseUomLabel;
+              return (
+                <div
+                  className={`rounded-xl border p-3 space-y-2 ${
+                    isLight
+                      ? 'bg-emerald-50/40 border-emerald-200/70'
+                      : 'bg-[#090A0F] border-slate-800/80'
+                  }`}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className={`block text-[11px] font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                        {language === 'id' ? 'Satuan Beli (UOM)' : 'Purchase UOM'}
+                      </label>
+                      <input
+                        type="text"
+                        list="direct-po-uom-options"
+                        value={directPoPurchaseUom}
+                        onChange={(e) => setDirectPoPurchaseUom(e.target.value)}
+                        placeholder={baseUomLabel}
+                        className={`w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
+                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-700/80 text-slate-100'
+                        }`}
+                      />
+                      <datalist id="direct-po-uom-options">
+                        <option value="unit" />
+                        <option value="pcs" />
+                        <option value="Pack" />
+                        <option value="Box" />
+                        <option value="Carton" />
+                        <option value="Sack" />
+                        <option value="Crate" />
+                        <option value="Kg" />
+                      </datalist>
+                    </div>
+                    <div>
+                      <label className={`block text-[11px] font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                        {language === 'id' ? `Isi/Pack (${baseUomLabel})` : `Units/Pack (${baseUomLabel})`}
+                      </label>
+                      <input
+                        type="number"
+                        min={0.01}
+                        step="any"
+                        value={directPoUomFactor}
+                        onChange={(e) => setDirectPoUomFactor(Math.max(0.01, Number(e.target.value) || 1))}
+                        className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
+                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-700/80 text-slate-100'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <label className={`block text-[11px] font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                        {language === 'id' ? 'Harga/Pack (Opsional)' : 'Pack Price (Optional)'}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={directPoPackPrice}
+                        onChange={(e) => setDirectPoPackPrice(e.target.value)}
+                        placeholder={String(Math.round(defaultBaseCost * factor))}
+                        className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
+                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-700/80 text-slate-100'
+                        }`}
+                      />
+                    </div>
+                  </div>
+                  {directPoSku && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-0.5">
+                      <span className={isLight ? 'text-emerald-900/90' : 'text-emerald-300/90'}>
+                        {language === 'id' ? 'Konversi Stok:' : 'Stock Conversion:'}{' '}
+                        <strong className="font-mono">
+                          {directPoQty} {uomLabel} × {factor} = {baseQtyPreview} {baseUomLabel}
+                        </strong>
+                        {canViewValuation && (
+                          <>
+                            {' '}@ <strong className="font-mono">{formatIDR(baseCostPreview)}</strong>/{baseUomLabel}
+                          </>
+                        )}
+                      </span>
+                      {canViewValuation && estTotalWithTax > 10000000 && (
+                        <span className={`font-medium ${isLight ? 'text-amber-700' : 'text-amber-400'}`}>
+                          {language === 'id'
+                            ? '⚠ > Rp 10 jt · Masuk antrean Approvals'
+                            : '⚠ > Rp 10M · Routed to Approvals'}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Consignment (Titip Jual) Ownership Option */}
             <div

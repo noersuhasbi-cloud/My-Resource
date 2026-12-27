@@ -109,6 +109,7 @@ import {
   Search,
   Plus,
   Trash2,
+  Archive,
   Edit3,
   X,
   Printer,
@@ -209,7 +210,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   onTrialGovernanceUpdated,
   onErpSettingsUpdated,
 }) => {
-  const { dict } = useTranslation();
+  const { dict, language } = useTranslation();
+  const isEn = language === 'en';
   const tt = dict.transfers;
   const inv = dict.inventory;
   const isLight = theme === 'light';
@@ -396,6 +398,15 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [outletFormTimezone, setOutletFormTimezone] = useState<'WIB' | 'WITA' | 'WIT'>('WIB');
   const [outletFormIsActive, setOutletFormIsActive] = useState<boolean>(true);
   const [isSavingOutletProfile, setIsSavingOutletProfile] = useState<boolean>(false);
+  const [deleteOutletTarget, setDeleteOutletTarget] = useState<BranchMonitorHubSummary | null>(null);
+  const [deleteOutletConflict, setDeleteOutletConflict] = useState<{
+    totalTransactions: number;
+    transactionCounts: Record<string, number>;
+    message: string;
+  } | null>(null);
+  const [deleteOutletError, setDeleteOutletError] = useState<string | null>(null);
+  const [isDeletingOutlet, setIsDeletingOutlet] = useState<boolean>(false);
+  const [isArchivingOutlet, setIsArchivingOutlet] = useState<boolean>(false);
 
   // 1. COA Management & Mapping State
   const [coaViewMode, setCoaViewMode] = useState<'directory' | 'mapping'>('directory');
@@ -1173,6 +1184,77 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       onShowToast('Gagal Menyimpan Outlet', msg);
     } finally {
       setIsSavingOutletProfile(false);
+    }
+  };
+
+  const openDeleteOutletModal = (branch: BranchMonitorHubSummary) => {
+    setDeleteOutletTarget(branch);
+    setDeleteOutletConflict(null);
+    setDeleteOutletError(null);
+  };
+
+  const handleConfirmDeleteOutlet = async () => {
+    if (!deleteOutletTarget) return;
+    setIsDeletingOutlet(true);
+    setDeleteOutletError(null);
+    try {
+      const res = await apiClient.deleteAdminOutlet(deleteOutletTarget.storeId);
+      if (res.branchOptions?.length) setBranchAssignmentOptions(res.branchOptions);
+      if (res.companies?.length) setCompaniesList(res.companies);
+      onShowToast(
+        isEn ? 'Branch Deleted' : 'Cabang Dihapus',
+        res.message
+      );
+      setDeleteOutletTarget(null);
+      setDeleteOutletConflict(null);
+      await loadBranchMonitorData();
+      onRefreshData?.();
+    } catch (err: unknown) {
+      const e = err as Error & {
+        code?: string;
+        canArchive?: boolean;
+        totalTransactions?: number;
+        transactionCounts?: Record<string, number>;
+      };
+      if (e.code === 'BRANCH_HAS_TRANSACTIONS' && e.canArchive) {
+        setDeleteOutletConflict({
+          totalTransactions: e.totalTransactions ?? 0,
+          transactionCounts: e.transactionCounts ?? {},
+          message: e.message,
+        });
+      } else {
+        setDeleteOutletError(e.message || (isEn ? 'Failed to delete branch.' : 'Gagal menghapus cabang.'));
+      }
+    } finally {
+      setIsDeletingOutlet(false);
+    }
+  };
+
+  const handleArchiveOutlet = async () => {
+    if (!deleteOutletTarget) return;
+    setIsArchivingOutlet(true);
+    setDeleteOutletError(null);
+    try {
+      const res = await apiClient.updateAdminOutlet(deleteOutletTarget.storeId, {
+        isActive: false,
+      });
+      if (res.branchOptions?.length) setBranchAssignmentOptions(res.branchOptions);
+      if (res.companies?.length) setCompaniesList(res.companies);
+      onShowToast(
+        isEn ? 'Branch Archived' : 'Cabang Diarsipkan',
+        isEn
+          ? `${deleteOutletTarget.storeName} has been deactivated and hidden from active selectors. Historical reports remain intact.`
+          : `${deleteOutletTarget.storeName} telah dinonaktifkan dan disembunyikan dari pilihan aktif. Laporan historis tetap terjaga.`
+      );
+      setDeleteOutletTarget(null);
+      setDeleteOutletConflict(null);
+      await loadBranchMonitorData();
+      onRefreshData?.();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setDeleteOutletError(msg);
+    } finally {
+      setIsArchivingOutlet(false);
     }
   };
 
@@ -4275,18 +4357,37 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       </td>
                       {isSuperAdmin && (
                         <td className="py-3 px-3 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => openEditOutletModal(branch)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                              isLight
-                                ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                : 'bg-[#090A0F] border-slate-700 text-slate-200 hover:bg-slate-800'
-                            }`}
-                          >
-                            <Edit3 className="w-3 h-3" />
-                            <span>Edit Profil Outlet</span>
-                          </button>
+                          <div className="inline-flex items-center gap-1.5 justify-end">
+                            <button
+                              type="button"
+                              onClick={() => openEditOutletModal(branch)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                isLight
+                                  ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                  : 'bg-[#090A0F] border-slate-700 text-slate-200 hover:bg-slate-800'
+                              }`}
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Edit Profil Outlet</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openDeleteOutletModal(branch)}
+                              title={isEn ? 'Delete or Archive Branch' : 'Hapus atau Arsipkan Cabang'}
+                              aria-label={isEn ? `Delete or Archive ${branch.storeName}` : `Hapus atau Arsipkan ${branch.storeName}`}
+                              className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-all cursor-pointer ${
+                                isLight
+                                  ? 'bg-white border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
+                                  : 'bg-[#090A0F] border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10'
+                              }`}
+                            >
+                              {branch.isActive === false ? (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              ) : (
+                                <Archive className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -5219,6 +5320,171 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       </button>
                     </div>
                   </form>
+                </div>
+              </div>,
+              document.body
+            )}
+
+          {/* Modal 3B: Delete / Safe Archive Branch Confirmation */}
+          {deleteOutletTarget &&
+            createPortal(
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+                <div
+                  className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col ${
+                    isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+                  }`}
+                >
+                  <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      {deleteOutletConflict ? (
+                        <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                      ) : (
+                        <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                      )}
+                      <h3 className="text-sm font-bold">
+                        {deleteOutletConflict
+                          ? isEn
+                            ? 'Historical Branch — Archive Required'
+                            : 'Cabang Historis — Wajib Diarsipkan'
+                          : isEn
+                          ? 'Delete Branch Confirmation'
+                          : 'Konfirmasi Hapus Cabang'}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteOutletTarget(null);
+                        setDeleteOutletConflict(null);
+                        setDeleteOutletError(null);
+                      }}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="p-5 space-y-4 text-xs">
+                    <div className={`p-3 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+                          {deleteOutletTarget.branchCode}
+                        </span>
+                        <span className="font-bold text-sm">{deleteOutletTarget.storeName}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        {deleteOutletTarget.district}, {deleteOutletTarget.city} · {deleteOutletTarget.hubType}
+                      </div>
+                    </div>
+
+                    {deleteOutletConflict ? (
+                      <div className="space-y-3">
+                        <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200 flex items-start gap-2.5">
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                          <div className="space-y-1">
+                            <div className="font-bold">
+                              {isEn
+                                ? `${deleteOutletConflict.totalTransactions} recorded transaction(s) protect this branch from hard delete.`
+                                : `${deleteOutletConflict.totalTransactions} transaksi tercatat melindungi cabang ini dari penghapusan permanen.`}
+                            </div>
+                            <p className="text-[11px] leading-relaxed opacity-90">
+                              {isEn
+                                ? 'To preserve double-entry General Ledger and audit integrity, archive this branch instead. Archived branches are hidden from active POS/PO/Schedule selectors while keeping historical reports intact.'
+                                : 'Untuk menjaga integritas Buku Besar (GL) & jejak audit, arsipkan cabang ini. Cabang arsip disembunyikan dari pilihan POS/PO/Jadwal aktif sementara laporan historis tetap utuh.'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          {Object.entries(deleteOutletConflict.transactionCounts)
+                            .filter(([, count]) => count > 0)
+                            .map(([key, count]) => (
+                              <div
+                                key={key}
+                                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-mono text-[11px] ${
+                                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                                }`}
+                              >
+                                <span className="text-slate-500 dark:text-slate-400 truncate pr-2">{key}</span>
+                                <span className="font-bold tabular-nums">{count}</span>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className={isLight ? 'text-slate-600' : 'text-slate-300'}>
+                        {isEn
+                          ? 'If this branch has 0 recorded transactions, it will be permanently removed along with its empty racks and zero-stock tiers. Branches with history will safely prompt for archival instead.'
+                          : 'Jika cabang ini memiliki 0 transaksi tercatat, cabang akan dihapus permanen beserta rak kosong dan stok nol. Cabang yang memiliki riwayat akan otomatis diarahkan ke opsi Arsip yang aman.'}
+                      </p>
+                    )}
+
+                    {deleteOutletError && (
+                      <div className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[11px] font-medium">
+                        {deleteOutletError}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteOutletTarget(null);
+                          setDeleteOutletConflict(null);
+                          setDeleteOutletError(null);
+                        }}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                          isLight
+                            ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                            : 'bg-[#090A0F] border-slate-700 text-slate-200 hover:bg-slate-800'
+                        }`}
+                      >
+                        {isEn ? 'Cancel' : 'Batal'}
+                      </button>
+
+                      {deleteOutletConflict ? (
+                        <button
+                          type="button"
+                          disabled={isArchivingOutlet || deleteOutletTarget.isActive === false}
+                          onClick={handleArchiveOutlet}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 cursor-pointer"
+                        >
+                          <Archive className="w-3.5 h-3.5" />
+                          <span>
+                            {isArchivingOutlet
+                              ? isEn
+                                ? 'Archiving...'
+                                : 'Mengarsipkan...'
+                              : deleteOutletTarget.isActive === false
+                              ? isEn
+                                ? 'Already Archived'
+                                : 'Sudah Diarsipkan'
+                              : isEn
+                              ? 'Archive / Deactivate Branch'
+                              : 'Arsipkan / Nonaktifkan Cabang'}
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isDeletingOutlet}
+                          onClick={handleConfirmDeleteOutlet}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>
+                            {isDeletingOutlet
+                              ? isEn
+                                ? 'Checking & Deleting...'
+                                : 'Memeriksa & Menghapus...'
+                              : isEn
+                              ? 'Confirm Delete'
+                              : 'Konfirmasi Hapus'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>,
               document.body

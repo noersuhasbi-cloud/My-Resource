@@ -412,6 +412,12 @@ export interface PurchaseOrderItem {
   consignmentCommissionPercent?: number;
   bonusQty?: number;
   bonusReceivedQty?: number;
+  purchaseUom?: string;
+  uomConversionFactor?: number;
+  orderedPackQuantity?: number;
+  packUnitPrice?: number;
+  baseOrderedQty?: number;
+  baseUnitCost?: number;
 }
 
 export interface PurchaseOrder {
@@ -446,6 +452,8 @@ export interface PurchaseOrder {
   forceClosedAt?: string;
   isForceClosed?: boolean;
   linkedReturnIds?: string[];
+  requiresApproval?: boolean;
+  approvalRequestId?: string;
   updatedAt?: string;
 }
 

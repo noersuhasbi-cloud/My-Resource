@@ -1812,7 +1812,10 @@ function applyCrmLoyaltySettlement(params: {
   };
 }
 
+let isCleanProductionMode = false;
+
 function ensureConsignmentSeedItems() {
+  if (isCleanProductionMode) return;
   const nowIso = new Date().toISOString();
   const seeds = [
     {
@@ -2450,6 +2453,7 @@ function validateHalalPutawayRule(
 }
 
 function ensureHalalComplianceMetadata() {
+  if (isCleanProductionMode) return;
   const seedBySku = new Map(INITIAL_INVENTORY.map((i) => [i.sku, i]));
   INITIAL_INVENTORY.forEach((seed) => {
     const existing = inventoryList.find((i) => i.sku === seed.sku);
@@ -4948,14 +4952,16 @@ function enrichOutletSchedule(st: StoreOutletSchedule, idx: number): StoreOutlet
 
 function getDynamicBranchOptions(): { storeId: string; storeName: string; hubType: string }[] {
   return [
-    ...storeSchedules.map((s, idx) => {
-      const enriched = enrichOutletSchedule(s, idx);
-      return {
-        storeId: enriched.storeId,
-        storeName: enriched.storeName,
-        hubType: mapOutletTypeToHubType(enriched.outletType || 'FLAGSHIP_STORE'),
-      };
-    }),
+    ...storeSchedules
+      .filter((s) => s.isActive !== false)
+      .map((s, idx) => {
+        const enriched = enrichOutletSchedule(s, idx);
+        return {
+          storeId: enriched.storeId,
+          storeName: enriched.storeName,
+          hubType: mapOutletTypeToHubType(enriched.outletType || 'FLAGSHIP_STORE'),
+        };
+      }),
     { storeId: 'WH-CDC-01', storeName: 'Central Distribution Center (WH-CDC-01)', hubType: 'Central CDC' },
     { storeId: 'ALL', storeName: 'All Outlets (Consolidated)', hubType: 'Multi-Branch Network' },
   ];
@@ -9004,7 +9010,6 @@ function computeDemandForecast(params?: {
 // -------------------------------------------------------------
 const STATE_SNAPSHOT_PATH = path.resolve(__dirname, '.grocematrix-state.json');
 const STATE_SNAPSHOT_TMP_PATH = path.resolve(__dirname, '.grocematrix-state.json.tmp');
-let isCleanProductionMode = false;
 
 function captureServerState(options?: { includeAuthTokens?: boolean }) {
   const nowMs = Date.now();
@@ -9012,6 +9017,7 @@ function captureServerState(options?: { includeAuthTokens?: boolean }) {
   return {
     savedAt: new Date(nowMs).toISOString(),
     isCleanProductionMode,
+    products: PRODUCTS,
     erpSettings: enterpriseSettings.erpSettings,
     storeStatus,
     storeSchedules,
@@ -9120,6 +9126,9 @@ function applyServerState(snap: any) {
   if (Array.isArray(snap.warehouseZones)) warehouseZones = snap.warehouseZones;
   if (Array.isArray(snap.storeInventoryTiers)) storeInventoryTiers = snap.storeInventoryTiers;
   if (Array.isArray(snap.inventoryList)) inventoryList = snap.inventoryList;
+  if (Array.isArray(snap.products)) {
+    PRODUCTS.splice(0, PRODUCTS.length, ...snap.products);
+  }
   if (Array.isArray(snap.purchaseRequests)) purchaseRequests = snap.purchaseRequests;
   if (Array.isArray(snap.purchaseOrders)) purchaseOrders = snap.purchaseOrders;
   if (Array.isArray(snap.goodsReceipts)) goodsReceipts = snap.goodsReceipts;
@@ -9208,10 +9217,10 @@ function applyServerState(snap: any) {
   } else {
     communicationLogs = [];
   }
-  if (Array.isArray(snap.warehouseRacks) && snap.warehouseRacks.length > 0) {
+  if (Array.isArray(snap.warehouseRacks) && (snap.warehouseRacks.length > 0 || isCleanProductionMode)) {
     warehouseRacks = snap.warehouseRacks;
   } else {
-    warehouseRacks = createInitialWarehouseRacks();
+    warehouseRacks = isCleanProductionMode ? [] : createInitialWarehouseRacks();
   }
   if (Array.isArray(snap.rackStocktakeSubmissions)) {
     rackStocktakeSubmissions = snap.rackStocktakeSubmissions;
@@ -9226,23 +9235,46 @@ function applyServerState(snap: any) {
   supplierDebitNotesList = Array.isArray(snap.supplierDebitNotesList) ? snap.supplierDebitNotesList : [];
   settlementBatchesList = Array.isArray(snap.settlementBatchesList) ? snap.settlementBatchesList : [];
   kanvasRoutes =
-    Array.isArray(snap.kanvasRoutes) && snap.kanvasRoutes.length > 0
+    Array.isArray(snap.kanvasRoutes) && (snap.kanvasRoutes.length > 0 || isCleanProductionMode)
       ? snap.kanvasRoutes
+      : isCleanProductionMode
+      ? []
       : createInitialKanvasRoutes();
   warungKasbonAccounts =
-    Array.isArray(snap.warungKasbonAccounts) && snap.warungKasbonAccounts.length > 0
+    Array.isArray(snap.warungKasbonAccounts) && (snap.warungKasbonAccounts.length > 0 || isCleanProductionMode)
       ? snap.warungKasbonAccounts
+      : isCleanProductionMode
+      ? []
       : createInitialWarungKasbon();
   pphWithholdingList =
-    Array.isArray(snap.pphWithholdingList) && snap.pphWithholdingList.length > 0
+    Array.isArray(snap.pphWithholdingList) && (snap.pphWithholdingList.length > 0 || isCleanProductionMode)
       ? snap.pphWithholdingList
+      : isCleanProductionMode
+      ? []
       : createInitialPphWithholdings();
-  crmAccounts = Array.isArray(snap.crmAccounts) && snap.crmAccounts.length > 0 ? snap.crmAccounts : createInitialCrmAccounts();
-  crmDeals = Array.isArray(snap.crmDeals) && snap.crmDeals.length > 0 ? snap.crmDeals : createInitialCrmDeals();
-  crmActivities = Array.isArray(snap.crmActivities) && snap.crmActivities.length > 0 ? snap.crmActivities : createInitialCrmActivities();
+  crmAccounts =
+    Array.isArray(snap.crmAccounts) && (snap.crmAccounts.length > 0 || isCleanProductionMode)
+      ? snap.crmAccounts
+      : isCleanProductionMode
+      ? []
+      : createInitialCrmAccounts();
+  crmDeals =
+    Array.isArray(snap.crmDeals) && (snap.crmDeals.length > 0 || isCleanProductionMode)
+      ? snap.crmDeals
+      : isCleanProductionMode
+      ? []
+      : createInitialCrmDeals();
+  crmActivities =
+    Array.isArray(snap.crmActivities) && (snap.crmActivities.length > 0 || isCleanProductionMode)
+      ? snap.crmActivities
+      : isCleanProductionMode
+      ? []
+      : createInitialCrmActivities();
   auditTrailLogs =
-    Array.isArray(snap.auditTrailLogs) && snap.auditTrailLogs.length > 0
+    Array.isArray(snap.auditTrailLogs) && (snap.auditTrailLogs.length > 0 || isCleanProductionMode)
       ? snap.auditTrailLogs
+      : isCleanProductionMode
+      ? []
       : createInitialAuditTrailLogs();
   fraudEvents = Array.isArray(snap.fraudEvents) ? snap.fraudEvents : [];
   resolvedFraudAlertMeta =
@@ -9251,8 +9283,10 @@ function applyServerState(snap: any) {
       : {};
   consumableIssuancesList = Array.isArray(snap.consumableIssuancesList) ? snap.consumableIssuancesList : [];
   standingOrdersList =
-    Array.isArray(snap.standingOrdersList) && snap.standingOrdersList.length > 0
+    Array.isArray(snap.standingOrdersList) && (snap.standingOrdersList.length > 0 || isCleanProductionMode)
       ? snap.standingOrdersList
+      : isCleanProductionMode
+      ? []
       : createInitialStandingOrders();
   customerClaimsList = Array.isArray(snap.customerClaimsList) ? snap.customerClaimsList : [];
   companiesList =
@@ -9477,6 +9511,7 @@ function backfillProcurementRelationalLinks(): void {
 
 backfillProcurementRelationalLinks();
 
+const INITIAL_PRODUCTS_BASELINE = JSON.parse(JSON.stringify(PRODUCTS));
 const INITIAL_STATE_BASELINE_JSON = JSON.stringify(captureServerState());
 
 let snapshotSaveTimer: NodeJS.Timeout | null = null;
@@ -9532,12 +9567,14 @@ function hydrateStateFromSnapshot() {
         applyServerState(parsed);
         ensureRegulatoryCoaAccounts();
         ensureHalalComplianceMetadata();
-        ensurePromoGimmickRuleSeeded();
-        ensureConsignmentSeedItems();
+        if (!isCleanProductionMode) {
+          ensurePromoGimmickRuleSeeded();
+          ensureConsignmentSeedItems();
+        }
         syncAllBatchesExpiryStatus(Date.now());
         syncWarehouseRackOccupancy();
         backfillProcurementRelationalLinks();
-        if (stockLedger.length === 0) {
+        if (!isCleanProductionMode && stockLedger.length === 0) {
           seedStockLedgerFromBatches();
         }
         console.log(`[GroceMart Snapshot] Hydrated persistent state from ${STATE_SNAPSHOT_PATH}`);
@@ -9568,6 +9605,7 @@ async function resetDemoStateToBaseline() {
     await snapshotWriteQueue.catch(() => {});
     const baseline = JSON.parse(INITIAL_STATE_BASELINE_JSON);
     applyServerState(baseline);
+    PRODUCTS.splice(0, PRODUCTS.length, ...JSON.parse(JSON.stringify(INITIAL_PRODUCTS_BASELINE)));
     isCleanProductionMode = false;
     inventoryBatches = createInitialBatches();
     warehouseRacks = createInitialWarehouseRacks();
@@ -9622,7 +9660,11 @@ async function resetDemoStateToBaseline() {
   }
 }
 
-async function initializeCleanProductionStore(req?: Request) {
+async function initializeCleanProductionStore(
+  req?: Request,
+  options?: { blankWorkspace?: boolean }
+) {
+  const blankWorkspace = options?.blankWorkspace !== false;
   isResettingState = true;
   if (snapshotSaveTimer) {
     clearTimeout(snapshotSaveTimer);
@@ -9695,25 +9737,109 @@ async function initializeCleanProductionStore(req?: Request) {
     communicationLogs = [];
     crmDeals = [];
     crmActivities = [];
+    stockLedger = [];
     qrisTransactions.clear();
     idempotencyStore.clear();
     stocktakeScanDrafts.clear();
     inTransitTransferLots.clear();
 
-    // Zero out physical stock quantities while preserving product & warehouse catalog definitions
-    inventoryList.forEach((item) => {
-      item.currentStock = 0;
-      item.incomingStock = 0;
-      item.stockBatches = [];
-    });
-    storeInventoryTiers.forEach((tier) => {
-      tier.physicalStock = 0;
-      tier.reservedStock = 0;
-      tier.availableStock = 0;
-      tier.incomingStock = 0;
-      tier.totalValuation = 0;
-      tier.updatedAt = new Date().toISOString();
-    });
+    const nowIso = new Date().toISOString();
+    const operatorName = req
+      ? resolveSystemUserForRequest(req)?.fullName || currentActiveStaffSession.userName
+      : 'Clean Production Initializer';
+
+    if (blankWorkspace) {
+      // True zero-demo production client onboarding: 0 SKUs, 0 racks, 0 demo branches, 0 promos, 0 CRM demos
+      PRODUCTS.splice(0, PRODUCTS.length);
+      inventoryList = [];
+      storeInventoryTiers = [];
+      inventoryBatches = [];
+      wholesaleProductsList = [];
+      b2bCustomersList = [];
+      skuTaxRulesList = [];
+      crmAccounts = [];
+      promotionRulesList = [];
+      pwpRulesList = [];
+      warehouseRacks = [];
+      warehouseBins = [];
+      warehouseRoutes = [];
+
+      const hqStoreId = 'store-hq-main';
+      const hqBranchCode = 'HQ-01';
+      const hqStoreName = 'HQ - Main Store';
+      const hqZoneId = 'WH-HQ-MAIN';
+
+      storeSchedules = [
+        enrichOutletSchedule(
+          {
+            id: hqStoreId,
+            storeId: hqStoreId,
+            branchCode: hqBranchCode,
+            name: hqStoreName,
+            storeName: hqStoreName,
+            outletType: 'FLAGSHIP_STORE',
+            address: 'Headquarters Main Store',
+            city: 'Jakarta',
+            district: 'Central',
+            phone: '',
+            contactPhone: '',
+            receiptHeaderNote: 'Thank you for shopping with us!',
+            targetDailyOmzetIDR: 0,
+            parentCompanyId: companiesList[0]?.id || 'COMP-001',
+            isActive: true,
+            openTime: '08:00',
+            closeTime: '21:00',
+            timezone: 'WIB',
+            daysOpen: 'Mon - Sun',
+            isEmergencyClosed: false,
+            isHolidayMode: false,
+            allowCatalogBrowsingWhenClosed: true,
+            activeWarehouses: [hqZoneId],
+            updatedAt: nowIso,
+          },
+          0
+        ),
+      ];
+
+      warehouseZones = [
+        {
+          id: hqZoneId,
+          name: `${hqStoreName} — Main Warehouse`,
+          storeId: hqStoreId,
+          type: 'ambient',
+          temperatureTarget: '22°C',
+          capacityCubicMeters: 500,
+          currentOccupancyPercent: 0,
+          managerInCharge: operatorName,
+        },
+      ];
+
+      storeStatus = {
+        ...storeStatus,
+        isOpen: true,
+        isHolidayMode: false,
+        noticeBanner: '',
+        maintenanceReason: undefined,
+        reopenEstimated: undefined,
+        allowCatalogBrowsing: true,
+        updatedAt: nowIso,
+      };
+    } else {
+      // Legacy mode: zero out physical stock quantities while preserving product & warehouse catalog definitions
+      inventoryList.forEach((item) => {
+        item.currentStock = 0;
+        item.incomingStock = 0;
+        item.stockBatches = [];
+      });
+      storeInventoryTiers.forEach((tier) => {
+        tier.physicalStock = 0;
+        tier.reservedStock = 0;
+        tier.availableStock = 0;
+        tier.incomingStock = 0;
+        tier.totalValuation = 0;
+        tier.updatedAt = nowIso;
+      });
+    }
 
     // Preserve full Indonesian Chart of Accounts structure with zeroed opening balances (COA #1040 = Rp 0, DR === CR = Rp 0)
     ensureRegulatoryCoaAccounts();
@@ -9728,9 +9854,24 @@ async function initializeCleanProductionStore(req?: Request) {
     operatorBranchAssignments = preservedOperatorAssignments;
     systemUsers = preservedSystemUsers;
     approvalRulesList = preservedApprovalRules;
-    skuTaxRulesList = preservedTaxRules;
+    skuTaxRulesList = blankWorkspace ? [] : preservedTaxRules;
     weightToleranceConfigs = preservedWeightTolerances;
     communicationGatewayConfig = preservedCommGateway;
+
+    if (blankWorkspace) {
+      Object.values(operatorBranchAssignments).forEach((entry) => {
+        if (entry.storeId && entry.storeId !== 'ALL' && entry.storeId !== 'CONSOLIDATED') {
+          entry.storeId = 'store-hq-main';
+          entry.storeName = 'HQ - Main Store';
+        }
+      });
+      systemUsers.forEach((u) => {
+        if (u.branchId && u.branchId !== 'ALL' && u.branchId !== 'CONSOLIDATED') {
+          u.branchId = 'store-hq-main';
+          u.branchName = 'HQ - Main Store';
+        }
+      });
+    }
     syncAssignmentsOntoProfiles();
 
     isCleanProductionMode = true;
@@ -9741,7 +9882,7 @@ async function initializeCleanProductionStore(req?: Request) {
         mode: 'PRODUCTION',
         manualStatusOverride: 'AUTO',
         updatedAt: new Date(prodNowMs).toISOString(),
-        updatedBy: req ? (resolveSystemUserForRequest(req)?.fullName || currentActiveStaffSession.userName) : 'Clean Production Initializer',
+        updatedBy: operatorName,
       },
       trialGovernanceConfig,
       prodNowMs
@@ -9751,11 +9892,13 @@ async function initializeCleanProductionStore(req?: Request) {
     auditTrailLogs = [];
     appendAuditTrailLog({
       req,
-      branchScope: 'ALL',
+      branchScope: blankWorkspace ? 'store-hq-main' : 'ALL',
       module: 'SECURITY',
       action: 'SYSTEM_PRODUCTION_INITIALIZED',
       referenceId: 'INIT-PROD',
-      summary: `Initialized Clean Production Store Mode (COA #1040 = Rp 0, GL = 0 entries, ${chartOfAccounts.length} Indonesian COA accounts & RBAC roles preserved, License: ENTERPRISE_PRODUCTION).`,
+      summary: blankWorkspace
+        ? `Initialized Blank Zero-Demo Production Workspace (1 HQ branch 'HQ - Main Store', 1 warehouse zone, 0 demo SKUs, 0 journals, COA #1040 = Rp 0, ${chartOfAccounts.length} COA accounts & RBAC roles preserved, License: ENTERPRISE_PRODUCTION).`
+        : `Initialized Clean Production Store Mode (COA #1040 = Rp 0, GL = 0 entries, ${chartOfAccounts.length} Indonesian COA accounts & RBAC roles preserved, License: ENTERPRISE_PRODUCTION).`,
     });
 
     await flushSnapshotAtomic(true);
@@ -10761,23 +10904,34 @@ async function startServer() {
   });
 
   app.post('/api/admin/system/init-production', async (req: Request, res: Response) => {
-    await initializeCleanProductionStore(req);
+    const blankWorkspace = req.body?.blankWorkspace !== false;
+    await initializeCleanProductionStore(req, { blankWorkspace });
     const coa1040Balance = chartOfAccounts.find((c) => c.accountCode === '1040')?.balance ?? 0;
     const trialGovernance = buildServerTrialGovernanceSnapshot(Date.now());
+    const consignmentSeedCount = inventoryList.filter((i) => String(i.sku || '').startsWith('SKU-CSG')).length;
     res.json({
       success: true,
       timestamp: new Date().toISOString(),
       isCleanProductionMode,
+      blankWorkspace,
       trialGovernance,
       stats: {
         coa1040BalanceIDR: coa1040Balance,
         glEntries: generalLedger.length,
+        skusCount: inventoryList.length,
+        productsCount: PRODUCTS.length,
+        stockTiersCount: storeInventoryTiers.length,
         batchesCount: inventoryBatches.length,
+        branchesCount: storeSchedules.length,
+        warehouseZonesCount: warehouseZones.length,
+        warehouseRacksCount: warehouseRacks.length,
+        consignmentSeedCount,
         coaAccountsPreserved: chartOfAccounts.length,
         rbacUsersPreserved: Object.keys(operatorBranchAssignments).length,
       },
-      message:
-        'Clean Production Store initialized: dummy transactions, GL entries, and demo batches cleared while preserving Indonesian COA, ERP settings, and RBAC roles (ENTERPRISE_PRODUCTION active).',
+      message: blankWorkspace
+        ? 'Blank Zero-Demo Production Workspace initialized: 1 clean HQ branch (HQ - Main Store), 1 warehouse zone, 0 demo SKUs, 0 journals, and preserved Indonesian COA & RBAC roles.'
+        : 'Clean Production Store initialized: dummy transactions, GL entries, and demo batches cleared while preserving Indonesian COA, ERP settings, and RBAC roles (ENTERPRISE_PRODUCTION active).',
     });
   });
 
@@ -15639,7 +15793,7 @@ async function startServer() {
   ) {
     const wasUnconfirmedPending =
       po.status === 'PENDING_APPROVAL' || po.status === 'pending_approval' || po.status === 'Draft';
-    po.status = 'APPROVED';
+    po.status = 'Sent';
     po.updatedAt = timestamp;
     (po as any).approvedBy = actorName;
     (po as any).approvedAt = timestamp;
@@ -20965,6 +21119,166 @@ async function startServer() {
       quota: getOutletQuotaSummary(),
       branchOptions: getDynamicBranchOptions(),
       message: `Profil outlet '${updatedEnriched.storeName}' berhasil disimpan.`,
+    });
+  });
+
+  app.delete('/api/admin/settings/outlets/:id', (req: Request, res: Response) => {
+    const resolvedSys = resolveSystemUserForRequest(req);
+    const isStrictOwner = Boolean(
+      resolvedSys &&
+        resolvedSys.isActive &&
+        (resolvedSys.roleCode === 'CLIENT_OWNER' || resolvedSys.roleCode === 'PLATFORM_OWNER')
+    );
+    if (!isStrictOwner) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Hanya CLIENT_OWNER atau PLATFORM_OWNER yang dapat menghapus cabang.',
+      });
+    }
+
+    const targetId = String(req.params.id || '').trim();
+    const idx = storeSchedules.findIndex((s) => s.storeId === targetId || s.id === targetId);
+    if (idx === -1) {
+      return res.status(404).json({
+        success: false,
+        code: 'BRANCH_NOT_FOUND',
+        error: `Outlet '${targetId}' tidak ditemukan.`,
+      });
+    }
+
+    const existing = enrichOutletSchedule(storeSchedules[idx], idx);
+    const storeId = existing.storeId;
+
+    // Guard 1: Cannot delete the last remaining branch
+    if (storeSchedules.length <= 1) {
+      return res.status(409).json({
+        success: false,
+        code: 'CANNOT_DELETE_LAST_BRANCH',
+        storeId,
+        error: 'Tidak dapat menghapus cabang terakhir. Minimal harus ada 1 cabang aktif di sistem.',
+      });
+    }
+
+    // Guard 2: Reject if any OPEN POS shift exists for this branch
+    const openShift = posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === storeId);
+    if (openShift) {
+      return res.status(409).json({
+        success: false,
+        code: 'ACTIVE_POS_SHIFT_OPEN',
+        storeId,
+        shiftId: openShift.id,
+        error: `Tidak dapat menghapus '${existing.storeName}': Shift POS kasir #${openShift.id} (${openShift.cashierName}) masih berstatus OPEN.`,
+      });
+    }
+
+    // Count ALL transactional references across all 11 core operational & accounting ledgers
+    const transactionCounts = {
+      generalLedger: generalLedger.filter((e) => e.storeId === storeId).length,
+      posTransactionsHistory: posTransactionsHistory.filter((p) => p.storeId === storeId).length,
+      posShiftsList: posShiftsList.filter((s) => s.storeId === storeId).length,
+      purchaseOrders: purchaseOrders.filter((po) => po.storeId === storeId).length,
+      goodsReceipts: goodsReceipts.filter((gr) => gr.storeId === storeId).length,
+      vendorBillsList: vendorBillsList.filter((vb) => vb.storeId === storeId).length,
+      stockTransfersList: stockTransfersList.filter(
+        (tr) => tr.sourceStoreId === storeId || tr.destinationStoreId === storeId
+      ).length,
+      wasteRecords: wasteRecords.filter((w) => w.storeId === storeId).length,
+      customerOrders: customerOrders.filter(
+        (o) => (o.pickupStore?.id || (o as unknown as { storeId?: string }).storeId) === storeId
+      ).length,
+      b2bOrdersList: b2bOrdersList.filter(
+        (o) => (o as unknown as { storeId?: string }).storeId === storeId
+      ).length,
+      consignmentLedger: consignmentLedger.filter((c) => c.storeId === storeId).length,
+    };
+
+    const totalTransactions = Object.values(transactionCounts).reduce((sum, n) => sum + n, 0);
+
+    // Historical branch protection: NEVER cascade-delete records with accounting/operational history
+    if (totalTransactions > 0) {
+      return res.status(409).json({
+        success: false,
+        code: 'BRANCH_HAS_TRANSACTIONS',
+        storeId,
+        storeName: existing.storeName,
+        transactionCounts,
+        totalTransactions,
+        canArchive: true,
+        error: `Cabang '${existing.storeName}' memiliki ${totalTransactions} transaksi historis dan tidak dapat dihapus permanen. Gunakan fitur Arsipkan / Nonaktifkan Cabang untuk menjaga integritas akuntansi.`,
+      });
+    }
+
+    // Clean unused branch: perform Hard Delete & clean up empty dependent records
+    storeSchedules.splice(idx, 1);
+
+    const prevRackCount = warehouseRacks.length;
+    warehouseRacks = warehouseRacks.filter(
+      (r) => !(r.storeId === storeId && (r.currentOccupancy || 0) === 0 && (!r.assignedSkus || r.assignedSkus.length === 0))
+    );
+    const removedRacks = prevRackCount - warehouseRacks.length;
+
+    const prevTierCount = storeInventoryTiers.length;
+    storeInventoryTiers = storeInventoryTiers.filter(
+      (t) =>
+        !(
+          t.storeId === storeId &&
+          (t.physicalStock || 0) === 0 &&
+          (t.reservedStock || 0) === 0 &&
+          (t.incomingStock || 0) === 0
+        )
+    );
+    const removedTiers = prevTierCount - storeInventoryTiers.length;
+
+    const prevZoneCount = warehouseZones.length;
+    warehouseZones = warehouseZones.filter((z) => z.storeId !== storeId);
+    const removedZones = prevZoneCount - warehouseZones.length;
+
+    const fallbackStore = storeSchedules.find((s) => s.isActive !== false) || storeSchedules[0];
+    const fallbackStoreId = fallbackStore?.storeId || 'ALL';
+    const fallbackStoreName = fallbackStore?.storeName || 'All Outlets (Consolidated)';
+
+    let unassignedOperators = 0;
+    Object.values(operatorBranchAssignments).forEach((entry) => {
+      if (entry.storeId === storeId) {
+        entry.storeId = fallbackStoreId;
+        entry.storeName = fallbackStoreName;
+        entry.updatedAt = new Date().toISOString();
+        entry.updatedBy = getEffectiveOperatorName(req);
+        unassignedOperators++;
+      }
+    });
+    systemUsers.forEach((u) => {
+      if (u.branchId === storeId) {
+        u.branchId = fallbackStoreId;
+        u.branchName = fallbackStoreName;
+      }
+    });
+    syncAssignmentsOntoProfiles();
+
+    appendAuditTrailLog({
+      req,
+      actorName: getEffectiveOperatorName(req),
+      actorRole: 'super_admin',
+      branchScope: storeId,
+      module: 'SECURITY',
+      action: 'OUTLET_HARD_DELETED',
+      referenceId: storeId,
+      summary: `Hard-deleted unused branch ${existing.storeName} [${existing.branchCode}] (0 transactions). Cleaned up ${removedRacks} empty racks, ${removedTiers} zero-qty stock tiers, ${removedZones} zones, and reassigned ${unassignedOperators} operator assignments to ${fallbackStoreId}.`,
+    });
+    scheduleStateSave();
+
+    return res.status(200).json({
+      success: true,
+      action: 'DELETED',
+      storeId,
+      storeName: existing.storeName,
+      cleaned: { removedRacks, removedTiers, removedZones, unassignedOperators },
+      outlets: storeSchedules.map((st, sIdx) => enrichOutletSchedule(st, sIdx)),
+      companies: companiesList,
+      quota: getOutletQuotaSummary(),
+      branchOptions: getDynamicBranchOptions(),
+      message: `Cabang '${existing.storeName}' (${existing.branchCode}) tanpa transaksi berhasil dihapus permanen.`,
     });
   });
 
@@ -26617,7 +26931,7 @@ async function startServer() {
             purchaseOrders.unshift(po);
           }
 
-          if (po.status !== 'APPROVED') {
+          if (po.status !== 'APPROVED' && po.status !== 'Sent') {
             applyPurchaseOrderApprovalSideEffects(po, actorName, timestamp);
           }
         } else if (reqItem.module === 'procurement_pr' || reqItem.documentId.startsWith('PR-')) {
@@ -37027,7 +37341,9 @@ async function startServer() {
   // MODULE 5: CONSIGNMENT (TITIP JUAL) STOCK & SETTLEMENT
   // =============================================================
   app.get('/api/admin/accounting/consignment', (req: Request, res: Response) => {
-    ensureConsignmentSeedItems();
+    if (!isCleanProductionMode) {
+      ensureConsignmentSeedItems();
+    }
     const { storeId, supplierName } = req.query as { storeId?: string; supplierName?: string };
 
     let batches = inventoryBatches.filter((b) => b.isConsignment);
@@ -38194,6 +38510,10 @@ async function startServer() {
       consignmentSupplierId,
       consignmentSupplier,
       consignmentCommissionPercent,
+      purchaseUom,
+      uomConversionFactor = 1,
+      packUnitPrice,
+      unitCost: inputUnitCost,
     } = (req.body || {}) as {
       storeId?: string;
       supplierName?: string;
@@ -38207,16 +38527,45 @@ async function startServer() {
       consignmentSupplierId?: string;
       consignmentSupplier?: string;
       consignmentCommissionPercent?: number;
+      purchaseUom?: string;
+      uomConversionFactor?: number;
+      packUnitPrice?: number;
+      unitCost?: number;
     };
 
     const cleanSupplier = String(supplierName || '').trim();
     const cleanSku = String(sku || '').trim();
-    const qty = Math.floor(Number(quantity));
-    const parsedBonusQty = Math.max(0, Math.floor(Number(bonusQty) || 0));
-    if (!cleanSupplier || !cleanSku || !Number.isFinite(qty) || qty <= 0) {
+    const orderedPackQty = Number(quantity);
+    const parsedBonusPackQty = Math.max(0, Number(bonusQty) || 0);
+    if (!cleanSupplier || !cleanSku || !Number.isFinite(orderedPackQty) || orderedPackQty <= 0) {
       return res.status(400).json({
         error: 'Supplier, product SKU, and positive quantity are required to issue a Purchase Order.',
       });
+    }
+
+    const conversionFactor =
+      uomConversionFactor === undefined || uomConversionFactor === null || String(uomConversionFactor).trim() === ''
+        ? 1
+        : Number(uomConversionFactor);
+    if (!Number.isFinite(conversionFactor) || conversionFactor <= 0) {
+      return res.status(400).json({
+        error: 'uomConversionFactor must be a positive number (e.g. 1, 12, 24).',
+      });
+    }
+
+    const rawExplicitPackPrice =
+      packUnitPrice !== undefined && packUnitPrice !== null && String(packUnitPrice).trim() !== ''
+        ? packUnitPrice
+        : inputUnitCost !== undefined && inputUnitCost !== null && String(inputUnitCost).trim() !== ''
+        ? inputUnitCost
+        : undefined;
+    if (rawExplicitPackPrice !== undefined) {
+      const parsedPackPriceCheck = Number(rawExplicitPackPrice);
+      if (!Number.isFinite(parsedPackPriceCheck) || parsedPackPriceCheck <= 0) {
+        return res.status(400).json({
+          error: 'packUnitPrice / unitCost must be a positive number when provided.',
+        });
+      }
     }
 
     const outlet = resolveOutletFromCodeOrId(storeId) || {
@@ -38236,18 +38585,56 @@ async function startServer() {
     const lineConsignmentCommPct = lineIsConsignment
       ? (Number.isFinite(rawCommPct) ? Math.min(100, Math.max(0, rawCommPct)) : 20)
       : undefined;
-    const unitCost = Math.max(1000, roundIDR(inv?.unitCost || tier?.unitCost || inv?.consignmentCostIDR || 25000));
-    const subtotalCost = roundIDR(unitCost * qty);
+
+    const resolvedPurchaseUom = String(purchaseUom || '').trim() || inv?.unit || 'unit';
+    const defaultBaseCost = Math.max(1000, roundIDR(inv?.unitCost || tier?.unitCost || inv?.consignmentCostIDR || 25000));
+    const resolvedPackUnitPrice =
+      rawExplicitPackPrice !== undefined
+        ? roundIDR(Number(rawExplicitPackPrice))
+        : roundIDR(defaultBaseCost * conversionFactor);
+    const baseOrderedQty = Math.round(orderedPackQty * conversionFactor * 100) / 100;
+    const baseBonusQty = Math.round(parsedBonusPackQty * conversionFactor * 100) / 100;
+    const baseUnitCost = roundIDR(resolvedPackUnitPrice / conversionFactor);
+    const subtotalCost = roundIDR(resolvedPackUnitPrice * orderedPackQty);
     const taxPercent = 11;
     const taxAmount = Math.round(subtotalCost * 0.11);
     const totalCost = subtotalCost + taxAmount;
+
+    // Evaluate configured approvalRulesList thresholds for procurement_po
+    const poRules = approvalRulesList
+      .filter((r) => r.module === 'procurement_po')
+      .sort((a, b) => a.tierLevel - b.tierLevel);
+    const tier1Rule = poRules.find((r) => r.tierLevel === 1) || poRules[0];
+    const tier1Max =
+      tier1Rule && tier1Rule.maxThresholdIDR !== null
+        ? Number(tier1Rule.maxThresholdIDR)
+        : 10000000;
+    const matchedRule =
+      poRules.find(
+        (r) =>
+          totalCost >= r.minThresholdIDR &&
+          (r.maxThresholdIDR === null || totalCost <= r.maxThresholdIDR)
+      ) || poRules[poRules.length - 1];
+    const requiresApproval = Boolean(
+      matchedRule && (matchedRule.tierLevel >= 2 || totalCost > tier1Max)
+    );
+
     const poSeq = (purchaseOrders.length + 1).toString().padStart(3, '0');
     const poId = `PO-2026-${poSeq}`;
+    const approvalRequestId = requiresApproval
+      ? `APR-PO-${poSeq}-${Date.now().toString().slice(-4)}`
+      : undefined;
+    const actorName = getEffectiveOperatorName(req) || 'Procurement Desk';
     const createdAt = new Date().toISOString();
     const expectedDate =
       expectedDeliveryDate && /^\d{4}-\d{2}-\d{2}$/.test(expectedDeliveryDate)
         ? expectedDeliveryDate
         : new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0];
+
+    const uomAuditNote =
+      conversionFactor !== 1
+        ? ` [${orderedPackQty} ${resolvedPurchaseUom} × ${conversionFactor} = ${baseOrderedQty} base @ Rp ${baseUnitCost.toLocaleString('id-ID')}]`
+        : '';
 
     const newPO: PurchaseOrder = {
       id: poId,
@@ -38261,12 +38648,19 @@ async function startServer() {
         {
           sku: cleanSku,
           productName: inv?.productName || tier?.productName || cleanSku,
-          orderedQuantity: qty,
-          bonusQty: parsedBonusQty > 0 ? parsedBonusQty : undefined,
+          orderedQuantity: baseOrderedQty,
+          quantity: baseOrderedQty,
+          bonusQty: baseBonusQty > 0 ? baseBonusQty : undefined,
           receivedQuantity: 0,
-          remainingBackorder: qty,
-          unitCost,
+          remainingBackorder: baseOrderedQty,
+          unitCost: baseUnitCost,
           totalCost: subtotalCost,
+          purchaseUom: resolvedPurchaseUom,
+          uomConversionFactor: conversionFactor,
+          orderedPackQuantity: orderedPackQty,
+          packUnitPrice: resolvedPackUnitPrice,
+          baseOrderedQty,
+          baseUnitCost,
           handlingNotes: inv?.handlingInstructions || 'Standard cold-chain delivery inspection required',
           ...(lineIsConsignment
             ? {
@@ -38283,12 +38677,13 @@ async function startServer() {
       taxAmount,
       totalCost,
       expectedDeliveryDate: expectedDate,
-      status: 'Sent',
-      notes: notes?.trim() || `Direct PO issued to ${cleanSupplier}`,
+      status: requiresApproval ? 'PENDING_APPROVAL' : 'Sent',
+      notes: notes?.trim() || `Direct PO issued to ${cleanSupplier}${uomAuditNote}`,
       paymentTerms,
       goodsReceiptIds: [],
       linkedGrIds: [],
       linkedVendorBillIds: [],
+      ...(requiresApproval ? { requiresApproval: true, approvalRequestId } : {}),
     };
 
     const optPrId = typeof (req.body as any)?.prId === 'string'
@@ -38307,27 +38702,71 @@ async function startServer() {
     }
 
     purchaseOrders.unshift(newPO);
-    if (inv) {
-      inv.incomingStock = Number(((inv.incomingStock || 0) + qty).toFixed(2));
-    }
-    if (tier) {
-      tier.incomingStock = Number(((tier.incomingStock || 0) + qty).toFixed(2));
+
+    if (requiresApproval && approvalRequestId) {
+      approvalQueueList.unshift({
+        id: approvalRequestId,
+        module: 'procurement_po',
+        documentId: poId,
+        documentTitle: `Direct PO ${poId} (${orderedPackQty} ${resolvedPurchaseUom} ${inv?.productName || cleanSku}) — ${cleanSupplier}`,
+        requestedBy: actorName,
+        requestedAt: createdAt,
+        amountIDR: totalCost,
+        storeId: outlet.storeId,
+        storeName: outlet.storeName,
+        currentTierLevel: 1,
+        requiredTierLevel: matchedRule?.tierLevel || 2,
+        status: 'PENDING',
+        history: [],
+        payloadSummary: {
+          sku: cleanSku,
+          productName: inv?.productName || tier?.productName || cleanSku,
+          quantity: baseOrderedQty,
+          reason:
+            notes?.trim() ||
+            `Direct PO exceeds Tier 1 approval threshold (Rp ${tier1Max.toLocaleString('id-ID')})${uomAuditNote}`,
+        },
+      });
+
+      emitEnterpriseNotification({
+        dedupeKey: `PO_PENDING_APPROVAL:${poId}`,
+        category: 'PROCUREMENT_FINANCE',
+        severity: 'WARNING',
+        title: `PO Menunggu Persetujuan (${poId})`,
+        message: `Direct PO ${poId} ke ${cleanSupplier} senilai Rp ${totalCost.toLocaleString('id-ID')} melebihi batas Tier 1 (Rp ${tier1Max.toLocaleString('id-ID')}) dan menunggu persetujuan di Approvals.`,
+        metadataLabel: outlet.storeName,
+        targetTab: 'approvals',
+      });
+    } else {
+      if (inv) {
+        inv.incomingStock = Number(((inv.incomingStock || 0) + baseOrderedQty).toFixed(2));
+      }
+      if (tier) {
+        tier.incomingStock = Number(((tier.incomingStock || 0) + baseOrderedQty).toFixed(2));
+      }
+      (newPO as any).incomingStockApplied = true;
     }
 
     appendAuditTrailLog({
       req,
       branchScope: outlet.storeId,
       module: 'PROCUREMENT',
-      action: 'DIRECT_PO_ISSUED',
+      action: requiresApproval ? 'DIRECT_PO_PENDING_APPROVAL' : 'DIRECT_PO_ISSUED',
       referenceId: poId,
-      summary: `Issued Direct PO ${poId} (${qty}x ${cleanSku}) to ${cleanSupplier} (Rp ${totalCost.toLocaleString('id-ID')}).`,
+      summary: requiresApproval
+        ? `Queued Direct PO ${poId} (${orderedPackQty} ${resolvedPurchaseUom} -> ${baseOrderedQty} base ${cleanSku}) to ${cleanSupplier} for Tier ${matchedRule?.tierLevel || 2} approval (Rp ${totalCost.toLocaleString('id-ID')}).`
+        : `Issued Direct PO ${poId} (${orderedPackQty} ${resolvedPurchaseUom} -> ${baseOrderedQty} base ${cleanSku}) to ${cleanSupplier} (Rp ${totalCost.toLocaleString('id-ID')}).`,
     });
 
     scheduleStateSave();
     res.json({
       success: true,
       purchaseOrder: newPO,
-      message: `Purchase Order ${poId} issued to ${cleanSupplier} (Rp ${totalCost.toLocaleString('id-ID')}).`,
+      requiresApproval,
+      approvalRequestId,
+      message: requiresApproval
+        ? `Purchase Order ${poId} queued for approval (${approvalRequestId}) — exceeds Tier 1 threshold (Rp ${tier1Max.toLocaleString('id-ID')}).`
+        : `Purchase Order ${poId} issued to ${cleanSupplier} (Rp ${totalCost.toLocaleString('id-ID')})${uomAuditNote}.`,
     });
   });
 
