@@ -290,6 +290,12 @@ export const idDictionary: TranslationDictionary = {
     financeSectionLedger: 'BUKU BESAR & HUTANG',
     financeSectionAnalytics: 'ANALITIK',
     platformDeveloperDivider: 'Platform / Developer',
+    settingsCompanyBranchesTax: 'Profil, Cabang & Pajak',
+    settingsInventoryErpRules: 'Inventaris & Aturan ERP',
+    settingsFinanceApprovals: 'Keuangan & Persetujuan',
+    settingsPosPromoLoyalty: 'POS, Promo & Loyalitas',
+    settingsEmailWhatsApp: 'Email (SMTP) & WhatsApp',
+    settingsAuditLogKpis: 'Log Audit & KPI',
   },
   appLauncher: {
     buttonLabel: 'Buka Peluncur Modul',

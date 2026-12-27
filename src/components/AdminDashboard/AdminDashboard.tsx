@@ -94,6 +94,7 @@ import {
   LogOut,
   Printer,
   Lock,
+  ShieldCheck,
 } from 'lucide-react';
 
 import { FefoModule } from './FefoModule';
@@ -104,7 +105,7 @@ import { ProcurementModule } from './ProcurementModule';
 import { AccountingModule } from './AccountingModule';
 import { RbacModule } from './RbacModule';
 import { SecurityAuditModule } from './SecurityAuditModule';
-import { AdminSidebar, AdminDashboardTab, AccountingSubTab, isDashboardTabAllowed } from './AdminSidebar';
+import { AdminSidebar, AdminDashboardTab, AccountingSubTab, SettingsNavGroupId, isDashboardTabAllowed } from './AdminSidebar';
 import { PosModule } from './PosModule';
 import { InventoryQCModule } from './InventoryQCModule';
 import { LogisticsDocsModal } from './LogisticsDocsModal';
@@ -112,12 +113,13 @@ import { ApprovalMatrixModule } from './ApprovalMatrixModule';
 import { GroceryReportsModule } from './GroceryReportsModule';
 import { SettingsModule } from './SettingsModule';
 import { SystemSettingsModule } from './SystemSettingsModule';
+import { TrialGovernancePanel } from './TrialGovernancePanel';
+import { AuditTrailKpiTab } from './AuditTrailKpiTab';
 import { InfoTooltip } from '../InfoTooltip';
 import { EnterpriseInventoryView } from './EnterpriseInventoryView';
 import { QuotationsModule } from './QuotationsModule';
 import { CrmLoyaltyModule } from './CrmLoyaltyModule';
 import { NotificationCenterPopover } from './NotificationCenterPopover';
-import { OwnerAppLauncherPopover } from './OwnerAppLauncherPopover';
 import { ExecutiveStockTicker } from './ExecutiveStockTicker';
 import { useTranslation } from '../../i18n/I18nContext';
 import type { AppLanguage } from '../../i18n/types';
@@ -265,6 +267,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [accountingDeepSubTab, setAccountingDeepSubTab] = useState<AccountingSubTab>(() =>
     getDefaultAccountingSubTabForSession(initialStaffSession)
   );
+  const [settingsNavGroup, setSettingsNavGroup] = useState<SettingsNavGroupId>('company_branches_tax');
+  const [modulesSubTab, setModulesSubTab] = useState<'modules' | 'trial_governance'>('modules');
+  const [auditSubTab, setAuditSubTab] = useState<'audit_log' | 'audit_kpis'>('audit_log');
+  const [activePromotionsCount, setActivePromotionsCount] = useState<number>(0);
+
+  useEffect(() => {
+    if (!activeStaffSession) return;
+    let active = true;
+    apiClient
+      .getPromotions()
+      .then((list) => {
+        if (active && Array.isArray(list)) {
+          setActivePromotionsCount(list.filter((p) => p.active !== false).length);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeStaffSession?.userId]);
 
   // Cross-module bidirectional traceability jump targets
   const [procurementFocusTarget, setProcurementFocusTarget] = useState<ProcurementFocusTarget | null>(null);
@@ -1154,8 +1176,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         return s.approvals;
       case 'reports':
         return s.reports;
-      case 'settings':
-        return s.businessSettings;
+      case 'settings': {
+        if (settingsNavGroup === 'inventory_erp_rules') return s.settingsInventoryErpRules;
+        if (settingsNavGroup === 'finance_approvals') return s.settingsFinanceApprovals;
+        if (settingsNavGroup === 'pos_promo_loyalty') return s.settingsPosPromoLoyalty;
+        if (settingsNavGroup === 'communication_gateway') return s.settingsEmailWhatsApp;
+        return s.settingsCompanyBranchesTax;
+      }
       case 'system_settings':
         return s.systemSettings;
       case 'accounting':
@@ -1167,7 +1194,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       case 'rbac':
         return s.rbac;
       case 'audit':
-        return s.audit;
+        return s.settingsAuditLogKpis;
       default:
         return dict.header.storeOperationsFallback;
     }
@@ -1189,6 +1216,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         onSelectTab={(tab) => setActiveTab(tab)}
         accountingSubTab={accountingDeepSubTab}
         onSelectAccountingSubTab={(sub) => setAccountingDeepSubTab(sub)}
+        settingsNavGroup={settingsNavGroup}
+        onSelectSettingsNavGroup={(group) => {
+          setSettingsNavGroup(group);
+          if (group === 'modules_governance') {
+            setModulesSubTab('modules');
+          } else if (group === 'audit_log_kpis') {
+            setAuditSubTab('audit_log');
+          }
+        }}
+        activePromotionsCount={activePromotionsCount}
         isFinanceMenuOpen={isFinanceMenuOpen}
         onToggleFinanceMenu={() => setIsFinanceMenuOpen((prev) => !prev)}
         isSettingsMenuOpen={isSettingsMenuOpen}
@@ -1214,16 +1251,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* 2. Main Content Wrapper with Dynamic Left Margin corresponding to Sidebar */}
       <div
         className={`flex-1 flex flex-col min-w-0 gm-sidebar-main ${
-          isSidebarCollapsed ? 'lg:pl-[72px] print:pl-0' : 'lg:pl-[264px] print:pl-0'
+          isSidebarCollapsed ? 'lg:pl-[64px] print:pl-0' : 'lg:pl-[264px] print:pl-0'
         }`}
       >
-        {/* Top Utility Header Bar — Strictly Single-Row (54px), Zero Right-Edge Clipping at 1366px */}
+        {/* Top Utility Header Bar — Strictly Single-Row (52px), Zero Right-Edge Clipping at 1280px–1440px */}
         <header
           data-testid="erp-top-header"
-          className="print:hidden gm-chrome-surface bg-white/95 dark:bg-[#090A0F]/95 border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 h-[54px] px-3 sm:px-4 flex items-center overflow-x-clip"
+          className="print:hidden gm-chrome-surface bg-white/95 dark:bg-[#090A0F]/95 border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 h-[52px] px-2.5 sm:px-3.5 flex items-center overflow-x-clip"
         >
-          <div className="flex items-center justify-between gap-2 flex-nowrap w-full min-w-0">
-            {/* Left: Mobile Hamburger Toggle + Owner 9-Dot App Switcher + Current Module Breadcrumb */}
+          <div className="flex items-center justify-between gap-1.5 flex-nowrap w-full min-w-0">
+            {/* Left: Mobile Hamburger Toggle + Current Module Breadcrumb */}
             <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
               <button
                 onClick={() => setIsMobileSidebarOpen(true)}
@@ -1237,27 +1274,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <Menu className="w-4 h-4" />
               </button>
 
-              {/* Owner / Super Admin ONLY 9-Dot Modular App Switcher */}
-              <div className="shrink-0">
-                <OwnerAppLauncherPopover
-                  theme={theme}
-                  activeTab={activeTab}
-                  activeStaffSession={activeStaffSession}
-                  activeModules={activeModulesFlags}
-                  onSelectTab={(tab) => setActiveTab(tab)}
-                  onOpenActiveModulesSettings={() => {
-                    setSettingsModulesFocusNonce((n) => n + 1);
-                    setActiveTab('system_settings');
-                  }}
-                />
-              </div>
-
               <div className="flex items-center gap-1.5 min-w-0 flex-nowrap overflow-hidden">
-                <span className={`text-xs font-medium whitespace-nowrap shrink-0 hidden 2xl:inline ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                <span className={`text-xs font-medium whitespace-nowrap shrink-0 hidden xl:inline ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   GroceMart ERP
                 </span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0 hidden 2xl:inline" />
-                <h1 className={`text-[14px] sm:text-[15px] font-semibold tracking-[-0.01em] whitespace-nowrap truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0 hidden xl:inline" />
+                <h1 className={`text-[13.5px] sm:text-[14.5px] font-semibold tracking-[-0.01em] whitespace-nowrap truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   {currentModuleTitle}
                 </h1>
               </div>
@@ -1281,15 +1303,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 return (
                   <div
                     data-testid="header-user-pill"
-                    className={`flex items-center gap-1.5 h-8 px-2 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
+                    className={`hidden md:flex items-center gap-1.5 h-8 px-2 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 ${
                       isLight ? 'bg-emerald-500/10 border-emerald-500/25 text-[#0F4C3A]' : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300'
                     }`}
                     title={`${cleanUserName} • ${roleBadgeText}`}
                   >
-                    <span className="font-bold truncate max-w-[85px] xl:max-w-[115px] 2xl:max-w-none">
+                    <span className="font-bold truncate max-w-[72px] xl:max-w-[96px] 2xl:max-w-none">
                       {cleanUserName}
                     </span>
-                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9.5px] leading-none px-1.5 py-0.5 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono tracking-tight max-w-[115px] xl:max-w-none truncate">
+                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[9.5px] leading-none px-1.5 py-0.5 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono tracking-tight max-w-[90px] xl:max-w-none truncate">
                       {roleBadgeText}
                     </span>
                   </div>
@@ -1314,7 +1336,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         val === 'CONSOLIDATED' ? dict.header.showingAllBranches : `${dict.header.filteredToBranch} ${val}`
                       );
                     }}
-                    className={`h-8 px-2 rounded-lg text-xs font-semibold border transition-all max-w-[125px] xl:max-w-[165px] 2xl:max-w-[230px] truncate ${
+                    className={`h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition-all max-w-[125px] xl:max-w-[160px] 2xl:max-w-[215px] truncate ${
                       isLight
                         ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50 focus:border-[#0F4C3A]'
                         : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
@@ -1365,7 +1387,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 data-testid="header-lang-switcher"
                 aria-label={dict.header.switchLanguageTooltip}
                 title={dict.header.switchLanguageTooltip}
-                className={`relative inline-grid grid-cols-2 w-[78px] h-[34px] p-0.5 rounded-lg border select-none shrink-0 ${
+                className={`relative inline-grid grid-cols-2 w-[66px] h-8 p-0.5 rounded-lg border select-none shrink-0 ${
                   isLight
                     ? 'bg-white border-gray-200 shadow-2xs'
                     : 'bg-[#12141C] border-slate-800/80'
@@ -1383,7 +1405,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   data-testid="header-lang-id"
                   aria-pressed={language === 'id'}
                   onClick={() => handleHeaderLanguageSwitch('id')}
-                  className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 ease-out active:scale-95 cursor-pointer ${
+                  className={`relative z-10 flex items-center justify-center text-[10.5px] font-bold rounded-md transition-colors duration-200 ease-out active:scale-95 cursor-pointer ${
                     language === 'id'
                       ? 'text-white'
                       : isLight
@@ -1398,7 +1420,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   data-testid="header-lang-en"
                   aria-pressed={language === 'en'}
                   onClick={() => handleHeaderLanguageSwitch('en')}
-                  className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 ease-out active:scale-95 cursor-pointer ${
+                  className={`relative z-10 flex items-center justify-center text-[10.5px] font-bold rounded-md transition-colors duration-200 ease-out active:scale-95 cursor-pointer ${
                     language === 'en'
                       ? 'text-white'
                       : isLight
@@ -1410,10 +1432,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               </div>
 
-              {/* Dark / Light Mode Instant Toggle Switch (Compact 36x36px) */}
+              {/* Dark / Light Mode Instant Toggle Switch (Compact 32x32px) */}
               <button
                 onClick={toggleTheme}
-                className={`w-9 h-9 rounded-lg border text-xs font-medium transition-all flex items-center justify-center shrink-0 cursor-pointer ${
+                className={`w-8 h-8 rounded-lg border text-xs font-medium transition-all flex items-center justify-center shrink-0 cursor-pointer ${
                   isLight
                     ? 'bg-white hover:bg-gray-100 border-gray-200 text-gray-700 shadow-2xs'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-amber-400'
@@ -1421,7 +1443,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 title={isLight ? t('header.switchToDark') : t('header.switchToLight')}
                 aria-label={t('header.toggleThemeAria')}
               >
-                {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+                {isLight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
               </button>
 
               {/* Real-Time Enterprise Notification Center */}
@@ -1485,7 +1507,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       inventoryMetrics,
                     })
                   }
-                  className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 2xl:w-auto 2xl:px-2.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center justify-center gap-1 h-8 w-8 2xl:w-auto 2xl:px-2.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     isLight
                       ? 'bg-[#0F4C3A] hover:bg-[#0b382b] border-[#0F4C3A] text-white shadow-2xs'
                       : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow-2xs'
@@ -1497,12 +1519,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               )}
 
-              {/* Refresh Sync Button — compact 36x36px square at <=1366px, labeled at >=2xl */}
+              {/* Refresh Sync Button — compact 32x32px square at <=1440px, labeled at >=2xl */}
               <button
                 onClick={() => refreshAllData()}
                 disabled={isLoading}
                 data-testid="header-refresh-btn"
-                className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 2xl:w-auto 2xl:px-2.5 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center justify-center gap-1 h-8 w-8 2xl:w-auto 2xl:px-2.5 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 ${
                   isLight
                     ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700 shadow-2xs'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-300'
@@ -1556,7 +1578,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {canonicalRole === 'super_admin' && (
                   <button
                     type="button"
-                    onClick={() => setActiveTab('settings')}
+                    onClick={() => {
+                      setSettingsNavGroup('modules_governance');
+                      setModulesSubTab('trial_governance');
+                      setActiveTab('system_settings');
+                    }}
                     className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0F4C3A] text-white hover:bg-[#0b382b] cursor-pointer whitespace-nowrap"
                   >
                     {dict.trialBanner.manageButton}
@@ -1650,7 +1676,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           className={`flex-1 w-full max-w-[1600px] mx-auto ${
             ['inventory', 'fefo', 'waste', 'procurement', 'picker', 'logistics', 'transfers'].includes(activeTab)
               ? 'px-3.5 sm:px-5 lg:px-6 py-2.5'
-              : 'px-4 sm:px-6 lg:px-8 py-6'
+              : ['overview', 'settings', 'system_settings', 'audit', 'rbac'].includes(activeTab)
+              ? 'px-3.5 sm:px-5 lg:px-6 py-3.5'
+              : 'px-4 sm:px-6 lg:px-8 py-5'
           }`}
         >
           {blockedRouteGuard ? (
@@ -1972,89 +2000,88 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           }
 
           return (
-          <div className="space-y-6">
-            {/* KPI Stat Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className={`${cardClass} p-5`}>
-                <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span className="inline-flex items-center gap-1.5">
+          <div className="space-y-4">
+            {/* Compact Enterprise KPI Stat Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className={`${cardClass} p-3.5 xl:p-4 flex flex-col justify-between`}>
+                <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
+                  <span className="inline-flex items-center gap-1 min-w-0 truncate">
                     {dict.overview.grossRevenueMtd}
                     <InfoTooltip text={dict.overview.grossRevenueTip} />
                   </span>
-                  <span className="p-1.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-lg">
-                    <TrendingUp className="w-4 h-4" />
+                  <span className="p-1.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-lg shrink-0">
+                    <TrendingUp className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                <div className={`mt-2 text-xl xl:text-2xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
                   {formatIDR(liveOmzetMTD)}
                 </div>
-                <div className="mt-2 flex items-center gap-2 text-xs">
-                  <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
-                    <ArrowUpRight className="w-3.5 h-3.5" />
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight">
+                  <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold font-mono tabular-nums whitespace-nowrap">
+                    <ArrowUpRight className="w-3 h-3 shrink-0" />
                     {formatIDR(liveDailyTurnover)}{dict.ticker.perDay}
                   </span>
-                  <span className={textMuted}>•</span>
-                  <span className={textMuted}>
-                    {liveMom >= 0 ? `+${liveMom}%` : `${liveMom}%`} MoM / {liveWow >= 0 ? `+${liveWow}%` : `${liveWow}%`} WoW
+                  <span className={`${textMuted} whitespace-nowrap tabular-nums`}>
+                    {liveMom >= 0 ? `+${liveMom}%` : `${liveMom}%`} MoM · {liveWow >= 0 ? `+${liveWow}%` : `${liveWow}%`} WoW
                   </span>
                 </div>
               </div>
 
-              <div className={`${cardClass} p-5`}>
-                <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>{dict.overview.totalPaidTx}</span>
-                  <span className="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg">
-                    <Package className="w-4 h-4" />
+              <div className={`${cardClass} p-3.5 xl:p-4 flex flex-col justify-between`}>
+                <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
+                  <span className="truncate">{dict.overview.totalPaidTx}</span>
+                  <span className="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
+                    <Package className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                <div className={`mt-2 text-xl xl:text-2xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
                   {liveOrders.toLocaleString('id-ID')}
                 </div>
-                <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
-                  <span>{dict.overview.avgReceipt}</span>
-                  <span className={`font-semibold font-mono ${textTitle}`}>
+                <div className={`mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight ${textMuted}`}>
+                  <span className="whitespace-nowrap">{dict.overview.avgReceipt}</span>
+                  <span className={`font-semibold font-mono tabular-nums whitespace-nowrap ${textTitle}`}>
                     {formatIDR(liveAvgBasket)}
                   </span>
                 </div>
               </div>
 
-              <div className={`${cardClass} p-5`}>
-                <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>{dict.overview.qrisSuccess}</span>
-                  <span className="p-1.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-lg">
-                    <QrCode className="w-4 h-4" />
+              <div className={`${cardClass} p-3.5 xl:p-4 flex flex-col justify-between`}>
+                <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
+                  <span className="truncate">{dict.overview.qrisSuccess}</span>
+                  <span className="p-1.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-lg shrink-0">
+                    <QrCode className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                <div className={`mt-2 text-xl xl:text-2xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
                   {liveQrisRate}%
                 </div>
-                <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
-                  <span className="text-purple-600 dark:text-purple-400 font-medium font-mono">
-                    {liveQrisPaid} / {liveQrisAttempts} {dict.overview.settled}
+                <div className={`mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight ${textMuted}`}>
+                  <span className="text-purple-600 dark:text-purple-400 font-medium font-mono tabular-nums whitespace-nowrap">
+                    {liveQrisPaid}/{liveQrisAttempts} {dict.overview.settled}
                   </span>
-                  <span>•</span>
-                  <span>{dict.overview.avgSeconds} {liveQrisAvgSec} {dict.overview.secUnit}</span>
+                  <span className="whitespace-nowrap tabular-nums">· {dict.overview.avgSeconds} {liveQrisAvgSec} {dict.overview.secUnit}</span>
                 </div>
               </div>
 
-              <div className={`${cardClass} p-5`}>
-                <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-                  <span>{dict.overview.stockHealth}</span>
-                  <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg">
-                    <AlertTriangle className="w-4 h-4" />
+              <div className={`${cardClass} p-3.5 xl:p-4 flex flex-col justify-between`}>
+                <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
+                  <span className="truncate">{dict.overview.stockHealth}</span>
+                  <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg shrink-0">
+                    <AlertTriangle className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                <div className={`mt-2 text-xl xl:text-2xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
                   {canViewValuation
                     ? formatIDR(inventoryMetrics.totalValuationWAC)
                     : `${inventoryMetrics.totalStockCount.toLocaleString('id-ID')} ${dict.common.units}`}
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className={`font-semibold ${inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight">
+                  <span className={`font-semibold whitespace-nowrap ${inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
                     {inventoryMetrics.lowStockCount} {dict.overview.lowStockCount}
                   </span>
-                  <span className={textMuted}>•</span>
-                  <span className={textMuted}>{inventoryMetrics.totalStockCount.toLocaleString('id-ID')} {dict.common.units}</span>
+                  <span className={`${textMuted} whitespace-nowrap tabular-nums`}>
+                    · {inventoryMetrics.totalStockCount.toLocaleString('id-ID')} {dict.common.units}
+                  </span>
                   {(() => {
                     const warnDays = Math.max(1, Number(enterpriseSettings?.erpSettings?.halalCertExpiryWarningDays ?? 30));
                     const nowMs = Date.now();
@@ -2080,9 +2107,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     return (
                       <span
                         title={`BPJPH/BPOM (≤${warnDays}d): ${Array.from(skuLabels.values()).join(' • ')}`}
-                        className="inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
+                        className="inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
                       >
-                        BPJPH/BPOM ≤{warnDays}d: {skuLabels.size} SKU
+                        BPJPH/BPOM ≤{warnDays}d: {skuLabels.size}
                       </span>
                     );
                   })()}
@@ -2090,56 +2117,56 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {/* Revenue by Branch & Category */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className={`lg:col-span-2 ${cardClass} p-5`}>
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.revenueByBranch}</h2>
+            {/* Revenue by Branch & Sales by Category — Balanced Compact Grid */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+              <div className={`lg:col-span-2 ${cardClass} p-4 flex flex-col`}>
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className={`text-sm font-bold ${textTitle}`}>{dict.overview.revenueByBranch}</h2>
                     <InfoTooltip text={dict.overview.revenueByBranchTip} />
                   </div>
-                  <span className="inline-flex items-center whitespace-nowrap text-xs font-semibold px-2.5 py-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 rounded-lg border border-emerald-500/20">
+                  <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2 py-0.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 rounded-md border border-emerald-500/20 tabular-nums">
                     {openOutletsCount} / {scopedBreakdown.length} {dict.overview.openBranchesUnit}
                   </span>
                 </div>
 
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto flex-1">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className={tableHeaderClass}>
-                        <th className="py-2.5 px-3">{dict.overview.colBranch}</th>
-                        <th className="py-2.5 px-3">{dict.overview.colCity}</th>
-                        <th className="py-2.5 px-3">{dict.overview.colTransactions}</th>
-                        <th className="py-2.5 px-3">{dict.overview.colRevenueIdr}</th>
-                        <th className="py-2.5 px-3">{dict.overview.colShare}</th>
-                        <th className="py-2.5 px-3 text-right">{dict.overview.colStatus}</th>
+                        <th className="py-2 px-3">{dict.overview.colBranch}</th>
+                        <th className="py-2 px-3">{dict.overview.colCity}</th>
+                        <th className="py-2 px-3 text-right">{dict.overview.colTransactions}</th>
+                        <th className="py-2 px-3 text-right">{dict.overview.colRevenueIdr}</th>
+                        <th className="py-2 px-3">{dict.overview.colShare}</th>
+                        <th className="py-2 px-3 text-right">{dict.overview.colStatus}</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800/80'}`}>
                       {scopedBreakdown.map((store) => (
                         <tr key={store.storeId} className={`transition-colors ${isLight ? 'hover:bg-slate-50/80' : 'hover:bg-slate-900/60'}`}>
-                          <td className={`py-3 px-3 font-semibold ${textTitle}`}>
+                          <td className={`py-2.5 px-3 font-semibold ${textTitle} whitespace-nowrap`}>
                             {store.storeName}
                           </td>
-                          <td className={`py-3 px-3 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>{store.city}</td>
-                          <td className={`py-3 px-3 font-mono ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>{store.orderCount}</td>
-                          <td className="py-3 px-3 font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400">
+                          <td className={`py-2.5 px-3 ${isLight ? 'text-slate-600' : 'text-slate-300'} whitespace-nowrap`}>{store.city}</td>
+                          <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>{store.orderCount}</td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#0F4C3A] dark:text-emerald-400 whitespace-nowrap">
                             {formatIDR(store.omzet)}
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-2.5 px-3">
                             <div className="flex items-center gap-2">
-                              <div className={`w-16 ${isLight ? 'bg-slate-200' : 'bg-slate-800'} h-1.5 rounded-full overflow-hidden`}>
+                              <div className={`w-14 ${isLight ? 'bg-slate-200' : 'bg-slate-800'} h-1.5 rounded-full overflow-hidden shrink-0`}>
                                 <div
                                   className="bg-[#0F4C3A] dark:bg-emerald-500 h-full rounded-full"
                                   style={{ width: `${store.sharePercent}%` }}
                                 />
                               </div>
-                              <span className={`text-[11px] ${textMuted} font-mono`}>
+                              <span className={`text-[11px] ${textMuted} font-mono tabular-nums whitespace-nowrap`}>
                                 {store.sharePercent}%
                               </span>
                             </div>
                           </td>
-                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
                             {store.status === 'Closed' ? (
                               <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
@@ -2160,28 +2187,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               {/* Sales by Category */}
-              <div className={`${cardClass} p-5 space-y-4`}>
-                <div className="flex items-center gap-2">
-                  <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.salesByCategory}</h2>
+              <div className={`${cardClass} p-4 flex flex-col`}>
+                <div className="flex items-center gap-1.5 mb-3">
+                  <h2 className={`text-sm font-bold ${textTitle}`}>{dict.overview.salesByCategory}</h2>
                   <InfoTooltip text={dict.overview.salesByCategoryTip} />
                 </div>
 
-                <div className="space-y-3">
+                <div className="space-y-2.5 flex-1 flex flex-col justify-between">
                   {(omzetData?.categoryBreakdown || []).map((cat) => (
                     <div key={cat.category} className="space-y-1">
-                      <div className="flex justify-between text-xs">
-                        <span className={`${textTitle} font-medium`}>{cat.label}</span>
-                        <span className="text-[#0F4C3A] dark:text-emerald-400 font-mono font-semibold">{cat.sharePercent}%</span>
+                      <div className="flex justify-between items-baseline text-xs gap-2">
+                        <span className={`${textTitle} font-medium truncate`}>{cat.label}</span>
+                        <span className="text-[#0F4C3A] dark:text-emerald-400 font-mono tabular-nums font-semibold shrink-0">{cat.sharePercent}%</span>
                       </div>
-                      <div className={`w-full ${isLight ? 'bg-slate-200' : 'bg-slate-800'} h-2 rounded-full overflow-hidden`}>
+                      <div className={`w-full ${isLight ? 'bg-slate-200' : 'bg-slate-800'} h-1.5 rounded-full overflow-hidden`}>
                         <div
                           className="bg-[#0F4C3A] dark:bg-emerald-500 h-full rounded-full"
                           style={{ width: `${cat.sharePercent}%` }}
                         />
                       </div>
-                      <div className={`flex justify-between text-[11px] ${textMuted}`}>
-                        <span>{cat.unitsSold.toLocaleString('id-ID')} {dict.overview.sold}</span>
-                        <span className="font-mono">{formatIDR(cat.omzet)}</span>
+                      <div className={`flex justify-between text-[11px] ${textMuted} tabular-nums`}>
+                        <span className="whitespace-nowrap">{cat.unitsSold.toLocaleString('id-ID')} {dict.overview.sold}</span>
+                        <span className="font-mono whitespace-nowrap">{formatIDR(cat.omzet)}</span>
                       </div>
                     </div>
                   ))}
@@ -2190,10 +2217,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {/* Top Selling Products */}
-            <div className={`${cardClass} p-5`}>
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.topProducts}</h2>
+            <div className={`${cardClass} p-4`}>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-1.5">
+                  <h2 className={`text-sm font-bold ${textTitle}`}>{dict.overview.topProducts}</h2>
                   <InfoTooltip text={dict.overview.topProductsTip} />
                 </div>
                 <button
@@ -2205,13 +2232,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-2.5">
                 {(omzetData?.topSkus || []).map((sku) => (
-                  <div key={sku.sku} className={`${subCardClass} p-3.5 space-y-1.5`}>
+                  <div key={sku.sku} className={`${subCardClass} p-3 space-y-1`}>
                     <span className={`text-[10px] font-mono ${textMuted}`}>{sku.sku}</span>
                     <h3 className={`text-xs font-bold ${textTitle} line-clamp-1`}>{sku.productName}</h3>
-                    <p className={`text-[11px] ${textMuted}`}>{sku.unitsSold} {dict.overview.sold}</p>
-                    <p className="text-xs font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{formatIDR(sku.revenue)}</p>
+                    <p className={`text-[11px] ${textMuted} tabular-nums`}>{sku.unitsSold} {dict.overview.sold}</p>
+                    <p className="text-xs font-mono tabular-nums font-bold text-[#0F4C3A] dark:text-emerald-400 whitespace-nowrap">{formatIDR(sku.revenue)}</p>
                   </div>
                 ))}
               </div>
@@ -3393,15 +3420,89 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         )}
 
         {/* ========================================================================= */}
-        {/* TAB: SECURITY & ADMINISTRATIVE AUDIT LOGS */}
+        {/* TAB: SECURITY AUDIT LOG & OPERATOR KPIs (COMBINED SINGLE SIDEBAR ENTRY) */}
         {/* ========================================================================= */}
-        {activeTab === 'audit' && (
-          <SecurityAuditModule
-            theme={theme}
-            selectedStore={selectedGlobalStore}
-            onShowToast={onShowToast}
-          />
-        )}
+        {activeTab === 'audit' && (() => {
+          const canViewKpis = canonicalRole === 'super_admin' || canonicalRole === 'coo';
+          const effectiveAuditView = canViewKpis ? auditSubTab : 'audit_log';
+          return (
+            <div className="space-y-3.5">
+              <div
+                className={`rounded-xl border overflow-hidden ${
+                  isLight ? 'bg-white border-slate-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+                }`}
+              >
+                <div className="px-4 py-2.5 flex items-center justify-between gap-3 min-h-[46px]">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-7 h-7 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                    </span>
+                    <h1 className="text-[14px] sm:text-[15px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100 truncate">
+                      {dict.sidebar.settingsAuditLogKpis}
+                    </h1>
+                  </div>
+                  <span
+                    className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                      isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span>{language === 'id' ? 'Jejak Audit Imutabel Aktif' : 'Immutable Audit Trail Active'}</span>
+                  </span>
+                </div>
+                {canViewKpis && (
+                  <div
+                    role="tablist"
+                    className={`px-4 flex items-center gap-5 border-t overflow-x-auto no-scrollbar flex-nowrap ${
+                      isLight ? 'border-slate-100 bg-slate-50/50' : 'border-slate-800/70 bg-[#0D0F16]/60'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveAuditView === 'audit_log'}
+                      onClick={() => setAuditSubTab('audit_log')}
+                      className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer ${
+                        effectiveAuditView === 'audit_log'
+                          ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
+                          : isLight
+                          ? 'border-transparent text-slate-600 hover:text-slate-900 font-medium'
+                          : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                      }`}
+                    >
+                      {language === 'id' ? 'Log Audit Keamanan' : 'Audit Log'}
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={effectiveAuditView === 'audit_kpis'}
+                      onClick={() => setAuditSubTab('audit_kpis')}
+                      className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer ${
+                        effectiveAuditView === 'audit_kpis'
+                          ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
+                          : isLight
+                          ? 'border-transparent text-slate-600 hover:text-slate-900 font-medium'
+                          : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                      }`}
+                    >
+                      {language === 'id' ? 'Jejak & KPI Operator' : 'Trail & KPIs'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {effectiveAuditView === 'audit_kpis' && canViewKpis ? (
+                <AuditTrailKpiTab theme={theme} onShowToast={onShowToast} />
+              ) : (
+                <SecurityAuditModule
+                  theme={theme}
+                  selectedStore={selectedGlobalStore}
+                  onShowToast={onShowToast}
+                />
+              )}
+            </div>
+          );
+        })()}
 
         {/* ========================================================================= */}
         {/* TAB: INVENTORY QUALITY CONTROL (QC) & SPOILAGE INSPECTIONS */}
@@ -3476,31 +3577,112 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         )}
 
         {activeTab === 'system_settings' && (
-          <SystemSettingsModule
-            activeStaffSession={activeStaffSession}
-            systemSettings={systemSettings}
-            chartOfAccounts={chartOfAccounts}
-            focusModulesNonce={settingsModulesFocusNonce}
-            enableB2BAndStorefrontPortal={Boolean(
-              systemSettings?.enableB2BAndStorefrontPortal ??
-                enterpriseSettings?.erpSettings?.enableB2BFeatures ??
-                enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ??
-                propEnableB2BPortal
+          <div className="space-y-3.5">
+            <div
+              className={`rounded-xl border overflow-hidden ${
+                isLight ? 'bg-white border-slate-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+              }`}
+            >
+              <div className="px-4 py-2.5 flex items-center justify-between gap-3 min-h-[46px]">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-7 h-7 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                  </span>
+                  <h1 className="text-[14px] sm:text-[15px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100 truncate">
+                    {dict.sidebar.systemSettings}
+                  </h1>
+                </div>
+                <span
+                  className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                    isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>Strict Warehouse Isolation Active</span>
+                </span>
+              </div>
+              <div
+                role="tablist"
+                className={`px-4 flex items-center gap-5 border-t overflow-x-auto no-scrollbar flex-nowrap ${
+                  isLight ? 'border-slate-100 bg-slate-50/50' : 'border-slate-800/70 bg-[#0D0F16]/60'
+                }`}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={modulesSubTab === 'modules'}
+                  onClick={() => setModulesSubTab('modules')}
+                  className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer ${
+                    modulesSubTab === 'modules'
+                      ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
+                      : isLight
+                      ? 'border-transparent text-slate-600 hover:text-slate-900 font-medium'
+                      : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                  }`}
+                >
+                  {language === 'id' ? 'Modul & Preset Bisnis' : 'Modules & Presets'}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={modulesSubTab === 'trial_governance'}
+                  onClick={() => setModulesSubTab('trial_governance')}
+                  className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer ${
+                    modulesSubTab === 'trial_governance'
+                      ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
+                      : isLight
+                      ? 'border-transparent text-slate-600 hover:text-slate-900 font-medium'
+                      : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                  }`}
+                >
+                  {language === 'id' ? 'Tata Kelola Trial & Demo' : 'Trial & Governance'}
+                </button>
+              </div>
+            </div>
+
+            {modulesSubTab === 'trial_governance' ? (
+              <TrialGovernancePanel
+                isLight={isLight}
+                isSuperAdmin={canonicalRole === 'super_admin'}
+                cardClass={cardClass}
+                subCardClass={subCardClass}
+                inputClass={`w-full h-9 px-3 py-1.5 text-[12.5px] rounded-lg border ${
+                  isLight
+                    ? 'bg-white border-slate-300 text-slate-900'
+                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                }`}
+                labelClass={`block text-[12px] font-semibold mb-1 ${isLight ? 'text-slate-700' : 'text-slate-200'}`}
+                onShowToast={onShowToast}
+                onGovernanceUpdated={handleTrialGovernanceUpdated}
+              />
+            ) : (
+              <SystemSettingsModule
+                activeStaffSession={activeStaffSession}
+                systemSettings={systemSettings}
+                chartOfAccounts={chartOfAccounts}
+                focusModulesNonce={settingsModulesFocusNonce}
+                enableB2BAndStorefrontPortal={Boolean(
+                  systemSettings?.enableB2BAndStorefrontPortal ??
+                    enterpriseSettings?.erpSettings?.enableB2BFeatures ??
+                    enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ??
+                    propEnableB2BPortal
+                )}
+                onSettingsUpdated={(updated, meta) => {
+                  setSystemSettings(updated);
+                  if (!meta?.languageOnly) {
+                    void refreshAllData();
+                  }
+                }}
+                onNotify={(message, type) => {
+                  onShowToast(type === 'error' ? t('settings.saveError') : t('settings.title'), message);
+                }}
+              />
             )}
-            onSettingsUpdated={(updated, meta) => {
-              setSystemSettings(updated);
-              if (!meta?.languageOnly) {
-                void refreshAllData();
-              }
-            }}
-            onNotify={(message, type) => {
-              onShowToast(type === 'error' ? t('settings.saveError') : t('settings.title'), message);
-            }}
-          />
+          </div>
         )}
 
         {/* ========================================================================= */}
-        {/* TAB: PENGATURAN USAHA */}
+        {/* TAB: PENGATURAN USAHA (GROUPED VIA 8 SIDEBAR SUB-MENUS) */}
         {/* ========================================================================= */}
         {activeTab === 'settings' && (
           <SettingsModule
@@ -3510,6 +3692,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             storeOutlets={storeOutlets}
             warehouseZones={warehouseZones}
             inventoryTiers={inventoryTiers}
+            settingsNavGroup={settingsNavGroup}
+            onPromotionsCountChange={(count) => setActivePromotionsCount(count)}
             onRefreshData={handleRefreshData}
             onOperatorAssignmentsUpdated={(res) => {
               setActiveStaffSession(res.currentSession);

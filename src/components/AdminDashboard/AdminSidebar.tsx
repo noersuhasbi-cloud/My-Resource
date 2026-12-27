@@ -63,6 +63,7 @@ import {
   HeartHandshake,
   Search,
   PackageCheck,
+  Mail,
 } from 'lucide-react';
 
 export type AdminDashboardTab =
@@ -102,6 +103,16 @@ export type AccountingSubTab =
   | 'margin_analysis'
   | 'consignment';
 
+export type SettingsNavGroupId =
+  | 'modules_governance'
+  | 'company_branches_tax'
+  | 'inventory_erp_rules'
+  | 'finance_approvals'
+  | 'pos_promo_loyalty'
+  | 'communication_gateway'
+  | 'roles_shifts'
+  | 'audit_log_kpis';
+
 type AccordionGroupId =
   | 'home'
   | 'warehouse'
@@ -116,6 +127,8 @@ interface NavMenuItem {
   label: string;
   tab: AdminDashboardTab;
   accountingSubTab?: AccountingSubTab;
+  settingsNavGroup?: SettingsNavGroupId;
+  searchKeywords?: string;
   icon: React.FC<{ className?: string }>;
   iconColorClass: string;
   badgeCount?: number;
@@ -140,6 +153,9 @@ interface AdminSidebarProps {
   onSelectTab: (tab: AdminDashboardTab) => void;
   accountingSubTab: AccountingSubTab;
   onSelectAccountingSubTab: (sub: AccountingSubTab) => void;
+  settingsNavGroup?: SettingsNavGroupId;
+  onSelectSettingsNavGroup?: (group: SettingsNavGroupId) => void;
+  activePromotionsCount?: number;
   isFinanceMenuOpen?: boolean;
   onToggleFinanceMenu?: () => void;
   isSettingsMenuOpen?: boolean;
@@ -241,6 +257,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   onSelectTab,
   accountingSubTab,
   onSelectAccountingSubTab,
+  settingsNavGroup = 'company_branches_tax',
+  onSelectSettingsNavGroup,
+  activePromotionsCount = 0,
   emergencyClosedCount,
   lowStockCount,
   partialPoCount,
@@ -655,30 +674,80 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             id: 'system_settings',
             label: s.systemSettings,
             tab: 'system_settings',
+            settingsNavGroup: 'modules_governance',
+            searchKeywords: 'modules business mode preset trial demo governance modul mode bisnis percobaan',
             icon: Sliders,
             iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
             allowed: allow('system_settings'),
           },
           {
-            id: 'settings',
-            label: s.businessSettings,
+            id: 'settings-company_branches_tax',
+            label: s.settingsCompanyBranchesTax,
             tab: 'settings',
-            icon: Settings,
-            iconColorClass: 'text-slate-500 dark:text-slate-300',
+            settingsNavGroup: 'company_branches_tax',
+            searchKeywords: 'company store profile branches omzet access tax npwp ppn coretax perusahaan cabang profil toko pajak',
+            icon: Building2,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            allowed: allow('settings'),
+          },
+          {
+            id: 'settings-inventory_erp_rules',
+            label: s.settingsInventoryErpRules,
+            tab: 'settings',
+            settingsNavGroup: 'inventory_erp_rules',
+            searchKeywords: 'inventory valuation costing landed cost warehouse routing bins analytic cost centers erp rules period lock backup restore inventaris valuasi gudang pusat biaya aturan erp kunci periode',
+            icon: Scale,
+            iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+            allowed: allow('settings'),
+          },
+          {
+            id: 'settings-finance_approvals',
+            label: s.settingsFinanceApprovals,
+            tab: 'settings',
+            settingsNavGroup: 'finance_approvals',
+            searchKeywords: 'finance coa chart of accounts mapping 3-way matching ap approval matrix quotations policies keuangan bagan akun pemetaan persetujuan penawaran',
+            icon: ShieldCheck,
+            iconColorClass: 'text-teal-600 dark:text-teal-400',
+            allowed: allow('settings'),
+          },
+          {
+            id: 'settings-pos_promo_loyalty',
+            label: s.settingsPosPromoLoyalty,
+            tab: 'settings',
+            settingsNavGroup: 'pos_promo_loyalty',
+            searchKeywords: 'pos checkout rules promotions promo voucher loyalty member tiers kasir promosi loyalitas',
+            icon: CreditCard,
+            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            badgeCount: activePromotionsCount > 0 ? activePromotionsCount : undefined,
+            badgeTone: 'amber',
+            allowed: allow('settings'),
+          },
+          {
+            id: 'settings-communication_gateway',
+            label: s.settingsEmailWhatsApp,
+            tab: 'settings',
+            settingsNavGroup: 'communication_gateway',
+            searchKeywords: 'email smtp whatsapp gateway api notifications surel notifikasi',
+            icon: Mail,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
             allowed: allow('settings'),
           },
           {
             id: 'rbac',
             label: s.rbac,
             tab: 'rbac',
+            settingsNavGroup: 'roles_shifts',
+            searchKeywords: 'roles shifts rbac users permissions staff access peran shift pengguna hak akses',
             icon: Users,
             iconColorClass: 'text-emerald-600 dark:text-emerald-400',
             allowed: allow('rbac'),
           },
           {
             id: 'audit',
-            label: s.audit,
+            label: s.settingsAuditLogKpis,
             tab: 'audit',
+            settingsNavGroup: 'audit_log_kpis',
+            searchKeywords: 'audit log trail operator kpi security fraud radar log audit keamanan kinerja operator',
             icon: FileCheck2,
             iconColorClass: 'text-blue-600 dark:text-blue-400',
             allowed: allow('audit'),
@@ -687,6 +756,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             id: 'openapi',
             label: s.openapi,
             tab: 'openapi',
+            searchKeywords: 'api docs openapi swagger developer',
             icon: FileCode2,
             iconColorClass: 'text-violet-600 dark:text-violet-400',
             sectionHeader: s.platformDeveloperDivider,
@@ -696,6 +766,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             id: 'erd',
             label: s.erd,
             tab: 'erd',
+            searchKeywords: 'data schema erd database tables skema data',
             icon: Database,
             iconColorClass: 'text-emerald-600 dark:text-emerald-400',
             sectionHeader: s.platformDeveloperDivider,
@@ -717,6 +788,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     trialGovernance,
     enableB2BAndStorefrontPortal,
     activeModules,
+    activePromotionsCount,
     emergencyClosedCount,
     lowStockCount,
     partialPoCount,
@@ -731,7 +803,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     for (const group of visibleGroups) {
       const groupMatch = group.label.toLowerCase().includes(normalizedQuery);
       for (const item of group.items) {
-        if (groupMatch || item.label.toLowerCase().includes(normalizedQuery)) {
+        const keywordMatch = item.searchKeywords
+          ? item.searchKeywords.toLowerCase().includes(normalizedQuery)
+          : false;
+        if (groupMatch || item.label.toLowerCase().includes(normalizedQuery) || keywordMatch) {
           results.push({ groupLabel: group.label, groupId: group.id, item });
         }
       }
@@ -743,6 +818,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (item.accountingSubTab) {
       return activeTab === 'accounting' && accountingSubTab === item.accountingSubTab;
     }
+    if (item.tab === 'settings' && item.settingsNavGroup) {
+      return activeTab === 'settings' && settingsNavGroup === item.settingsNavGroup;
+    }
     return activeTab === item.tab;
   };
 
@@ -750,6 +828,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     if (item.accountingSubTab) {
       onSelectAccountingSubTab(item.accountingSubTab);
       onSelectTab('accounting');
+    } else if (item.settingsNavGroup) {
+      onSelectSettingsNavGroup?.(item.settingsNavGroup);
+      onSelectTab(item.tab);
     } else {
       onSelectTab(item.tab);
     }
@@ -1148,7 +1229,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                             type="button"
                             data-testid={`sidebar-nav-item-${item.id}`}
                             onClick={() => handleSelectItem(item)}
-                            className={`relative w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] transition-all cursor-pointer ${
+                            className={`relative w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug transition-all cursor-pointer ${
                               active
                                 ? "bg-gradient-to-r from-[#0A4D3C] to-[#117A5E] dark:from-[#0E7A5C] dark:to-[#10B981] text-white font-semibold shadow-[0_2px_10px_-2px_rgba(10,77,60,0.35)] before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-emerald-300"
                                 : isLight
@@ -1162,7 +1243,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                                   active ? 'text-white' : item.iconColorClass
                                 }`}
                               />
-                              <span className="whitespace-nowrap text-left">{item.label}</span>
+                              <span className="truncate text-left">{item.label}</span>
                             </span>
 
                             {item.badgeCount !== undefined && item.badgeCount > 0 && (

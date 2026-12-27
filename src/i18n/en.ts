@@ -290,6 +290,12 @@ export const enDictionary: TranslationDictionary = {
     financeSectionLedger: 'LEDGER & PAYABLES',
     financeSectionAnalytics: 'ANALYTICS',
     platformDeveloperDivider: 'Platform / Developer',
+    settingsCompanyBranchesTax: 'Company, Branches & Tax',
+    settingsInventoryErpRules: 'Inventory & ERP Rules',
+    settingsFinanceApprovals: 'Finance & Approval Controls',
+    settingsPosPromoLoyalty: 'POS, Promo & Loyalty',
+    settingsEmailWhatsApp: 'Email (SMTP) & WhatsApp',
+    settingsAuditLogKpis: 'Audit Log & KPIs',
   },
   appLauncher: {
     buttonLabel: 'Open App Launcher',

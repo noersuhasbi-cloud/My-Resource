@@ -288,6 +288,12 @@ export interface TranslationDictionary {
     financeSectionLedger: string;
     financeSectionAnalytics: string;
     platformDeveloperDivider: string;
+    settingsCompanyBranchesTax: string;
+    settingsInventoryErpRules: string;
+    settingsFinanceApprovals: string;
+    settingsPosPromoLoyalty: string;
+    settingsEmailWhatsApp: string;
+    settingsAuditLogKpis: string;
   };
   appLauncher: {
     buttonLabel: string;

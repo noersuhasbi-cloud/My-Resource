@@ -659,10 +659,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Top Banner / Store Segregation Control */}
       <div
-        className={`p-5 sm:p-6 rounded-2xl border transition-all gm-hero-banner ${
+        className={`p-4 rounded-xl border transition-all gm-hero-banner ${
           isLight
             ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
             : 'bg-[#12141C] border-slate-800/80'

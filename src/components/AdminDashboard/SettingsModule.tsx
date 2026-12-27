@@ -146,6 +146,7 @@ import { IndonesianTaxRulesPanel } from './IndonesianTaxRulesPanel';
 import { CommunicationGatewaySettingsTab } from './CommunicationGatewaySettingsTab';
 import { AuditTrailKpiTab } from './AuditTrailKpiTab';
 import { QuickBarcodeScannerBar } from './QuickBarcodeScannerBar';
+import type { SettingsNavGroupId } from './AdminSidebar';
 
 const MobileBarcodeScannerModal = React.lazy(() =>
   import('../MobileBarcodeScannerModal').then((m) => ({ default: m.MobileBarcodeScannerModal }))
@@ -174,10 +175,12 @@ interface SettingsModuleProps {
   warehouseZones: WarehouseZone[];
   inventoryTiers: StoreInventoryStock[];
   initialSubTab?: SettingsSubTab;
+  settingsNavGroup?: SettingsNavGroupId;
   standaloneMode?: 'transfer' | 'import_opname';
   opnameSectionMode?: 'stock_opname' | 'stock_adjustment';
   onShowToast: (title: string, message: string) => void;
   onRefreshData?: () => void;
+  onPromotionsCountChange?: (count: number) => void;
   onOperatorAssignmentsUpdated?: (data: {
     currentSession: StaffShiftSession;
     availableProfiles: StaffShiftSession[];
@@ -198,10 +201,12 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   warehouseZones,
   inventoryTiers,
   initialSubTab,
+  settingsNavGroup,
   standaloneMode,
   opnameSectionMode,
   onShowToast,
   onRefreshData,
+  onPromotionsCountChange,
   onOperatorAssignmentsUpdated,
   onNavigateToVendorBills,
   onNavigateToAnalytic,
@@ -235,9 +240,18 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const safeZero = (n: number): number => (Object.is(n, -0) || n === 0 ? 0 : n);
 
   // Active Sub-Tab
-  const [activeSubTab, setActiveSubTab] = useState<SettingsSubTab>(
-    standaloneMode || initialSubTab || 'enterprise'
-  );
+  const resolvedGroup: SettingsNavGroupId = settingsNavGroup || 'company_branches_tax';
+  const [activeSubTab, setActiveSubTab] = useState<SettingsSubTab>(() => {
+    if (standaloneMode || initialSubTab) return standaloneMode || initialSubTab || 'enterprise';
+    if (resolvedGroup === 'company_branches_tax') {
+      return canViewBranchMonitor ? 'branch_monitor' : 'enterprise';
+    }
+    if (resolvedGroup === 'inventory_erp_rules') return 'valuation';
+    if (resolvedGroup === 'finance_approvals') return 'coa';
+    if (resolvedGroup === 'pos_promo_loyalty') return 'pos';
+    if (resolvedGroup === 'communication_gateway') return 'communication_gateway';
+    return 'enterprise';
+  });
 
   useEffect(() => {
     const nextTab = standaloneMode || initialSubTab;
@@ -248,13 +262,13 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
   useEffect(() => {
     if (!standaloneMode && (activeSubTab === 'transfer' || activeSubTab === 'import_opname')) {
-      setActiveSubTab('enterprise');
+      setActiveSubTab(canViewBranchMonitor ? 'branch_monitor' : 'enterprise');
       return;
     }
     if (activeSubTab === 'audit_kpis' && !canViewAuditAndKpis) {
       setActiveSubTab('enterprise');
     }
-  }, [standaloneMode, activeSubTab, canViewAuditAndKpis]);
+  }, [standaloneMode, activeSubTab, canViewAuditAndKpis, canViewBranchMonitor]);
 
   const [opnameSubTab, setOpnameSubTab] = useState<'stocktake' | 'bulk_import'>(
     opnameSectionMode === 'stock_adjustment' && canBulkImportStock ? 'bulk_import' : 'stocktake'
@@ -303,7 +317,31 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [isSavingEnterprise, setIsSavingEnterprise] = useState<boolean>(false);
   const [enterpriseQuickFilter, setEnterpriseQuickFilter] = useState<
     'ALL' | 'VALUATION' | 'WAREHOUSE' | 'ANALYTICS' | 'QUOTATIONS' | 'MATCHING' | 'TAX' | 'ERP_CONFIG' | 'TRIAL_GOV'
-  >('ALL');
+  >('TAX');
+
+  // Synchronize active sub-tab and enterprise panel strictly to the selected sidebar group
+  useEffect(() => {
+    if (standaloneMode) return;
+    if (resolvedGroup === 'company_branches_tax') {
+      if (canViewBranchMonitor) {
+        setActiveSubTab('branch_monitor');
+        setEnterpriseQuickFilter('TAX');
+      } else {
+        setActiveSubTab('enterprise');
+        setEnterpriseQuickFilter('TAX');
+      }
+    } else if (resolvedGroup === 'inventory_erp_rules') {
+      setActiveSubTab('valuation');
+      setEnterpriseQuickFilter('VALUATION');
+    } else if (resolvedGroup === 'finance_approvals') {
+      setActiveSubTab('coa');
+      setEnterpriseQuickFilter('QUOTATIONS');
+    } else if (resolvedGroup === 'pos_promo_loyalty') {
+      setActiveSubTab('pos');
+    } else if (resolvedGroup === 'communication_gateway') {
+      setActiveSubTab('communication_gateway');
+    }
+  }, [resolvedGroup, standaloneMode, canViewBranchMonitor]);
   const [snapshotDiagnosticReport, setSnapshotDiagnosticReport] = useState<ImportExportDiagnosticReport | null>(null);
   const [bulkImportDiagnosticReport, setBulkImportDiagnosticReport] = useState<ImportExportDiagnosticReport | null>(null);
   const [diagnosticRefreshKey, setDiagnosticRefreshKey] = useState<number>(0);
@@ -620,7 +658,10 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       if (transferRes) setTransferRecords(transferRes);
       if (rulesRes) setApprovalRules(rulesRes);
       if (queueRes) setApprovalQueue(queueRes);
-      if (promoRes) setPromotions(promoRes);
+      if (promoRes) {
+        setPromotions(promoRes);
+        onPromotionsCountChange?.(promoRes.filter((p) => p.active !== false).length);
+      }
       if (entRes) {
         setEnterpriseSettings(entRes);
         if (entRes.erpSettings) {
@@ -2262,286 +2303,280 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       : 'bg-[#12141C] border-slate-800/80 shadow-xs hover:border-slate-700/80 text-slate-100'
   }`;
 
-  const subCardClass = `rounded-xl border p-4 transition-all ${
+  const subCardClass = `rounded-xl border p-3.5 transition-all ${
     isLight
       ? 'bg-slate-50/80 border-slate-200 text-slate-900'
       : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
   }`;
 
-  const inputClass = `w-full px-3.5 py-2 text-[13px] rounded-xl font-normal transition-all ${
+  const inputClass = `w-full h-9 px-3 py-1.5 text-[12.5px] rounded-lg font-normal transition-all ${
     isLight
       ? 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600'
       : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
   } focus:outline-hidden`;
 
-  const labelClass = `block text-[13px] font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-200'} dark:text-slate-200`;
+  const labelClass = `block text-[12px] font-semibold mb-1 ${isLight ? 'text-slate-700' : 'text-slate-200'} dark:text-slate-200`;
+
+  // Group-scoped compact single-row underline switcher definitions
+  const groupMeta: {
+    title: string;
+    icon: React.FC<{ className?: string }>;
+    tabs: Array<{
+      id: string;
+      label: string;
+      badge?: number;
+      active: boolean;
+      onClick: () => void;
+    }>;
+  } = (() => {
+    if (resolvedGroup === 'company_branches_tax') {
+      return {
+        title: isEn ? 'Company, Branches & Tax' : 'Profil, Cabang & Pajak',
+        icon: Building2,
+        tabs: [
+          ...(canViewBranchMonitor
+            ? [
+                {
+                  id: 'branch_monitor',
+                  label: isEn ? 'Branches & Profile' : 'Cabang & Profil',
+                  active: activeSubTab === 'branch_monitor',
+                  onClick: () => {
+                    setActiveSubTab('branch_monitor');
+                    loadBranchMonitorData();
+                  },
+                },
+              ]
+            : []),
+          {
+            id: 'tax',
+            label: isEn ? 'Tax & NPWP' : 'Pajak & NPWP',
+            active: activeSubTab === 'enterprise' && enterpriseQuickFilter === 'TAX',
+            onClick: () => {
+              setEnterpriseQuickFilter('TAX');
+              setActiveSubTab('enterprise');
+            },
+          },
+        ],
+      };
+    }
+    if (resolvedGroup === 'inventory_erp_rules') {
+      return {
+        title: isEn ? 'Inventory & ERP Rules' : 'Inventaris & Aturan ERP',
+        icon: Scale,
+        tabs: [
+          {
+            id: 'valuation',
+            label: isEn ? 'Valuation' : 'Valuasi',
+            active: activeSubTab === 'valuation',
+            onClick: () => {
+              setEnterpriseQuickFilter('VALUATION');
+              setActiveSubTab('valuation');
+            },
+          },
+          {
+            id: 'warehouse',
+            label: isEn ? 'Warehouse' : 'Gudang',
+            active: activeSubTab === 'warehouse',
+            onClick: () => {
+              setEnterpriseQuickFilter('WAREHOUSE');
+              setActiveSubTab('warehouse');
+            },
+          },
+          {
+            id: 'analytics',
+            label: isEn ? 'Cost Centers' : 'Pusat Biaya',
+            active: activeSubTab === 'enterprise' && enterpriseQuickFilter === 'ANALYTICS',
+            onClick: () => {
+              setEnterpriseQuickFilter('ANALYTICS');
+              setActiveSubTab('enterprise');
+            },
+          },
+          {
+            id: 'erp_rules',
+            label: isEn ? 'ERP Rules' : 'Aturan ERP',
+            active: activeSubTab === 'enterprise' && enterpriseQuickFilter === 'ERP_CONFIG',
+            onClick: () => {
+              setEnterpriseQuickFilter('ERP_CONFIG');
+              setActiveSubTab('enterprise');
+            },
+          },
+        ],
+      };
+    }
+    if (resolvedGroup === 'finance_approvals') {
+      return {
+        title: isEn ? 'Finance & Approval Controls' : 'Keuangan & Persetujuan',
+        icon: ShieldCheck,
+        tabs: [
+          {
+            id: 'coa',
+            label: isEn ? 'COA Mapping' : 'Pemetaan COA',
+            active: activeSubTab === 'coa',
+            onClick: () => setActiveSubTab('coa'),
+          },
+          {
+            id: 'matching',
+            label: isEn ? '3-Way Matching' : '3-Way Matching',
+            active: activeSubTab === 'matching',
+            onClick: () => {
+              setEnterpriseQuickFilter('MATCHING');
+              setActiveSubTab('matching');
+            },
+          },
+          {
+            id: 'approval_matrix',
+            label: isEn ? 'Approval Matrix' : 'Matriks Persetujuan',
+            active: activeSubTab === 'approval_matrix',
+            onClick: () => setActiveSubTab('approval_matrix'),
+          },
+          {
+            id: 'quotations',
+            label: isEn ? 'Quotations' : 'Penawaran',
+            active: activeSubTab === 'enterprise' && enterpriseQuickFilter === 'QUOTATIONS',
+            onClick: () => {
+              setEnterpriseQuickFilter('QUOTATIONS');
+              setActiveSubTab('enterprise');
+            },
+          },
+        ],
+      };
+    }
+    if (resolvedGroup === 'pos_promo_loyalty') {
+      return {
+        title: isEn ? 'POS, Promo & Loyalty' : 'POS, Promo & Loyalitas',
+        icon: CreditCard,
+        tabs: [
+          {
+            id: 'pos',
+            label: isEn ? 'POS & Checkout' : 'POS & Checkout',
+            active: activeSubTab === 'pos',
+            onClick: () => setActiveSubTab('pos'),
+          },
+          {
+            id: 'promotions',
+            label: isEn ? 'Promotions & Loyalty' : 'Promo & Loyalitas',
+            badge: promotions.length,
+            active: activeSubTab === 'promotions',
+            onClick: () => setActiveSubTab('promotions'),
+          },
+        ],
+      };
+    }
+    return {
+      title: isEn ? 'Email (SMTP) & WhatsApp' : 'Email (SMTP) & WhatsApp',
+      icon: Mail,
+      tabs: [],
+    };
+  })();
+
+  const GroupHeaderIcon = groupMeta.icon;
+  const activeEnterprisePolicyFilter: 'VALUATION' | 'WAREHOUSE' | 'MATCHING' | null =
+    activeSubTab === 'valuation'
+      ? 'VALUATION'
+      : activeSubTab === 'warehouse'
+      ? 'WAREHOUSE'
+      : activeSubTab === 'matching'
+      ? 'MATCHING'
+      : null;
+  const showEnterpriseSection = activeSubTab === 'enterprise' || activeEnterprisePolicyFilter !== null;
+  const effectiveEnterpriseFilter = activeEnterprisePolicyFilter ?? enterpriseQuickFilter;
 
   return (
-    <div className={standaloneMode === 'transfer' ? 'space-y-3' : 'space-y-6'}>
+    <div className={standaloneMode === 'transfer' ? 'space-y-3' : 'space-y-3.5'}>
       {!standaloneMode && (
-      <div className={`${cardClass} gm-hero-banner p-5 sm:p-6`}>
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 min-w-0">
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div className="p-3 rounded-xl bg-[#0F4C3A] text-white shadow-xs shrink-0">
-              <Settings className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500 dark:text-slate-400 font-medium">
-                <span className="font-semibold text-[#0F4C3A] dark:text-emerald-400">
-                  Enterprise Configuration
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>System Administration &amp; Compliance</span>
-              </div>
-              <h1 className="text-[19px] sm:text-[20px] font-semibold tracking-[-0.01em] mt-1 text-slate-900 dark:text-slate-100 break-words">
-                Settings &amp; Configuration Hub
+        <div
+          className={`rounded-xl border overflow-hidden ${
+            isLight
+              ? 'bg-white border-slate-200 shadow-2xs'
+              : 'bg-[#12141C] border-slate-800/80'
+          }`}
+        >
+          {/* Slim single-row settings header (~46px tall) */}
+          <div className="px-4 py-2.5 flex items-center justify-between gap-3 min-h-[46px]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-7 h-7 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+                <GroupHeaderIcon className="w-3.5 h-3.5" />
+              </span>
+              <h1 className="text-[14px] sm:text-[15px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100 truncate">
+                {groupMeta.title}
               </h1>
-              <p className="text-[13px] mt-1 max-w-2xl text-slate-500 dark:text-slate-400 leading-relaxed break-words">
-                Centralized enterprise administration: configure product valuation, multi-step warehouse routes, department cost centers, quotation rules, frontline POS controls, and dynamic COA mappings.
-              </p>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
-            <span className={`text-[12px] font-medium px-3 py-1.5 rounded-xl border inline-flex items-center gap-1.5 max-w-full break-words ${
-              isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
-            }`}>
+            <span
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 ${
+                isLight
+                  ? 'bg-slate-50 border-slate-200 text-slate-600'
+                  : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
+              }`}
+            >
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>Strict Warehouse Isolation Active</span>
             </span>
           </div>
-        </div>
 
-        {/* Primary Sub-Tab Navigation Bar */}
-        <div className="flex flex-wrap items-center gap-2.5 mt-6 pt-5 border-t border-slate-200 dark:border-slate-800/80">
-          <button
-            onClick={() => setActiveSubTab('enterprise')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'enterprise'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-emerald-400" />
-            <span>Enterprise Configuration</span>
-          </button>
-
-          {canViewBranchMonitor && (
-            <button
-              onClick={() => {
-                setActiveSubTab('branch_monitor');
-                loadBranchMonitorData();
-              }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-                activeSubTab === 'branch_monitor'
-                  ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                  : isLight
-                  ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                  : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
+          {/* Compact single-row underline tab switcher (only when group has 2–4 panels) */}
+          {groupMeta.tabs.length > 1 && (
+            <div
+              role="tablist"
+              className={`px-4 flex items-center gap-5 border-t overflow-x-auto no-scrollbar flex-nowrap ${
+                isLight ? 'border-slate-100 bg-slate-50/50' : 'border-slate-800/70 bg-[#0D0F16]/60'
               }`}
             >
-              <MapPin className="w-4 h-4 text-emerald-500" />
-              <span>Branches, Omzet &amp; Access</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => setActiveSubTab('valuation')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'valuation'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Scale className="w-4 h-4" />
-            <span>Valuation &amp; Costing</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('warehouse')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'warehouse'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Warehouse className="w-4 h-4" />
-            <span>Warehouse Routing</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('matching')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'matching'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4 text-blue-400" />
-            <span>3-Way Matching AP</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('coa')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'coa'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Building2 className="w-4 h-4" />
-            <span>Chart of Accounts</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('pos')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'pos'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <CreditCard className="w-4 h-4" />
-            <span>POS &amp; Checkout Rules</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('promotions')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'promotions'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-amber-500" />
-            <span>Promotions &amp; Loyalty</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-                activeSubTab === 'promotions'
-                  ? 'bg-white/15 text-amber-100 border-white/25'
-                  : 'bg-amber-500/15 text-amber-800 border-amber-500/30 dark:text-amber-300'
-              }`}
-            >
-              {promotions.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('approval_matrix')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'approval_matrix'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>Approval Matrix</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('communication_gateway')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'communication_gateway'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Mail className="w-4 h-4 text-emerald-500" />
-            <span>Email (SMTP) &amp; WhatsApp Gateway</span>
-          </button>
-
-          {canViewAuditAndKpis && (
-            <button
-              onClick={() => setActiveSubTab('audit_kpis')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-                activeSubTab === 'audit_kpis'
-                  ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                  : isLight
-                  ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                  : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-              }`}
-            >
-              <History className="w-4 h-4 text-amber-500" />
-              <span>Audit Trail &amp; Operator KPIs</span>
-            </button>
+              {groupMeta.tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab.active}
+                  onClick={tab.onClick}
+                  className={`relative py-2 text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors cursor-pointer border-b-2 -mb-[1px] ${
+                    tab.active
+                      ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
+                      : isLight
+                      ? 'border-transparent text-slate-600 hover:text-slate-900 font-medium'
+                      : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.badge !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${
+                        tab.active
+                          ? 'bg-[#0F4C3A]/10 text-[#0F4C3A] dark:bg-emerald-500/20 dark:text-emerald-300'
+                          : 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
           )}
         </div>
-      </div>
       )}
 
-      <div key={activeSubTab} className="gm-tab-enter">
+      <div key={`${activeSubTab}-${effectiveEnterpriseFilter}`} className="gm-tab-enter space-y-3.5">
       {/* ========================================================================= */}
-      {/* 0. ENTERPRISE CONFIGURATION HUB (GRID-ALIGNED SECTIONS) */}
+      {/* 0. ENTERPRISE CONFIGURATION PANELS (SCOPED BY SIDEBAR GROUP) */}
       {/* ========================================================================= */}
-      {activeSubTab === 'enterprise' && (
-        <div className="space-y-6 animate-fadeIn">
+      {showEnterpriseSection && (
+        <div className="space-y-3.5 animate-fadeIn">
           {isReadOnlyPolicyRole && (
-            <div className={`p-3.5 rounded-xl border flex items-center gap-2.5 text-xs ${
+            <div className={`px-3.5 py-2.5 rounded-xl border flex items-center gap-2 text-xs ${
               isLight ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-amber-950/30 border-amber-800/40 text-amber-200'
             }`}>
-              <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+              <Lock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               <span>
                 <strong>Read-Only Governance Mode (Admin):</strong> You can inspect Enterprise &amp; POS policy configurations, while system-wide policy updates require COO or Super Admin clearance.
               </span>
             </div>
           )}
-          {/* Quick Filter Pill Bar */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[11px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider shrink-0 mr-1">
-              Filter Sections:
-            </span>
-            {(
-              [
-                { id: 'ALL', label: 'All Enterprise Panels' },
-                { id: 'VALUATION', label: 'Valuation & Costing' },
-                { id: 'WAREHOUSE', label: 'Warehouse & Routes' },
-                { id: 'ANALYTICS', label: 'Analytic Cost Centers' },
-                { id: 'QUOTATIONS', label: 'Quotations & Policies' },
-                { id: 'MATCHING', label: '3-Way Matching' },
-                { id: 'TAX', label: 'Indonesian Tax & NPWP' },
-                { id: 'ERP_CONFIG', label: 'ERP Rules & Period Lock' },
-                { id: 'TRIAL_GOV', label: 'Trial & Demo Governance' },
-              ] as const
-            ).map((filter) => (
-              <button
-                key={filter.id}
-                onClick={() => setEnterpriseQuickFilter(filter.id)}
-                className={`px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                  enterpriseQuickFilter === filter.id
-                    ? 'bg-[#0F4C3A] text-white shadow-xs'
-                    : isLight
-                    ? 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
-                    : 'bg-slate-900/90 border border-slate-800/80 text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
             {/* SECTION 1: VALUATION & LANDED COST */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'VALUATION') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+            {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'VALUATION') && (
+              <div className={`${cardClass} p-4 space-y-3 ${activeEnterprisePolicyFilter === 'VALUATION' ? 'lg:col-span-2' : ''}`}>
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                       <Scale className="w-5 h-5" />
@@ -2648,9 +2683,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 2: WAREHOUSE MULTI-STEP LOGISTICS */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'WAREHOUSE') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+            {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'WAREHOUSE') && (
+              <div className={`${cardClass} p-4 space-y-3 ${activeEnterprisePolicyFilter === 'WAREHOUSE' ? 'lg:col-span-2' : ''}`}>
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-400">
                       <Warehouse className="w-5 h-5" />
@@ -2753,9 +2788,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 3: COST CENTERS & ANALYTIC ACCOUNTING */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'ANALYTICS') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+            {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'ANALYTICS') && (
+              <div className={`${cardClass} p-4 space-y-3 ${effectiveEnterpriseFilter === 'ANALYTICS' ? 'lg:col-span-2' : ''}`}>
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400">
                       <BarChart3 className="w-5 h-5" />
@@ -2890,9 +2925,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 4: QUOTATIONS & SALES POLICIES */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'QUOTATIONS') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-                <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+            {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'QUOTATIONS') && (
+              <div className={`${cardClass} p-4 space-y-3 ${effectiveEnterpriseFilter === 'QUOTATIONS' ? 'lg:col-span-2' : ''}`}>
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
                       <FileSpreadsheet className="w-5 h-5" />
@@ -3040,9 +3075,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 5: 3-WAY MATCHING CONTROLS */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'MATCHING') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-4 lg:col-span-2`}>
-                <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+            {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'MATCHING') && (
+              <div className={`${cardClass} p-4 space-y-3 lg:col-span-2`}>
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
                       <ShieldCheck className="w-5 h-5" />
@@ -3102,7 +3137,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 6: INDONESIAN TAXATION, PPN 11%/12% & NPWP/NIK VALIDATOR */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'TAX') && (
+            {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'TAX') && (
               <div className="lg:col-span-2">
                 <IndonesianTaxRulesPanel
                   theme={theme}
@@ -3117,8 +3152,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 7: RETAIL & WHOLESALE ERP PARAMETERS (TAX, TREASURY, COLD-CHAIN, LOYALTY & PERIOD LOCK) */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'ERP_CONFIG') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-5 lg:col-span-2`}>
+            {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'ERP_CONFIG') && (
+              <div className={`${cardClass} p-4 space-y-4 lg:col-span-2`}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
@@ -3730,8 +3765,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* Off-Site Backup, Restore & Store Mode Initialization (Super Admin) */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'ERP_CONFIG') && (
-              <div className={`${cardClass} p-5`}>
+            {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'ERP_CONFIG') && (
+              <div className={`${cardClass} p-4 lg:col-span-2`}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
@@ -3985,7 +4020,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 8 (ADDITIVE): TRIAL / DEMO GOVERNANCE, GRANULAR SUB-ROLE RESTRICTIONS & IMPORT/EXPORT DIAGNOSTICS */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'TRIAL_GOV') && (
+            {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'TRIAL_GOV') && (
               <TrialGovernancePanel
                 isLight={isLight}
                 isSuperAdmin={isSuperAdmin}
@@ -4006,9 +4041,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       {/* 0B. MULTI-BRANCH MONITOR (CABANG, OMZET & BARANG DATANG) + OPERATOR ASSIGNMENTS */}
       {/* ========================================================================= */}
       {activeSubTab === 'branch_monitor' && canViewBranchMonitor && (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-4 animate-fadeIn">
           {/* Header & Refresh Bar */}
-          <div className={`${cardClass} gm-hero-banner p-5 sm:p-6`}>
+          <div className={`${cardClass} p-4`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800/80">
               <div>
                 <div className="flex items-center gap-2">
@@ -5853,9 +5888,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       {/* 1. CHART OF ACCOUNTS (COA) DIRECTORY & MAPPING TAB */}
       {/* ========================================================================= */}
       {activeSubTab === 'coa' && (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-4 animate-fadeIn">
           {/* View Mode Switcher Header */}
-          <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
+          <div className={`${cardClass} p-4 space-y-3`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-slate-800/80">
               <div>
                 <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
