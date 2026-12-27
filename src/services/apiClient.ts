@@ -180,6 +180,15 @@ import type {
 } from '../types/index.ts';
 import type { PromotionEvaluationResult } from '../utils/promotionEngine.ts';
 import { MOCK_VENDOR_CREDIT_NOTES, DEFAULT_MARKDOWN_CONFIG } from '../utils/groceryEngine.ts';
+import {
+  cacheMasterSnapshot,
+  executeHybridMutation,
+  readMasterSnapshot,
+  registerSyncTransports,
+  type SyncBatchResponse,
+  type SyncDbMode,
+  type SyncOutboxItem,
+} from '../lib/syncManager';
 
 export function isAbortError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
@@ -492,8 +501,19 @@ export const apiClient = {
   },
 
   async getStoreOutlets(): Promise<StoreOutletSchedule[]> {
-    const res = await fetchApi('/api/admin/store-outlets');
-    return parseArrayOrEmpty<StoreOutletSchedule>(res);
+    const branchId = getApiOperatorContext()?.storeId || 'ALL';
+    try {
+      const res = await fetchApi('/api/admin/store-outlets');
+      const data = await parseArrayOrEmpty<StoreOutletSchedule>(res);
+      if (data.length > 0) {
+        void cacheMasterSnapshot(branchId, 'outlets', data);
+      }
+      return data;
+    } catch (err) {
+      const cached = await readMasterSnapshot<StoreOutletSchedule[]>(branchId, 'outlets');
+      if (cached) return cached;
+      throw err;
+    }
   },
 
   async updateStoreOutlet(storeId: string, update: Partial<StoreOutletSchedule> & { forceOverride?: boolean }): Promise<{
@@ -539,8 +559,33 @@ export const apiClient = {
       totalSkus: number;
     };
   }> {
-    const res = await fetchApi('/api/admin/inventory');
-    return parseJsonOrThrow(res, 'Failed to fetch inventory');
+    const branchId = getApiOperatorContext()?.storeId || 'ALL';
+    try {
+      const res = await fetchApi('/api/admin/inventory');
+      const data = await parseJsonOrThrow<{
+        items: InventoryItem[];
+        metrics: {
+          totalStockCount: number;
+          totalValuationWAC: number;
+          lowStockCount: number;
+          totalSkus: number;
+        };
+      }>(res, 'Failed to fetch inventory');
+      void cacheMasterSnapshot(branchId, 'products', data);
+      return data;
+    } catch (err) {
+      const cached = await readMasterSnapshot<{
+        items: InventoryItem[];
+        metrics: {
+          totalStockCount: number;
+          totalValuationWAC: number;
+          lowStockCount: number;
+          totalSkus: number;
+        };
+      }>(branchId, 'products');
+      if (cached) return cached;
+      throw err;
+    }
   },
 
   async getInventoryMatrix(): Promise<{
@@ -759,20 +804,58 @@ export const apiClient = {
       glEntryIds: string[];
     };
   }> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (payload.idempotencyKey) {
-      headers['Idempotency-Key'] = payload.idempotencyKey;
-    }
-    const res = await fetchApi('/api/admin/procurement/gr/receive-partial', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
+    const opCtx = getApiOperatorContext();
+    return executeHybridMutation({
+      entityType: 'GOODS_RECEIPT',
+      payload: payload as unknown as Record<string, unknown>,
+      branchId: payload.warehouseZoneId || opCtx?.storeId || 'ALL',
+      userId: opCtx?.userId || payload.receivedBy || 'STAFF',
+      summary: `GR ${payload.deliveryNoteNumber || payload.poId} (${payload.items.length} SKU)`,
+      onlineExecute: async (clientMutationId) => {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Client-Mutation-Id': clientMutationId,
+          'Idempotency-Key': payload.idempotencyKey || clientMutationId,
+        };
+        const res = await fetchApi('/api/admin/procurement/gr/receive-partial', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ ...payload, idempotencyKey: payload.idempotencyKey || clientMutationId }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Failed to process Goods Receipt');
+        }
+        return res.json();
+      },
+      buildOptimisticResult: (clientMutationId) => ({
+        success: true,
+        goodsReceipt: {
+          id: `GR-OFFLINE-${clientMutationId.slice(0, 8).toUpperCase()}`,
+          poId: payload.poId,
+          poNumber: payload.poId,
+          deliveryNoteNumber: payload.deliveryNoteNumber,
+          receivedBy: payload.receivedBy,
+          receivedAt: new Date().toISOString(),
+          items: payload.items.map((it) => ({
+            sku: it.sku,
+            name: it.sku,
+            orderedQty: it.quantityReceived,
+            receivedQty: it.quantityReceived,
+            unitCost: 0,
+            subtotal: 0,
+            batchNumber: it.batchNumber,
+            expiryDate: it.expiryDate,
+          })),
+          totalReceivedValue: 0,
+          status: 'Completed',
+        } as unknown as GoodsReceiptRecord,
+        purchaseOrder: { id: payload.poId, status: 'Partially Received' } as unknown as PurchaseOrder,
+        isPartial: false,
+        remainingBackorder: 0,
+        journalEntryIds: [],
+      }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to process Goods Receipt');
-    }
-    return res.json();
   },
 
   // -------------------------------------------------------------
@@ -1102,16 +1185,47 @@ export const apiClient = {
       approvalRequestId?: string;
     };
   }> {
-    const res = await fetchApi('/api/admin/waste', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+    const opCtx = getApiOperatorContext();
+    return executeHybridMutation({
+      entityType: 'WASTE_LOG',
+      payload: payload as unknown as Record<string, unknown>,
+      branchId: (payload as any).storeId || opCtx?.storeId || 'ALL',
+      userId: opCtx?.userId || payload.reportedBy || 'STAFF',
+      summary: `Waste ${(payload as any).sku || (payload as any).batchId || ''} (${(payload as any).quantity || 0})`,
+      onlineExecute: async (clientMutationId) => {
+        const res = await fetchApi('/api/admin/waste', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Mutation-Id': clientMutationId,
+          },
+          body: JSON.stringify({ ...payload, client_mutation_id: clientMutationId }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Failed to log waste');
+        }
+        return res.json();
+      },
+      buildOptimisticResult: (clientMutationId) => ({
+        success: true,
+        wasteRecord: {
+          id: `WST-OFFLINE-${clientMutationId.slice(0, 8).toUpperCase()}`,
+          storeId: (payload as any).storeId || opCtx?.storeId || 'store-jkt-senopati',
+          sku: (payload as any).sku || '',
+          productName: (payload as any).productName || (payload as any).sku || 'Queued Offline Item',
+          quantity: Number((payload as any).quantity || 0),
+          reason: (payload as any).reason || 'Spoilage',
+          lossValueIDR: 0,
+          reportedBy: payload.reportedBy || opCtx?.userName || 'Staff',
+          loggedAt: new Date().toISOString(),
+          approvalStatus: 'PENDING_APPROVAL',
+          notes: payload.notes,
+        } as unknown as WasteRecord,
+        journalEntryIds: [],
+        message: 'Queued offline — will auto-sync to Cloud SQL when online',
+      }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Failed to log waste');
-    }
-    return res.json();
   },
 
   // -------------------------------------------------------------
@@ -1623,27 +1737,54 @@ export const apiClient = {
     receipt: POSTransactionReceipt;
     message: string;
   }> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    const idemKey = payload.idempotencyKey || payload.clientIdempotencyKey;
-    if (idemKey) {
-      headers['Idempotency-Key'] = idemKey;
-    }
-    const res = await fetchApi('/api/pos/checkout', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
+    const opCtx = getApiOperatorContext();
+    return executeHybridMutation({
+      entityType: 'POS_SALE',
+      payload: payload as unknown as Record<string, unknown>,
+      branchId: payload.storeId || opCtx?.storeId || 'ALL',
+      userId: opCtx?.userId || payload.cashierId || 'CASHIER',
+      summary: `POS ${payload.paymentMethod || 'SALE'} (${payload.items?.length || 0} item)`,
+      onlineExecute: async (clientMutationId) => {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Client-Mutation-Id': clientMutationId,
+        };
+        const idemKey = payload.idempotencyKey || payload.clientIdempotencyKey || clientMutationId;
+        headers['Idempotency-Key'] = idemKey;
+        const res = await fetchApi('/api/pos/checkout', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ ...payload, idempotencyKey: idemKey }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          const errorObj = new Error(err.error || 'POS Transaction processing failed') as Error & {
+            code?: string;
+            data?: any;
+          };
+          errorObj.code = err.code;
+          errorObj.data = err;
+          throw errorObj;
+        }
+        return res.json();
+      },
+      buildOptimisticResult: (clientMutationId) => ({
+        success: true,
+        receipt: {
+          receiptId: `POS-OFFLINE-${clientMutationId.slice(0, 8).toUpperCase()}`,
+          receiptNumber: `OFF-${clientMutationId.slice(0, 6).toUpperCase()}`,
+          storeId: payload.storeId || opCtx?.storeId || 'store-jkt-senopati',
+          timestamp: new Date().toISOString(),
+          paymentMethod: payload.paymentMethod || 'CASH',
+          items: payload.items || [],
+          subtotal: 0,
+          tax: 0,
+          total: 0,
+          cashierName: opCtx?.userName || 'Cashier',
+        } as unknown as POSTransactionReceipt,
+        message: 'Saved offline — POS transaction queued for Cloud SQL sync',
+      }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      const errorObj = new Error(err.error || 'POS Transaction processing failed') as Error & {
-        code?: string;
-        data?: any;
-      };
-      errorObj.code = err.code;
-      errorObj.data = err;
-      throw errorObj;
-    }
-    return res.json();
   },
 
   async getPosHistory(storeId?: string): Promise<POSTransactionReceipt[]> {
@@ -1826,16 +1967,39 @@ export const apiClient = {
     journalEntryIds: string[];
     message: string;
   }> {
-    const res = await fetchApi('/api/admin/inventory/stock-opname/reconcile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(session),
+    const opCtx = getApiOperatorContext();
+    return executeHybridMutation({
+      entityType: 'STOCK_OPNAME',
+      payload: session as unknown as Record<string, unknown>,
+      branchId: session.storeId || opCtx?.storeId || 'ALL',
+      userId: opCtx?.userId || 'STAFF',
+      summary: `Stock Opname (${session.items?.length || 0} SKU)`,
+      onlineExecute: async (clientMutationId) => {
+        const res = await fetchApi('/api/admin/inventory/stock-opname/reconcile', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Mutation-Id': clientMutationId,
+          },
+          body: JSON.stringify({ ...session, client_mutation_id: clientMutationId }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Stock Opname reconciliation failed');
+        }
+        return res.json();
+      },
+      buildOptimisticResult: (clientMutationId) => ({
+        success: true,
+        session: {
+          ...session,
+          id: `OPN-OFFLINE-${clientMutationId.slice(0, 8).toUpperCase()}`,
+          status: 'PENDING_SYNC',
+        } as unknown as StockOpnameSession,
+        journalEntryIds: [],
+        message: 'Saved offline — Stock Opname queued for Cloud SQL sync',
+      }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Stock Opname reconciliation failed');
-    }
-    return res.json();
   },
 
   async transferStock(payload: {
@@ -1856,16 +2020,42 @@ export const apiClient = {
     returnableAssetRecord?: ReturnableContainerRecord;
     message: string;
   }> {
-    const res = await fetchApi('/api/admin/inventory/transfer', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+    const opCtx = getApiOperatorContext();
+    return executeHybridMutation({
+      entityType: 'STOCK_TRANSFER',
+      payload: payload as unknown as Record<string, unknown>,
+      branchId: payload.sourceStoreId || opCtx?.storeId || 'ALL',
+      userId: opCtx?.userId || 'STAFF',
+      summary: `Transfer ${payload.sku} (${payload.quantity}) -> ${payload.destinationStoreId}`,
+      onlineExecute: async (clientMutationId) => {
+        const res = await fetchApi('/api/admin/inventory/transfer', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Mutation-Id': clientMutationId,
+          },
+          body: JSON.stringify({ ...payload, client_mutation_id: clientMutationId }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Inter-warehouse stock transfer failed');
+        }
+        return res.json();
+      },
+      buildOptimisticResult: (clientMutationId) => ({
+        success: true,
+        record: {
+          id: `TRF-OFFLINE-${clientMutationId.slice(0, 8).toUpperCase()}`,
+          sku: payload.sku,
+          sourceStoreId: payload.sourceStoreId,
+          destinationStoreId: payload.destinationStoreId,
+          quantity: payload.quantity,
+          status: 'PENDING_APPROVAL',
+          createdAt: new Date().toISOString(),
+        } as unknown as StockTransferRecord,
+        message: 'Saved offline — Stock transfer queued for Cloud SQL sync',
+      }),
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Inter-warehouse stock transfer failed');
-    }
-    return res.json();
   },
 
   async getStockTransfers(storeId?: string): Promise<StockTransferRecord[]> {
@@ -1940,16 +2130,37 @@ export const apiClient = {
     markdownRequestStatus?: 'PENDING_MARKDOWN_APPROVAL' | 'APPROVED' | 'REJECTED';
     message: string;
   }> {
-    const res = await fetchApi('/api/admin/warehouse/rack-rotation-request', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+    const opCtx = getApiOperatorContext();
+    return executeHybridMutation({
+      entityType: 'MARKDOWN_REQUEST',
+      payload: payload as unknown as Record<string, unknown>,
+      branchId: opCtx?.storeId || 'ALL',
+      userId: opCtx?.userId || 'STAFF',
+      summary: `Markdown ${payload.batchId} (${payload.suggestedDiscountPercent || 50}%)`,
+      onlineExecute: async (clientMutationId) => {
+        const res = await fetchApi('/api/admin/warehouse/rack-rotation-request', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Mutation-Id': clientMutationId,
+          },
+          body: JSON.stringify({ ...payload, client_mutation_id: clientMutationId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to submit warehouse rotation / markdown request');
+        }
+        return data;
+      },
+      buildOptimisticResult: () => ({
+        success: true,
+        batchId: payload.batchId,
+        targetRackBinCode: payload.targetRackBinCode || 'FRONT-PROMO',
+        approvalRequested: true,
+        markdownRequestStatus: 'PENDING_MARKDOWN_APPROVAL' as const,
+        message: 'Saved offline — Markdown request queued for Cloud SQL sync',
+      }),
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to submit warehouse rotation / markdown request');
-    }
-    return data;
   },
 
   async confirmTransferReturnableReturn(
@@ -4123,16 +4334,35 @@ export const apiClient = {
   },
 
   async commitRackStocktake(payload: RackStocktakeCommitPayload): Promise<RackStocktakeCommitResponse> {
-    const res = await fetchApi('/api/admin/inventory/stocktake/commit', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+    const opCtx = getApiOperatorContext();
+    return executeHybridMutation({
+      entityType: 'STOCK_OPNAME',
+      payload: { ...payload, opnameKind: 'RACK_BLIND_STOCKTAKE' } as unknown as Record<string, unknown>,
+      branchId: payload.storeId || opCtx?.storeId || 'ALL',
+      userId: opCtx?.userId || 'STAFF',
+      summary: `Blind Opname ${payload.rackBinCode || payload.storeId || ''}`,
+      onlineExecute: async (clientMutationId) => {
+        const res = await fetchApi('/api/admin/inventory/stocktake/commit', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Mutation-Id': clientMutationId,
+          },
+          body: JSON.stringify({ ...payload, client_mutation_id: clientMutationId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Failed to commit rack blind stock opname');
+        }
+        return data;
+      },
+      buildOptimisticResult: (clientMutationId) => ({
+        success: true,
+        status: 'PENDING_APPROVAL',
+        submissionId: `OPN-OFFLINE-${clientMutationId.slice(0, 8).toUpperCase()}`,
+        message: 'Saved offline — Blind stock opname queued for Cloud SQL sync',
+      } as unknown as RackStocktakeCommitResponse),
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to commit rack blind stock opname');
-    }
-    return data;
   },
 
   // -------------------------------------------------------------
@@ -5417,12 +5647,30 @@ export const apiClient = {
     enterpriseSettings?: EnterpriseSettingsConfig;
     message: string;
   }> {
-    const res = await fetchApi('/api/admin/system-settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+    const opCtx = getApiOperatorContext();
+    return executeHybridMutation({
+      entityType: 'SETTINGS_UPDATE',
+      payload: payload as unknown as Record<string, unknown>,
+      branchId: opCtx?.storeId || 'ALL',
+      userId: opCtx?.userId || 'ADMIN',
+      summary: 'System Settings Update',
+      onlineExecute: async (clientMutationId) => {
+        const res = await fetchApi('/api/admin/system-settings', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Client-Mutation-Id': clientMutationId,
+          },
+          body: JSON.stringify(payload),
+        });
+        return parseJsonOrThrow(res, 'Gagal menyimpan Pengaturan Sistem');
+      },
+      buildOptimisticResult: () => ({
+        success: true,
+        settings: payload as SystemSettingsSnapshot,
+        message: 'Saved offline — System settings queued for Cloud SQL sync',
+      }),
     });
-    return parseJsonOrThrow(res, 'Gagal menyimpan Pengaturan Sistem');
   },
 
   async approveWasteRecord(
@@ -5562,6 +5810,42 @@ export const apiClient = {
     });
     return parseJsonOrThrow(res, 'Gagal menyimpan alamat pelanggan');
   },
+
+  // -------------------------------------------------------------
+  // Cloud SQL Hybrid Sync & Health APIs
+  // -------------------------------------------------------------
+  async getHealth(): Promise<{
+    ok: boolean;
+    status: string;
+    dbMode: SyncDbMode;
+    cloudSqlConfigured?: boolean;
+    serverTimeUtc?: string;
+    sslEnabled?: boolean;
+  }> {
+    const res = await fetchApi('/api/health');
+    return parseJsonOrThrow(res, 'Health check failed');
+  },
+
+  async syncBatch(mutations: SyncOutboxItem[]): Promise<SyncBatchResponse> {
+    const res = await fetchApi('/api/sync/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mutations }),
+    });
+    return parseJsonOrThrow<SyncBatchResponse>(res, 'Batch sync failed');
+  },
 };
+
+registerSyncTransports({
+  sendBatch: (mutations) => apiClient.syncBatch(mutations),
+  probeHealth: async () => {
+    try {
+      const h = await apiClient.getHealth();
+      return { ok: Boolean(h.ok), dbMode: h.dbMode };
+    } catch {
+      return null;
+    }
+  },
+});
 
 

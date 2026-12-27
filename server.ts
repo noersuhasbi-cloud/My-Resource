@@ -7,13 +7,17 @@ import http from 'http';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
+import { EventEmitter } from 'events';
 import {
   ensureSchemaAndSeed,
   getDbLastError,
   getDbMode,
   getPgPool,
   isDatabaseConfigured,
+  isPgSslEnabled,
+  lookupSyncIdempotencyLog,
   persistErpStateToPostgres,
+  saveSyncIdempotencyLog,
   withTransaction,
   type ErpSeedSource,
 } from './src/db/pool.ts';
@@ -10186,7 +10190,8 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       (urlPath.startsWith('/admin/') ||
         urlPath.startsWith('/pos/') ||
         urlPath.startsWith('/b2b/') ||
-        urlPath.startsWith('/inventory/'))
+        urlPath.startsWith('/inventory/') ||
+        urlPath.startsWith('/sync/'))
     ) {
       const authCheck = validateSessionTokenAndHeaders(req);
       if (!authCheck.ok || !authCheck.user) {
@@ -10701,6 +10706,115 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     next();
   });
 
+  // In-memory idempotency cache synchronized with PostgreSQL sync_idempotency_log
+  const syncIdempotencyMemoryCache = new Map<
+    string,
+    {
+      client_mutation_id: string;
+      entity_type: string;
+      branch_id: string | null;
+      user_id: string | null;
+      status: string;
+      response_json: unknown;
+      processed_at: string;
+    }
+  >();
+
+  // Online Synchronous Idempotency Guard for direct mutations carrying X-Client-Mutation-Id
+  app.use('/api', async (req: Request, res: Response, next) => {
+    const method = req.method.toUpperCase();
+    const isDirectMutation = ['POST', 'PUT', 'PATCH'].includes(method);
+    const isSyncBatchOrInternal =
+      req.path === '/sync/batch' ||
+      req.originalUrl.startsWith('/api/sync/batch') ||
+      req.headers['x-sync-internal-dispatch'] === '1';
+
+    if (!isDirectMutation || isSyncBatchOrInternal) {
+      return next();
+    }
+
+    const rawHeaderId = req.headers['x-client-mutation-id'];
+    const clientMutationId =
+      typeof rawHeaderId === 'string' && rawHeaderId.trim().length >= 8 && rawHeaderId.trim().length <= 128
+        ? rawHeaderId.trim()
+        : '';
+
+    if (!clientMutationId) {
+      return next();
+    }
+
+    // 1. Check in-memory cache and PostgreSQL sync_idempotency_log
+    const cachedMem = syncIdempotencyMemoryCache.get(clientMutationId);
+    if (cachedMem) {
+      return res.status(200).json(
+        cachedMem.response_json && typeof cachedMem.response_json === 'object'
+          ? { ...(cachedMem.response_json as Record<string, unknown>), idempotentReplay: true }
+          : { success: true, idempotentReplay: true, result: cachedMem.response_json }
+      );
+    }
+
+    if (getDbMode() === 'cloud_sql') {
+      const cachedPg = await lookupSyncIdempotencyLog(clientMutationId);
+      if (cachedPg) {
+        syncIdempotencyMemoryCache.set(clientMutationId, cachedPg);
+        return res.status(200).json(
+          cachedPg.response_json && typeof cachedPg.response_json === 'object'
+            ? { ...(cachedPg.response_json as Record<string, unknown>), idempotentReplay: true }
+            : { success: true, idempotentReplay: true, result: cachedPg.response_json }
+        );
+      }
+    }
+
+    // 2. Intercept successful JSON response to record idempotency entry
+    const originalJson = res.json.bind(res);
+    res.json = ((body: unknown) => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        const caller = resolveSystemUserForRequest(req);
+        const branchId =
+          (typeof req.body?.storeId === 'string' && req.body.storeId) ||
+          (typeof req.body?.sourceStoreId === 'string' && req.body.sourceStoreId) ||
+          (typeof req.headers['x-branch-id'] === 'string' && req.headers['x-branch-id']) ||
+          caller?.branchId ||
+          'ALL';
+        const entityType = req.path.includes('/pos/checkout')
+          ? 'POS_SALE'
+          : req.path.includes('/procurement/gr')
+          ? 'GOODS_RECEIPT'
+          : req.path.includes('/waste')
+          ? 'WASTE_LOG'
+          : req.path.includes('/stocktake') || req.path.includes('/stock-opname')
+          ? 'STOCK_OPNAME'
+          : req.path.includes('/transfer')
+          ? 'STOCK_TRANSFER'
+          : req.path.includes('/rack-rotation-request')
+          ? 'MARKDOWN_REQUEST'
+          : 'SETTINGS_UPDATE';
+
+        const entry = {
+          client_mutation_id: clientMutationId,
+          entity_type: entityType,
+          branch_id: branchId,
+          user_id: caller?.id || null,
+          status: 'SYNCED',
+          response_json: body,
+          processed_at: new Date().toISOString(),
+        };
+        syncIdempotencyMemoryCache.set(clientMutationId, entry);
+        void saveSyncIdempotencyLog({
+          clientMutationId,
+          entityType,
+          branchId,
+          userId: caller?.id || null,
+          status: 'SYNCED',
+          responseJson: body,
+        });
+      }
+      return originalJson(body);
+    }) as typeof res.json;
+
+    return next();
+  });
+
   // Debounced atomic snapshot persistence on every successful mutating API request
   app.use('/api', (req: Request, res: Response, next) => {
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
@@ -10721,12 +10835,515 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
 
   app.get('/api/health', (_req: Request, res: Response) => {
     const dbError = getDbLastError();
+    const nowUtc = new Date().toISOString();
     res.json({
+      ok: true,
       status: 'ok',
       dbMode: getDbMode(),
       cloudSqlConfigured: isDatabaseConfigured(),
-      timestamp: new Date().toISOString(),
+      serverTimeUtc: nowUtc,
+      sslEnabled: isPgSslEnabled(),
+      timestamp: nowUtc,
       ...(dbError ? { dbNotice: dbError } : {}),
+    });
+  });
+
+  // Helper: In-process Express sub-dispatch (works identically on local Node & Vercel Serverless with zero TCP sockets)
+  const dispatchInternalSyncRoute = (
+    parentReq: Request,
+    method: 'POST' | 'PUT' | 'PATCH',
+    targetUrl: string,
+    payload: Record<string, unknown>
+  ): Promise<{ statusCode: number; body: any }> => {
+    return new Promise((resolve) => {
+      const forwardedHeaders: Record<string, string | string[] | undefined> = {
+        'content-type': 'application/json',
+        'x-sync-internal-dispatch': '1',
+      };
+      const copyHeaderKeys = [
+        'authorization',
+        'cookie',
+        'x-session-token',
+        'x-operator-id',
+        'x-user-id',
+        'x-operator-role',
+        'x-role-code',
+        'x-operator-branch',
+        'x-branch-id',
+        'x-requested-with',
+        'host',
+        'origin',
+        'user-agent',
+      ];
+      for (const k of copyHeaderKeys) {
+        if (parentReq.headers[k] !== undefined) {
+          forwardedHeaders[k] = parentReq.headers[k];
+        }
+      }
+
+      const subReq = Object.create(http.IncomingMessage.prototype) as Request & {
+        _body?: boolean;
+        originalUrl: string;
+        url: string;
+        method: string;
+        headers: Record<string, string | string[] | undefined>;
+        body: Record<string, unknown>;
+      };
+      subReq.method = method;
+      subReq.url = targetUrl;
+      subReq.originalUrl = targetUrl;
+      subReq.headers = forwardedHeaders;
+      subReq.body = payload;
+      subReq._body = true;
+      (subReq as any).socket = parentReq.socket;
+      (subReq as any).connection = parentReq.socket;
+      (subReq as any).httpVersion = '1.1';
+      (subReq as any).httpVersionMajor = 1;
+      (subReq as any).httpVersionMinor = 1;
+      (subReq as any).query = {};
+      (subReq as any).params = {};
+
+      const responseHeaders = new Map<string, unknown>();
+      let settled = false;
+      const finish = (statusCode: number, rawBody: any) => {
+        if (settled) return;
+        settled = true;
+        let parsed = rawBody;
+        if (typeof rawBody === 'string') {
+          try {
+            parsed = JSON.parse(rawBody);
+          } catch {
+            parsed = { message: rawBody };
+          }
+        }
+        subRes.emit('finish');
+        resolve({ statusCode, body: parsed });
+      };
+
+      const subRes = new EventEmitter() as any;
+      subRes.statusCode = 200;
+      subRes.locals = {};
+      subRes.headersSent = false;
+      subRes.setHeader = (name: string, val: unknown) => {
+        responseHeaders.set(name.toLowerCase(), val);
+        return subRes;
+      };
+      subRes.getHeader = (name: string) => responseHeaders.get(name.toLowerCase());
+      subRes.removeHeader = (name: string) => {
+        responseHeaders.delete(name.toLowerCase());
+      };
+      subRes.set = subRes.header = (name: string, val: unknown) => subRes.setHeader(name, val);
+      subRes.type = (val: string) => subRes.setHeader('content-type', val);
+      subRes.status = (code: number) => {
+        subRes.statusCode = code;
+        return subRes;
+      };
+      subRes.writeHead = (code: number, hdrs?: Record<string, unknown>) => {
+        subRes.statusCode = code;
+        if (hdrs) {
+          for (const [k, v] of Object.entries(hdrs)) {
+            responseHeaders.set(k.toLowerCase(), v);
+          }
+        }
+        return subRes;
+      };
+      subRes.cookie = () => subRes;
+      subRes.clearCookie = () => subRes;
+      subRes.json = (data: unknown) => {
+        subRes.headersSent = true;
+        finish(subRes.statusCode, data);
+        return subRes;
+      };
+      subRes.send = (data: unknown) => {
+        subRes.headersSent = true;
+        finish(subRes.statusCode, data);
+        return subRes;
+      };
+      subRes.end = (data?: unknown) => {
+        subRes.headersSent = true;
+        finish(subRes.statusCode, data ?? {});
+        return subRes;
+      };
+
+      (app as any).handle(subReq, subRes, (err?: unknown) => {
+        if (!settled) {
+          finish(err ? 500 : 404, {
+            success: false,
+            error: err instanceof Error ? err.message : 'Sync dispatch target route not found',
+          });
+        }
+      });
+    });
+  };
+
+  const ALLOWED_SYNC_ENTITY_TYPES = new Set([
+    'POS_SALE',
+    'GOODS_RECEIPT',
+    'WASTE_LOG',
+    'STOCK_OPNAME',
+    'STOCK_TRANSFER',
+    'MARKDOWN_REQUEST',
+    'SETTINGS_UPDATE',
+  ]);
+
+  const resolveSyncRouteTarget = (
+    entityType: string,
+    payload: Record<string, unknown>
+  ): { method: 'POST' | 'PUT'; apiPath: string; routePathForRbac: string } | null => {
+    switch (entityType) {
+      case 'POS_SALE':
+        return { method: 'POST', apiPath: '/api/pos/checkout', routePathForRbac: '/pos/checkout' };
+      case 'GOODS_RECEIPT':
+        return {
+          method: 'POST',
+          apiPath: '/api/admin/procurement/gr/receive-partial',
+          routePathForRbac: '/admin/procurement/gr/receive-partial',
+        };
+      case 'WASTE_LOG':
+        return { method: 'POST', apiPath: '/api/admin/waste', routePathForRbac: '/admin/waste' };
+      case 'STOCK_OPNAME':
+        if (payload.opnameKind === 'RACK_BLIND_STOCKTAKE') {
+          return {
+            method: 'POST',
+            apiPath: '/api/admin/inventory/stocktake/commit',
+            routePathForRbac: '/admin/inventory/stocktake/commit',
+          };
+        }
+        return {
+          method: 'POST',
+          apiPath: '/api/admin/inventory/stock-opname/reconcile',
+          routePathForRbac: '/admin/inventory/stock-opname/reconcile',
+        };
+      case 'STOCK_TRANSFER':
+        return {
+          method: 'POST',
+          apiPath: '/api/admin/inventory/transfer',
+          routePathForRbac: '/admin/inventory/transfer',
+        };
+      case 'MARKDOWN_REQUEST':
+        return {
+          method: 'POST',
+          apiPath: '/api/admin/warehouse/rack-rotation-request',
+          routePathForRbac: '/admin/warehouse/rack-rotation-request',
+        };
+      case 'SETTINGS_UPDATE':
+        return {
+          method: 'PUT',
+          apiPath: '/api/admin/system-settings',
+          routePathForRbac: '/admin/system-settings',
+        };
+      default:
+        return null;
+    }
+  };
+
+  // Cloud SQL PostgreSQL Hybrid Offline/Online Batch Sync Endpoint (Idempotent + Atomic + RBAC-Enforced)
+  app.post('/api/sync/batch', async (req: Request, res: Response) => {
+    const authCheck = validateSessionTokenAndHeaders(req);
+    if (!authCheck.ok || !authCheck.user) {
+      return res.status(authCheck.status || 401).json({
+        success: false,
+        code: authCheck.code || 'UNAUTHENTICATED',
+        error: authCheck.error || 'Authentication required for batch sync.',
+      });
+    }
+    const callerUser = authCheck.user;
+
+    const rawMutations = Array.isArray(req.body?.mutations) ? req.body.mutations : null;
+    if (!rawMutations) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_SYNC_BATCH',
+        error: 'Request body must include a mutations array.',
+      });
+    }
+    if (rawMutations.length > 100) {
+      return res.status(400).json({
+        success: false,
+        code: 'SYNC_BATCH_TOO_LARGE',
+        error: 'Maximum 100 mutations allowed per sync batch.',
+      });
+    }
+
+    const results: Array<{
+      client_mutation_id: string;
+      entity_type: string;
+      status: 'SYNCED' | 'CONFLICT' | 'FAILED';
+      idempotentReplay?: boolean;
+      code?: string;
+      error?: string;
+      result?: unknown;
+    }> = [];
+
+    let syncedCount = 0;
+    let conflictCount = 0;
+    let failedCount = 0;
+    const isCloudSql = getDbMode() === 'cloud_sql';
+
+    for (const rawItem of rawMutations) {
+      const clientMutationId =
+        typeof rawItem?.client_mutation_id === 'string' ? rawItem.client_mutation_id.trim() : '';
+      const entityType =
+        typeof rawItem?.entity_type === 'string' ? rawItem.entity_type.trim().toUpperCase() : '';
+      const payload =
+        rawItem?.payload && typeof rawItem.payload === 'object' && !Array.isArray(rawItem.payload)
+          ? (rawItem.payload as Record<string, unknown>)
+          : null;
+      const requestedBranchId =
+        typeof rawItem?.branch_id === 'string' && rawItem.branch_id.trim()
+          ? rawItem.branch_id.trim()
+          : (typeof payload?.storeId === 'string' && payload.storeId) ||
+            (typeof payload?.sourceStoreId === 'string' && payload.sourceStoreId) ||
+            callerUser.branchId ||
+            'ALL';
+
+      if (!clientMutationId || clientMutationId.length < 8 || clientMutationId.length > 128) {
+        failedCount += 1;
+        results.push({
+          client_mutation_id: clientMutationId || 'INVALID',
+          entity_type: entityType || 'UNKNOWN',
+          status: 'FAILED',
+          code: 'INVALID_MUTATION_ID',
+          error: 'Each sync mutation requires a valid client_mutation_id (UUID).',
+        });
+        continue;
+      }
+
+      if (!ALLOWED_SYNC_ENTITY_TYPES.has(entityType) || !payload) {
+        failedCount += 1;
+        results.push({
+          client_mutation_id: clientMutationId,
+          entity_type: entityType || 'UNKNOWN',
+          status: 'FAILED',
+          code: 'UNSUPPORTED_ENTITY_TYPE',
+          error: `Unsupported entity_type '${entityType}' or invalid payload object.`,
+        });
+        continue;
+      }
+
+      const routeTarget = resolveSyncRouteTarget(entityType, payload);
+      if (!routeTarget) {
+        failedCount += 1;
+        results.push({
+          client_mutation_id: clientMutationId,
+          entity_type: entityType,
+          status: 'FAILED',
+          code: 'UNSUPPORTED_ENTITY_TYPE',
+          error: `No sync handler registered for '${entityType}'.`,
+        });
+        continue;
+      }
+
+      // 1. Strict Server-Side Branch Isolation & RBAC Validation (Prevents offline privilege spoofing)
+      if (requestedBranchId && requestedBranchId !== 'ALL' && requestedBranchId !== 'CONSOLIDATED') {
+        const branchErr = checkBranchIsolationViolation(req, requestedBranchId);
+        if (branchErr) {
+          conflictCount += 1;
+          results.push({
+            client_mutation_id: clientMutationId,
+            entity_type: entityType,
+            status: 'CONFLICT',
+            code: 'RBAC_BRANCH_FORBIDDEN',
+            error: branchErr,
+          });
+          continue;
+        }
+      }
+
+      const rbacCheck = evaluateSystemUserModulePermission(
+        callerUser,
+        routeTarget.routePathForRbac,
+        routeTarget.method,
+        payload
+      );
+      if (!rbacCheck.allowed) {
+        conflictCount += 1;
+        results.push({
+          client_mutation_id: clientMutationId,
+          entity_type: entityType,
+          status: 'CONFLICT',
+          code: 'RBAC_FORBIDDEN',
+          error: rbacCheck.reason || `Role '${callerUser.roleCode}' is not permitted to sync '${entityType}'.`,
+        });
+        continue;
+      }
+
+      // 2. Strict Idempotency Check BEFORE executing any mutation (Zero duplicate stock deductions or ledger entries)
+      const existingMem = syncIdempotencyMemoryCache.get(clientMutationId);
+      if (existingMem) {
+        syncedCount += 1;
+        results.push({
+          client_mutation_id: clientMutationId,
+          entity_type: entityType,
+          status: 'SYNCED',
+          idempotentReplay: true,
+          result: existingMem.response_json,
+        });
+        continue;
+      }
+
+      if (isCloudSql) {
+        const existingPg = await lookupSyncIdempotencyLog(clientMutationId);
+        if (existingPg) {
+          syncIdempotencyMemoryCache.set(clientMutationId, existingPg);
+          syncedCount += 1;
+          results.push({
+            client_mutation_id: clientMutationId,
+            entity_type: entityType,
+            status: 'SYNCED',
+            idempotentReplay: true,
+            result: existingPg.response_json,
+          });
+          continue;
+        }
+      }
+
+      // 3. Execute mutation atomically inside PostgreSQL transaction (when Cloud SQL active) or atomic memory fallback
+      try {
+        const executeMutationWork = async (): Promise<{ statusCode: number; body: any }> => {
+          const payloadWithIdem =
+            entityType === 'POS_SALE' || entityType === 'GOODS_RECEIPT'
+              ? { ...payload, idempotencyKey: (payload.idempotencyKey as string) || clientMutationId }
+              : payload;
+          return dispatchInternalSyncRoute(req, routeTarget.method, routeTarget.apiPath, payloadWithIdem);
+        };
+
+        if (isCloudSql) {
+          const txOutcome = await withTransaction(async (client) => {
+            // Re-check inside transaction FOR UPDATE / atomic isolation against concurrent replays
+            const insideTxExisting = await lookupSyncIdempotencyLog(clientMutationId, client);
+            if (insideTxExisting) {
+              return { replay: true as const, cached: insideTxExisting };
+            }
+
+            const dispatched = await executeMutationWork();
+            if (dispatched.statusCode >= 200 && dispatched.statusCode < 300) {
+              await saveSyncIdempotencyLog(
+                {
+                  clientMutationId,
+                  entityType,
+                  branchId: requestedBranchId,
+                  userId: callerUser.id,
+                  status: 'SYNCED',
+                  responseJson: dispatched.body,
+                },
+                client
+              );
+              await client.query(
+                `INSERT INTO erp_runtime_state (state_key, payload, updated_at)
+                 VALUES ($1, $2::jsonb, NOW())
+                 ON CONFLICT (state_key)
+                 DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
+                ['primary_erp_state', JSON.stringify(captureServerState({ includeAuthTokens: true }))]
+              );
+            }
+            return { replay: false as const, dispatched };
+          });
+
+          if (txOutcome?.replay && txOutcome.cached) {
+            syncIdempotencyMemoryCache.set(clientMutationId, txOutcome.cached);
+            syncedCount += 1;
+            results.push({
+              client_mutation_id: clientMutationId,
+              entity_type: entityType,
+              status: 'SYNCED',
+              idempotentReplay: true,
+              result: txOutcome.cached.response_json,
+            });
+            continue;
+          }
+
+          const dispatched = txOutcome?.dispatched;
+          if (dispatched && dispatched.statusCode >= 200 && dispatched.statusCode < 300) {
+            const entry = {
+              client_mutation_id: clientMutationId,
+              entity_type: entityType,
+              branch_id: requestedBranchId,
+              user_id: callerUser.id,
+              status: 'SYNCED',
+              response_json: dispatched.body,
+              processed_at: new Date().toISOString(),
+            };
+            syncIdempotencyMemoryCache.set(clientMutationId, entry);
+            syncedCount += 1;
+            results.push({
+              client_mutation_id: clientMutationId,
+              entity_type: entityType,
+              status: 'SYNCED',
+              idempotentReplay: false,
+              result: dispatched.body,
+            });
+          } else {
+            const isConflictStatus = dispatched?.statusCode === 403 || dispatched?.statusCode === 409;
+            if (isConflictStatus) conflictCount += 1;
+            else failedCount += 1;
+            results.push({
+              client_mutation_id: clientMutationId,
+              entity_type: entityType,
+              status: isConflictStatus ? 'CONFLICT' : 'FAILED',
+              code: dispatched?.body?.code || `HTTP_${dispatched?.statusCode || 500}`,
+              error: dispatched?.body?.error || 'Mutation rejected by server validation.',
+            });
+          }
+        } else {
+          // Graceful Fallback Memory Mode (still 100% idempotent & RBAC-validated)
+          const dispatched = await executeMutationWork();
+          if (dispatched.statusCode >= 200 && dispatched.statusCode < 300) {
+            const entry = {
+              client_mutation_id: clientMutationId,
+              entity_type: entityType,
+              branch_id: requestedBranchId,
+              user_id: callerUser.id,
+              status: 'SYNCED',
+              response_json: dispatched.body,
+              processed_at: new Date().toISOString(),
+            };
+            syncIdempotencyMemoryCache.set(clientMutationId, entry);
+            syncedCount += 1;
+            results.push({
+              client_mutation_id: clientMutationId,
+              entity_type: entityType,
+              status: 'SYNCED',
+              idempotentReplay: false,
+              result: dispatched.body,
+            });
+          } else {
+            const isConflictStatus = dispatched.statusCode === 403 || dispatched.statusCode === 409;
+            if (isConflictStatus) conflictCount += 1;
+            else failedCount += 1;
+            results.push({
+              client_mutation_id: clientMutationId,
+              entity_type: entityType,
+              status: isConflictStatus ? 'CONFLICT' : 'FAILED',
+              code: dispatched.body?.code || `HTTP_${dispatched.statusCode}`,
+              error: dispatched.body?.error || 'Mutation rejected by server validation.',
+            });
+          }
+        }
+      } catch (err: unknown) {
+        failedCount += 1;
+        results.push({
+          client_mutation_id: clientMutationId,
+          entity_type: entityType,
+          status: 'FAILED',
+          code: 'SYNC_TRANSACTION_ERROR',
+          error: err instanceof Error ? err.message : 'Unexpected sync processing error',
+        });
+      }
+    }
+
+    if (syncedCount > 0) {
+      scheduleStateSave();
+    }
+
+    return res.json({
+      success: failedCount === 0 && conflictCount === 0,
+      dbMode: getDbMode(),
+      processed: rawMutations.length,
+      syncedCount,
+      conflictCount,
+      failedCount,
+      results,
     });
   });
 

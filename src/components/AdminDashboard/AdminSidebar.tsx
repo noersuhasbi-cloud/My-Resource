@@ -1153,62 +1153,36 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       </nav>
       </div>
 
-      {/* Footer / Exit Links (Preserved) */}
-      <div
-        className={`px-2.5 py-2.5 border-t border-slate-200 dark:border-slate-800/80 flex-shrink-0 transition-colors ${
-          isLight ? 'bg-slate-50/70' : 'bg-[#090A0F]'
-        }`}
-      >
-        <div className="space-y-1.5">
-          {canViewStorefront && (
-            <button
-              type="button"
-              onClick={onCloseToStorefront}
-              onMouseEnter={(e) => {
-                if (!compact) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                setRailTooltip({ label: s.viewStorefront, top: rect.top + rect.height / 2 });
-              }}
-              onMouseLeave={() => setRailTooltip(null)}
-              title={compact ? s.viewStorefront : undefined}
-              className={`w-full flex items-center justify-center ${
-                compact ? 'px-2' : 'px-3'
-              } py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                isLight
-                  ? 'bg-white hover:bg-slate-100 border border-slate-200 text-slate-800'
-                  : 'bg-[#12141C] hover:bg-slate-900/90 border border-slate-800/80 text-slate-200'
-              }`}
-            >
-              <StoreIcon className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 flex-shrink-0" />
-              {!compact && <span className="ml-2 whitespace-nowrap">{s.viewStorefront}</span>}
-            </button>
-          )}
-
-          {onLogout && (
-            <button
-              type="button"
-              onClick={onLogout}
-              onMouseEnter={(e) => {
-                if (!compact) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                setRailTooltip({ label: s.logoutLock, top: rect.top + rect.height / 2 });
-              }}
-              onMouseLeave={() => setRailTooltip(null)}
-              title={compact ? s.logoutLock : undefined}
-              className={`w-full flex items-center justify-center ${
-                compact ? 'px-2' : 'px-3'
-              } py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-                isLight
-                  ? 'bg-red-50 hover:bg-red-100 border border-red-200 text-red-700'
-                  : 'bg-rose-950/40 hover:bg-rose-900/50 border border-rose-900/50 text-rose-400'
-              }`}
-            >
-              <LogOut className={`w-4 h-4 shrink-0 ${isLight ? 'text-red-500' : 'text-rose-400'}`} />
-              {!compact && <span className="ml-2 whitespace-nowrap">{s.logoutLock}</span>}
-            </button>
-          )}
+      {/* Footer: Optional Storefront Link Only (Logout lives strictly at top-right header) */}
+      {canViewStorefront && (
+        <div
+          className={`px-2.5 py-2.5 border-t border-slate-200 dark:border-slate-800/80 flex-shrink-0 transition-colors ${
+            isLight ? 'bg-[#E6ECE9]/55' : 'bg-[#090A0F]'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={onCloseToStorefront}
+            onMouseEnter={(e) => {
+              if (!compact) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              setRailTooltip({ label: s.viewStorefront, top: rect.top + rect.height / 2 });
+            }}
+            onMouseLeave={() => setRailTooltip(null)}
+            title={compact ? s.viewStorefront : undefined}
+            className={`w-full flex items-center justify-center ${
+              compact ? 'px-2' : 'px-3'
+            } py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+              isLight
+                ? 'bg-[#F8FAF9] hover:bg-[#EBF4EF] border border-[#D1DCD6] text-[#1A2822]'
+                : 'bg-[#12141C] hover:bg-slate-900/90 border border-slate-800/80 text-slate-200'
+            }`}
+          >
+            <StoreIcon className="w-4 h-4 text-[#0B5642] dark:text-emerald-400 flex-shrink-0" />
+            {!compact && <span className="ml-2 whitespace-nowrap">{s.viewStorefront}</span>}
+          </button>
         </div>
-      </div>
+      )}
     </div>
   );
 

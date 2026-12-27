@@ -274,11 +274,11 @@ export const OwnerAppLauncherPopover: React.FC<OwnerAppLauncherPopoverProps> = (
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         title={dict.appLauncher.buttonLabel}
-        className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+        className={`w-[34px] h-[34px] rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
           isOpen
-            ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white shadow-xs'
+            ? 'bg-[#0B5642] border-[#0B5642] text-white shadow-xs'
             : isLight
-            ? 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700 hover:text-[#0F4C3A]'
+            ? 'bg-[#F8FAF9] hover:bg-[#EBF4EF] border-[#CFDAD4] text-[#1A2822] hover:text-[#0B5642]'
             : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-200'
         }`}
       >
@@ -296,14 +296,14 @@ export const OwnerAppLauncherPopover: React.FC<OwnerAppLauncherPopoverProps> = (
             onClick={() => setIsOpen(false)}
             className={`fixed inset-0 z-50 flex flex-col overflow-y-auto backdrop-blur-xl animate-fadeIn ${
               isLight
-                ? 'bg-[#F4F8F6]/94 text-[#0F241D]'
+                ? 'bg-gradient-to-br from-[#E2EAE6]/97 via-[#E8EFEA]/97 to-[#EDF2EF]/97 text-[#1A2822]'
                 : 'dark bg-[#060D0B]/92 text-emerald-50'
             }`}
           >
             {/* Subtle Botanical Ambient Silk Pattern */}
             <FluidSilkWavePattern
               variant="workspace"
-              className="fixed inset-0 z-0 opacity-[0.08] pointer-events-none"
+              className="fixed inset-0 z-0 opacity-[0.09] dark:opacity-[0.08] pointer-events-none"
             />
 
             {/* Overlay Top Bar */}
@@ -311,7 +311,7 @@ export const OwnerAppLauncherPopover: React.FC<OwnerAppLauncherPopoverProps> = (
               onClick={(e) => e.stopPropagation()}
               className={`relative z-10 w-full border-b px-4 sm:px-8 h-16 flex items-center justify-between gap-4 shrink-0 ${
                 isLight
-                  ? 'border-[#DCEBE3]/90 bg-white/60'
+                  ? 'border-[#CFDAD4] bg-[#EEF3F0]/88'
                   : 'border-emerald-400/15 bg-[#0C1714]/65'
               }`}
             >
@@ -407,14 +407,14 @@ export const OwnerAppLauncherPopover: React.FC<OwnerAppLauncherPopoverProps> = (
                           className={`group relative flex flex-col items-center text-center px-4 py-5 rounded-2xl border transition-all duration-200 cursor-pointer ${
                             !tile.isEnabled
                               ? isLight
-                                ? 'bg-white/55 border-dashed border-slate-300/90 text-slate-400 hover:bg-white/90 hover:border-slate-400'
+                                ? 'bg-[#F8FAF9]/65 border-dashed border-[#C4D2CB] text-slate-400 hover:bg-[#F8FAF9] hover:border-[#9EB4A8]'
                                 : 'bg-[#0C1714]/50 border-dashed border-slate-700 text-slate-500 hover:bg-[#0C1714]/80 hover:border-slate-600'
                               : isCurrent
                               ? isLight
-                                ? 'bg-white border-[#0A4D3C] ring-2 ring-[#0A4D3C]/20 shadow-lg -translate-y-0.5'
+                                ? 'bg-[#F8FAF9] border-[#0B5642] ring-2 ring-[#0D624C]/20 shadow-md -translate-y-0.5'
                                 : 'bg-[#0F241D] border-emerald-400/70 ring-2 ring-emerald-400/20 shadow-lg -translate-y-0.5'
                               : isLight
-                              ? 'bg-white/85 border-[#DCEBE3] hover:bg-white hover:border-[#0A4D3C]/45 hover:shadow-lg hover:-translate-y-1'
+                              ? 'bg-[#F8FAF9] border-[#D1DCD6] hover:bg-[#F8FAF9] hover:border-[#0B5642]/50 hover:shadow-md hover:-translate-y-1'
                               : 'bg-[#0C1714]/85 border-emerald-400/15 hover:bg-[#10231D] hover:border-emerald-400/45 hover:shadow-xl hover:-translate-y-1'
                           }`}
                         >

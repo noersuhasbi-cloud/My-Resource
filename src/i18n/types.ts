@@ -78,6 +78,7 @@ export interface TranslationDictionary {
     printPdf: string;
     printPdfTitle: string;
     refreshTitle: string;
+    signOut: string;
     signOutTitle: string;
     switchLanguageTooltip: string;
     languageSwitchedToId: string;
@@ -554,6 +555,7 @@ export interface TranslationDictionary {
     statusNearExpiry: string;
     statusFresh: string;
     expiredToday: string;
+    dayRemainingSingular: string;
     daysRemainingSuffix: string;
     recallTraceBtn: string;
     emptyBatches: string;
@@ -1214,5 +1216,26 @@ export interface TranslationDictionary {
     trialRefreshDiag: string;
     trialNoDiagErrors: string;
     trialReportsCount: string;
+  };
+  syncStatus: {
+    onlineSyncedTooltip: string;
+    onlineCloudSqlLabel: string;
+    offlineTooltip: string;
+    offlineLabel: string;
+    syncingLabel: string;
+    queuedLabel: string;
+    pendingTooltip: string;
+    attentionTooltip: string;
+    popoverTitle: string;
+    syncNowBtn: string;
+    allSyncedTitle: string;
+    allSyncedDesc: string;
+    lastSyncPrefix: string;
+    retryBtn: string;
+    discardBtn: string;
+    savedOfflineToastTitle: string;
+    savedOfflineToastDesc: string;
+    syncedToastTitle: string;
+    syncedToastDesc: string;
   };
 }

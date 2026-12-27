@@ -944,7 +944,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                           >
                             {batch.daysUntilExpiry <= 0
                               ? tf.expiredToday
-                              : `${batch.daysUntilExpiry} ${tf.daysRemainingSuffix}`}
+                              : `${batch.daysUntilExpiry} ${batch.daysUntilExpiry === 1 ? tf.dayRemainingSingular : tf.daysRemainingSuffix}`}
                           </div>
                         </td>
 
@@ -1764,7 +1764,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                     <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
                       {inspectedBatch.daysUntilExpiry <= 0
                         ? tf.expiredToday
-                        : `${inspectedBatch.daysUntilExpiry} ${tf.daysRemainingSuffix}`}
+                        : `${inspectedBatch.daysUntilExpiry} ${inspectedBatch.daysUntilExpiry === 1 ? tf.dayRemainingSingular : tf.daysRemainingSuffix}`}
                     </div>
                   </div>
                 </div>

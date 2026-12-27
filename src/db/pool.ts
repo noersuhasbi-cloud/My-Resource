@@ -37,6 +37,22 @@ export function getDbLastError(): string | null {
   return globalThis.__pgLastError || null;
 }
 
+export function isPgSslEnabled(): boolean {
+  const databaseUrl = (process.env.DATABASE_URL || '').trim();
+  const instanceConnectionName = (process.env.INSTANCE_CONNECTION_NAME || '').trim();
+  if (!databaseUrl && !instanceConnectionName) return false;
+  if (instanceConnectionName && !databaseUrl.startsWith('postgres://') && !databaseUrl.startsWith('postgresql://')) {
+    return false;
+  }
+  const isLocalOrSocket =
+    databaseUrl.includes('localhost') ||
+    databaseUrl.includes('127.0.0.1') ||
+    databaseUrl.includes('/cloudsql/');
+  if (process.env.DB_SSL === 'false') return false;
+  if (process.env.DB_SSL === 'true') return true;
+  return !isLocalOrSocket;
+}
+
 function buildPoolConfig(): PoolConfig | null {
   const databaseUrl = (process.env.DATABASE_URL || '').trim();
   const instanceConnectionName = (process.env.INSTANCE_CONNECTION_NAME || '').trim();
@@ -456,6 +472,29 @@ CREATE TABLE IF NOT EXISTS erp_runtime_state (
   payload JSONB NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS sync_idempotency_log (
+  client_mutation_id TEXT PRIMARY KEY,
+  entity_type TEXT NOT NULL,
+  branch_id TEXT,
+  user_id TEXT,
+  status TEXT NOT NULL,
+  response_json JSONB,
+  processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+ALTER TABLE batches ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE stock_quants ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE waste_logs ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE markdown_requests ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE markdown_requests ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE goods_receipts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE goods_receipts ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE stock_transfers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE stock_transfers ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE stock_opnames ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE stock_opnames ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE pos_shifts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE pos_shifts ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 `;
 
 function loadSchemaDdl(): string {
@@ -897,3 +936,71 @@ export async function persistErpStateToPostgres(
     return false;
   }
 }
+
+export interface SyncIdempotencyRow {
+  client_mutation_id: string;
+  entity_type: string;
+  branch_id: string | null;
+  user_id: string | null;
+  status: string;
+  response_json: unknown;
+  processed_at: string;
+}
+
+export async function lookupSyncIdempotencyLog(
+  clientMutationId: string,
+  client?: PoolClient
+): Promise<SyncIdempotencyRow | null> {
+  if (getDbMode() !== 'cloud_sql') return null;
+  const executor = client || getPgPool();
+  if (!executor) return null;
+  try {
+    const res = await executor.query<SyncIdempotencyRow>(
+      `SELECT client_mutation_id, entity_type, branch_id, user_id, status, response_json, processed_at
+       FROM sync_idempotency_log
+       WHERE client_mutation_id = $1
+       LIMIT 1`,
+      [clientMutationId]
+    );
+    return res.rows[0] || null;
+  } catch (err: unknown) {
+    console.warn('[CloudSQL] Sync idempotency lookup notice:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+export async function saveSyncIdempotencyLog(
+  record: {
+    clientMutationId: string;
+    entityType: string;
+    branchId?: string | null;
+    userId?: string | null;
+    status: string;
+    responseJson: unknown;
+  },
+  client?: PoolClient
+): Promise<boolean> {
+  if (getDbMode() !== 'cloud_sql') return false;
+  const executor = client || getPgPool();
+  if (!executor) return false;
+  try {
+    await executor.query(
+      `INSERT INTO sync_idempotency_log (client_mutation_id, entity_type, branch_id, user_id, status, response_json, processed_at)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, NOW())
+       ON CONFLICT (client_mutation_id) DO NOTHING`,
+      [
+        record.clientMutationId,
+        record.entityType,
+        record.branchId || null,
+        record.userId || null,
+        record.status,
+        JSON.stringify(record.responseJson ?? {}),
+      ]
+    );
+    return true;
+  } catch (err: unknown) {
+    console.warn('[CloudSQL] Sync idempotency insert notice:', err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+

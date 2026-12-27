@@ -42,6 +42,12 @@ import type {
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { FluidSilkWavePattern } from '../BrandPatterns';
+import { SyncStatusIndicator } from './SyncStatusIndicator';
+import {
+  HYBRID_SYNC_NOTICE_EVENT,
+  subscribePostSyncRefresh,
+  type HybridSyncNoticeDetail,
+} from '../../lib/syncManager';
 import {
   LayoutDashboard,
   Store,
@@ -518,6 +524,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setSelectedFinanceStore((prev) => (prev === assigned ? prev : assigned));
     }
   }, [activeStaffSession]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onSyncNotice = (evt: Event) => {
+      const detail = (evt as CustomEvent<HybridSyncNoticeDetail>).detail;
+      if (!detail) return;
+      if (detail.type === 'QUEUED_OFFLINE') {
+        onShowToast(dict.syncStatus.savedOfflineToastTitle, dict.syncStatus.savedOfflineToastDesc);
+      } else if (detail.type === 'SYNC_FLUSH_COMPLETE') {
+        onShowToast(
+          dict.syncStatus.syncedToastTitle,
+          `${detail.syncedCount || 0} ${dict.syncStatus.syncedToastDesc}`
+        );
+      }
+    };
+    window.addEventListener(HYBRID_SYNC_NOTICE_EVENT, onSyncNotice);
+    const unsubRefresh = subscribePostSyncRefresh(() => {
+      void refreshAllData();
+    });
+    return () => {
+      window.removeEventListener(HYBRID_SYNC_NOTICE_EVENT, onSyncNotice);
+      unsubRefresh();
+    };
+  }, [dict.syncStatus, onShowToast]);
 
   const navigateToProcurementDoc = useCallback(
     (subTab: 'pr' | 'po' | 'gr', docId: string) => {
@@ -1271,9 +1301,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* Top Utility Header Bar — Strictly Single-Row (54px), Zero Clipping at 1366px */}
         <header
           data-testid="erp-top-header"
-          className="print:hidden gm-chrome-surface bg-white/92 dark:bg-[#0C1714]/92 border-[#DCEBE3] dark:border-emerald-400/15 text-[#0F241D] dark:text-emerald-50 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 h-[54px] px-3 sm:px-4 flex items-center overflow-visible"
+          className="print:hidden gm-chrome-surface bg-[#EEF3F0]/96 dark:bg-[#0C1714]/92 border-[#CFDAD4] dark:border-emerald-400/15 text-[#1A2822] dark:text-emerald-50 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 h-[54px] px-3 sm:px-4 flex items-center overflow-visible"
         >
-          <div className="flex items-center justify-between gap-2 flex-nowrap w-full min-w-0">
+          <div className="flex items-center justify-between gap-1.5 flex-nowrap w-full min-w-0 overflow-visible">
             {/* Left: Mobile Hamburger Toggle + 9-Dot App Switcher + Current Module Breadcrumb */}
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
@@ -1349,20 +1379,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         }
                         setIsUserProfileOpen((prev) => !prev);
                       }}
-                      className={`flex items-center gap-1.5 h-9 px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      className={`flex items-center gap-1.5 h-[34px] px-2 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                         isLight
-                          ? 'bg-emerald-500/10 hover:bg-emerald-500/15 border-emerald-500/25 text-[#0F4C3A]'
+                          ? 'bg-[#E4EFE9] hover:bg-[#D7E7DF] border-[#BDD3C8] text-[#0B5642]'
                           : 'bg-emerald-950/80 hover:bg-emerald-950 border-emerald-800/50 text-emerald-300'
                       }`}
                       title={`${cleanUserName} • ${roleBadgeText}`}
                     >
-                      <span className="font-bold truncate max-w-[104px] lg:max-w-[132px] xl:max-w-[164px] 2xl:max-w-none">
+                      <span className="font-bold truncate max-w-[96px] lg:max-w-[122px] xl:max-w-[152px] 2xl:max-w-none">
                         {cleanUserName}
                       </span>
-                      <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] leading-none px-1.5 py-1 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono tracking-tight">
+                      <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] leading-none px-1.5 py-1 rounded bg-[#0B5642]/12 text-[#0B5642] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono tracking-tight">
                         {roleBadgeText}
                       </span>
-                      <ChevronDown className={`w-3.5 h-3.5 opacity-70 transition-transform ${isUserProfileOpen ? 'rotate-180' : ''}`} />
+                      <ChevronDown className={`w-3 h-3 opacity-70 transition-transform ${isUserProfileOpen ? 'rotate-180' : ''}`} />
                     </button>
 
                     {isUserProfileOpen &&
@@ -1378,27 +1408,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }}
                           className={`fixed z-[85] w-64 rounded-xl border shadow-xl overflow-hidden ${
                             isLight
-                              ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
+                              ? 'bg-[#F8FAF9] border-[#D1DCD6] text-[#1A2822]'
                               : 'dark bg-[#0C1714] border-emerald-400/20 text-emerald-50'
                           }`}
                         >
                           <div
                             className={`px-3.5 py-3 border-b ${
-                              isLight ? 'bg-[#F4F8F6] border-[#DCEBE3]' : 'bg-[#060D0B]/70 border-emerald-400/15'
+                              isLight ? 'bg-[#ECF1EE] border-[#D1DCD6]' : 'bg-[#060D0B]/70 border-emerald-400/15'
                             }`}
                           >
                             <div className="text-xs font-bold truncate">{cleanUserName}</div>
                             <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
-                              <span className="text-slate-500 dark:text-emerald-100/60">
+                              <span className="text-[#4F635B] dark:text-emerald-100/60">
                                 {dict.enterpriseConfig.profilePopoverRoleLabel}
                               </span>
-                              <span className="px-1.5 py-0.5 rounded bg-[#0F4C3A]/12 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 font-mono font-bold uppercase">
+                              <span className="px-1.5 py-0.5 rounded bg-[#0B5642]/12 text-[#0B5642] dark:bg-emerald-900/60 dark:text-emerald-300 font-mono font-bold uppercase">
                                 {roleBadgeText}
                               </span>
                             </div>
                           </div>
 
-                          <div className="p-1.5 space-y-1">
+                          <div className="p-1.5">
                             <button
                               type="button"
                               role="menuitem"
@@ -1416,33 +1446,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               }}
                               className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                                 isLight
-                                  ? 'text-slate-700 hover:bg-slate-100'
+                                  ? 'text-[#1A2822] hover:bg-[#EBF4EF]'
                                   : 'text-emerald-100/85 hover:bg-emerald-950/60'
                               }`}
                             >
-                              <Users className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+                              <Users className="w-3.5 h-3.5 text-[#0B5642] dark:text-emerald-400 shrink-0" />
                               <span>{dict.enterpriseConfig.profileSwitchViewRole}</span>
                             </button>
-
-                            {onLogout && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                data-testid="profile-popover-signout-btn"
-                                onClick={() => {
-                                  setIsUserProfileOpen(false);
-                                  onLogout();
-                                }}
-                                className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                                  isLight
-                                    ? 'text-red-700 hover:bg-red-50'
-                                    : 'text-red-300 hover:bg-red-950/50'
-                                }`}
-                              >
-                                <LogOut className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                                <span>{dict.enterpriseConfig.profileSignOutLock}</span>
-                              </button>
-                            )}
                           </div>
                         </div>,
                         document.body
@@ -1469,9 +1479,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         val === 'CONSOLIDATED' ? dict.header.showingAllBranches : `${dict.header.filteredToBranch} ${val}`
                       );
                     }}
-                    className={`h-9 px-2 rounded-lg text-xs font-semibold border transition-all max-w-[132px] lg:max-w-[155px] xl:max-w-[175px] 2xl:max-w-[230px] truncate ${
+                    className={`h-[34px] px-2 rounded-lg text-xs font-semibold border transition-all max-w-[126px] lg:max-w-[148px] xl:max-w-[155px] 2xl:max-w-[185px] truncate ${
                       isLight
-                        ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50 focus:border-[#0F4C3A]'
+                        ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] hover:bg-[#EBF4EF] focus:border-[#0D624C]'
                         : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
                     }`}
                   >
@@ -1500,15 +1510,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ) : (
                 <div
                   data-testid="header-branch-pill"
-                  className={`inline-flex items-center gap-1.5 h-9 px-2 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 h-[34px] px-2 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 ${
                     isLight
-                      ? 'bg-slate-100 border-slate-200 text-slate-700'
+                      ? 'bg-[#ECF1EE] border-[#CFDAD4] text-[#1A2822]'
                       : 'bg-[#12141C] border-slate-800/80 text-slate-300'
                   }`}
                   title={`${dict.header.lockedBranchTooltip} ${lockedBranchName}`}
                 >
-                  <Lock className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                  <span className="truncate max-w-[120px] lg:max-w-[155px] xl:max-w-[185px] 2xl:max-w-none">
+                  <Lock className="w-3.5 h-3.5 text-[#0B5642] dark:text-emerald-400 shrink-0" />
+                  <span className="truncate max-w-[115px] lg:max-w-[145px] xl:max-w-[155px] 2xl:max-w-[190px]">
                     {lockedBranchName}
                   </span>
                 </div>
@@ -1565,12 +1575,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               </div>
 
-              {/* Dark / Light Mode Instant Toggle Switch (Compact 36x36px) */}
+              {/* Hybrid Cloud SQL Sync Status Indicator */}
+              <SyncStatusIndicator theme={theme} />
+
+              {/* Dark / Light Mode Instant Toggle Switch (Compact 34x34px) */}
               <button
                 onClick={toggleTheme}
-                className={`w-9 h-9 rounded-lg border text-xs font-medium transition-all flex items-center justify-center shrink-0 cursor-pointer ${
+                className={`w-[34px] h-[34px] rounded-lg border text-xs font-medium transition-all flex items-center justify-center shrink-0 cursor-pointer ${
                   isLight
-                    ? 'bg-white hover:bg-gray-100 border-gray-200 text-gray-700 shadow-2xs'
+                    ? 'bg-[#F8FAF9] hover:bg-[#EBF4EF] border-[#CFDAD4] text-[#1A2822]'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-amber-400'
                 }`}
                 title={isLight ? t('header.switchToDark') : t('header.switchToLight')}
@@ -1640,10 +1653,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       inventoryMetrics,
                     })
                   }
-                  className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 2xl:w-auto 2xl:px-2.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center justify-center gap-1.5 h-[34px] w-[34px] 2xl:w-auto 2xl:px-2.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     isLight
-                      ? 'bg-[#0F4C3A] hover:bg-[#0b382b] border-[#0F4C3A] text-white shadow-2xs'
-                      : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white shadow-2xs'
+                      ? 'bg-[#0B5642] hover:bg-[#0F6D54] border-[#094535] text-white'
+                      : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-500 text-white'
                   }`}
                   title={t('header.printPdfTitle')}
                 >
@@ -1652,22 +1665,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               )}
 
-              {/* Refresh Sync Button — compact 36x36px square at <=1366px, labeled at >=2xl */}
+              {/* Compact 34x34px Square Icon-Only Refresh Button */}
               <button
                 onClick={() => refreshAllData()}
                 disabled={isLoading}
                 data-testid="header-refresh-btn"
-                className={`inline-flex items-center justify-center gap-1.5 h-9 w-9 2xl:w-auto 2xl:px-2.5 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center justify-center w-[34px] h-[34px] text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer shrink-0 ${
                   isLight
-                    ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700 shadow-2xs'
+                    ? 'bg-[#F8FAF9] hover:bg-[#EBF4EF] border-[#CFDAD4] text-[#1A2822]'
                     : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-300'
                 }`}
-                title={t('header.refreshTitle')}
+                title={t('common.refresh')}
                 aria-label={t('common.refresh')}
               >
                 <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
-                <span className="hidden 2xl:inline">{t('common.refresh')}</span>
               </button>
+
+              {/* Single Unclipped Sign Out / Keluar Button — Strictly Far Top-Right ONLY */}
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  data-testid="header-signout-btn"
+                  title={t('header.signOutTitle')}
+                  aria-label={dict.header.signOut}
+                  className={`inline-flex items-center justify-center gap-1.5 h-[34px] px-2.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    isLight
+                      ? 'bg-rose-50 hover:bg-rose-100 border-rose-200/90 text-rose-700'
+                      : 'bg-rose-950/45 hover:bg-rose-900/60 border-rose-900/60 text-rose-300'
+                  }`}
+                >
+                  <LogOut className="w-3.5 h-3.5 shrink-0" />
+                  <span>{dict.header.signOut}</span>
+                </button>
+              )}
             </div>
           </div>
         </header>

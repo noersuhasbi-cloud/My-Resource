@@ -127,10 +127,10 @@ export const FluidSilkWavePattern: React.FC<FluidSilkWavePatternProps> = ({
 
   const opacityClasses =
     variant === 'hero'
-      ? 'opacity-[0.20] dark:opacity-[0.24]'
+      ? 'opacity-[0.10] dark:opacity-[0.24]'
       : variant === 'pos'
-      ? 'opacity-[0.12] dark:opacity-[0.15]'
-      : 'opacity-[0.06] dark:opacity-[0.075]';
+      ? 'opacity-[0.09] dark:opacity-[0.15]'
+      : 'opacity-[0.08] dark:opacity-[0.075]';
 
   return (
     <div
@@ -148,19 +148,19 @@ export const FluidSilkWavePattern: React.FC<FluidSilkWavePatternProps> = ({
       >
         <defs>
           <linearGradient id={g1} x1="0" y1="680" x2="1440" y2="80" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#0A4D3C" stopOpacity="0.65" />
-            <stop offset="45%" stopColor="#10B981" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#6EE7B7" stopOpacity="0.18" />
+            <stop offset="0%" stopColor="#147A61" stopOpacity="0.72" />
+            <stop offset="48%" stopColor="#2E9E84" stopOpacity="0.48" />
+            <stop offset="100%" stopColor="#56B49E" stopOpacity="0.22" />
           </linearGradient>
           <linearGradient id={g2} x1="80" y1="760" x2="1380" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#0D9488" stopOpacity="0.52" />
-            <stop offset="50%" stopColor="#34D399" stopOpacity="0.38" />
-            <stop offset="100%" stopColor="#A7F3D0" stopOpacity="0.12" />
+            <stop offset="0%" stopColor="#147A61" stopOpacity="0.56" />
+            <stop offset="50%" stopColor="#2E9E84" stopOpacity="0.40" />
+            <stop offset="100%" stopColor="#56B49E" stopOpacity="0.16" />
           </linearGradient>
           <linearGradient id={g3} x1="0" y1="540" x2="1440" y2="220" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#10B981" stopOpacity="0.18" />
-            <stop offset="55%" stopColor="#0F766E" stopOpacity="0.48" />
-            <stop offset="100%" stopColor="#0A4D3C" stopOpacity="0.24" />
+            <stop offset="0%" stopColor="#56B49E" stopOpacity="0.24" />
+            <stop offset="55%" stopColor="#2E9E84" stopOpacity="0.46" />
+            <stop offset="100%" stopColor="#147A61" stopOpacity="0.30" />
           </linearGradient>
         </defs>
 
@@ -187,8 +187,8 @@ export const FluidSilkWavePattern: React.FC<FluidSilkWavePatternProps> = ({
         {/* Whisper-Fine Botanical Filigree Stroke */}
         <path
           d="M-60 635 C 240 500, 485 570, 790 380 C 1080 200, 1270 215, 1540 20"
-          stroke="#34D399"
-          strokeOpacity="0.42"
+          stroke="#2E9E84"
+          strokeOpacity="0.45"
           strokeWidth="1.5"
         />
       </svg>

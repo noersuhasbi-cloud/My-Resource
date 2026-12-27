@@ -9,33 +9,33 @@
 }
 
 :root {
-  /* Botanical Porcelain & Deep Forest (Light Mode) */
-  --gm-canvas-bg: linear-gradient(145deg, #F4F8F6 0%, #EFF6F3 52%, #F6FAF8 100%);
-  --gm-surface-card: linear-gradient(180deg, #FFFFFF 0%, #FCFDFD 100%);
-  --gm-surface-card-solid: #FFFFFF;
-  --gm-surface-chrome: rgba(255, 255, 255, 0.92);
-  --gm-surface-hero: linear-gradient(135deg, #E6F4EE 0%, #EEF7F3 100%);
-  --gm-surface-hero-kpi: #FFFFFF;
-  --gm-surface-muted: #F2F7F5;
-  --gm-surface-hover: #EAF4EF;
-  --gm-surface-input: #FFFFFF;
-  --gm-btn-primary: linear-gradient(135deg, #0A4D3C 0%, #117A5E 100%);
-  --gm-btn-primary-hover: linear-gradient(135deg, #0D624C 0%, #10B981 100%);
-  --gm-btn-secondary: linear-gradient(180deg, #FFFFFF 0%, #F3F8F5 100%);
-  --gm-border-hairline: #D8E8E0;
-  --gm-border-chrome: #DCEBE3;
-  --gm-border-hero: #C2DDD0;
-  --gm-border-hero-kpi: #D8E8E0;
-  --gm-border-table: #DDECE4;
-  --gm-border-input: #C9DDD3;
-  --gm-border-btn-primary: #083D2F;
-  --gm-border-btn-secondary: #D0E2D9;
-  --gm-text-primary: #0F241D;
-  --gm-text-secondary: #4B635B;
-  --gm-text-muted: #5F776F;
-  --gm-text-btn-secondary: #0F241D;
-  --gm-shadow-card: 0 4px 20px -4px rgba(10, 77, 60, 0.06);
-  --gm-accent-mint: #E6F4EE;
+  /* Odoo-Grade Eye-Comfort Anti-Glare Botanical Light Mode (Zero Glaring #FFFFFF) */
+  --gm-canvas-bg: linear-gradient(155deg, #E6ECE9 0%, #E3EAE6 52%, #E8EEEB 100%);
+  --gm-surface-card: linear-gradient(180deg, #F8FAF9 0%, #F5F8F7 100%);
+  --gm-surface-card-solid: #F8FAF9;
+  --gm-surface-chrome: rgba(238, 243, 240, 0.96);
+  --gm-surface-hero: linear-gradient(135deg, #E0ECE6 0%, #EAEFEC 100%);
+  --gm-surface-hero-kpi: #F8FAF9;
+  --gm-surface-muted: #ECF1EE;
+  --gm-surface-hover: #EBF4EF;
+  --gm-surface-input: #F2F6F4;
+  --gm-btn-primary: linear-gradient(135deg, #0B5642 0%, #0F6D54 100%);
+  --gm-btn-primary-hover: linear-gradient(135deg, #0D624C 0%, #128064 100%);
+  --gm-btn-secondary: linear-gradient(180deg, #F6F9F7 0%, #ECF1EE 100%);
+  --gm-border-hairline: #D1DCD6;
+  --gm-border-chrome: #CFDAD4;
+  --gm-border-hero: #C2D3CA;
+  --gm-border-hero-kpi: #D1DCD6;
+  --gm-border-table: #D4DFD9;
+  --gm-border-input: #C4D2CB;
+  --gm-border-btn-primary: #094535;
+  --gm-border-btn-secondary: #C8D6CF;
+  --gm-text-primary: #1A2822;
+  --gm-text-secondary: #4F635B;
+  --gm-text-muted: #5C7269;
+  --gm-text-btn-secondary: #1A2822;
+  --gm-shadow-card: 0 2px 10px -2px rgba(15, 45, 35, 0.06);
+  --gm-accent-mint: #E4EFE9;
 }
 
 html, body {
@@ -389,12 +389,12 @@ button:not(:disabled):active {
 }
 
 /* ========================================================================= */
-/* BOTANICAL PORCELAIN & DEEP FOREST (LIGHT MODE DESIGN SYSTEM)              */
+/* EYE-COMFORT ANTI-GLARE BOTANICAL LIGHT MODE (ODOO ERGONOMICS)             */
 /* ========================================================================= */
 @media screen {
   html:not(.dark),
   html:not(.dark) body {
-    background-color: #F4F8F6;
+    background-color: #E6ECE9;
     background-image: var(--gm-canvas-bg);
     background-attachment: fixed;
     color: var(--gm-text-primary);
@@ -402,7 +402,7 @@ button:not(:disabled):active {
 
   html:not(.dark) .gm-daylight-canvas,
   html:not(.dark) .min-h-screen {
-    background-color: #F4F8F6;
+    background-color: #E6ECE9;
     background-image: var(--gm-canvas-bg);
     color: var(--gm-text-primary);
   }
@@ -442,7 +442,7 @@ button:not(:disabled):active {
   html:not(.dark) [class*="from-emerald-50"][class*="via-white"],
   html:not(.dark) [class*="from-rose-50"][class*="via-white"],
   html:not(.dark) [class*="from-slate-50"][class*="via-white"] {
-    background-color: #E6F4EE !important;
+    background-color: #E0ECE6 !important;
     background-image: var(--gm-surface-hero) !important;
     border-color: var(--gm-border-hero) !important;
     box-shadow: var(--gm-shadow-card);
@@ -484,9 +484,17 @@ button:not(:disabled):active {
     color: var(--gm-text-primary) !important;
   }
 
+  html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):focus,
+  html:not(.dark) select:focus,
+  html:not(.dark) textarea:focus {
+    outline: none;
+    border-color: #0D624C !important;
+    box-shadow: 0 0 0 2px rgba(13, 98, 76, 0.18);
+  }
+
   html:not(.dark) select option {
-    background-color: #FFFFFF;
-    color: #0F241D;
+    background-color: #F8FAF9;
+    color: #1A2822;
   }
 
   html:not(.dark) input::placeholder,
@@ -506,7 +514,7 @@ button:not(:disabled):active {
   }
 
   html:not(.dark) button:is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-slate-50, .bg-slate-100, .bg-gray-50, .bg-gray-100):not([class*="text-rose-"]):not([class*="text-red-"]):not([class*="text-amber-"]):not(.rounded-full) {
-    background-color: #F4F8F6 !important;
+    background-color: #EEF3F0 !important;
     background-image: var(--gm-btn-secondary) !important;
     border-color: var(--gm-border-btn-secondary) !important;
     color: var(--gm-text-btn-secondary) !important;
