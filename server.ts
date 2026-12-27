@@ -281,9 +281,25 @@ import {
   getBpjphExpiryInfo,
 } from './src/utils/indonesianCompliance.ts';
 import {
+  ensureSchemaAndSeed,
+  getDbMode,
+  getPgPool,
+  isDatabaseConfigured,
   lookupSyncIdempotencyLog,
   saveSyncIdempotencyLog,
+  withTransaction,
 } from './src/db/pool.ts';
+import {
+  appendBalancedGeneralLedgerBatchTx,
+  appendStockLedgerRowTx,
+  deductBatchesFefoForUpdate,
+  syncFullErpStateRelational,
+  upsertApprovalQueueItemTx,
+  upsertPosShiftTx,
+  upsertPosTransactionTx,
+  upsertReturnableContainerTx,
+  withErpTransaction,
+} from './src/db/erpRepository.ts';
 import { signAuthToken, verifyAuthToken } from './server/jwtAuth.ts';
 import { createSyncBatchHandler } from './server/syncBatchHandler.ts';
 
@@ -7686,15 +7702,18 @@ function appendAuditTrailLog(params: {
   summary: string;
   timestamp?: string;
 }): AuditTrailLogEntry {
-  const reqHeaders = params.req?.headers;
-  const rawRole = typeof reqHeaders?.['x-operator-role'] === 'string' ? reqHeaders['x-operator-role'].trim() : undefined;
-  const rawBranch = typeof reqHeaders?.['x-operator-branch'] === 'string' ? reqHeaders['x-operator-branch'].trim() : undefined;
-  const rawOpId = typeof reqHeaders?.['x-operator-id'] === 'string' ? reqHeaders['x-operator-id'].trim() : undefined;
-
-  const matchedOp = rawOpId ? AVAILABLE_STAFF_USERS.find((u) => u.userId === rawOpId) : undefined;
-  const resolvedRole = params.actorRole || (rawRole ? normalizeServerRole(rawRole) : normalizeServerRole(currentActiveStaffSession.userRole));
-  const resolvedActor = params.actorName || matchedOp?.userName || currentActiveStaffSession.userName;
-  const resolvedBranch = params.branchScope || (rawBranch && rawBranch !== 'ALL' ? rawBranch : matchedOp?.storeId || currentActiveStaffSession.storeId || 'CONSOLIDATED');
+  const verifiedUser = params.req ? resolveSystemUserForRequest(params.req) : undefined;
+  const resolvedRole =
+    params.actorRole ||
+    (verifiedUser
+      ? divisionRoleToCanonicalRole(verifiedUser.roleCode)
+      : normalizeServerRole(currentActiveStaffSession.userRole));
+  const resolvedActor = params.actorName || verifiedUser?.fullName || currentActiveStaffSession.userName;
+  const resolvedBranch =
+    params.branchScope ||
+    (verifiedUser?.branchId && verifiedUser.branchId !== 'ALL'
+      ? verifiedUser.branchId
+      : currentActiveStaffSession.storeId || 'CONSOLIDATED');
 
   const seq = (auditTrailLogs.length + 1).toString().padStart(4, '0');
   const entry: AuditTrailLogEntry = {
@@ -7734,20 +7753,24 @@ function recordFraudTelemetryEvent(params: {
   supervisorName?: string;
   timestamp?: string;
 }): FraudTelemetryEvent {
-  const reqHeaders = params.req?.headers;
-  const rawRole = typeof reqHeaders?.['x-operator-role'] === 'string' ? reqHeaders['x-operator-role'].trim() : undefined;
-  const rawBranch = typeof reqHeaders?.['x-operator-branch'] === 'string' ? reqHeaders['x-operator-branch'].trim() : undefined;
-  const rawOpId = typeof reqHeaders?.['x-operator-id'] === 'string' ? reqHeaders['x-operator-id'].trim() : undefined;
-
-  const matchedOp = (params.operatorId || rawOpId)
-    ? AVAILABLE_STAFF_USERS.find((u) => u.userId === (params.operatorId || rawOpId))
+  const verifiedUser = params.req ? resolveSystemUserForRequest(params.req) : undefined;
+  const matchedOp = params.operatorId
+    ? AVAILABLE_STAFF_USERS.find((u) => u.userId === params.operatorId)
     : undefined;
-  const resolvedRole = params.operatorRole || (rawRole ? normalizeServerRole(rawRole) : normalizeServerRole(currentActiveStaffSession.userRole));
-  const resolvedOperatorId = params.operatorId || rawOpId || matchedOp?.userId || currentActiveStaffSession.userId;
-  const resolvedOperatorName = params.operatorName || matchedOp?.userName || currentActiveStaffSession.userName;
+  const resolvedRole =
+    params.operatorRole ||
+    (verifiedUser
+      ? divisionRoleToCanonicalRole(verifiedUser.roleCode)
+      : normalizeServerRole(currentActiveStaffSession.userRole));
+  const resolvedOperatorId =
+    params.operatorId || verifiedUser?.id || matchedOp?.userId || currentActiveStaffSession.userId;
+  const resolvedOperatorName =
+    params.operatorName || verifiedUser?.fullName || matchedOp?.userName || currentActiveStaffSession.userName;
   const resolvedStoreId =
     params.storeId ||
-    (rawBranch && rawBranch !== 'ALL' && rawBranch !== 'CONSOLIDATED' ? rawBranch : undefined) ||
+    (verifiedUser?.branchId && verifiedUser.branchId !== 'ALL' && verifiedUser.branchId !== 'CONSOLIDATED'
+      ? verifiedUser.branchId
+      : undefined) ||
     matchedOp?.storeId ||
     'store-jkt-senopati';
 
@@ -9576,8 +9599,199 @@ let snapshotWritePending = false;
 let snapshotWriteInFlight = false;
 let isResettingState = false;
 
+function shouldSkipLocalDiskSnapshot(): boolean {
+  return Boolean(process.env.VERCEL || isDatabaseConfigured());
+}
+
+function buildErpSeedSource() {
+  return {
+    getInitialStatePayload: () => captureServerState({ includeAuthTokens: false }) as Record<string, unknown>,
+    applyHydratedStatePayload: (payload: Record<string, unknown>) => {
+      applyServerState(payload);
+      ensureRegulatoryCoaAccounts();
+      ensureHalalComplianceMetadata();
+      if (!isCleanProductionMode) {
+        ensurePromoGimmickRuleSeeded();
+        ensureConsignmentSeedItems();
+      }
+      syncAllBatchesExpiryStatus(Date.now());
+      syncWarehouseRackOccupancy();
+      backfillProcurementRelationalLinks();
+    },
+    getSeedEntities: () => {
+      const erpCfg = getErpSettings();
+      return {
+        tenant: {
+          id: 'TENANT-GROCEMART-ID',
+          companyName: companiesList[0]?.companyName || 'GroceMart Enterprise ERP',
+          partnerName: companiesList[0]?.partnerName || undefined,
+          defaultLanguage: erpCfg.language || 'id',
+        },
+        branches: storeSchedules.map((s, idx) => ({
+          id: s.storeId,
+          code: deriveDefaultBranchCode(s, idx),
+          name: s.storeName,
+          city: s.city || 'Jakarta',
+          outletType: s.outletType || 'RETAIL_STORE',
+          isActive: s.isActive !== false,
+          isEmergencyClosed: Boolean(s.isEmergencyClosed),
+        })),
+        users: systemUsers.map((u) => ({
+          id: u.id,
+          branchId: u.branchId || 'ALL',
+          username: u.username,
+          email: u.email,
+          fullName: u.fullName,
+          passwordHash: u.password || '',
+          supervisorPinHash: u.supervisorPin || undefined,
+          role: divisionRoleToCanonicalRole(u.roleCode),
+          roleCode: u.roleCode,
+          divisionLabel: u.divisionLabel || u.roleCode,
+          isActive: u.isActive !== false,
+          hideFinancialCost: Boolean(u.hideFinancialCost),
+          modulePermissions: (u.modulePermissions || {}) as unknown as Record<string, unknown>,
+        })),
+        products: PRODUCTS.map((p) => {
+          const matchedBatch = inventoryBatches.find((b) => b.sku === (p.sku || p.id));
+          return {
+            sku: p.sku || p.id,
+            name: p.name || p.sku || p.id,
+            category: p.category || 'produce',
+            unit: p.unit || 'pcs',
+            barcode: undefined,
+            unitCost: Number(matchedBatch?.unitCost ?? Math.round(Number(p.price || 0) * 0.7)),
+            sellingPrice: Number(p.price ?? 0),
+            storageZone: p.storageZone || 'ambient_dry',
+            rotationStrategy: p.removalStrategy || 'FEFO',
+            halalStatus: resolveSkuHalalStatus(p.sku || p.id) || 'HALAL_CERTIFIED',
+            isConsignment: Boolean(matchedBatch?.isConsignment),
+            reorderPoint: 10,
+          };
+        }),
+        racks: warehouseRacks.map((r) => ({
+          id: r.id,
+          branchId: r.storeId,
+          rackBinCode: r.rackBinCode,
+          storageZone: r.storageZone,
+          rackHalalZone: r.rackHalalZone || 'HALAL_DEDICATED',
+          rotationPolicy: r.rotationPolicy || 'STRICT_FEFO',
+          maxCapacity: Number(r.maxCapacity ?? 250),
+          currentOccupancy: Number(r.currentOccupancy ?? 0),
+          notes: r.notes || undefined,
+        })),
+        batches: inventoryBatches.map((b) => ({
+          batchId: b.batchId,
+          branchId: b.storeId,
+          sku: b.sku,
+          productName: b.productName,
+          lotNumber: b.lotNumber,
+          rackBinCode: b.rackBinCode || undefined,
+          storageZone: b.storageZone || 'cold_chilled',
+          rotationStrategy: b.rotationStrategy || 'FEFO',
+          receivedDate: b.receivedDate || new Date().toISOString(),
+          expiryDate: b.expiryDate || new Date(Date.now() + 86400000 * 14).toISOString(),
+          initialQuantity: Number(b.initialQuantity ?? b.currentStock ?? 0),
+          currentStock: Math.max(0, Number(b.currentStock ?? 0)),
+          unitCost: Number(b.unitCost ?? 0),
+          sellingPrice: Number(b.sellingPrice ?? 0),
+          markdownDiscountPercent: Number(b.markdownDiscountPercent ?? 0),
+          markdownRequestStatus: b.markdownRequestStatus || undefined,
+          isConsignment: Boolean(b.isConsignment),
+          status: b.status || 'active',
+        })),
+        systemSettings: {
+          defaultLanguage: erpCfg.language || 'id',
+          coldStorageMode: erpCfg.coldStorageMode || 'manual_log',
+          activeModules: (erpCfg.activeModules || {}) as unknown as Record<string, unknown>,
+          rbacMatrix: Array.isArray(erpCfg.rbacSixRoleMatrix) ? erpCfg.rbacSixRoleMatrix : [],
+          allowWarehouseStockOpname: Boolean(erpCfg.allowWarehouseStockOpname ?? true),
+          coaMapping: (coaMappingConfig || {}) as unknown as Record<string, unknown>,
+          businessRules: (erpCfg.businessRules || {}) as unknown as Record<string, unknown>,
+          weightTolerances: Array.isArray(weightToleranceConfigs) ? weightToleranceConfigs : [],
+          governancePolicy: (trialGovernanceConfig || {}) as unknown as Record<string, unknown>,
+        },
+      };
+    },
+  };
+}
+
+function mapGlEntriesToRepoInputs(entries: GeneralLedgerEntry[], postedBy?: string) {
+  return entries.map((g) => ({
+    id: g.id,
+    voucherNumber: g.referenceId || g.id,
+    branchId: g.storeId || 'store-jkt-senopati',
+    accountCode: g.accountCode,
+    accountName: g.accountName,
+    category: g.category,
+    debitIdr: Number(g.debit || 0),
+    creditIdr: Number(g.credit || 0),
+    referenceType: g.referenceType,
+    referenceId: g.referenceId,
+    description: g.description || null,
+    postedBy: postedBy || null,
+  }));
+}
+
 function flushSnapshotAtomic(force: boolean = false): Promise<void> {
   if (isResettingState && !force) return snapshotWriteQueue;
+  // Cloud SQL mode persists relationally to PostgreSQL; Vercel skips read-only disk writes
+  if (isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+    snapshotWritePending = true;
+    if (snapshotWriteInFlight) return snapshotWriteQueue;
+    snapshotWriteInFlight = true;
+    snapshotWriteQueue = snapshotWriteQueue
+      .catch(() => {})
+      .then(async () => {
+        try {
+          while (snapshotWritePending) {
+            snapshotWritePending = false;
+            if (isResettingState && !force) break;
+            try {
+              await syncFullErpStateRelational(
+                captureServerState({ includeAuthTokens: false }) as Record<string, unknown>,
+                {
+                  tenantId: 'TENANT-GROCEMART-ID',
+                  systemSettings: {
+                    activeModules: getActiveModulesFlags() as unknown as Record<string, unknown>,
+                    coaMapping: coaMappingConfig as unknown as Record<string, unknown>,
+                    businessRules: getBusinessRules() as unknown as Record<string, unknown>,
+                    governancePolicy: trialGovernanceConfig as unknown as Record<string, unknown>,
+                    erpConfig: getErpSettings() as unknown as Record<string, unknown>,
+                  },
+                  users: systemUsers.map((u) => ({
+                    id: u.id,
+                    branchId: u.branchId || 'ALL',
+                    username: u.username,
+                    email: u.email,
+                    fullName: u.fullName,
+                    passwordHash: u.password || '',
+                    supervisorPinHash: u.supervisorPin || undefined,
+                    role: divisionRoleToCanonicalRole(u.roleCode),
+                    roleCode: u.roleCode,
+                    divisionLabel: u.divisionLabel || u.roleCode,
+                    isActive: u.isActive !== false,
+                    hideFinancialCost: Boolean(u.hideFinancialCost),
+                    modulePermissions: u.modulePermissions || {},
+                  })),
+                  consignmentLedger: consignmentLedger as unknown as Array<Record<string, unknown>>,
+                }
+              );
+            } catch (err) {
+              console.warn('[CloudSQL] Relational state sync notice:', err instanceof Error ? err.message : err);
+            }
+          }
+        } finally {
+          snapshotWriteInFlight = false;
+        }
+      });
+    return snapshotWriteQueue;
+  }
+
+  // Strictly skip .grocematrix-state.json disk writes whenever DATABASE_URL is configured OR on Vercel
+  if (shouldSkipLocalDiskSnapshot()) {
+    return Promise.resolve();
+  }
+
   snapshotWritePending = true;
   if (snapshotWriteInFlight) {
     return snapshotWriteQueue;
@@ -9607,6 +9821,7 @@ function flushSnapshotAtomic(force: boolean = false): Promise<void> {
 
 function scheduleStateSave() {
   if (isResettingState) return;
+  if (shouldSkipLocalDiskSnapshot() && getDbMode() !== 'cloud_sql') return;
   if (snapshotSaveTimer) clearTimeout(snapshotSaveTimer);
   snapshotSaveTimer = setTimeout(() => {
     snapshotSaveTimer = null;
@@ -9615,30 +9830,32 @@ function scheduleStateSave() {
 }
 
 function hydrateStateFromSnapshot() {
-  try {
-    if (fs.existsSync(STATE_SNAPSHOT_PATH)) {
-      const raw = fs.readFileSync(STATE_SNAPSHOT_PATH, 'utf-8');
-      if (raw && raw.trim()) {
-        const parsed = JSON.parse(raw);
-        applyServerState(parsed);
-        ensureRegulatoryCoaAccounts();
-        ensureHalalComplianceMetadata();
-        if (!isCleanProductionMode) {
-          ensurePromoGimmickRuleSeeded();
-          ensureConsignmentSeedItems();
+  if (!shouldSkipLocalDiskSnapshot()) {
+    try {
+      if (fs.existsSync(STATE_SNAPSHOT_PATH)) {
+        const raw = fs.readFileSync(STATE_SNAPSHOT_PATH, 'utf-8');
+        if (raw && raw.trim()) {
+          const parsed = JSON.parse(raw);
+          applyServerState(parsed);
+          ensureRegulatoryCoaAccounts();
+          ensureHalalComplianceMetadata();
+          if (!isCleanProductionMode) {
+            ensurePromoGimmickRuleSeeded();
+            ensureConsignmentSeedItems();
+          }
+          syncAllBatchesExpiryStatus(Date.now());
+          syncWarehouseRackOccupancy();
+          backfillProcurementRelationalLinks();
+          if (!isCleanProductionMode && stockLedger.length === 0) {
+            seedStockLedgerFromBatches();
+          }
+          console.log(`[GroceMart Snapshot] Hydrated persistent state from ${STATE_SNAPSHOT_PATH}`);
+          return;
         }
-        syncAllBatchesExpiryStatus(Date.now());
-        syncWarehouseRackOccupancy();
-        backfillProcurementRelationalLinks();
-        if (!isCleanProductionMode && stockLedger.length === 0) {
-          seedStockLedgerFromBatches();
-        }
-        console.log(`[GroceMart Snapshot] Hydrated persistent state from ${STATE_SNAPSHOT_PATH}`);
-        return;
       }
+    } catch (err) {
+      console.warn('[GroceMart Snapshot] Failed to load snapshot, falling back to baseline seed:', err);
     }
-  } catch (err) {
-    console.warn('[GroceMart Snapshot] Failed to load snapshot, falling back to baseline seed:', err);
   }
   inventoryBatches = createInitialBatches();
   ensureRegulatoryCoaAccounts();
@@ -9705,11 +9922,13 @@ async function resetDemoStateToBaseline() {
     currentActiveStaffSession = AVAILABLE_STAFF_USERS[6];
     enterpriseNotificationsList = [];
     seedBaselineEnterpriseNotifications();
-    if (fs.existsSync(STATE_SNAPSHOT_TMP_PATH)) {
-      await fsPromises.unlink(STATE_SNAPSHOT_TMP_PATH).catch(() => {});
-    }
-    if (fs.existsSync(STATE_SNAPSHOT_PATH)) {
-      await fsPromises.unlink(STATE_SNAPSHOT_PATH).catch(() => {});
+    if (!shouldSkipLocalDiskSnapshot()) {
+      if (fs.existsSync(STATE_SNAPSHOT_TMP_PATH)) {
+        await fsPromises.unlink(STATE_SNAPSHOT_TMP_PATH).catch(() => {});
+      }
+      if (fs.existsSync(STATE_SNAPSHOT_PATH)) {
+        await fsPromises.unlink(STATE_SNAPSHOT_PATH).catch(() => {});
+      }
     }
   } finally {
     isResettingState = false;
@@ -9971,6 +10190,10 @@ let initServerPromise: Promise<express.Express> | null = null;
 async function initializeServerRoutes(): Promise<express.Express> {
   app.set('trust proxy', 1);
 
+  if (isDatabaseConfigured()) {
+    await ensureSchemaAndSeed(buildErpSeedSource());
+  }
+
   // Express 4 async route safety wrapper: forwards any unhandled Promise rejection to error middleware
   (['get', 'post', 'put', 'patch', 'delete'] as const).forEach((httpMethod) => {
     const orig = (app as any)[httpMethod].bind(app);
@@ -10024,46 +10247,25 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const urlPath = req.path || req.originalUrl.split('?')[0];
     const method = req.method.toUpperCase();
 
-    // Determine effective operator role & branch (strict validation — unknown roles never default to super_admin)
-    const rawHeaderRole =
-      (typeof req.headers['x-operator-role'] === 'string' ? req.headers['x-operator-role'].trim() : undefined) ||
-      (typeof req.headers['x-role-code'] === 'string' ? req.headers['x-role-code'].trim() : undefined);
-    const rawHeaderBranch =
-      (typeof req.headers['x-operator-branch'] === 'string' ? req.headers['x-operator-branch'].trim() : undefined) ||
-      (typeof req.headers['x-branch-id'] === 'string' ? req.headers['x-branch-id'].trim() : undefined);
-    const rawHeaderOpId =
-      (typeof req.headers['x-operator-id'] === 'string' ? req.headers['x-operator-id'].trim() : undefined) ||
-      (typeof req.headers['x-user-id'] === 'string' ? req.headers['x-user-id'].trim() : undefined);
-
-    const assignedProfile = rawHeaderOpId ? AVAILABLE_STAFF_USERS.find((u) => u.userId === rawHeaderOpId) : undefined;
-    const assignedAssignment = rawHeaderOpId ? operatorBranchAssignments[rawHeaderOpId] : undefined;
-    const strictHeaderRole = rawHeaderRole ? normalizeServerRoleStrict(rawHeaderRole) : undefined;
-    const resolvedSessionRole = normalizeServerRoleStrict(currentActiveStaffSession.userRole) || 'cashier';
-
-    const effectiveRole: CanonicalServerRole = rawHeaderRole
-      ? strictHeaderRole || 'cashier'
-      : assignedProfile
-      ? normalizeServerRole(assignedProfile.userRole)
-      : resolvedSessionRole;
-
-    const effectiveBranch =
-      assignedAssignment?.storeId ||
-      rawHeaderBranch ||
-      currentActiveStaffSession.assignedBranchId ||
-      currentActiveStaffSession.storeId ||
-      'ALL';
+    // Derive operator identity, role, and branch EXCLUSIVELY from cryptographically verified JWT session
+    const preAuthCheck = validateSessionTokenAndHeaders(req);
+    const verifiedSysUser = preAuthCheck.ok ? preAuthCheck.user : undefined;
+    const effectiveRole: CanonicalServerRole = verifiedSysUser
+      ? (divisionRoleToCanonicalRole(verifiedSysUser.roleCode) as CanonicalServerRole)
+      : 'cashier';
+    const effectiveBranch = verifiedSysUser?.branchId || 'NONE';
 
     const denyAccess = (requiredRoles: CanonicalServerRole[], customReason?: string) => {
       const reason =
         customReason ||
-        `RBAC Access Denied (403): Role '${rawHeaderRole && !strictHeaderRole ? rawHeaderRole : effectiveRole}' is not authorized for ${method} ${urlPath}. Required role(s): [${requiredRoles.join(', ')}].`;
+        `RBAC Access Denied (403): Role '${effectiveRole}' is not authorized for ${method} ${urlPath}. Required role(s): [${requiredRoles.join(', ')}].`;
       securityAuditTrail.unshift({
         id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
         timestamp: new Date().toISOString(),
         actionType: 'ZONE_CONFIG_UPDATE',
         resourceId: `${method} ${urlPath}`,
-        userId: rawHeaderOpId || currentActiveStaffSession.userId,
-        userName: assignedProfile?.userName || currentActiveStaffSession.userName,
+        userId: verifiedSysUser?.id || 'UNAUTHENTICATED',
+        userName: verifiedSysUser?.fullName || 'Unauthenticated Caller',
         userRole: effectiveRole,
         storeId: effectiveBranch,
         shiftId: currentActiveStaffSession.activeShiftId,
@@ -10159,8 +10361,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           timestamp: new Date().toISOString(),
           actionType: 'ZONE_CONFIG_UPDATE',
           resourceId: `${method} ${urlPath}`,
-          userId: rawHeaderOpId || 'ANONYMOUS',
-          userName: rawHeaderOpId || 'Unauthenticated Caller',
+          userId: 'ANONYMOUS',
+          userName: 'Unauthenticated Caller',
           userRole: effectiveRole,
           storeId: effectiveBranch,
           shiftId: 'NONE',
@@ -10236,7 +10438,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           });
           return res.status(403).json({
             success: false,
-            code: 'MODULE_PERMISSION_FORBIDDEN',
+            code: urlPath === '/pos/checkout' ? 'POS_ACCESS_FORBIDDEN' : 'MODULE_PERMISSION_FORBIDDEN',
             roleCode: resolvedSystemUser.roleCode,
             divisionLabel: resolvedSystemUser.divisionLabel,
             module: permResult.moduleKey,
@@ -10294,21 +10496,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
           });
         }
       }
-      // Reject deactivated operator or unknown role header spoofing
-      if (rawHeaderRole && !strictHeaderRole) {
-        return denyAccess(['super_admin'], `RBAC Access Denied (403): Unrecognized operator role '${rawHeaderRole}'.`);
-      }
-      if (assignedAssignment?.isActive === false || assignedProfile?.isActive === false) {
-        return denyAccess(['super_admin'], `Access Denied (403): Operator account '${rawHeaderOpId}' is currently suspended by Super Admin.`);
-      }
-      if (assignedProfile && rawHeaderRole) {
-        const assignedCanon = normalizeServerRole(assignedAssignment?.userRole || assignedProfile.userRole);
-        if (strictHeaderRole && strictHeaderRole !== assignedCanon) {
-          return denyAccess(
-            [assignedCanon],
-            `Privilege Escalation Blocked (403): Operator '${rawHeaderOpId}' is locked to role '${assignedCanon}' and cannot impersonate '${strictHeaderRole}'.`
-          );
-        }
+      // Legacy header-role escalation removed: verified JWT session is the sole authority.
+      if (!verifiedSysUser) {
+        return denyAccess(['super_admin'], 'Authentication required: Valid signed session token missing.');
       }
 
       // 1. Super Admin Only Endpoints
@@ -10685,11 +10875,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.get('/api/health', (_req: Request, res: Response) => {
     const nowMs = Date.now();
+    const dbMode = getDbMode();
     res.json({
       ok: true,
       status: 'ok',
-      dbMode: process.env.DATABASE_URL ? 'cloud_sql' : 'fallback_memory',
-      cloudSqlConfigured: Boolean(process.env.DATABASE_URL),
+      dbMode,
+      cloudSqlConfigured: isDatabaseConfigured(),
       serverTimeUtc: new Date(nowMs).toISOString(),
       timestamp: nowMs,
     });
@@ -13484,7 +13675,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  app.post('/api/admin/waste/:id/approve', (req: Request, res: Response) => {
+  app.post('/api/admin/waste/:id/approve', async (req: Request, res: Response) => {
     const { id } = req.params;
     const { action = 'APPROVED', comments } = (req.body || {}) as {
       action?: 'APPROVED' | 'REJECTED';
@@ -13710,6 +13901,52 @@ async function initializeServerRoutes(): Promise<express.Express> {
       action: 'WASTE_WRITE_OFF_APPROVED',
       referenceId: wasteRec.id,
       summary: `Waste ${wasteRec.id} (${wasteRec.productName}, Rp ${shrinkageIDR.toLocaleString('id-ID')}) disetujui oleh ${actorName} (${actorRole}), Kartu Stok & GL disinkronkan.`,
+    });
+    const wasteGlBatch = wasteRec.glEntryId
+      ? generalLedger.filter((g) => g.referenceId === wasteRec.id && g.referenceType === 'WASTE_SHRINKAGE')
+      : [];
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      await appendStockLedgerRowTx(client, {
+        entryId: ledgerEntry.id,
+        branchId: targetStore,
+        sku: wasteRec.sku,
+        batchId: wasteRec.batchId || null,
+        lotNumber: wasteRec.lotNumber || null,
+        movementType: 'WASTE_WRITE_OFF',
+        deltaBaseQty: -Math.abs(qty),
+        balanceAfterQty: Number(ledgerEntry.balanceAfterBase ?? 0),
+        unitCostIdr: Number(wasteRec.unitCost || 0),
+        referenceDoc: wasteRec.id,
+        operatorName: actorName,
+        notes: wasteRec.reason || 'Approved waste write-off',
+      });
+      if (wasteGlBatch.length > 0) {
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          wasteRec.id,
+          mapGlEntriesToRepoInputs(wasteGlBatch, actorName)
+        );
+      }
+      for (const aId of syncedIds) {
+        const apr = approvalQueueList.find((a) => a.id === aId);
+        if (apr) {
+          await upsertApprovalQueueItemTx(client, {
+            id: apr.id,
+            module: apr.module,
+            documentId: apr.documentId,
+            documentTitle: apr.documentTitle,
+            branchId: apr.storeId,
+            requestedBy: apr.requestedBy,
+            amountIdr: Number(apr.amountIDR || 0),
+            currentTierLevel: apr.currentTierLevel,
+            requiredTierLevel: apr.requiredTierLevel,
+            status: apr.status,
+            payloadSummary: (apr.payloadSummary || {}) as Record<string, unknown>,
+            history: apr.history || [],
+          });
+        }
+      }
     });
     scheduleStateSave();
     res.json({
@@ -16877,6 +17114,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
         : undefined,
       unloadingLaborSummary,
     };
+    const grGlEntries =
+      createdJournalIds.length > 0
+        ? generalLedger.filter((g) => createdJournalIds.includes(g.id))
+        : [];
+    if (grGlEntries.length > 0) {
+      await withErpTransaction(async (client) => {
+        if (!client) return;
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          grId,
+          mapGlEntriesToRepoInputs(grGlEntries, getEffectiveOperatorName(req))
+        );
+      });
+    }
     await saveIdempotencyHybrid('gr', grIdempotencyKey, grResponsePayload, {
       entityType: 'GOODS_RECEIPT',
       branchId: po?.storeId || null,
@@ -19324,6 +19575,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/pos/checkout', async (req: Request, res: Response) => {
+    const verifiedPosUser = resolveSystemUserForRequest(req);
+    const ALLOWED_POS_CHECKOUT_ROLES = new Set<string>([
+      'POS_CASHIER',
+      'STORE_MANAGER',
+      'CLIENT_OWNER',
+      'PLATFORM_OWNER',
+    ]);
+    if (!verifiedPosUser || !ALLOWED_POS_CHECKOUT_ROLES.has(verifiedPosUser.roleCode)) {
+      return res.status(403).json({
+        success: false,
+        code: 'POS_ACCESS_FORBIDDEN',
+        roleCode: verifiedPosUser?.roleCode || 'UNAUTHENTICATED',
+        error: `Akses Ditolak: Peran '${verifiedPosUser?.roleCode || 'UNAUTHENTICATED'}' tidak diizinkan melakukan checkout POS. Hanya Kasir POS, Kepala Cabang, atau Owner yang memiliki akses.`,
+      });
+    }
     const effectiveRole = getEffectiveRequestRole(req);
     const effectiveOperatorId = getEffectiveOperatorId(req);
     const effectiveOperatorName = getEffectiveOperatorName(req);
@@ -20586,6 +20852,53 @@ async function initializeServerRoutes(): Promise<express.Express> {
       },
       message: `POS checkout completed! Receipt #${receiptNumber}. Stock deducted across ${items.length} items & GL ledger posted.`,
     };
+    const posGlEntries =
+      journalEntryIds.length > 0
+        ? generalLedger.filter((g) => journalEntryIds.includes(g.id))
+        : [];
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      await upsertPosTransactionTx(client, {
+        id: transactionId,
+        receiptNumber,
+        branchId: storeId,
+        shiftId: receipt.shiftId || null,
+        cashierId,
+        cashierName,
+        crmAccountId: receipt.crmAccountId || null,
+        paymentMethod: effectivePaymentMethod,
+        splitPayments: receipt.splitPayments || [],
+        items: normalizedItems,
+        subtotalIdr: resolvedSubtotal,
+        discountIdr: discountAmount,
+        taxIdr: resolvedTax,
+        totalIdr: resolvedTotal,
+        totalCogsIdr: totalCogsCost,
+        promoCode: receipt.promoCode || null,
+        idempotencyKey: cleanIdempotencyKey || null,
+        glVoucherRef: receiptNumber,
+      });
+      if (posGlEntries.length > 0) {
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          receiptNumber,
+          mapGlEntriesToRepoInputs(posGlEntries, cashierName)
+        );
+      }
+      if (activeShift) {
+        await upsertPosShiftTx(client, {
+          shiftId: activeShift.id,
+          branchId: activeShift.storeId,
+          registerId: activeShift.registerId || 'REG-01',
+          cashierId: activeShift.cashierId,
+          cashierName: activeShift.cashierName,
+          status: activeShift.status === 'CLOSED' ? 'CLOSED' : 'OPEN',
+          openingFloatIdr: activeShift.openingFloatIDR,
+          expectedCashIdr: activeShift.expectedTotalCashInDrawerIDR,
+          openedAt: activeShift.openedAt,
+        });
+      }
+    });
     await saveIdempotencyHybrid('pos', cleanIdempotencyKey, posResponsePayload, {
       entityType: 'POS_CHECKOUT',
       branchId: storeId,
@@ -21905,9 +22218,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.get('/api/admin/settings/operator-assignments', (req: Request, res: Response) => {
     syncAssignmentsOntoProfiles();
-    const rawHeaderRole = typeof req.headers['x-operator-role'] === 'string' ? req.headers['x-operator-role'].trim() : undefined;
-    const callerRole = rawHeaderRole ? normalizeServerRoleStrict(rawHeaderRole) : normalizeServerRole(currentActiveStaffSession.userRole);
-    const includePin = callerRole === 'super_admin';
+    const resolvedSys = resolveSystemUserForRequest(req);
+    const includePin = Boolean(resolvedSys && isOwnerRoleCode(resolvedSys.roleCode) && resolvedSys.isActive);
 
     const assignments: OperatorBranchAssignment[] = AVAILABLE_STAFF_USERS.map((u) => {
       const assigned = operatorBranchAssignments[u.userId];
@@ -21933,10 +22245,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/settings/operator-assignments', (req: Request, res: Response) => {
-    const rawHeaderRole = typeof req.headers['x-operator-role'] === 'string' ? req.headers['x-operator-role'].trim() : undefined;
-    const rawHeaderOpId = typeof req.headers['x-operator-id'] === 'string' ? req.headers['x-operator-id'].trim() : undefined;
-    const callerRole = rawHeaderRole ? normalizeServerRoleStrict(rawHeaderRole) : normalizeServerRole(currentActiveStaffSession.userRole);
-    if (callerRole !== 'super_admin') {
+    const resolvedSys = resolveSystemUserForRequest(req);
+    const callerIsOwner = Boolean(resolvedSys && isOwnerRoleCode(resolvedSys.roleCode) && resolvedSys.isActive);
+    const rawHeaderOpId = resolvedSys?.id;
+    if (!callerIsOwner) {
       return res.status(403).json({
         success: false,
         code: 'RBAC_FORBIDDEN',
@@ -22103,12 +22415,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // =============================================================
   const isCallerSuperAdminForUserMgmt = (req: Request): boolean => {
     const resolvedSys = resolveSystemUserForRequest(req);
-    if (resolvedSys) return isOwnerRoleCode(resolvedSys.roleCode) && resolvedSys.isActive;
-    const rawHeaderRole = typeof req.headers['x-operator-role'] === 'string' ? req.headers['x-operator-role'].trim() : undefined;
-    const callerRole = rawHeaderRole
-      ? normalizeServerRoleStrict(rawHeaderRole)
-      : normalizeServerRole(currentActiveStaffSession.userRole);
-    return callerRole === 'super_admin';
+    return Boolean(resolvedSys && isOwnerRoleCode(resolvedSys.roleCode) && resolvedSys.isActive);
   };
 
   const getUserQuotaSnapshot = () => {
@@ -26851,6 +27158,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
     markEnterpriseNotificationReadByDedupeKey(`TRANSFER_IN_TRANSIT:${id}`);
     scheduleStateSave();
     const trfRecvPayload = { success: true, record, message: `Transfer #${id} received at ${record.destinationStoreName}.` };
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      await appendStockLedgerRowTx(client, {
+        entryId: `SL-TRF-RCV-${id}-${Date.now().toString().slice(-5)}`,
+        branchId: record.destinationStoreId,
+        sku: record.sku,
+        movementType: 'TRANSFER_IN',
+        deltaBaseQty: Number(record.quantity || 0),
+        balanceAfterQty: Number(destTier?.availableStock ?? destTier?.physicalStock ?? record.quantity ?? 0),
+        unitCostIdr: Number(record.unitCost || 0),
+        referenceDoc: record.id,
+        operatorName: getEffectiveOperatorName(req),
+        notes: `Received from ${record.sourceStoreName}`,
+      });
+    });
     await saveIdempotencyHybrid('transfer_receive', trfRecvIdempKey, trfRecvPayload, {
       entityType: 'STOCK_TRANSFER_RECEIVE',
       branchId: record.destinationStoreId,
@@ -26967,7 +27289,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json(result);
   });
 
-  const handleApprovalDecision = (req: Request, res: Response) => {
+  const handleApprovalDecision = async (req: Request, res: Response) => {
     const resolvedSys = resolveSystemUserForRequest(req);
     const effectiveRole = getEffectiveRequestRole(req);
     const mp = resolvedSys
@@ -27607,6 +27929,23 @@ async function initializeServerRoutes(): Promise<express.Express> {
       summary: `Approval Matrix ${rawDecision} on ${reqItem.documentTitle} (#${reqItem.documentId}, Rp ${(reqItem.amountIDR || 0).toLocaleString('id-ID')}) — Status: ${reqItem.status}.`,
     });
 
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      await upsertApprovalQueueItemTx(client, {
+        id: reqItem.id,
+        module: reqItem.module,
+        documentId: reqItem.documentId,
+        documentTitle: reqItem.documentTitle,
+        branchId: reqItem.storeId,
+        requestedBy: reqItem.requestedBy,
+        amountIdr: Number(reqItem.amountIDR || 0),
+        currentTierLevel: reqItem.currentTierLevel,
+        requiredTierLevel: reqItem.requiredTierLevel,
+        status: reqItem.status,
+        payloadSummary: (reqItem.payloadSummary || {}) as Record<string, unknown>,
+        history: reqItem.history || [],
+      });
+    });
     scheduleStateSave();
 
     res.json({
@@ -32468,7 +32807,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json(list);
   });
 
-  app.post('/api/pos/shifts/open', (req: Request, res: Response) => {
+  app.post('/api/pos/shifts/open', async (req: Request, res: Response) => {
     const scope = resolveRequestBranchScope(req);
     const actorRole = getEffectiveRequestRole(req);
     const {
@@ -32554,6 +32893,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
     };
 
     posShiftsList.unshift(newShift);
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      await upsertPosShiftTx(client, {
+        shiftId: newShift.id,
+        branchId: newShift.storeId,
+        registerId: newShift.registerId || 'REG-01',
+        cashierId: newShift.cashierId,
+        cashierName: newShift.cashierName,
+        status: 'OPEN',
+        openingFloatIdr: newShift.openingFloatIDR,
+        expectedCashIdr: newShift.expectedTotalCashInDrawerIDR,
+        openedAt: newShift.openedAt,
+      });
+    });
     scheduleStateSave();
     res.json({
       success: true,
@@ -32562,7 +32915,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  app.post('/api/pos/shifts/close', (req: Request, res: Response) => {
+  app.post('/api/pos/shifts/close', async (req: Request, res: Response) => {
     ensureRegulatoryCoaAccounts();
     const actorRole = getEffectiveRequestRole(req);
     const {
@@ -32746,6 +33099,33 @@ async function initializeServerRoutes(): Promise<express.Express> {
       action: 'POS_SHIFT_Z_REPORT_CLOSED',
       referenceId: zReportNumber,
       summary: `Closed POS shift ${shift.id} (${zReportNumber}): Expected Rp ${expectedCashIDR.toLocaleString('id-ID')}, Counted Rp ${countedCashIDR.toLocaleString('id-ID')}, Variance Rp ${cashVarianceIDR.toLocaleString('id-ID')}.`,
+    });
+    const shiftVarGl =
+      glIds.length > 0 ? generalLedger.filter((g) => glIds.includes(g.id)) : [];
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      await upsertPosShiftTx(client, {
+        shiftId: shift.id,
+        branchId: shift.storeId,
+        registerId: shift.registerId || 'REG-01',
+        cashierId: shift.cashierId,
+        cashierName: shift.cashierName,
+        status: 'CLOSED',
+        openingFloatIdr: shift.openingFloatIDR,
+        expectedCashIdr: expectedCashIDR,
+        blindCountedCashIdr: countedCashIDR,
+        varianceIdr: cashVarianceIDR,
+        denominations: denominations || [],
+        openedAt: shift.openedAt,
+        closedAt: timestamp,
+      });
+      if (shiftVarGl.length > 0) {
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          zReportNumber,
+          mapGlEntriesToRepoInputs(shiftVarGl, getEffectiveOperatorName(req))
+        );
+      }
     });
     scheduleStateSave();
 
@@ -33073,72 +33453,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (resolvedSys) {
       return divisionRoleToCanonicalRole(resolvedSys.roleCode) as CanonicalServerRole;
     }
-    const rawHeaderRole =
-      (typeof req.headers['x-operator-role'] === 'string' && req.headers['x-operator-role'].trim()) ||
-      (typeof req.headers['x-role-code'] === 'string' && req.headers['x-role-code'].trim()) ||
-      undefined;
-    const rawHeaderOpId =
-      (typeof req.headers['x-operator-id'] === 'string' && req.headers['x-operator-id'].trim()) ||
-      (typeof req.headers['x-user-id'] === 'string' && req.headers['x-user-id'].trim()) ||
-      undefined;
-    const assignedProfile = rawHeaderOpId
-      ? AVAILABLE_STAFF_USERS.find((u) => u.userId === rawHeaderOpId)
-      : undefined;
-    const strictHeaderRole = rawHeaderRole ? normalizeServerRoleStrict(rawHeaderRole) : undefined;
-    const resolvedSessionRole =
-      normalizeServerRoleStrict(currentActiveStaffSession.userRole) || 'cashier';
-    return rawHeaderRole
-      ? strictHeaderRole || 'cashier'
-      : assignedProfile
-      ? normalizeServerRole(assignedProfile.userRole)
-      : resolvedSessionRole;
+    return 'cashier';
   }
 
   function getEffectiveOperatorName(req: Request): string {
     const resolvedSys = resolveSystemUserForRequest(req);
-    if (resolvedSys) return resolvedSys.fullName;
-    const rawHeaderOpId =
-      (typeof req.headers['x-operator-id'] === 'string' && req.headers['x-operator-id'].trim()) ||
-      (typeof req.headers['x-user-id'] === 'string' && req.headers['x-user-id'].trim()) ||
-      undefined;
-    const assignedProfile = rawHeaderOpId
-      ? AVAILABLE_STAFF_USERS.find((u) => u.userId === rawHeaderOpId)
-      : undefined;
-    return assignedProfile?.userName || currentActiveStaffSession.userName || 'System Operator';
+    return resolvedSys?.fullName || 'Unauthenticated Operator';
   }
 
   function getEffectiveOperatorId(req: Request): string {
     const resolvedSys = resolveSystemUserForRequest(req);
-    if (resolvedSys) return resolvedSys.id;
-    const rawHeaderOpId =
-      (typeof req.headers['x-operator-id'] === 'string' && req.headers['x-operator-id'].trim()) ||
-      (typeof req.headers['x-user-id'] === 'string' && req.headers['x-user-id'].trim()) ||
-      undefined;
-    const assignedProfile = rawHeaderOpId
-      ? AVAILABLE_STAFF_USERS.find((u) => u.userId === rawHeaderOpId)
-      : undefined;
-    return assignedProfile?.userId || rawHeaderOpId || currentActiveStaffSession.userId || 'USR-SYS';
+    return resolvedSys?.id || 'UNAUTHENTICATED';
   }
 
   function getEffectiveOperatorBranch(req: Request): string {
     const resolvedSys = resolveSystemUserForRequest(req);
-    if (resolvedSys) return resolvedSys.branchId || 'ALL';
-    const rawHeaderBranch =
-      (typeof req.headers['x-operator-branch'] === 'string' && req.headers['x-operator-branch'].trim()) ||
-      (typeof req.headers['x-branch-id'] === 'string' && req.headers['x-branch-id'].trim()) ||
-      undefined;
-    const rawHeaderOpId =
-      (typeof req.headers['x-operator-id'] === 'string' && req.headers['x-operator-id'].trim()) ||
-      (typeof req.headers['x-user-id'] === 'string' && req.headers['x-user-id'].trim()) ||
-      undefined;
-    const assignedAssignment = rawHeaderOpId ? operatorBranchAssignments[rawHeaderOpId] : undefined;
-    return (
-      assignedAssignment?.storeId ||
-      rawHeaderBranch ||
-      currentActiveStaffSession.assignedBranchId ||
-      currentActiveStaffSession.storeId ||
-      'ALL'
-    );
+    return resolvedSys?.branchId || 'NONE';
   }
 
   function checkBranchIsolationViolation(req: Request, targetStoreId?: string): string | null {
@@ -34108,19 +34438,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return { isBranchScoped: false, storeId: sysBranch };
     }
 
+    // Strictly ignore unverified x-operator-branch / x-operator-id headers
     const role = getEffectiveRequestRole(req);
-    const rawHeaderBranch =
-      typeof req.headers['x-operator-branch'] === 'string'
-        ? req.headers['x-operator-branch'].trim()
-        : undefined;
-    const rawHeaderOpId =
-      typeof req.headers['x-operator-id'] === 'string'
-        ? req.headers['x-operator-id'].trim()
-        : undefined;
-    const assigned = rawHeaderOpId ? operatorBranchAssignments[rawHeaderOpId] : undefined;
     const effectiveBranch =
-      assigned?.storeId ||
-      rawHeaderBranch ||
       currentActiveStaffSession.assignedBranchId ||
       currentActiveStaffSession.storeId ||
       'ALL';
@@ -40709,7 +41029,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  app.post('/api/admin/inventory/returnable-containers', (req: Request, res: Response) => {
+  app.post('/api/admin/inventory/returnable-containers', async (req: Request, res: Response) => {
     const {
       action = 'ISSUE',
       id,
@@ -41026,6 +41346,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
       action: 'RETURNABLE_CONTAINER_ISSUED',
       referenceId: recId,
       summary: `Issued ${issued}x ${resolvedLabel} (${direction}) with ${cleanCounterparty}; deposit Rp ${totalDepositIDR.toLocaleString('id-ID')}.`,
+    });
+    const retGl = glIds.length > 0 ? generalLedger.filter((g) => glIds.includes(g.id)) : [];
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      await upsertReturnableContainerTx(client, {
+        id: newRec.id,
+        branchId: newRec.storeId,
+        containerCode: newRec.containerType,
+        containerType: newRec.containerType,
+        counterpartyName: newRec.counterpartyName,
+        qtyIssued: newRec.qtyIssued,
+        qtyReturned: newRec.qtyReturned,
+        depositValueIdr: newRec.depositHeldIDR,
+        status: newRec.status,
+      });
+      if (retGl.length > 0) {
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          newRec.id,
+          mapGlEntriesToRepoInputs(retGl, actorName)
+        );
+      }
     });
     scheduleStateSave();
 

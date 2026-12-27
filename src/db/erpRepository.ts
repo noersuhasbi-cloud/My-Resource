@@ -1,0 +1,696 @@
+/**
+ * GroceMart ERP — Canonical Relational PostgreSQL Repository (ACID)
+ *
+ * Uses parameterized SQL queries strictly through getPgPool() / withTransaction().
+ * Zero truncation (no .slice(0, 25)). All multi-step stock and journal mutations
+ * enforce SELECT ... FOR UPDATE row locking and balanced double-entry checks.
+ */
+
+import type { PoolClient } from 'pg';
+import { getDbMode, getPgPool, withTransaction } from './pool.ts';
+
+export interface StockLedgerInsertInput {
+  entryId: string;
+  branchId: string;
+  sku: string;
+  batchId?: string | null;
+  lotNumber?: string | null;
+  movementType: string;
+  deltaBaseQty: number;
+  balanceAfterQty: number;
+  unitCostIdr: number;
+  referenceDoc: string;
+  operatorName: string;
+  notes?: string | null;
+}
+
+export interface GeneralLedgerInsertInput {
+  id: string;
+  voucherNumber: string;
+  branchId: string;
+  accountCode: string;
+  accountName: string;
+  category?: string;
+  debitIdr: number;
+  creditIdr: number;
+  referenceType: string;
+  referenceId: string;
+  description?: string | null;
+  postedBy?: string | null;
+}
+
+export interface BatchLockDeductionResult {
+  allocations: Array<{
+    batchId: string;
+    lotNumber: string;
+    deductedQty: number;
+    remainingQty: number;
+    unitCost: number;
+  }>;
+  totalDeducted: number;
+}
+
+/**
+ * Execute work inside an ACID PostgreSQL transaction when Cloud SQL is active;
+ * gracefully runs the same callback with null client in fallback_memory dev mode.
+ */
+export async function withErpTransaction<T>(
+  work: (client: PoolClient | null) => Promise<T>
+): Promise<T> {
+  if (getDbMode() !== 'cloud_sql' || !getPgPool()) {
+    return work(null);
+  }
+  const result = await withTransaction(async (client) => work(client));
+  return result as T;
+}
+
+/**
+ * Lock FEFO batches with SELECT ... FOR UPDATE and deduct atomically.
+ * Throws INSUFFICIENT_STOCK inside the transaction so PostgreSQL rolls back cleanly.
+ */
+export async function deductBatchesFefoForUpdate(
+  client: PoolClient,
+  params: {
+    branchId: string;
+    sku: string;
+    quantity: number;
+    allowNegativeStock?: boolean;
+  }
+): Promise<BatchLockDeductionResult> {
+  const { branchId, sku, quantity, allowNegativeStock = false } = params;
+  const reqQty = Math.max(0, Number(quantity) || 0);
+  if (reqQty <= 0) return { allocations: [], totalDeducted: 0 };
+
+  const lockedBatches = await client.query<{
+    batch_id: string;
+    lot_number: string;
+    current_stock: string;
+    unit_cost: string;
+  }>(
+    `SELECT batch_id, lot_number, current_stock, unit_cost
+     FROM batches
+     WHERE branch_id = $1
+       AND sku = $2
+       AND current_stock > 0
+       AND status NOT IN ('expired', 'quarantined', 'recalled', 'depleted')
+     ORDER BY expiry_date ASC, batch_id ASC
+     FOR UPDATE`,
+    [branchId, sku]
+  );
+
+  let remaining = reqQty;
+  const allocations: BatchLockDeductionResult['allocations'] = [];
+
+  for (const row of lockedBatches.rows) {
+    if (remaining <= 0) break;
+    const available = Number(row.current_stock) || 0;
+    const take = Math.min(available, remaining);
+    const nextStock = Number((available - take).toFixed(3));
+    const nextStatus = nextStock <= 0 ? 'depleted' : undefined;
+
+    await client.query(
+      `UPDATE batches
+       SET current_stock = $1,
+           status = COALESCE($2, status),
+           version = version + 1,
+           updated_at = NOW()
+       WHERE batch_id = $3`,
+      [nextStock, nextStatus || null, row.batch_id]
+    );
+
+    allocations.push({
+      batchId: row.batch_id,
+      lotNumber: row.lot_number,
+      deductedQty: take,
+      remainingQty: nextStock,
+      unitCost: Number(row.unit_cost) || 0,
+    });
+    remaining = Number((remaining - take).toFixed(3));
+  }
+
+  if (remaining > 0.0001 && !allowNegativeStock) {
+    const err = new Error(
+      `INSUFFICIENT_STOCK: SKU ${sku} at branch ${branchId} short by ${remaining} unit(s).`
+    ) as Error & { code?: string; status?: number };
+    err.code = 'INSUFFICIENT_STOCK';
+    err.status = 422;
+    throw err;
+  }
+
+  // Lock & synchronize branch stock_quants row atomically
+  const lockedQuant = await client.query<{
+    id: string;
+    physical_stock: string;
+    reserved_stock: string;
+  }>(
+    `SELECT id, physical_stock, reserved_stock
+     FROM stock_quants
+     WHERE branch_id = $1 AND sku = $2
+     FOR UPDATE`,
+    [branchId, sku]
+  );
+
+  if (lockedQuant.rows.length > 0) {
+    const q = lockedQuant.rows[0];
+    const currentPhys = Number(q.physical_stock) || 0;
+    const reserved = Number(q.reserved_stock) || 0;
+    const nextPhys = Math.max(0, Number((currentPhys - reqQty).toFixed(3)));
+    const nextReserved = Math.min(reserved, nextPhys);
+    const nextAvail = Math.max(0, Number((nextPhys - nextReserved).toFixed(3)));
+
+    await client.query(
+      `UPDATE stock_quants
+       SET physical_stock = $1,
+           reserved_stock = $2,
+           available_stock = $3,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $4`,
+      [nextPhys, nextReserved, nextAvail, q.id]
+    );
+  }
+
+  return {
+    allocations,
+    totalDeducted: Number((reqQty - remaining).toFixed(3)),
+  };
+}
+
+/**
+ * Append-only insert into immutable stock_ledger (trigger enforces zero UPDATE/DELETE).
+ */
+export async function appendStockLedgerRowTx(
+  client: PoolClient,
+  entry: StockLedgerInsertInput
+): Promise<void> {
+  await client.query(
+    `INSERT INTO stock_ledger (
+       entry_id, branch_id, sku, batch_id, lot_number, movement_type,
+       delta_base_qty, balance_after_qty, unit_cost_idr, reference_doc, operator_name, notes
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+     ON CONFLICT (entry_id) DO NOTHING`,
+    [
+      entry.entryId,
+      entry.branchId,
+      entry.sku,
+      entry.batchId || null,
+      entry.lotNumber || null,
+      entry.movementType,
+      entry.deltaBaseQty,
+      entry.balanceAfterQty,
+      Math.max(0, entry.unitCostIdr),
+      entry.referenceDoc,
+      entry.operatorName,
+      entry.notes || null,
+    ]
+  );
+}
+
+/**
+ * Double-entry balanced GL batch insertion into append-only general_ledger.
+ * Validates SUM(debit) === SUM(credit) in app code AND database constraint trigger.
+ */
+export async function appendBalancedGeneralLedgerBatchTx(
+  client: PoolClient,
+  voucherNumber: string,
+  entries: GeneralLedgerInsertInput[]
+): Promise<void> {
+  if (!entries.length) return;
+  const totalDebit = Math.round(entries.reduce((sum, e) => sum + Math.max(0, Number(e.debitIdr) || 0), 0));
+  const totalCredit = Math.round(entries.reduce((sum, e) => sum + Math.max(0, Number(e.creditIdr) || 0), 0));
+
+  if (totalDebit !== totalCredit) {
+    const err = new Error(
+      `UNBALANCED_GL_BATCH: Voucher ${voucherNumber} debit (${totalDebit}) != credit (${totalCredit}).`
+    ) as Error & { code?: string; status?: number };
+    err.code = 'UNBALANCED_GL_BATCH';
+    err.status = 422;
+    throw err;
+  }
+
+  for (const e of entries) {
+    const dr = Math.max(0, Number(e.debitIdr) || 0);
+    const cr = Math.max(0, Number(e.creditIdr) || 0);
+    if (dr === 0 && cr === 0) continue;
+    await client.query(
+      `INSERT INTO general_ledger (
+         id, voucher_number, branch_id, account_code, account_name, category,
+         debit_idr, credit_idr, reference_type, reference_id, description, posted_by
+       )
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        e.id,
+        voucherNumber,
+        e.branchId,
+        e.accountCode,
+        e.accountName,
+        e.category || 'Asset',
+        dr,
+        cr,
+        e.referenceType,
+        e.referenceId,
+        e.description || null,
+        e.postedBy || null,
+      ]
+    );
+  }
+}
+
+export async function appendAuditLogTx(
+  client: PoolClient,
+  log: {
+    id: string;
+    branchId: string;
+    module: string;
+    action: string;
+    referenceId?: string | null;
+    actorId?: string | null;
+    actorName: string;
+    actorRole?: string | null;
+    summary: string;
+    metadata?: Record<string, unknown>;
+  }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO audit_logs (
+       id, branch_id, module, action, reference_id, actor_id, actor_name, actor_role, summary, metadata
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      log.id,
+      log.branchId,
+      log.module,
+      log.action,
+      log.referenceId || null,
+      log.actorId || null,
+      log.actorName,
+      log.actorRole || null,
+      log.summary,
+      JSON.stringify(log.metadata || {}),
+    ]
+  );
+}
+
+/**
+ * Full untruncated relational synchronization of runtime ERP state inside one ACID transaction.
+ * Replaces the legacy partial .slice(0, 25) blob writer.
+ */
+export async function syncFullErpStateRelational(
+  payload: Record<string, unknown>,
+  relational?: {
+    tenantId?: string;
+    systemSettings?: Record<string, unknown>;
+    users?: Array<Record<string, unknown>>;
+    ledgerEntries?: StockLedgerInsertInput[];
+    generalLedgerEntries?: GeneralLedgerInsertInput[];
+    auditLogs?: Array<{
+      id: string;
+      branchId: string;
+      module: string;
+      action: string;
+      referenceId?: string | null;
+      actorId?: string | null;
+      actorName: string;
+      actorRole?: string | null;
+      summary: string;
+    }>;
+    consignmentLedger?: Array<Record<string, unknown>>;
+  }
+): Promise<boolean> {
+  if (getDbMode() !== 'cloud_sql' || !getPgPool()) return false;
+  await withTransaction(async (client) => {
+    await client.query(
+      `INSERT INTO erp_runtime_state (state_key, payload, version, updated_at)
+       VALUES ($1, $2::jsonb, 1, NOW())
+       ON CONFLICT (state_key)
+       DO UPDATE SET
+         payload = EXCLUDED.payload,
+         version = erp_runtime_state.version + 1,
+         updated_at = NOW()`,
+      ['primary_erp_state', JSON.stringify(payload)]
+    );
+
+    if (relational?.systemSettings && relational.tenantId) {
+      const s = relational.systemSettings;
+      await client.query(
+        `UPDATE system_settings
+         SET active_modules = COALESCE($2::jsonb, active_modules),
+             coa_mapping = COALESCE($3::jsonb, coa_mapping),
+             business_rules = COALESCE($4::jsonb, business_rules),
+             governance_policy = COALESCE($5::jsonb, governance_policy),
+             erp_config = COALESCE($6::jsonb, erp_config),
+             version = version + 1,
+             updated_at = NOW()
+         WHERE tenant_id = $1`,
+        [
+          relational.tenantId,
+          s.activeModules ? JSON.stringify(s.activeModules) : null,
+          s.coaMapping ? JSON.stringify(s.coaMapping) : null,
+          s.businessRules ? JSON.stringify(s.businessRules) : null,
+          s.governancePolicy ? JSON.stringify(s.governancePolicy) : null,
+          s.erpConfig ? JSON.stringify(s.erpConfig) : null,
+        ]
+      );
+    }
+
+    if (relational?.users?.length) {
+      for (const u of relational.users) {
+        if (!u.id || !u.username || !u.email) continue;
+        await client.query(
+          `INSERT INTO users (
+             id, tenant_id, branch_id, username, email, full_name,
+             password_hash, supervisor_pin_hash, role, role_code,
+             division_label, is_active, hide_financial_cost, module_permissions
+           )
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)
+           ON CONFLICT (id) DO UPDATE SET
+             branch_id = EXCLUDED.branch_id,
+             full_name = EXCLUDED.full_name,
+             password_hash = EXCLUDED.password_hash,
+             supervisor_pin_hash = EXCLUDED.supervisor_pin_hash,
+             role = EXCLUDED.role,
+             role_code = EXCLUDED.role_code,
+             division_label = EXCLUDED.division_label,
+             is_active = EXCLUDED.is_active,
+             hide_financial_cost = EXCLUDED.hide_financial_cost,
+             module_permissions = EXCLUDED.module_permissions,
+             version = users.version + 1,
+             updated_at = NOW()`,
+          [
+            String(u.id),
+            String(relational.tenantId || 'TENANT-GROCEMART-ID'),
+            String(u.branchId || 'ALL'),
+            String(u.username),
+            String(u.email),
+            String(u.fullName || u.username),
+            String(u.passwordHash || ''),
+            u.supervisorPinHash ? String(u.supervisorPinHash) : null,
+            String(u.role || 'cashier'),
+            String(u.roleCode || 'POS_CASHIER'),
+            String(u.divisionLabel || u.roleCode || 'POS Cashier'),
+            u.isActive !== false,
+            Boolean(u.hideFinancialCost),
+            JSON.stringify(u.modulePermissions || {}),
+          ]
+        );
+      }
+    }
+
+    if (relational?.ledgerEntries?.length) {
+      for (const le of relational.ledgerEntries) {
+        await appendStockLedgerRowTx(client, le);
+      }
+    }
+
+    if (relational?.generalLedgerEntries?.length) {
+      const grouped = new Map<string, GeneralLedgerInsertInput[]>();
+      for (const gl of relational.generalLedgerEntries) {
+        const list = grouped.get(gl.voucherNumber) || [];
+        list.push(gl);
+        grouped.set(gl.voucherNumber, list);
+      }
+      for (const [voucher, lines] of grouped.entries()) {
+        await appendBalancedGeneralLedgerBatchTx(client, voucher, lines);
+      }
+    }
+
+    if (relational?.auditLogs?.length) {
+      for (const al of relational.auditLogs) {
+        await appendAuditLogTx(client, al);
+      }
+    }
+
+    if (relational?.consignmentLedger?.length) {
+      for (const ce of relational.consignmentLedger) {
+        await client.query(
+          `INSERT INTO consignment_ledger (
+             id, branch_id, store_name, channel, reference_id, sku, product_name,
+             consignment_supplier_id, supplier_name, lot_number, quantity_sold,
+             selling_price_idr, gross_sales_idr, commission_percent, store_margin_idr,
+             payable_to_vendor_idr, status, vendor_bill_id, settled_at, gl_voucher_ids_json,
+             occurred_at, updated_at
+           )
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,COALESCE($21::timestamptz, NOW()),NOW())
+           ON CONFLICT (id)
+           DO UPDATE SET
+             status = EXCLUDED.status,
+             vendor_bill_id = EXCLUDED.vendor_bill_id,
+             settled_at = EXCLUDED.settled_at,
+             gl_voucher_ids_json = EXCLUDED.gl_voucher_ids_json,
+             version = consignment_ledger.version + 1,
+             updated_at = NOW()`,
+          [
+            String(ce.id),
+            String(ce.storeId || ce.branchId || 'store-jkt-senopati'),
+            String(ce.storeName || ''),
+            String(ce.channel || 'POS'),
+            String(ce.referenceId || ''),
+            String(ce.sku || ''),
+            String(ce.productName || ''),
+            ce.consignmentSupplierId ? String(ce.consignmentSupplierId) : null,
+            String(ce.supplierName || ''),
+            ce.lotNumber ? String(ce.lotNumber) : null,
+            Number(ce.quantitySold) || 0,
+            Number(ce.sellingPriceIDR) || 0,
+            Number(ce.grossSalesIDR) || 0,
+            Number(ce.commissionPercent) || 20,
+            Number(ce.storeMarginIDR) || 0,
+            Number(ce.payableToVendorIDR) || 0,
+            String(ce.status || 'UNSETTLED'),
+            ce.vendorBillId ? String(ce.vendorBillId) : null,
+            ce.settledAt ? String(ce.settledAt) : null,
+            JSON.stringify(ce.glVoucherIds || []),
+            ce.timestamp ? String(ce.timestamp) : null,
+          ]
+        );
+      }
+    }
+  });
+  return true;
+}
+
+/**
+ * Persist domain-specific records atomically inside an active transaction.
+ */
+export async function upsertPosShiftTx(
+  client: PoolClient,
+  shift: {
+    shiftId: string;
+    branchId: string;
+    registerId: string;
+    cashierId: string;
+    cashierName: string;
+    status: 'OPEN' | 'CLOSED';
+    openingFloatIdr: number;
+    expectedCashIdr: number;
+    blindCountedCashIdr?: number | null;
+    varianceIdr?: number | null;
+    denominations?: unknown[];
+    openedAt?: string;
+    closedAt?: string | null;
+  }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO pos_shifts (
+       shift_id, branch_id, register_id, cashier_id, cashier_name, status,
+       opening_float_idr, expected_cash_idr, blind_counted_cash_idr,
+       variance_idr, denominations_json, opened_at, closed_at
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,COALESCE($12::timestamptz, NOW()),$13::timestamptz)
+     ON CONFLICT (shift_id) DO UPDATE SET
+       status = EXCLUDED.status,
+       expected_cash_idr = EXCLUDED.expected_cash_idr,
+       blind_counted_cash_idr = EXCLUDED.blind_counted_cash_idr,
+       variance_idr = EXCLUDED.variance_idr,
+       denominations_json = EXCLUDED.denominations_json,
+       closed_at = EXCLUDED.closed_at,
+       version = pos_shifts.version + 1,
+       updated_at = NOW()`,
+    [
+      shift.shiftId,
+      shift.branchId,
+      shift.registerId,
+      shift.cashierId,
+      shift.cashierName,
+      shift.status,
+      shift.openingFloatIdr,
+      shift.expectedCashIdr,
+      shift.blindCountedCashIdr ?? null,
+      shift.varianceIdr ?? null,
+      JSON.stringify(shift.denominations || []),
+      shift.openedAt || null,
+      shift.closedAt || null,
+    ]
+  );
+}
+
+export async function upsertPosTransactionTx(
+  client: PoolClient,
+  tx: {
+    id: string;
+    receiptNumber: string;
+    branchId: string;
+    shiftId?: string | null;
+    cashierId: string;
+    cashierName: string;
+    crmAccountId?: string | null;
+    paymentMethod: string;
+    splitPayments?: unknown[];
+    items: unknown[];
+    subtotalIdr: number;
+    discountIdr: number;
+    taxIdr: number;
+    totalIdr: number;
+    totalCogsIdr: number;
+    promoCode?: string | null;
+    idempotencyKey?: string | null;
+    glVoucherRef?: string | null;
+  }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO pos_transactions (
+       id, receipt_number, branch_id, shift_id, cashier_id, cashier_name, crm_account_id,
+       payment_method, split_payments_json, items_json, subtotal_idr, discount_idr,
+       tax_idr, total_idr, total_cogs_idr, promo_code, idempotency_key, gl_voucher_ref
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12,$13,$14,$15,$16,$17,$18)
+     ON CONFLICT (id) DO NOTHING`,
+    [
+      tx.id,
+      tx.receiptNumber,
+      tx.branchId,
+      tx.shiftId || null,
+      tx.cashierId,
+      tx.cashierName,
+      tx.crmAccountId || null,
+      tx.paymentMethod,
+      JSON.stringify(tx.splitPayments || []),
+      JSON.stringify(tx.items || []),
+      tx.subtotalIdr,
+      tx.discountIdr,
+      tx.taxIdr,
+      tx.totalIdr,
+      tx.totalCogsIdr,
+      tx.promoCode || null,
+      tx.idempotencyKey || null,
+      tx.glVoucherRef || null,
+    ]
+  );
+}
+
+export async function upsertApprovalQueueItemTx(
+  client: PoolClient,
+  item: {
+    id: string;
+    module: string;
+    documentId: string;
+    documentTitle: string;
+    branchId: string;
+    requestedBy: string;
+    amountIdr: number;
+    currentTierLevel: number;
+    requiredTierLevel: number;
+    status: string;
+    payloadSummary: Record<string, unknown>;
+    history: unknown[];
+  }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO approval_queue (
+       id, module, document_id, document_title, branch_id, requested_by,
+       amount_idr, current_tier_level, required_tier_level, status,
+       payload_summary, history_json
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb)
+     ON CONFLICT (id) DO UPDATE SET
+       current_tier_level = EXCLUDED.current_tier_level,
+       status = EXCLUDED.status,
+       history_json = EXCLUDED.history_json,
+       resolved_at = CASE WHEN EXCLUDED.status IN ('APPROVED','REJECTED') THEN NOW() ELSE approval_queue.resolved_at END,
+       version = approval_queue.version + 1,
+       updated_at = NOW()`,
+    [
+      item.id,
+      item.module,
+      item.documentId,
+      item.documentTitle,
+      item.branchId,
+      item.requestedBy,
+      item.amountIdr,
+      item.currentTierLevel,
+      item.requiredTierLevel,
+      item.status,
+      JSON.stringify(item.payloadSummary || {}),
+      JSON.stringify(item.history || []),
+    ]
+  );
+}
+
+export async function upsertReturnableContainerTx(
+  client: PoolClient,
+  rec: {
+    id: string;
+    branchId: string;
+    containerCode: string;
+    containerType: string;
+    counterpartyName: string;
+    qtyIssued: number;
+    qtyReturned: number;
+    depositValueIdr: number;
+    status: string;
+  }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO returnable_containers (
+       id, branch_id, container_code, container_type, counterparty_name,
+       qty_issued, qty_returned, deposit_value_idr, status
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+     ON CONFLICT (id) DO UPDATE SET
+       qty_issued = EXCLUDED.qty_issued,
+       qty_returned = EXCLUDED.qty_returned,
+       deposit_value_idr = EXCLUDED.deposit_value_idr,
+       status = EXCLUDED.status,
+       version = returnable_containers.version + 1,
+       updated_at = NOW()`,
+    [
+      rec.id,
+      rec.branchId,
+      rec.containerCode,
+      rec.containerType,
+      rec.counterpartyName,
+      rec.qtyIssued,
+      rec.qtyReturned,
+      rec.depositValueIdr,
+      rec.status,
+    ]
+  );
+}
+
+export async function loadRelationalSnapshotCounts(): Promise<Record<string, number> | null> {
+  const pool = getPgPool();
+  if (!pool || getDbMode() !== 'cloud_sql') return null;
+  const tables = [
+    'tenants',
+    'branches',
+    'users',
+    'products',
+    'racks',
+    'batches',
+    'stock_quants',
+    'stock_ledger',
+    'general_ledger',
+    'pos_shifts',
+    'pos_transactions',
+    'sync_idempotency_log',
+  ];
+  const counts: Record<string, number> = {};
+  for (const tbl of tables) {
+    const res = await pool.query<{ cnt: string }>(`SELECT COUNT(*)::text AS cnt FROM ${tbl}`);
+    counts[tbl] = Number(res.rows[0]?.cnt || 0);
+  }
+  return counts;
+}
