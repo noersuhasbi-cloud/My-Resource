@@ -1099,7 +1099,7 @@ export interface GeneralLedgerEntry {
   category: 'Asset' | 'Liability' | 'Equity' | 'Revenue' | 'Expense';
   debit: number;
   credit: number;
-  referenceType: 'QRIS_SALE' | 'PURCHASE_ORDER' | 'PARTIAL_GR' | 'OPEX' | 'INVENTORY_ADJUSTMENT' | 'WASTE_SHRINKAGE' | 'REVERSING_ENTRY' | 'STOCK_RECONCILIATION' | 'RETURN_REFUND' | 'VENDOR_BILL' | 'VENDOR_PAYMENT' | 'POS_SALE' | 'LANDED_COST' | 'B2B_WHOLESALE_ORDER' | 'GIRO_CLEARING' | 'GIRO_BOUNCED' | 'GIRO_BOUNCED_PENALTY' | 'GIRO_PDC_ISSUE' | 'STOCK_OPNAME' | 'TAX_ADJUSTMENT' | 'B2B_AR_CREDIT' | 'PURCHASE_AP' | 'POS_SHIFT_Z_REPORT' | 'POS_SAFE_DROP' | 'CONSIGNMENT_SALE' | 'CONSIGNMENT_SETTLEMENT' | 'REPACK_BUNDLE' | 'CROSS_DOCK' | 'KASBON_COLLECTION' | 'PPH_WITHHOLDING' | 'RETURNABLE_CONTAINER' | 'SUPPLIER_DEBIT_NOTE' | 'SETTLEMENT_RECONCILE' | 'BANK_MUTATION_RECONCILE' | 'CUSTOMER_PREORDER_DP' | 'UNLOADING_LABOR' | 'DRIVER_ALLOWANCE' | 'OPENING_BALANCE';
+  referenceType: 'QRIS_SALE' | 'PURCHASE_ORDER' | 'PARTIAL_GR' | 'OPEX' | 'INVENTORY_ADJUSTMENT' | 'WASTE_SHRINKAGE' | 'REVERSING_ENTRY' | 'STOCK_RECONCILIATION' | 'RETURN_REFUND' | 'VENDOR_BILL' | 'VENDOR_PAYMENT' | 'POS_SALE' | 'POS_PROMO_GIMMICK' | 'LANDED_COST' | 'B2B_WHOLESALE_ORDER' | 'GIRO_CLEARING' | 'GIRO_BOUNCED' | 'GIRO_BOUNCED_PENALTY' | 'GIRO_PDC_ISSUE' | 'STOCK_OPNAME' | 'TAX_ADJUSTMENT' | 'B2B_AR_CREDIT' | 'PURCHASE_AP' | 'POS_SHIFT_Z_REPORT' | 'POS_SAFE_DROP' | 'CONSIGNMENT_SALE' | 'CONSIGNMENT_SETTLEMENT' | 'REPACK_BUNDLE' | 'CROSS_DOCK' | 'KASBON_COLLECTION' | 'PPH_WITHHOLDING' | 'RETURNABLE_CONTAINER' | 'SUPPLIER_DEBIT_NOTE' | 'SETTLEMENT_RECONCILE' | 'BANK_MUTATION_RECONCILE' | 'CUSTOMER_PREORDER_DP' | 'UNLOADING_LABOR' | 'DRIVER_ALLOWANCE' | 'OPENING_BALANCE';
   referenceId: string; // Order ID or PO ID or GR ID or Waste ID
   description: string;
   isReversal?: boolean;
@@ -1996,7 +1996,9 @@ export type ApprovalModuleType =
   | 'b2b_credit_term'
   | 'b2b_transfer_verification'
   | 'blind_stock_opname'
-  | 'rack_stocktake';
+  | 'rack_stocktake'
+  | 'stock_transfer'
+  | 'markdown_request';
 
 export interface ApprovalTierRule {
   id: string;
@@ -2042,6 +2044,11 @@ export interface ApprovalRequest {
     productName?: string;
     quantity?: number;
     reason?: string;
+    batchId?: string;
+    transferId?: string;
+    suggestedDiscountPct?: number;
+    branchId?: string;
+    requestedBy?: string;
   };
 }
 
@@ -2707,9 +2714,11 @@ export type StockLedgerMovementType =
   | 'POS_SALE'
   | 'POS_RETURN_RESTOCK'
   | 'WASTE_APPROVED'
+  | 'WASTE_WRITE_OFF'
   | 'STOCK_OPNAME_ADJ'
   | 'TRANSFER_OUT'
   | 'TRANSFER_IN'
+  | 'PROMO_GIMMICK_OUT'
   | 'FEFO_ALLOCATION';
 
 export interface StockLedgerEntry {

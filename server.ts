@@ -284,6 +284,8 @@ import {
   lookupSyncIdempotencyLog,
   saveSyncIdempotencyLog,
 } from './src/db/pool.ts';
+import { signAuthToken, verifyAuthToken } from './server/jwtAuth.ts';
+import { createSyncBatchHandler } from './server/syncBatchHandler.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -5699,7 +5701,7 @@ function createInitialSystemUsers(): SystemUserAccount[] {
       password: 'Principal@2026',
       roleCode: 'PLATFORM_OWNER',
       branchId: 'ALL',
-      supervisorPin: '1234',
+      supervisorPin: '9401',
       viewCost: true,
     },
     {
@@ -5710,7 +5712,7 @@ function createInitialSystemUsers(): SystemUserAccount[] {
       password: 'Groce@2026',
       roleCode: 'CLIENT_OWNER',
       branchId: 'ALL',
-      supervisorPin: '1234',
+      supervisorPin: '8502',
       viewCost: true,
     },
     {
@@ -5791,7 +5793,7 @@ function createInitialSystemUsers(): SystemUserAccount[] {
       password: 'Store@123',
       roleCode: 'STORE_MANAGER',
       branchId: 'store-jkt-senopati',
-      supervisorPin: '1234',
+      supervisorPin: '7603',
       viewCost: true,
     },
     {
@@ -5914,7 +5916,40 @@ function ensureSystemUsersPasswordHashes(users: SystemUserAccount[]): SystemUser
   return users.map((u) => ({
     ...u,
     password: u.password ? hashPasswordScrypt(u.password) : hashPasswordScrypt('Groce@2026'),
+    supervisorPin: u.supervisorPin ? hashPasswordScrypt(String(u.supervisorPin).trim()) : undefined,
   }));
+}
+
+const AUTHORIZED_SUPERVISOR_ROLES = new Set<string>([
+  'STORE_MANAGER',
+  'CLIENT_OWNER',
+  'PLATFORM_OWNER',
+  'SUPER_ADMIN',
+  'FINANCE_MANAGER',
+]);
+
+function verifyAuthorizedSupervisorPin(providedPin?: unknown): {
+  valid: boolean;
+  supervisorId?: string;
+  supervisorName?: string;
+  supervisorRole?: string;
+} {
+  const cleanPin = String(providedPin ?? '').trim();
+  if (!cleanPin) return { valid: false };
+  for (const u of systemUsers) {
+    if (!u.isActive || !AUTHORIZED_SUPERVISOR_ROLES.has(String(u.roleCode || '').toUpperCase())) continue;
+    const storedPin = typeof u.supervisorPin === 'string' ? u.supervisorPin.trim() : '';
+    if (!storedPin) continue;
+    if (verifyPasswordScrypt(cleanPin, storedPin)) {
+      return {
+        valid: true,
+        supervisorId: u.id,
+        supervisorName: u.fullName,
+        supervisorRole: u.roleCode,
+      };
+    }
+  }
+  return { valid: false };
 }
 
 function parseRequestCookies(req: Request): Record<string, string> {
@@ -5947,9 +5982,13 @@ function isHttpsRequestContext(req: Request): boolean {
 function setSessionCookie(req: Request, res: Response, token: string, ttlSeconds: number): void {
   const maxAge = Math.max(60, Math.floor(ttlSeconds));
   const encoded = encodeURIComponent(token);
+  const isHttps = isHttpsRequestContext(req);
+  const isProd = process.env.NODE_ENV === 'production';
   const parts = [`${SESSION_COOKIE_NAME}=${encoded}`, 'Path=/', 'HttpOnly', `Max-Age=${maxAge}`];
-  if (isHttpsRequestContext(req)) {
+  if (isHttps) {
     parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else if (isProd) {
+    parts.push('SameSite=Lax', 'Secure');
   } else {
     parts.push('SameSite=Lax');
   }
@@ -5957,9 +5996,13 @@ function setSessionCookie(req: Request, res: Response, token: string, ttlSeconds
 }
 
 function clearSessionCookie(req: Request, res: Response): void {
+  const isHttps = isHttpsRequestContext(req);
+  const isProd = process.env.NODE_ENV === 'production';
   const parts = [`${SESSION_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT'];
-  if (isHttpsRequestContext(req)) {
+  if (isHttps) {
     parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else if (isProd) {
+    parts.push('SameSite=Lax', 'Secure');
   } else {
     parts.push('SameSite=Lax');
   }
@@ -6497,14 +6540,27 @@ function validateSessionTokenAndHeaders(req: Request): {
       source,
     };
   }
-  const tokenEntry = activeAuthTokens.get(token);
+  let tokenEntry = activeAuthTokens.get(token);
   if (!tokenEntry) {
-    return {
-      ok: false,
-      status: 401,
-      code: 'INVALID_SESSION_TOKEN',
-      error: 'Invalid or unknown session token. Forged or stale credentials are not permitted.',
-      source,
+    // Stateless HMAC-SHA256 JWT fallback: survives serverless cold starts & multi-instance invocations
+    const jwtCheck = verifyAuthToken(token);
+    if (!jwtCheck.valid || !jwtCheck.payload) {
+      return {
+        ok: false,
+        status: 401,
+        code: jwtCheck.reason === 'EXPIRED' ? 'SESSION_REVOKED_OR_EXPIRED' : 'INVALID_SESSION_TOKEN',
+        error:
+          jwtCheck.reason === 'EXPIRED'
+            ? 'Session token has expired. Please sign in again.'
+            : 'Invalid or unknown session token. Forged or stale credentials are not permitted.',
+        source,
+      };
+    }
+    tokenEntry = {
+      userId: jwtCheck.payload.sub,
+      roleCode: jwtCheck.payload.roleCode as DivisionRoleCode,
+      issuedAtMs: jwtCheck.payload.iat * 1000,
+      expiresAtMs: jwtCheck.payload.exp * 1000,
     };
   }
   if (Date.now() > tokenEntry.expiresAtMs) {
@@ -9360,7 +9416,7 @@ function applyServerState(snap: any) {
         branchId: String(u.branchId || preset.defaultBranchId || 'ALL'),
         branchName: resolveBranchNameById(String(u.branchId || preset.defaultBranchId || 'ALL')),
         isActive: u.isActive !== false,
-        supervisorPin: u.supervisorPin ? String(u.supervisorPin) : undefined,
+        supervisorPin: u.supervisorPin ? hashPasswordScrypt(String(u.supervisorPin).trim()) : undefined,
         viewCost: !hideFinancialCost,
         hideFinancialCost,
         defaultLandingTab: String(u.defaultLandingTab || preset.defaultLandingTab),
@@ -9910,8 +9966,9 @@ async function initializeCleanProductionStore(
 hydrateStateFromSnapshot();
 
 const app = express();
+let initServerPromise: Promise<express.Express> | null = null;
 
-async function startServer() {
+async function initializeServerRoutes(): Promise<express.Express> {
   app.set('trust proxy', 1);
 
   // Express 4 async route safety wrapper: forwards any unhandled Promise rejection to error middleware
@@ -10627,8 +10684,27 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+    const nowMs = Date.now();
+    res.json({
+      ok: true,
+      status: 'ok',
+      dbMode: process.env.DATABASE_URL ? 'cloud_sql' : 'fallback_memory',
+      cloudSqlConfigured: Boolean(process.env.DATABASE_URL),
+      serverTimeUtc: new Date(nowMs).toISOString(),
+      timestamp: nowMs,
+    });
   });
+
+  app.post(
+    '/api/sync/batch',
+    createSyncBatchHandler({
+      app,
+      validateAuth: (req) => validateSessionTokenAndHeaders(req),
+      isOwnerRoleCode,
+      lookupIdempotency: lookupIdempotencyHybrid,
+      saveIdempotency: saveIdempotencyHybrid,
+    })
+  );
 
   app.get('/api/admin/system/health', (_req: Request, res: Response) => {
     const nowMs = Date.now();
@@ -13212,7 +13288,7 @@ async function startServer() {
         payloadSummary: {
           sku,
           productName: item.productName,
-          quantity: -qty,
+          quantity: Math.abs(qty),
           reason: `${canonicalReason} — ${shrinkagePercent}% melebihi toleransi kategori ${categoryTolerancePercent}%`,
         },
       });
@@ -18518,7 +18594,13 @@ async function startServer() {
       }
 
       const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
-      const token = `erp-sys-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${matchedSystemUser.id}`;
+      const { token } = signAuthToken({
+        userId: matchedSystemUser.id,
+        roleCode: matchedSystemUser.roleCode,
+        branchId: matchedSystemUser.branchId,
+        ttlSeconds: ttlMinutes * 60,
+        issuedAtMs: nowMs,
+      });
       activeAuthTokens.set(token, {
         userId: matchedSystemUser.id,
         roleCode: matchedSystemUser.roleCode,
@@ -18675,11 +18757,18 @@ async function startServer() {
     });
 
     const legacyTtlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
-    const legacyToken = `erp-session-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${target.userId}`;
     const legacySystemUser = systemUsers.find((u) => u.id === target.userId);
+    const legacyRoleCode = target.roleCode || legacySystemUser?.roleCode || 'POS_CASHIER';
+    const { token: legacyToken } = signAuthToken({
+      userId: target.userId,
+      roleCode: legacyRoleCode,
+      branchId: target.assignedBranchId || target.storeId,
+      ttlSeconds: legacyTtlMinutes * 60,
+      issuedAtMs: nowMs,
+    });
     activeAuthTokens.set(legacyToken, {
       userId: target.userId,
-      roleCode: target.roleCode || legacySystemUser?.roleCode || 'POS_CASHIER',
+      roleCode: legacyRoleCode,
       issuedAtMs: nowMs,
       expiresAtMs: nowMs + legacyTtlMinutes * 60 * 1000,
     });
@@ -18791,9 +18880,15 @@ async function startServer() {
     const nextSession = buildSessionFromSystemUser(targetSysUser);
     currentActiveStaffSession = nextSession;
 
-    // Issue a fresh server-verified session token bound to the switched target user
+    // Issue a fresh stateless signed JWT bound to the switched target user
     const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
-    const nextToken = `erp-sys-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${targetSysUser.id}`;
+    const { token: nextToken } = signAuthToken({
+      userId: targetSysUser.id,
+      roleCode: targetSysUser.roleCode,
+      branchId: targetSysUser.branchId,
+      ttlSeconds: ttlMinutes * 60,
+      issuedAtMs: nowMs,
+    });
     activeAuthTokens.set(nextToken, {
       userId: targetSysUser.id,
       roleCode: targetSysUser.roleCode,
@@ -19665,13 +19760,18 @@ async function startServer() {
     });
 
     let marginComplianceStatus: 'NORMAL' | 'SUPERVISOR_OVERRIDE' | 'CLEARANCE_BELOW_COST' = 'NORMAL';
-    if (supervisorMarginOverride && String(supervisorPin || '').trim() !== '1234') {
-      return res.status(403).json({
-        success: false,
-        code: 'INVALID_SUPERVISOR_PIN',
-        requiresSupervisorPin: true,
-        error: 'PIN Supervisor tidak valid. Otorisasi override margin ditolak.',
-      });
+    let marginOverrideSupervisor: { supervisorId?: string; supervisorName?: string; supervisorRole?: string } | null = null;
+    if (supervisorMarginOverride) {
+      const supCheck = verifyAuthorizedSupervisorPin(supervisorPin);
+      if (!supCheck.valid) {
+        return res.status(403).json({
+          success: false,
+          code: 'INVALID_SUPERVISOR_PIN',
+          requiresSupervisorPin: true,
+          error: 'PIN Supervisor tidak valid. Otorisasi override margin ditolak.',
+        });
+      }
+      marginOverrideSupervisor = supCheck;
     }
     if (marginViolations.length > 0) {
       if (!supervisorMarginOverride) {
@@ -19685,6 +19785,16 @@ async function startServer() {
         });
       }
       marginComplianceStatus = 'SUPERVISOR_OVERRIDE';
+      appendAuditTrailLog({
+        req,
+        actorName: marginOverrideSupervisor?.supervisorName || supervisorName || effectiveOperatorName,
+        actorRole: marginOverrideSupervisor?.supervisorRole || 'STORE_MANAGER',
+        branchScope: storeId,
+        module: 'POS',
+        action: 'POS_MARGIN_FLOOR_OVERRIDE',
+        referenceId: String(req.body?.offlineReceiptNumber || req.body?.idempotencyKey || `POS-OVR-${Date.now()}`),
+        summary: `Margin floor override authorized by ${marginOverrideSupervisor?.supervisorName} (${marginOverrideSupervisor?.supervisorId}) for ${marginViolations.length} SKU(s).`,
+      });
     } else if (clearanceBelowCostSkus.length > 0) {
       marginComplianceStatus = 'CLEARANCE_BELOW_COST';
     }
@@ -19918,6 +20028,8 @@ async function startServer() {
 
     const resolvedSubtotal = preSubtotal;
     const appliedPromos = promoEval.appliedPromos;
+    let totalPromoGimmickOwnedCostIDR = 0;
+    let totalPromoGimmickConsignmentCostIDR = 0;
     if (Array.isArray(promoEval.freeGimmickItems) && promoEval.freeGimmickItems.length > 0) {
       promoEval.freeGimmickItems.forEach((gItem) => {
         const gQty = Math.max(1, Number(gItem.quantity) || 1);
@@ -19925,16 +20037,118 @@ async function startServer() {
         const gTier = storeInventoryTiers.find(
           (t) => t.sku === gItem.sku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
         );
-        if (gTier && gTier.physicalStock >= gQty) {
-          gTier.physicalStock = Math.max(0, Number((gTier.physicalStock - gQty).toFixed(2)));
-          gTier.reservedStock = Math.min(gTier.reservedStock, gTier.physicalStock);
-          gTier.availableStock = Math.max(0, Number((gTier.physicalStock - gTier.reservedStock).toFixed(2)));
-          gTier.updatedAt = timestamp;
-        }
-        if (gInv && gInv.currentStock >= gQty) {
-          gInv.currentStock = Math.max(0, Number((gInv.currentStock - gQty).toFixed(2)));
+        const gIsConsignment = Boolean(gInv?.isConsignment || gTier?.isConsignment);
+        const gUnitCost = Math.max(0, roundIDR(gTier?.unitCost ?? gInv?.wacUnitCost ?? gInv?.unitCost ?? 0));
+        const gAtpCheck = getSellableNonExpiredAtpStock(gItem.sku, storeId);
+        const gDeduction = deductBatchesByStrategy(
+          gItem.sku,
+          gQty,
+          storeId,
+          gUnitCost,
+          gAtpCheck.hasBatchTracking
+        );
+        const gEffectiveQty = gDeduction.allocations.length > 0
+          ? gDeduction.allocations.reduce((sum, al) => sum + al.allocatedQty, 0)
+          : gTier && gTier.physicalStock >= gQty
+          ? gQty
+          : 0;
+        const gCostIDR =
+          gDeduction.allocations.length > 0
+            ? roundIDR(gDeduction.allocations.reduce((sum, al) => sum + al.allocatedQty * (al.unitCost || gUnitCost), 0))
+            : roundIDR(gEffectiveQty * gUnitCost);
+        if (gEffectiveQty > 0) {
+          if (gTier) {
+            gTier.physicalStock = Math.max(0, Number((gTier.physicalStock - gEffectiveQty).toFixed(2)));
+            gTier.reservedStock = Math.min(gTier.reservedStock, gTier.physicalStock);
+            gTier.availableStock = Math.max(0, Number((gTier.physicalStock - gTier.reservedStock).toFixed(2)));
+            gTier.totalValuation = gIsConsignment ? 0 : Math.round(gTier.physicalStock * (gTier.unitCost || gUnitCost));
+            gTier.updatedAt = timestamp;
+          }
+          if (gInv) {
+            gInv.currentStock = Math.max(0, Number(((gInv.currentStock || 0) - gEffectiveQty).toFixed(2)));
+            gInv.stockLevel = gInv.currentStock;
+          }
+          appendStockLedgerEntry({
+            storeId,
+            storeName,
+            sku: gItem.sku,
+            productName: gItem.name || gInv?.productName || gItem.sku,
+            batchId: gDeduction.allocations[0]?.batchId,
+            lotNumber: gDeduction.allocations[0]?.lotNumber,
+            movementType: 'PROMO_GIMMICK_OUT',
+            quantityDisplayDelta: -gEffectiveQty,
+            displayUnit: gInv?.unit || gTier?.unit || 'pcs',
+            unitCostIDR: gUnitCost,
+            referenceType: 'POS_PROMO_GIMMICK',
+            referenceId: receiptNumber,
+            actorName: cashierName,
+            actorRole: effectiveRole,
+            notes: `Free gimmick item issued with POS #${receiptNumber}`,
+            timestamp,
+          });
+          if (gCostIDR > 0) {
+            if (gIsConsignment) {
+              totalPromoGimmickConsignmentCostIDR += gCostIDR;
+            } else {
+              totalPromoGimmickOwnedCostIDR += gCostIDR;
+            }
+          }
         }
       });
+    }
+    if (totalPromoGimmickOwnedCostIDR > 0 || totalPromoGimmickConsignmentCostIDR > 0) {
+      ensureRegulatoryCoaAccounts();
+      const promoTag = `${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`;
+      const promoGlLines: GeneralLedgerEntry[] = [];
+      const totalPromoCost = roundIDR(totalPromoGimmickOwnedCostIDR + totalPromoGimmickConsignmentCostIDR);
+      const promoExpId = `GLE-PRM-${promoTag}-DR`;
+      promoGlLines.push({
+        id: promoExpId,
+        timestamp,
+        storeId,
+        storeName,
+        accountCode: '6010',
+        accountName: 'Promo & Marketing Gimmick Expense',
+        category: 'Expense',
+        debit: totalPromoCost,
+        credit: 0,
+        referenceType: 'POS_PROMO_GIMMICK',
+        referenceId: receiptNumber,
+        description: `Promo free gimmick expense recognized for POS #${receiptNumber}`,
+      });
+      if (totalPromoGimmickOwnedCostIDR > 0) {
+        promoGlLines.push({
+          id: `GLE-PRM-${promoTag}-CR-INV`,
+          timestamp,
+          storeId,
+          storeName,
+          accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
+          accountName: 'Merchandise Inventory Asset',
+          category: 'Asset',
+          debit: 0,
+          credit: roundIDR(totalPromoGimmickOwnedCostIDR),
+          referenceType: 'POS_PROMO_GIMMICK',
+          referenceId: receiptNumber,
+          description: `Inventory reduction for promo free gimmick on POS #${receiptNumber}`,
+        });
+      }
+      if (totalPromoGimmickConsignmentCostIDR > 0) {
+        promoGlLines.push({
+          id: `GLE-PRM-${promoTag}-CR-CSG`,
+          timestamp,
+          storeId,
+          storeName,
+          accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
+          accountName: 'Consignment Payable — Titip Jual UMKM',
+          category: 'Liability',
+          debit: 0,
+          credit: roundIDR(totalPromoGimmickConsignmentCostIDR),
+          referenceType: 'POS_PROMO_GIMMICK',
+          referenceId: receiptNumber,
+          description: `Consignment payable accrued for promo free gimmick on POS #${receiptNumber}`,
+        });
+      }
+      commitBalancedGlBatch(promoGlLines, true);
     }
     if (appliedPromos.length > 0) {
       appliedPromos.forEach((ap) => {
@@ -22026,7 +22240,11 @@ async function startServer() {
       branchId: resolvedBranchId,
       branchName: resolveBranchNameById(resolvedBranchId),
       isActive: willBeActive,
-      supervisorPin: supervisorPin ? String(supervisorPin).trim() : preset.defaultSupervisorPin,
+      supervisorPin: supervisorPin
+        ? hashPasswordScrypt(String(supervisorPin).trim())
+        : preset.defaultSupervisorPin
+        ? hashPasswordScrypt(String(preset.defaultSupervisorPin).trim())
+        : undefined,
       viewCost: !resolvedHideCost,
       hideFinancialCost: resolvedHideCost,
       defaultLandingTab: defaultLandingTab ? String(defaultLandingTab).trim() : preset.defaultLandingTab,
@@ -22266,7 +22484,7 @@ async function startServer() {
 
     if (supervisorPin !== undefined) {
       const cleanPin = String(supervisorPin).trim();
-      targetUser.supervisorPin = cleanPin || undefined;
+      targetUser.supervisorPin = cleanPin ? hashPasswordScrypt(cleanPin) : undefined;
       changes.push('supervisorPin=UPDATED');
     }
 
@@ -24214,8 +24432,12 @@ async function startServer() {
 
   app.get('/api/admin/procurement/vendor-bills', (req: Request, res: Response) => {
     const { storeId, status, currency } = req.query;
-    let filtered = vendorBillsList;
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
+    const scope = resolveRequestBranchScope(req);
+    const hideCost = shouldHideFinancialCostForRequest(req);
+    let filtered = [...vendorBillsList];
+    if (scope.isBranchScoped && scope.storeId && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED') {
+      filtered = filtered.filter((b) => b.storeId === scope.storeId);
+    } else if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
       filtered = filtered.filter((b) => b.storeId === storeId);
     }
     if (status && status !== 'ALL') {
@@ -24223,6 +24445,25 @@ async function startServer() {
     }
     if (currency && currency !== 'ALL') {
       filtered = filtered.filter((b) => b.currency === currency);
+    }
+    if (hideCost) {
+      return res.json(
+        filtered.map((b) => ({
+          ...b,
+          subtotal: 0,
+          taxAmount: 0,
+          pphAmount: b.pphAmount !== undefined ? 0 : undefined,
+          grandTotal: 0,
+          grandTotalIDR: 0,
+          amountPaid: 0,
+          remainingDue: 0,
+          remainingBalanceIDR: 0,
+          items: Array.isArray(b.items)
+            ? b.items.map((it) => ({ ...it, unitCost: 0, totalCost: 0 }))
+            : [],
+          costMasked: true,
+        }))
+      );
     }
     res.json(filtered);
   });
@@ -25983,6 +26224,31 @@ async function startServer() {
           : {}),
       };
       stockTransfersList.unshift(pendingRecord);
+      const trfApprovalId = `APR-TRF-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`;
+      approvalQueueList.unshift({
+        id: trfApprovalId,
+        module: 'stock_transfer',
+        documentId: recordId,
+        documentTitle: `Transfer Stok Antar-Cabang (${recordId}): ${qty}x ${productName}`,
+        requestedBy: operatorName,
+        requestedAt: timestamp,
+        amountIDR: Math.round(qty * resolvedUnitCost),
+        storeId: sourceStoreId,
+        storeName: sourceStoreName,
+        currentTierLevel: 1,
+        requiredTierLevel: 1,
+        status: 'PENDING',
+        history: [],
+        payloadSummary: {
+          sku,
+          productName,
+          quantity: qty,
+          transferId: recordId,
+          branchId: sourceStoreId,
+          requestedBy: operatorName,
+          reason: notes || `Transfer ${sourceStoreName} -> ${destStoreName}`,
+        },
+      });
       scheduleStateSave();
       emitEnterpriseNotification({
         dedupeKey: `TRANSFER_PENDING_APPROVAL:${recordId}`,
@@ -25995,6 +26261,7 @@ async function startServer() {
       });
       return res.json({
         success: true,
+        approvalRequestId: trfApprovalId,
         record: { ...pendingRecord, unitCost: 0, totalTransferValue: 0, costMasked: true },
         message: `Permintaan transfer #${recordId} diajukan (PENDING_APPROVAL). Stok tidak dipotong sebelum disetujui Kepala Cabang / Owner.`,
       });
@@ -26228,34 +26495,21 @@ async function startServer() {
     res.json(trfPayload);
   });
 
-  app.post('/api/admin/inventory/transfer/:id/approve', (req: Request, res: Response) => {
-    if (isWarehouseStaffRoleForRequest(req)) {
-      return res.status(403).json({
-        success: false,
-        code: 'RBAC_FORBIDDEN',
-        error: 'Akses Ditolak: Hanya Kepala Cabang atau Owner yang dapat menyetujui transfer stok.',
-      });
-    }
-    const { id } = req.params;
-    const record = stockTransfersList.find((t) => t.id === id);
-    if (!record) return res.status(404).json({ error: 'Stock transfer record not found.' });
-    if (record.status !== 'PENDING_APPROVAL') {
-      return res.status(400).json({ error: `Transfer ${id} is not pending approval (current status: ${record.status}).` });
-    }
-    const approveBranchViolation = checkBranchIsolationViolation(req, record.sourceStoreId);
-    if (approveBranchViolation) {
-      return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: approveBranchViolation });
-    }
-
+  function applyStockTransferApprovalSideEffects(
+    record: StockTransferRecord,
+    actorName: string,
+    actorRole: string
+  ): { ok: boolean; error?: string } {
     const sourceTier = storeInventoryTiers.find(
       (t) => t.sku === record.sku && t.storeId === record.sourceStoreId
     );
     const inv = inventoryList.find((i) => i.sku === record.sku);
     const atpCheck = getSellableNonExpiredAtpStock(record.sku, record.sourceStoreId);
     if (record.quantity > atpCheck.effectiveAtp) {
-      return res.status(400).json({
-        error: `Stok ATP tidak mencukupi untuk menyetujui transfer ${id}: diminta ${record.quantity}, tersedia ${atpCheck.effectiveAtp}.`,
-      });
+      return {
+        ok: false,
+        error: `Stok ATP tidak mencukupi untuk menyetujui transfer ${record.id}: diminta ${record.quantity}, tersedia ${atpCheck.effectiveAtp}.`,
+      };
     }
 
     const resolvedUnitCost = record.unitCost || sourceTier?.unitCost || inv?.wacUnitCost || inv?.unitCost || 0;
@@ -26267,19 +26521,46 @@ async function startServer() {
       atpCheck.hasBatchTracking
     );
     if (batchDeduction.insufficientStock) {
-      return res.status(400).json({
-        error: `Stok batch non-expired tidak mencukupi untuk menyetujui transfer ${id}.`,
-      });
+      return {
+        ok: false,
+        error: `Stok batch non-expired tidak mencukupi untuk menyetujui transfer ${record.id}.`,
+      };
     }
 
     const timestamp = new Date().toISOString();
+    const isConsignmentTransfer = Boolean(sourceTier?.isConsignment || inv?.isConsignment);
     if (sourceTier) {
       sourceTier.physicalStock = Math.max(0, Number((sourceTier.physicalStock - record.quantity).toFixed(2)));
       sourceTier.reservedStock = Math.min(sourceTier.reservedStock, sourceTier.physicalStock);
       sourceTier.availableStock = Math.max(0, Number((sourceTier.physicalStock - sourceTier.reservedStock).toFixed(2)));
-      sourceTier.totalValuation = Math.round(sourceTier.physicalStock * sourceTier.unitCost);
+      sourceTier.totalValuation = isConsignmentTransfer ? 0 : Math.round(sourceTier.physicalStock * sourceTier.unitCost);
       sourceTier.updatedAt = timestamp;
     }
+
+    const movedLots = batchDeduction.allocations.length > 0
+      ? batchDeduction.allocations.map((al) => {
+          const orig = inventoryBatches.find((b) => b.batchId === al.batchId);
+          return {
+            lotNumber: al.lotNumber,
+            expiryDate: al.expiryDate,
+            allocatedQty: al.allocatedQty,
+            unitCost: al.unitCost,
+            storageZone: orig?.storageZone || sourceTier?.storageType || ('cold_chilled' as StorageZoneType),
+            sellingPrice: orig?.sellingPrice || sourceTier?.sellingPrice || inv?.sellingPrice || Math.round(al.unitCost * 1.45),
+            supplierName: orig?.supplierName || sourceTier?.supplierName || 'Internal Hub Transfer',
+          };
+        })
+      : [
+          {
+            lotNumber: `TRF-LOT-${record.id.slice(-4)}`,
+            expiryDate: new Date(Date.now() + 86400000 * 14).toISOString(),
+            allocatedQty: record.quantity,
+            unitCost: resolvedUnitCost,
+            storageZone: sourceTier?.storageType || ('cold_chilled' as StorageZoneType),
+            sellingPrice: sourceTier?.sellingPrice || inv?.sellingPrice || Math.round(resolvedUnitCost * 1.45),
+            supplierName: sourceTier?.supplierName || record.sourceStoreName,
+          },
+        ];
 
     const destZone =
       warehouseZones.find((z) => z.storeId === record.destinationStoreId && z.type === (sourceTier?.storageType || 'cold_chilled')) ||
@@ -26312,6 +26593,7 @@ async function startServer() {
         handlingInstructions: sourceTier?.handlingInstructions || 'Standard cold-chain handling',
         supplierId: sourceTier?.supplierId || 'SUP-INTERNAL',
         supplierName: sourceTier?.supplierName || record.sourceStoreName,
+        isConsignment: isConsignmentTransfer || undefined,
         lastRestockedAt: timestamp,
         updatedAt: timestamp,
       };
@@ -26327,22 +26609,119 @@ async function startServer() {
     destTier.unitCost = newDestWac;
     destTier.physicalStock = newDestStock;
     destTier.availableStock = Math.max(0, Number((destTier.physicalStock - destTier.reservedStock).toFixed(2)));
-    destTier.totalValuation = Math.round(destTier.physicalStock * destTier.unitCost);
+    destTier.totalValuation = isConsignmentTransfer ? 0 : Math.round(destTier.physicalStock * destTier.unitCost);
     destTier.lastRestockedAt = timestamp;
     destTier.updatedAt = timestamp;
 
+    // Create destination inventoryBatches lots matching transfer/:id/receive
+    movedLots.forEach((lot, idx) => {
+      const diffMs = new Date(lot.expiryDate).getTime() - Date.now();
+      const isExpiredLot = !Number.isFinite(diffMs) || diffMs <= 0;
+      const daysUntilExpiry = isExpiredLot
+        ? Math.min(0, Math.floor((Number.isFinite(diffMs) ? diffMs : 0) / 86400000))
+        : Math.max(1, Math.ceil(diffMs / 86400000));
+      inventoryBatches.unshift({
+        batchId: `BAT-TRF-APR-${Date.now().toString().slice(-5)}-${idx + 1}`,
+        sku: record.sku,
+        productName: record.productName,
+        storeId: record.destinationStoreId,
+        storeName: record.destinationStoreName,
+        warehouseZoneId: destTier!.warehouseZoneId || `WH-${record.destinationStoreId.toUpperCase()}`,
+        lotNumber: lot.lotNumber,
+        initialQuantity: lot.allocatedQty,
+        currentStock: lot.allocatedQty,
+        unitCost: lot.unitCost,
+        sellingPrice: lot.sellingPrice,
+        receivedDate: timestamp,
+        expiryDate: lot.expiryDate,
+        daysUntilExpiry,
+        status: isExpiredLot ? 'expired' : daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh',
+        storageZone: lot.storageZone,
+        supplierName: lot.supplierName,
+        isConsignment: isConsignmentTransfer || undefined,
+        notes: `Transferred & approved from ${record.sourceStoreName} (${record.id})`,
+      });
+    });
+
+    const displayUnit = sourceTier?.unit || inv?.unit || 'pack';
+    appendStockLedgerEntry({
+      storeId: record.sourceStoreId,
+      storeName: record.sourceStoreName,
+      sku: record.sku,
+      productName: record.productName,
+      batchId: batchDeduction.allocations[0]?.batchId,
+      lotNumber: movedLots[0]?.lotNumber,
+      movementType: 'TRANSFER_OUT',
+      quantityDisplayDelta: -record.quantity,
+      displayUnit,
+      unitCostIDR: resolvedUnitCost,
+      referenceType: 'STOCK_TRANSFER',
+      referenceId: record.id,
+      actorName,
+      actorRole,
+      notes: `Transfer out to ${record.destinationStoreName}`,
+      timestamp,
+    });
+    appendStockLedgerEntry({
+      storeId: record.destinationStoreId,
+      storeName: record.destinationStoreName,
+      sku: record.sku,
+      productName: record.productName,
+      lotNumber: movedLots[0]?.lotNumber,
+      movementType: 'TRANSFER_IN',
+      quantityDisplayDelta: record.quantity,
+      displayUnit,
+      unitCostIDR: resolvedUnitCost,
+      referenceType: 'STOCK_TRANSFER',
+      referenceId: record.id,
+      actorName,
+      actorRole,
+      notes: `Transfer in from ${record.sourceStoreName}`,
+      timestamp,
+    });
+
     record.status = 'completed';
-    record.approvedBy = getEffectiveOperatorName(req);
+    record.approvedBy = actorName;
     record.approvedAt = timestamp;
     record.unitCost = resolvedUnitCost;
     record.totalTransferValue = Math.round(record.quantity * resolvedUnitCost);
-    scheduleStateSave();
     checkAndNotifyLowStockForSkus([record.sku], record.sourceStoreId);
+    return { ok: true };
+  }
+
+  app.post('/api/admin/inventory/transfer/:id/approve', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Hanya Kepala Cabang atau Owner yang dapat menyetujui transfer stok.',
+      });
+    }
+    const { id } = req.params;
+    const record = stockTransfersList.find((t) => t.id === id);
+    if (!record) return res.status(404).json({ error: 'Stock transfer record not found.' });
+    if (record.status !== 'PENDING_APPROVAL') {
+      return res.status(400).json({ error: `Transfer ${id} is not pending approval (current status: ${record.status}).` });
+    }
+    const approveBranchViolation = checkBranchIsolationViolation(req, record.sourceStoreId);
+    if (approveBranchViolation) {
+      return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: approveBranchViolation });
+    }
+
+    const actorName = getEffectiveOperatorName(req);
+    const actorRole = getEffectiveRequestRole(req);
+    const result = applyStockTransferApprovalSideEffects(record, actorName, actorRole);
+    if (!result.ok) {
+      return res.status(400).json({ error: result.error });
+    }
+
+    syncApprovalQueueForDocument([record.id], 'APPROVED', actorName, actorRole, 'Approved in Transfer module', getEffectiveOperatorId(req));
+    scheduleStateSave();
 
     res.json({
       success: true,
       record,
-      message: `Transfer #${record.id} disetujui oleh ${record.approvedBy} dan stok antar-cabang telah disinkronkan.`,
+      message: `Transfer #${record.id} disetujui oleh ${record.approvedBy} dan stok/batch/ledger antar-cabang telah disinkronkan.`,
     });
   });
 
@@ -26390,8 +26769,14 @@ async function startServer() {
     if (receiveBranchViolation) {
       return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: receiveBranchViolation });
     }
-    if (record.status === 'completed') {
-      return res.json({ success: true, record, message: `Transfer #${id} already completed.` });
+    const statusUpper = String(record.status || '').toUpperCase();
+    if (statusUpper !== 'APPROVED' && statusUpper !== 'IN_TRANSIT') {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_TRANSFER_STATE',
+        currentStatus: record.status,
+        error: `Cannot receive Transfer #${id}: current status is '${record.status}'. Only APPROVED or IN_TRANSIT transfers can be received.`,
+      });
     }
 
     const timestamp = new Date().toISOString();
@@ -26756,6 +27141,21 @@ async function startServer() {
           order.status = 'DRAFT';
           order.paymentStatus = 'AWAITING_APPROVAL';
         }
+      } else if (reqItem.module === 'stock_transfer' || reqItem.documentId.startsWith('TRF-')) {
+        const trfId = reqItem.payloadSummary?.transferId || reqItem.documentId;
+        const trfRec = stockTransfersList.find((t) => t.id === trfId);
+        if (trfRec && trfRec.status === 'PENDING_APPROVAL') {
+          trfRec.status = 'REJECTED';
+          trfRec.approvedBy = actorName;
+          trfRec.approvedAt = timestamp;
+          trfRec.rejectionReason = reasonText || 'Rejected via Approval Matrix';
+        }
+      } else if (reqItem.module === 'markdown_request') {
+        const batchId = reqItem.payloadSummary?.batchId || reqItem.documentId;
+        const batch = inventoryBatches.find((b) => b.batchId === batchId);
+        if (batch) {
+          batch.markdownRequestStatus = 'REJECTED';
+        }
       }
     } else {
       const isExecutiveOverride =
@@ -27007,19 +27407,39 @@ async function startServer() {
               const tier = storeInventoryTiers.find(
                 (t) => t.sku === targetSku && (t.storeId === targetStore || targetStore === 'CONSOLIDATED')
               );
+              const inv = inventoryList.find((i) => i.sku === targetSku);
+              const isConsignmentTier = Boolean(tier?.isConsignment || inv?.isConsignment);
               if (tier) {
                 tier.physicalStock = Math.max(0, Number((tier.physicalStock - qty).toFixed(2)));
                 tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
                 tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-                tier.totalValuation = Math.round(tier.physicalStock * (tier.unitCost || 0));
+                tier.totalValuation = isConsignmentTier ? 0 : Math.round(tier.physicalStock * (tier.unitCost || 0));
                 tier.updatedAt = timestamp;
               }
 
-              const inv = inventoryList.find((i) => i.sku === targetSku);
               if (inv) {
                 inv.currentStock = Math.max(0, Number(((inv.currentStock || 0) - qty).toFixed(2)));
                 inv.stockLevel = inv.currentStock;
               }
+
+              appendStockLedgerEntry({
+                storeId: targetStore,
+                storeName: wasteRec.storeName || reqItem.storeName,
+                sku: targetSku,
+                productName: wasteRec.productName || inv?.productName || targetSku,
+                batchId: wasteRec.batchId,
+                lotNumber: wasteRec.lotNumber,
+                movementType: 'WASTE_WRITE_OFF',
+                quantityDisplayDelta: -qty,
+                displayUnit: wasteRec.unit || inv?.unit || 'unit',
+                unitCostIDR: roundIDR(wasteRec.unitCost || tier?.unitCost || inv?.unitCost || 0),
+                referenceType: 'WASTE_APPROVAL_MATRIX',
+                referenceId: wasteRec.id,
+                actorName,
+                actorRole: effectiveRole,
+                notes: `Approved waste write-off via Approval Matrix (${reqItem.id})`,
+                timestamp,
+              });
             }
 
             const merchBatchAfter = inventoryBatches
@@ -27127,6 +27547,18 @@ async function startServer() {
             } else {
               order.paymentStatus = 'APPROVED_CREDIT';
             }
+          }
+        } else if (reqItem.module === 'stock_transfer' || reqItem.documentId.startsWith('TRF-')) {
+          const trfId = reqItem.payloadSummary?.transferId || reqItem.documentId;
+          const trfRec = stockTransfersList.find((t) => t.id === trfId);
+          if (trfRec && trfRec.status === 'PENDING_APPROVAL') {
+            applyStockTransferApprovalSideEffects(trfRec, actorName, effectiveRole);
+          }
+        } else if (reqItem.module === 'markdown_request') {
+          const batchId = reqItem.payloadSummary?.batchId || reqItem.documentId;
+          const suggestedPct = reqItem.payloadSummary?.suggestedDiscountPct;
+          if (batchId) {
+            applyMarkdownActivationForBatches([batchId], suggestedPct);
           }
         }
       }
@@ -30051,19 +30483,9 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/markdown-rules/apply-batches', (req: Request, res: Response) => {
-    if (isWarehouseStaffRoleForRequest(req)) {
-      return res.status(403).json({
-        success: false,
-        code: 'RBAC_FORBIDDEN',
-        error: 'Akses Ditolak: Aktivasi diskon POS 50% hanya diizinkan untuk Owner atau Kepala Cabang. Gunakan aksi Rotasi Rak Fisik / Usul Obral.',
-      });
-    }
-    const { batchIds, discountPercentOverride } = req.body as {
-      batchIds: string[];
-      discountPercentOverride?: number;
-    };
-    const targetBatches = Array.isArray(batchIds) && batchIds.length > 0 ? batchIds : inventoryBatches.map((b) => b.batchId);
+  function applyMarkdownActivationForBatches(batchIds?: string[], discountPercentOverride?: number) {
+    const targetBatches =
+      Array.isArray(batchIds) && batchIds.length > 0 ? batchIds : inventoryBatches.map((b) => b.batchId);
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const hasOverride =
@@ -30071,7 +30493,7 @@ async function startServer() {
       Number.isFinite(discountPercentOverride) &&
       discountPercentOverride >= 1 &&
       discountPercentOverride <= 80;
-    const clampedOverride = hasOverride ? Math.round(discountPercentOverride) : 0;
+    const clampedOverride = hasOverride ? Math.round(discountPercentOverride!) : 0;
 
     let count = 0;
     let skippedExpiredCount = 0;
@@ -30155,6 +30577,24 @@ async function startServer() {
         }
       }
     });
+
+    return { count, skippedExpiredCount, createdDynamicSkus, hasOverride, clampedOverride };
+  }
+
+  app.post('/api/admin/markdown-rules/apply-batches', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Aktivasi diskon POS 50% hanya diizinkan untuk Owner atau Kepala Cabang. Gunakan aksi Rotasi Rak Fisik / Usul Obral.',
+      });
+    }
+    const { batchIds, discountPercentOverride } = req.body as {
+      batchIds: string[];
+      discountPercentOverride?: number;
+    };
+    const { count, skippedExpiredCount, createdDynamicSkus, hasOverride, clampedOverride } =
+      applyMarkdownActivationForBatches(batchIds, discountPercentOverride);
 
     appendAuditTrailLog({
       req,
@@ -30264,23 +30704,11 @@ async function startServer() {
 
   function verifySupervisorPinForPosReturn(providedPin?: unknown): {
     valid: boolean;
+    supervisorId?: string;
     supervisorName?: string;
     supervisorRole?: string;
   } {
-    const cleanPin = String(providedPin || '').trim();
-    if (!cleanPin) return { valid: false };
-    const authorizedRoles = new Set(['STORE_MANAGER', 'CLIENT_OWNER', 'PLATFORM_OWNER', 'SUPER_ADMIN']);
-    const matched = systemUsers.find((u) => {
-      if (!u.isActive || !authorizedRoles.has(u.roleCode)) return false;
-      const expectedPin = String(
-        u.supervisorPin || DIVISION_ROLE_PRESETS[u.roleCode]?.defaultSupervisorPin || '1234'
-      ).trim();
-      return expectedPin === cleanPin;
-    });
-    if (matched) {
-      return { valid: true, supervisorName: matched.fullName, supervisorRole: matched.roleCode };
-    }
-    return { valid: false };
+    return verifyAuthorizedSupervisorPin(providedPin);
   }
 
   function executeCustomerRmaOrPosReturn(
@@ -34036,7 +34464,34 @@ async function startServer() {
         : `${operatorName} memindahkan ${batch.productName} (${batch.lotNumber}, ${batch.currentStock} unit) dari ${prevBin} ke ${resolvedTargetBin}.`,
     });
 
+    let markdownApprovalRequestId: string | undefined;
     if (requestMarkdownApproval) {
+      markdownApprovalRequestId = `APR-MD-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`;
+      approvalQueueList.unshift({
+        id: markdownApprovalRequestId,
+        module: 'markdown_request',
+        documentId: batch.batchId,
+        documentTitle: `Pengajuan Obral ${clampedSuggestedPct}%: ${batch.productName} (${batch.lotNumber})`,
+        requestedBy: operatorName,
+        requestedAt: new Date().toISOString(),
+        amountIDR: Math.round((batch.currentStock || 0) * (batch.unitCost || 0)),
+        storeId: batch.storeId,
+        storeName: batch.storeName || resolveBranchNameById(batch.storeId),
+        currentTierLevel: 1,
+        requiredTierLevel: 1,
+        status: 'PENDING',
+        history: [],
+        payloadSummary: {
+          batchId: batch.batchId,
+          sku: batch.sku,
+          productName: batch.productName,
+          quantity: batch.currentStock,
+          suggestedDiscountPct: clampedSuggestedPct,
+          branchId: batch.storeId,
+          requestedBy: operatorName,
+          reason: resolvedNote || `Rekomendasi diskon obral ${clampedSuggestedPct}% untuk lot ${batch.lotNumber}`,
+        },
+      });
       emitEnterpriseNotification({
         dedupeKey: `WH_MARKDOWN_REQ:${batch.batchId}`,
         category: 'PERISHABLES',
@@ -34052,12 +34507,13 @@ async function startServer() {
     res.json({
       success: true,
       batchId: batch.batchId,
+      approvalRequestId: markdownApprovalRequestId,
       targetRackBinCode: readyForFrontRack ? resolvedTargetBin : prevBin,
       approvalRequested: Boolean(requestMarkdownApproval),
       markdownRequestStatus: batch.markdownRequestStatus,
       markdownRequest: batch.markdownRequest,
       message: requestMarkdownApproval
-        ? `Pengajuan obral (${clampedSuggestedPct}%) dikirim ke ${resolvedRouting}. Menunggu persetujuan sebelum harga POS berubah.`
+        ? `Pengajuan obral (${clampedSuggestedPct}%) dikirim ke ${resolvedRouting} & Approval Matrix. Menunggu persetujuan sebelum harga POS berubah.`
         : `Rotasi fisik ${batch.productName} (${batch.lotNumber}) ke ${resolvedTargetBin} berhasil dicatat.`,
     });
   });
@@ -41709,39 +42165,55 @@ async function startServer() {
   });
 
   // -------------------------------------------------------------
-  // VITE OR STATIC CLIENT MOUNT
+  // VITE OR STATIC CLIENT MOUNT (skipped on Vercel Serverless)
   // -------------------------------------------------------------
-  if (process.env.NODE_ENV === 'production') {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+  if (!process.env.VERCEL) {
+    if (process.env.NODE_ENV === 'production') {
+      app.use(express.static(path.resolve(__dirname, 'dist')));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+      });
+    } else {
+      const vite = await createViteServer({
+        server: {
+          middlewareMode: true,
+          hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+          allowedHosts: true,
+        },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    }
+
+    httpServer.on('error', (err) => {
+      console.error('[GroceMart Backend] HTTP server error:', err);
+      process.exit(1);
     });
-  } else {
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
-        allowedHosts: true,
-      },
-      appType: 'spa',
+
+    httpServer.listen(PORT, '0.0.0.0', () => {
+      console.log(`[GroceMart Backend] Server running on http://0.0.0.0:${PORT}`);
+      console.log(`[GroceMart Backend] QRIS OpenAPI available at http://0.0.0.0:${PORT}/api/qris/openapi.json`);
     });
-    app.use(vite.middlewares);
   }
 
-  httpServer.on('error', (err) => {
-    console.error('[GroceMart Backend] HTTP server error:', err);
-    process.exit(1);
-  });
-
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`[GroceMart Backend] Server running on http://0.0.0.0:${PORT}`);
-    console.log(`[GroceMart Backend] QRIS OpenAPI available at http://0.0.0.0:${PORT}/api/qris/openapi.json`);
-  });
+  return app;
 }
 
-startServer().catch((err) => {
-  console.error('[GroceMart Backend] Failed to start server:', err);
-  process.exit(1);
-});
+export function ensureAppInitialized(): Promise<express.Express> {
+  if (!initServerPromise) {
+    initServerPromise = initializeServerRoutes().catch((err) => {
+      initServerPromise = null;
+      throw err;
+    });
+  }
+  return initServerPromise;
+}
+
+if (!process.env.VERCEL) {
+  ensureAppInitialized().catch((err) => {
+    console.error('[GroceMart Backend] Failed to start server:', err);
+    process.exit(1);
+  });
+}
 
 export default app;

@@ -22,6 +22,11 @@ import type {
   POSSplitPaymentLeg,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
+import {
+  enqueueOfflineMutation,
+  subscribePostSyncRefresh,
+  useSyncStatus,
+} from '../../lib/syncManager';
 import { formatIDR } from '../../utils/formatters';
 import { normalizeEnterpriseRole, isOwnerRoleCode } from '../../utils/rbac';
 import { useTranslation } from '../../i18n/I18nContext';
@@ -105,16 +110,7 @@ function getDefaultWibShiftName(now: Date = new Date()): (typeof POS_SHIFT_OPTIO
   return 'Night Shift (22:00 - 06:00)';
 }
 
-const OFFLINE_POS_QUEUE_KEY = 'grocematrix_offline_pos_queue';
 const POS_ACTIVE_CART_STORAGE_KEY = 'grocematrix_active_pos_cart';
-
-interface OfflineQueuedPosTx {
-  id: string;
-  offlineReceiptNumber: string;
-  queuedAt: string;
-  payload: POSTransactionRequest;
-  localReceipt: POSTransactionReceipt;
-}
 
 interface PosModuleProps {
   theme: 'light' | 'dark';
@@ -229,32 +225,22 @@ export const PosModule: React.FC<PosModuleProps> = ({
     }
   }, [canOverrideDiscount, discountPercent]);
 
-  // 3B. Offline-First Resilience Queue (Anti-Putus Internet)
+  // 3B. Offline-First Resilience Queue (Single Source of Truth: IndexedDB sync_outbox)
+  const syncStatus = useSyncStatus();
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
-  const [offlineQueue, setOfflineQueue] = useState<OfflineQueuedPosTx[]>(() => {
-    if (typeof window === 'undefined') return [];
-    try {
-      const raw = window.localStorage.getItem(OFFLINE_POS_QUEUE_KEY);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-  const [isSyncingOfflineQueue, setIsSyncingOfflineQueue] = useState<boolean>(false);
-
-  const persistOfflineQueue = useCallback((next: OfflineQueuedPosTx[]) => {
-    setOfflineQueue(next);
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(OFFLINE_POS_QUEUE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
-      }
-    }
-  }, []);
+  const offlinePosQueueCount = useMemo(
+    () =>
+      syncStatus.items.filter(
+        (item) =>
+          item.entity_type === 'POS_SALE' &&
+          (item.status === 'PENDING' || item.status === 'SYNCING')
+      ).length,
+    [syncStatus.items]
+  );
+  const isSyncingOfflineQueue = syncStatus.isSyncing;
+  const { flushOutbox } = syncStatus;
   const [customerName, setCustomerName] = useState<string>('Walk-in Retail Shopper');
   const [customerPhone, setCustomerPhone] = useState<string>('');
   const [customerMemberId, setCustomerMemberId] = useState<string>('');
@@ -1060,48 +1046,50 @@ export const PosModule: React.FC<PosModuleProps> = ({
       offlineReceiptNumber,
     };
 
-    const enqueueOfflineFallback = () => {
-      const localReceipt: POSTransactionReceipt = {
-        receiptNumber: offlineReceiptNumber,
-        transactionId: `TXN-OFF-${Date.now().toString().slice(-6)}`,
-        orderId: offlineReceiptNumber,
-        timestamp: new Date().toISOString(),
-        storeId: currentStoreInfo.storeId,
-        storeName: currentStoreInfo.storeName,
-        cashierId: payload.cashierId,
-        cashierName: payload.cashierName,
-        shiftId: payload.shiftId,
-        items: cart,
-        subtotal,
-        discount: baseDiscountAmount + promoDiscountIDR + pointsDiscountIDR,
-        tax: taxAmount,
-        total: totalAmount,
-        currency: activeCurrency,
-        currencyTotal: totalInActiveCurrency,
-        currencyRateToIDR: currentFx.rateToIDR,
-        paymentMethod: resolvedMethod,
-        splitPayments,
-        cashTendered: payload.cashTendered,
-        cashChange: payload.cashChange,
-        journalEntryIds: ['PENDING-OFFLINE-SYNC'],
-        inventoryDeductedCount: cart.reduce((s, it) => s + it.quantity, 0),
-        totalCogsCost: 0,
-        promoCode: payload.promoCode,
-        appliedPromos: promoValidation?.appliedPromos,
-        promoDiscountIDR: payload.promoDiscountIDR,
-        freeGimmickItems: promoValidation?.freeGimmickItems,
-        clientIdempotencyKey,
-        offlineReceiptNumber,
-        isOfflinePendingSync: true,
-      };
-      const entry: OfflineQueuedPosTx = {
-        id: clientIdempotencyKey,
-        offlineReceiptNumber,
-        queuedAt: localReceipt.timestamp,
-        payload,
-        localReceipt,
-      };
-      persistOfflineQueue([...offlineQueue, entry]);
+    const buildLocalOfflineReceipt = (): POSTransactionReceipt => ({
+      receiptNumber: offlineReceiptNumber,
+      transactionId: `TXN-OFF-${Date.now().toString().slice(-6)}`,
+      orderId: offlineReceiptNumber,
+      timestamp: new Date().toISOString(),
+      storeId: currentStoreInfo.storeId,
+      storeName: currentStoreInfo.storeName,
+      cashierId: payload.cashierId,
+      cashierName: payload.cashierName,
+      shiftId: payload.shiftId,
+      items: cart,
+      subtotal,
+      discount: baseDiscountAmount + promoDiscountIDR + pointsDiscountIDR,
+      tax: taxAmount,
+      total: totalAmount,
+      currency: activeCurrency,
+      currencyTotal: totalInActiveCurrency,
+      currencyRateToIDR: currentFx.rateToIDR,
+      paymentMethod: resolvedMethod,
+      splitPayments,
+      cashTendered: payload.cashTendered,
+      cashChange: payload.cashChange,
+      journalEntryIds: ['PENDING-OFFLINE-SYNC'],
+      inventoryDeductedCount: cart.reduce((s, it) => s + it.quantity, 0),
+      totalCogsCost: 0,
+      promoCode: payload.promoCode,
+      appliedPromos: promoValidation?.appliedPromos,
+      promoDiscountIDR: payload.promoDiscountIDR,
+      freeGimmickItems: promoValidation?.freeGimmickItems,
+      clientIdempotencyKey,
+      offlineReceiptNumber,
+      isOfflinePendingSync: true,
+    });
+
+    const enqueueOfflineFallback = async () => {
+      const localReceipt = buildLocalOfflineReceipt();
+      await enqueueOfflineMutation({
+        clientMutationId: clientIdempotencyKey,
+        entityType: 'POS_SALE',
+        payload: payload as unknown as Record<string, unknown>,
+        branchId: currentStoreInfo.storeId,
+        userId: payload.cashierId || 'CASHIER',
+        summary: `POS ${resolvedMethod} (${cart.length} item) ${offlineReceiptNumber}`,
+      });
       setIsOnline(false);
       setCompletedReceipt(localReceipt);
       setIsTenderModalOpen(false);
@@ -1114,13 +1102,30 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        enqueueOfflineFallback();
+        await enqueueOfflineFallback();
         return;
       }
 
       const res = await apiClient.posCheckout(payload);
 
       if (res.success && res.receipt) {
+        const isQueuedByHybridTransport =
+          typeof res.receipt.receiptNumber === 'string' &&
+          res.receipt.receiptNumber.startsWith('OFF-') &&
+          typeof res.message === 'string' &&
+          res.message.toLowerCase().includes('saved offline');
+        if (isQueuedByHybridTransport) {
+          const localReceipt = buildLocalOfflineReceipt();
+          setIsOnline(false);
+          setCompletedReceipt(localReceipt);
+          setIsTenderModalOpen(false);
+          clearCart();
+          onShowToast(
+            'Saved Offline (Anti-Putus Internet)',
+            `Koneksi terputus — Struk ${offlineReceiptNumber} disimpan di Offline Queue & siap dicetak 80mm.`
+          );
+          return;
+        }
         setIsOnline(true);
         setCompletedReceipt(res.receipt);
         setIsTenderModalOpen(false);
@@ -1152,14 +1157,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         });
         return;
       }
-      const isNetworkFailure =
-        err instanceof TypeError ||
-        /failed to fetch|networkerror|network request failed|fetch failed|load failed|err_internet|offline/i.test(errMsg);
-      if (isNetworkFailure) {
-        enqueueOfflineFallback();
-      } else {
-        onShowToast('Checkout Failed', errMsg || 'Error processing transaction');
-      }
+      onShowToast('Checkout Failed', errMsg || 'Error processing transaction');
     } finally {
       checkoutSubmitLockRef.current = false;
       setIsProcessingCheckout(false);
@@ -1231,47 +1229,15 @@ export const PosModule: React.FC<PosModuleProps> = ({
   onShowToastRef.current = onShowToast;
   const onInventoryUpdatedRef = useRef(onInventoryUpdated);
   onInventoryUpdatedRef.current = onInventoryUpdated;
-  const offlineAutoSyncPausedRef = useRef<boolean>(false);
-
   const syncOfflineQueue = useCallback(async () => {
-    if (isSyncingOfflineQueue || offlineQueue.length === 0) return;
-    setIsSyncingOfflineQueue(true);
-    let syncedCount = 0;
-    const remaining: OfflineQueuedPosTx[] = [];
-    let abortDueToNetwork = false;
-
-    for (let idx = 0; idx < offlineQueue.length; idx++) {
-      const qItem = offlineQueue[idx];
-      if (abortDueToNetwork) {
-        remaining.push(qItem);
-        continue;
-      }
-      try {
-        const res = await apiClient.posCheckout(qItem.payload);
-        if (res.success) {
-          syncedCount++;
-          setIsOnline(true);
-        } else {
-          remaining.push(qItem);
-        }
-      } catch (err: any) {
-        const msg = String(err?.message || err || '');
-        if (err instanceof TypeError || /failed to fetch|networkerror|fetch failed/i.test(msg)) {
-          abortDueToNetwork = true;
-          setIsOnline(false);
-        }
-        remaining.push(qItem);
-      }
-    }
-
-    offlineAutoSyncPausedRef.current = remaining.length > 0 && !abortDueToNetwork;
-    persistOfflineQueue(remaining);
-    setIsSyncingOfflineQueue(false);
-
-    if (syncedCount > 0) {
+    if (isSyncingOfflineQueue || offlinePosQueueCount === 0) return;
+    const response = await flushOutbox();
+    if (!response) return;
+    if (response.syncedCount > 0) {
+      setIsOnline(true);
       onShowToastRef.current(
         'Offline Queue Synced',
-        `${syncedCount} struk offline berhasil disinkronkan ke server & GL (${remaining.length} tersisa).`
+        `${response.syncedCount} struk offline berhasil disinkronkan ke server & GL (${response.conflictCount + response.failedCount} perlu tinjauan).`
       );
       loadProducts();
       loadHistory();
@@ -1279,36 +1245,24 @@ export const PosModule: React.FC<PosModuleProps> = ({
       if (onInventoryUpdatedRef.current) {
         onInventoryUpdatedRef.current();
       }
-    } else if (abortDueToNetwork) {
-      onShowToastRef.current('Sync Pending', 'Koneksi server masih terputus. Struk tetap aman di Offline Queue.');
     }
-  }, [isSyncingOfflineQueue, offlineQueue, persistOfflineQueue]);
+  }, [flushOutbox, isSyncingOfflineQueue, offlinePosQueueCount]);
 
   useEffect(() => {
-    const handleOnline = () => {
-      offlineAutoSyncPausedRef.current = false;
-      setIsOnline(true);
-    };
-    const handleOffline = () => {
-      setIsOnline(false);
-    };
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
+    setIsOnline(syncStatus.isOnline);
+  }, [syncStatus.isOnline]);
+
+  useEffect(() => {
+    const unsubscribe = subscribePostSyncRefresh(() => {
+      loadProducts();
+      loadHistory();
+      loadShiftState();
+      if (onInventoryUpdatedRef.current) {
+        onInventoryUpdatedRef.current();
+      }
+    });
+    return unsubscribe;
   }, []);
-
-  useEffect(() => {
-    if (offlineQueue.length === 0) {
-      offlineAutoSyncPausedRef.current = false;
-      return;
-    }
-    if (isOnline && !isSyncingOfflineQueue && !offlineAutoSyncPausedRef.current) {
-      syncOfflineQueue();
-    }
-  }, [isOnline, offlineQueue.length, isSyncingOfflineQueue, syncOfflineQueue]);
 
   // High-Speed POS Cashier Keyboard Shortcuts (non-visual, scoped strictly to POS Cashier Station)
   const shortcutStateRef = useRef({
@@ -1632,10 +1586,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <span>OFFLINE</span>
               </span>
             )}
-            {offlineQueue.length > 0 && (
+            {offlinePosQueueCount > 0 && (
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 text-[11px] font-bold whitespace-nowrap">
                 {isOnline ? <Wifi className="w-3 h-3 text-emerald-500" /> : <WifiOff className="w-3 h-3 text-rose-500" />}
-                <span>Offline Queue: {offlineQueue.length} Struk Menunggu Sync</span>
+                <span>Offline Queue: {offlinePosQueueCount} Struk Menunggu Sync</span>
                 <button
                   type="button"
                   disabled={isSyncingOfflineQueue}
