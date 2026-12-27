@@ -1,14 +1,22 @@
 import express from 'express';
 import type { Request, Response } from 'express';
-import { createServer as createViteServer } from 'vite';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
 import path from 'path';
 import http from 'http';
-import https from 'https';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import nodemailer from 'nodemailer';
+import {
+  ensureSchemaAndSeed,
+  getDbLastError,
+  getDbMode,
+  getPgPool,
+  isDatabaseConfigured,
+  persistErpStateToPostgres,
+  withTransaction,
+  type ErpSeedSource,
+} from './src/db/pool.ts';
 
 import {
   INITIAL_STORE_STATUS,
@@ -92,6 +100,9 @@ import type {
   FEFOAllocationTrace,
   ProductCategory,
   Order,
+  OrderStatus,
+  CustomerAccount,
+  SavedAddress,
   WeightToleranceConfig,
   NaturalShrinkageAdjustment,
   SubstitutionPromptRecord,
@@ -5793,6 +5804,104 @@ function isHttpsRequestContext(req: Request): boolean {
   return Boolean(req.secure || forwardedProto === 'https');
 }
 
+const CUSTOMER_SESSION_COOKIE_NAME = 'grocemart_customer_session';
+
+declare global {
+  // Ephemeral random signing key fallback for local dev when AUTH_SECRET is unset
+  // eslint-disable-next-line no-var
+  var __grocemartEphemeralJwtSecret: string | undefined;
+}
+
+function getAuthJwtSecret(): string {
+  const configured = (process.env.AUTH_SECRET || process.env.JWT_SECRET || '').trim();
+  if (configured.length >= 16) return configured;
+  if (!globalThis.__grocemartEphemeralJwtSecret) {
+    globalThis.__grocemartEphemeralJwtSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return globalThis.__grocemartEphemeralJwtSecret;
+}
+
+function base64UrlEncode(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+function base64UrlDecode(input: string): string {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  return Buffer.from(padded + '='.repeat(padLen), 'base64').toString('utf8');
+}
+
+interface StaffJwtPayload {
+  typ: 'staff_erp';
+  sub: string;
+  email: string;
+  username?: string;
+  role: string;
+  roleCode: DivisionRoleCode;
+  branchId: string;
+  name: string;
+  iat: number;
+  exp: number;
+}
+
+interface CustomerJwtPayload {
+  typ: 'b2c_customer';
+  sub: string;
+  email: string;
+  phone: string;
+  name: string;
+  iat: number;
+  exp: number;
+}
+
+function signStatelessJwt(payload: Record<string, unknown>, ttlSeconds: number): string {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const headerB64 = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const bodyB64 = base64UrlEncode(
+    JSON.stringify({
+      ...payload,
+      iat: nowSec,
+      exp: nowSec + Math.max(60, Math.floor(ttlSeconds)),
+    })
+  );
+  const signingInput = `${headerB64}.${bodyB64}`;
+  const sig = crypto.createHmac('sha256', getAuthJwtSecret()).update(signingInput).digest();
+  return `${signingInput}.${base64UrlEncode(sig)}`;
+}
+
+function verifyStatelessJwt<T extends object>(
+  token: string
+): (T & { iat: number; exp: number }) | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [headerB64, bodyB64, sigB64] = parts;
+  if (!headerB64 || !bodyB64 || !sigB64) return null;
+  try {
+    const signingInput = `${headerB64}.${bodyB64}`;
+    const expectedSigB64 = base64UrlEncode(
+      crypto.createHmac('sha256', getAuthJwtSecret()).update(signingInput).digest()
+    );
+    const sigBuf = Buffer.from(sigB64);
+    const expBuf = Buffer.from(expectedSigB64);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    const decoded = JSON.parse(base64UrlDecode(bodyB64));
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (!decoded || typeof decoded.exp !== 'number' || decoded.exp <= nowSec) {
+      return null;
+    }
+    return decoded as T & { iat: number; exp: number };
+  } catch {
+    return null;
+  }
+}
+
 function setSessionCookie(req: Request, res: Response, token: string, ttlSeconds: number): void {
   const maxAge = Math.max(60, Math.floor(ttlSeconds));
   const encoded = encodeURIComponent(token);
@@ -5813,6 +5922,115 @@ function clearSessionCookie(req: Request, res: Response): void {
     parts.push('SameSite=Lax');
   }
   res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function setCustomerSessionCookie(req: Request, res: Response, token: string, ttlSeconds: number): void {
+  const maxAge = Math.max(60, Math.floor(ttlSeconds));
+  const encoded = encodeURIComponent(token);
+  const parts = [`${CUSTOMER_SESSION_COOKIE_NAME}=${encoded}`, 'Path=/', 'HttpOnly', `Max-Age=${maxAge}`];
+  if (isHttpsRequestContext(req)) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearCustomerSessionCookie(req: Request, res: Response): void {
+  const parts = [`${CUSTOMER_SESSION_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT'];
+  if (isHttpsRequestContext(req)) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+const customerAccountsStore: Array<CustomerAccount & { passwordHash?: string }> = [
+  {
+    id: 'cust-sarah-882',
+    name: 'Sarah Wijaya',
+    email: 'sarah.wijaya@example.com',
+    phone: '+62 812 8899 4432',
+    memberTier: 'Gold Member',
+    grocePoints: 1450,
+    memberSince: 'March 2023',
+    savedAddresses: [
+      {
+        id: 'addr-home',
+        label: 'Home (Senopati Residence)',
+        recipient: 'Sarah Wijaya',
+        phone: '+62 812 8899 4432',
+        addressLine: 'Jl. Suryo No. 42A, Kebayoran Baru',
+        city: 'Jakarta',
+        postalCode: '12180',
+        isDefault: true,
+      },
+      {
+        id: 'addr-office',
+        label: 'Office (SCBD Pacific Century)',
+        recipient: 'Sarah Wijaya (c/o Reception Floor 18)',
+        phone: '+62 812 8899 4432',
+        addressLine: 'Pacific Century Place, SCBD Lot 10, Jl. Jend. Sudirman',
+        city: 'Jakarta',
+        postalCode: '12190',
+        isDefault: false,
+      },
+    ],
+  },
+  {
+    id: 'cust-budi-991',
+    name: 'Budi Santoso',
+    email: 'budi.santoso@example.com',
+    phone: '+62 811 3344 5566',
+    memberTier: 'Silver Member',
+    grocePoints: 650,
+    memberSince: 'July 2024',
+    savedAddresses: [
+      {
+        id: 'addr-office-budi',
+        label: 'Office (Pakuwon Tower)',
+        recipient: 'Budi Santoso',
+        phone: '+62 811 3344 5566',
+        addressLine: 'Pakuwon Tower Lt. 22, Jl. Casablanca Raya Kav. 88',
+        city: 'Jakarta',
+        postalCode: '12870',
+        isDefault: true,
+      },
+    ],
+  },
+];
+
+function stripCustomerPassword(acc: CustomerAccount & { passwordHash?: string }): CustomerAccount {
+  const { passwordHash: _ignored, ...clean } = acc;
+  return clean;
+}
+
+function getAuthenticatedCustomerFromRequest(req: Request): CustomerAccount | null {
+  const cookies = parseRequestCookies(req);
+  const rawToken = cookies[CUSTOMER_SESSION_COOKIE_NAME];
+  if (!rawToken) return null;
+  const payload = verifyStatelessJwt<CustomerJwtPayload>(rawToken);
+  if (!payload || payload.typ !== 'b2c_customer' || !payload.sub) return null;
+  const existing = customerAccountsStore.find(
+    (c) =>
+      c.id === payload.sub ||
+      (payload.email && c.email.toLowerCase() === payload.email.toLowerCase())
+  );
+  if (existing) return stripCustomerPassword(existing);
+  // Stateless cold-start rehydration for customer accounts
+  const rehydrated: CustomerAccount = {
+    id: payload.sub,
+    name: payload.name || 'GroceMart Member',
+    email: payload.email || 'member@grocemart.id',
+    phone: payload.phone || '+62 811 000 000',
+    memberTier: 'Silver Member',
+    grocePoints: 500,
+    memberSince: '2026',
+    savedAddresses: [],
+  };
+  customerAccountsStore.push(rehydrated);
+  return rehydrated;
 }
 
 let systemUsers: SystemUserAccount[] = ensureSystemUsersPasswordHashes(createInitialSystemUsers());
@@ -6346,7 +6564,25 @@ function validateSessionTokenAndHeaders(req: Request): {
       source,
     };
   }
-  const tokenEntry = activeAuthTokens.get(token);
+  let tokenEntry = activeAuthTokens.get(token);
+  if (!tokenEntry) {
+    // Stateless HMAC-SHA256 JWT verification across Vercel serverless cold starts
+    const verifiedJwt = verifyStatelessJwt<StaffJwtPayload>(token);
+    if (verifiedJwt && verifiedJwt.typ === 'staff_erp' && verifiedJwt.sub) {
+      const matchedUser =
+        systemUsers.find((u) => u.id === verifiedJwt.sub) ||
+        systemUsers.find((u) => verifiedJwt.email && u.email.toLowerCase() === verifiedJwt.email.toLowerCase());
+      if (matchedUser) {
+        tokenEntry = {
+          userId: matchedUser.id,
+          roleCode: verifiedJwt.roleCode || matchedUser.roleCode,
+          issuedAtMs: verifiedJwt.iat * 1000,
+          expiresAtMs: verifiedJwt.exp * 1000,
+        };
+        activeAuthTokens.set(token, tokenEntry);
+      }
+    }
+  }
   if (!tokenEntry) {
     return {
       ok: false,
@@ -6367,7 +6603,7 @@ function validateSessionTokenAndHeaders(req: Request): {
     };
   }
 
-  const user = systemUsers.find((u) => u.id === tokenEntry.userId);
+  const user = systemUsers.find((u) => u.id === tokenEntry!.userId);
   if (!user) {
     activeAuthTokens.delete(token);
     return {
@@ -9339,6 +9575,112 @@ let snapshotWritePending = false;
 let snapshotWriteInFlight = false;
 let isResettingState = false;
 
+function buildErpSeedSource(): ErpSeedSource {
+  return {
+    getInitialStatePayload: () => captureServerState() as unknown as Record<string, unknown>,
+    applyHydratedStatePayload: (payload: Record<string, unknown>) => {
+      applyServerState(payload);
+      ensureRegulatoryCoaAccounts();
+      ensureHalalComplianceMetadata();
+      ensurePromoGimmickRuleSeeded();
+      ensureConsignmentSeedItems();
+      syncAllBatchesExpiryStatus(Date.now());
+      syncWarehouseRackOccupancy();
+      backfillProcurementRelationalLinks();
+      if (stockLedger.length === 0) {
+        seedStockLedgerFromBatches();
+      }
+    },
+    getSeedEntities: () => {
+      const erp = getErpSettings();
+      return {
+        tenant: {
+          id: 'tenant-grocemart-primary',
+          companyName: String((erp as any).storeProfile?.storeName || (erp as any).companyName || 'GroceMart Enterprise'),
+          partnerName: String((erp as any).storeProfile?.partnerName || 'GroceMart Retail Group'),
+          defaultLanguage: String((erp as any).defaultLanguage || 'id'),
+        },
+        branches: storeSchedules.map((s, idx) => ({
+          id: s.storeId || `store-branch-${idx + 1}`,
+          code: String((s as any).branchCode || `BR-${String(idx + 1).padStart(2, '0')}`),
+          name: s.storeName || `GroceMart Outlet ${idx + 1}`,
+          city: String((s as any).city || 'Jakarta'),
+          outletType: s.outletType || 'RETAIL_STORE',
+          isActive: s.isActive !== false,
+          isEmergencyClosed: Boolean((s as any).isEmergencyClosed),
+        })),
+        users: systemUsers.map((u) => ({
+          id: u.id,
+          branchId: u.branchId || 'ALL',
+          username: u.username || u.email.split('@')[0],
+          email: u.email,
+          fullName: u.fullName,
+          passwordHash: u.password || '',
+          role: divisionRoleToCanonicalRole(u.roleCode),
+          roleCode: u.roleCode,
+          divisionLabel: u.divisionLabel,
+          isActive: u.isActive !== false,
+          hideFinancialCost: Boolean(u.hideFinancialCost),
+          modulePermissions: (u.modulePermissions || {}) as unknown as Record<string, unknown>,
+        })),
+        products: inventoryList.map((p) => ({
+          sku: p.sku,
+          name: p.productName,
+          category: String(p.category || 'fresh_produce'),
+          unit: p.unit || 'pcs',
+          barcode: (p as any).barcode || undefined,
+          unitCost: Number(p.unitCost || 0),
+          sellingPrice: Number((p as any).sellingPrice || (p as any).retailPrice || Math.round(Number(p.unitCost || 0) * 1.35)),
+          storageZone: String((p as any).storageZone || 'cold_chilled'),
+          rotationStrategy: String((p as any).rotationStrategy || 'FEFO'),
+          halalStatus: String((p as any).halalStatus || 'HALAL_CERTIFIED'),
+          reorderPoint: Number((p as any).reorderPoint || p.minimumThreshold || 10),
+        })),
+        racks: warehouseRacks.map((r, idx) => ({
+          id: (r as any).id || `RACK-${idx + 1}-${r.rackBinCode}`,
+          branchId: r.storeId || 'store-jkt-senopati',
+          rackBinCode: r.rackBinCode,
+          storageZone: String(r.storageZone || 'cold_chilled'),
+          rackHalalZone: String((r as any).rackHalalZone || 'HALAL_DEDICATED'),
+          rotationPolicy: String((r as any).rotationPolicy || 'STRICT_FEFO'),
+          maxCapacity: Number((r as any).maxCapacity || 250),
+          currentOccupancy: Number((r as any).currentOccupancy || 0),
+          notes: (r as any).notes || undefined,
+        })),
+        batches: inventoryBatches.map((b) => ({
+          batchId: b.batchId,
+          branchId: b.storeId || 'store-jkt-senopati',
+          sku: b.sku,
+          productName: b.productName,
+          lotNumber: (b as any).lotNumber || b.batchId,
+          rackBinCode: b.rackBinCode || undefined,
+          storageZone: String(b.storageZone || 'cold_chilled'),
+          rotationStrategy: String((b as any).rotationStrategy || 'FEFO'),
+          receivedDate: b.receivedDate || new Date().toISOString(),
+          expiryDate: b.expiryDate || new Date(Date.now() + 7 * 86400000).toISOString(),
+          initialQuantity: Number(b.initialQuantity || b.currentStock || 0),
+          currentStock: Number(b.currentStock || 0),
+          unitCost: Number(b.unitCost || 0),
+          sellingPrice: Number((b as any).sellingPrice || Math.round(Number(b.unitCost || 0) * 1.35)),
+          markdownDiscountPercent: Number((b as any).markdownDiscountPercent || 0),
+          markdownRequestStatus: (b as any).markdownRequestStatus || undefined,
+          status: String(b.status || 'active'),
+        })),
+        systemSettings: {
+          defaultLanguage: (erp as any).defaultLanguage || 'id',
+          coldStorageMode: (erp as any).coldStorageMode || 'manual_log',
+          activeModules: (erp.activeModules || {}) as unknown as Record<string, unknown>,
+          rbacMatrix: Array.isArray((erp as any).rbacMatrix) ? (erp as any).rbacMatrix : [],
+          allowWarehouseStockOpname: (erp as any).allowWarehouseStockOpname !== false,
+          coaMapping: coaMappingConfig as unknown as Record<string, unknown>,
+          businessRules: (erp.businessRules || {}) as unknown as Record<string, unknown>,
+          weightTolerances: weightToleranceConfigs as unknown as unknown[],
+        },
+      };
+    },
+  };
+}
+
 function flushSnapshotAtomic(force: boolean = false): Promise<void> {
   if (isResettingState && !force) return snapshotWriteQueue;
   snapshotWritePending = true;
@@ -9354,9 +9696,53 @@ function flushSnapshotAtomic(force: boolean = false): Promise<void> {
           snapshotWritePending = false;
           if (isResettingState && !force) break;
           try {
-            const payload = JSON.stringify(captureServerState());
-            await fsPromises.writeFile(STATE_SNAPSHOT_TMP_PATH, payload, 'utf-8');
-            await fsPromises.rename(STATE_SNAPSHOT_TMP_PATH, STATE_SNAPSHOT_PATH);
+            const stateObj = captureServerState();
+            if (getDbMode() === 'cloud_sql') {
+              await persistErpStateToPostgres(stateObj as unknown as Record<string, unknown>, {
+                ledgerEntries: stockLedger.slice(0, 20).map((le) => ({
+                  entryId: le.id,
+                  branchId: le.storeId || 'store-jkt-senopati',
+                  sku: le.sku,
+                  batchId: le.batchId,
+                  lotNumber: le.lotNumber || le.batchId,
+                  movementType: le.movementType,
+                  deltaBaseQty: Number(le.quantityBaseDelta || 0),
+                  balanceAfterQty: Number(le.balanceAfterBase || 0),
+                  unitCostIdr: Number(le.unitCostIDR || 0),
+                  referenceDoc: le.referenceId || 'ERP-SYNC',
+                  operatorName: le.actorName || 'System',
+                  notes: le.notes,
+                })),
+                coaJournals: generalLedger.slice(0, 20).map((gl) => ({
+                  id: gl.id,
+                  voucherNumber: gl.referenceId || gl.id,
+                  branchId: (gl as any).storeId || 'store-jkt-senopati',
+                  accountCode: gl.accountCode,
+                  accountName: gl.accountName,
+                  debitIdr: Number(gl.debit || 0),
+                  creditIdr: Number(gl.credit || 0),
+                  referenceDoc: gl.referenceId,
+                  description: gl.description,
+                  postedBy: (gl as any).postedBy || 'ERP Auto-GL',
+                })),
+                auditLogs: auditTrailLogs.slice(0, 15).map((al) => ({
+                  id: al.id,
+                  branchId: al.branchScope || 'ALL',
+                  module: al.module,
+                  action: al.action,
+                  referenceId: al.referenceId,
+                  actorId: (al as any).actorId,
+                  actorName: (al as any).actorName || (al as any).userName || 'Operator',
+                  actorRole: (al as any).actorRole || (al as any).userRole,
+                  summary: al.summary,
+                })),
+              });
+            }
+            if (!process.env.VERCEL) {
+              const payload = JSON.stringify(stateObj);
+              await fsPromises.writeFile(STATE_SNAPSHOT_TMP_PATH, payload, 'utf-8');
+              await fsPromises.rename(STATE_SNAPSHOT_TMP_PATH, STATE_SNAPSHOT_PATH);
+            }
           } catch (err) {
             console.warn('[GroceMart Snapshot] Failed to persist state snapshot:', err);
           }
@@ -9379,7 +9765,7 @@ function scheduleStateSave() {
 
 function hydrateStateFromSnapshot() {
   try {
-    if (fs.existsSync(STATE_SNAPSHOT_PATH)) {
+    if (!process.env.VERCEL && fs.existsSync(STATE_SNAPSHOT_PATH)) {
       const raw = fs.readFileSync(STATE_SNAPSHOT_PATH, 'utf-8');
       if (raw && raw.trim()) {
         const parsed = JSON.parse(raw);
@@ -9620,127 +10006,49 @@ async function initializeCleanProductionStore(req?: Request) {
 
 hydrateStateFromSnapshot();
 
-async function startServer() {
-  const app = express();
-  app.set('trust proxy', 1);
+export const app = express();
+app.set('trust proxy', 1);
 
-  // Express 4 async route safety wrapper: forwards any unhandled Promise rejection to error middleware
-  (['get', 'post', 'put', 'patch', 'delete'] as const).forEach((httpMethod) => {
-    const orig = (app as any)[httpMethod].bind(app);
-    (app as any)[httpMethod] = (routePath: any, ...handlers: any[]) => {
-      if (httpMethod === 'get' && handlers.length === 0) {
-        return orig(routePath);
-      }
-      const wrapped = handlers.map((fn) => {
-        if (typeof fn !== 'function' || fn.length >= 4) return fn;
-        return function asyncSafeRouteWrapper(req: Request, res: Response, next: express.NextFunction) {
-          try {
-            const ret = fn(req, res, next);
-            if (ret && typeof ret.then === 'function') {
-              ret.catch(next);
-            }
-            return ret;
-          } catch (syncErr) {
-            return next(syncErr);
-          }
-        };
-      });
-      return orig(routePath, ...wrapped);
-    };
-  });
-  const portArgIdx = process.argv.findIndex((arg) => arg === '--port' || arg === '-p');
-  const portArgEq = process.argv.find((arg) => arg.startsWith('--port='));
-  const cliPort = portArgEq
-    ? parseInt(portArgEq.split('=')[1], 10)
-    : portArgIdx !== -1 && process.argv[portArgIdx + 1]
-    ? parseInt(process.argv[portArgIdx + 1], 10)
-    : NaN;
-  const prodEnvPort =
-    process.env.NODE_ENV === 'production' && process.env.PORT
-      ? parseInt(process.env.PORT, 10)
-      : NaN;
-  const PORT = Number.isFinite(cliPort) ? cliPort : Number.isFinite(prodEnvPort) ? prodEnvPort : 3000;
-  const httpServer = http.createServer(app);
-  httpServer.keepAliveTimeout = 65000;
-  httpServer.headersTimeout = 66000;
-
-  // Same-origin Firestore WebChannel & RPC streaming proxy (prevents browser/proxy/extension WebChannel blocks)
-  app.all('/google.firestore.v1.Firestore/*', (req: Request, res: Response) => {
-    const forwardHeaders: Record<string, string | string[]> = {};
-    for (const [key, val] of Object.entries(req.headers)) {
-      const lower = key.toLowerCase();
-      if (
-        val !== undefined &&
-        !['host', 'connection', 'origin', 'referer', 'cookie', 'accept-encoding'].includes(lower)
-      ) {
-        forwardHeaders[key] = val;
-      }
+// Express 4 async route safety wrapper: forwards any unhandled Promise rejection to error middleware
+(['get', 'post', 'put', 'patch', 'delete'] as const).forEach((httpMethod) => {
+  const orig = (app as any)[httpMethod].bind(app);
+  (app as any)[httpMethod] = (routePath: any, ...handlers: any[]) => {
+    if (httpMethod === 'get' && handlers.length === 0) {
+      return orig(routePath);
     }
-    forwardHeaders['host'] = 'firestore.googleapis.com';
-
-    const proxyReq = https.request(
-      {
-        hostname: 'firestore.googleapis.com',
-        port: 443,
-        path: req.originalUrl,
-        method: req.method,
-        headers: forwardHeaders,
-      },
-      (proxyRes) => {
-        res.status(proxyRes.statusCode || 200);
-        for (const [key, val] of Object.entries(proxyRes.headers)) {
-          const lower = key.toLowerCase();
-          if (
-            val !== undefined &&
-            !['transfer-encoding', 'connection', 'content-encoding', 'alt-svc', 'x-frame-options'].includes(lower)
-          ) {
-            res.setHeader(key, val);
+    const wrapped = handlers.map((fn) => {
+      if (typeof fn !== 'function' || fn.length >= 4) return fn;
+      return function asyncSafeRouteWrapper(req: Request, res: Response, next: express.NextFunction) {
+        try {
+          const ret = fn(req, res, next);
+          if (ret && typeof ret.then === 'function') {
+            ret.catch(next);
           }
+          return ret;
+        } catch (syncErr) {
+          return next(syncErr);
         }
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('X-Accel-Buffering', 'no');
-        if (typeof res.flushHeaders === 'function') {
-          res.flushHeaders();
-        }
-        proxyRes.on('error', () => {
-          if (!res.writableEnded) {
-            res.end();
-          }
-        });
-        proxyRes.pipe(res);
-      }
-    );
-
-    proxyReq.on('error', (err) => {
-      if (!res.headersSent) {
-        res.status(502).json({ error: { code: 502, status: 'UNAVAILABLE', message: err.message } });
-      } else {
-        res.end();
-      }
+      };
     });
+    return orig(routePath, ...wrapped);
+  };
+});
 
-    req.on('error', () => {
-      if (!proxyReq.destroyed) {
-        proxyReq.destroy();
-      }
-    });
+app.use(express.json({ limit: '25mb' }));
+app.use((req: Request, _res: Response, next) => {
+  if (req.body === undefined || req.body === null) {
+    req.body = {};
+  }
+  next();
+});
 
-    res.on('close', () => {
-      if (!res.writableEnded && !proxyReq.destroyed) {
-        proxyReq.destroy();
-      }
-    });
-
-    req.pipe(proxyReq);
-  });
-
-  app.use(express.json({ limit: '25mb' }));
-  app.use((req: Request, _res: Response, next) => {
-    if (req.body === undefined || req.body === null) {
-      req.body = {};
-    }
-    next();
-  });
+// Lazy Cloud SQL PostgreSQL schema & idempotent seed bootstrap (runs once per cold start when DATABASE_URL is configured)
+app.use('/api', async (_req: Request, _res: Response, next) => {
+  if (isDatabaseConfigured()) {
+    await ensureSchemaAndSeed(buildErpSeedSource());
+  }
+  next();
+});
 
   // 7-Role Enterprise RBAC & Branch-Scope Express Guard Middleware
   app.use('/api', (req: Request, res: Response, next) => {
@@ -9803,7 +10111,7 @@ async function startServer() {
       });
     };
 
-    // Public / auth / health / read-only storefront lookup exceptions
+    // Public / auth / health / read-only storefront / B2C customer portal routes
     const isPublicReadOnlyLookup =
       method === 'GET' &&
       (urlPath === '/health' ||
@@ -9820,7 +10128,8 @@ async function startServer() {
       isPublicReadOnlyLookup ||
       urlPath === '/auth/login' ||
       urlPath === '/admin/auth/login' ||
-      urlPath === '/admin/auth/logout'
+      urlPath === '/admin/auth/logout' ||
+      urlPath.startsWith('/customer/')
     ) {
       return next();
     }
@@ -10405,7 +10714,14 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+    const dbError = getDbLastError();
+    res.json({
+      status: 'ok',
+      dbMode: getDbMode(),
+      cloudSqlConfigured: isDatabaseConfigured(),
+      timestamp: new Date().toISOString(),
+      ...(dbError ? { dbNotice: dbError } : {}),
+    });
   });
 
   app.get('/api/admin/system/health', (_req: Request, res: Response) => {
@@ -17994,7 +18310,19 @@ async function startServer() {
       }
 
       const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
-      const token = `erp-sys-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${matchedSystemUser.id}`;
+      const token = signStatelessJwt(
+        {
+          typ: 'staff_erp',
+          sub: matchedSystemUser.id,
+          email: matchedSystemUser.email,
+          username: matchedSystemUser.username,
+          role: session.userRole,
+          roleCode: matchedSystemUser.roleCode,
+          branchId: matchedSystemUser.branchId,
+          name: matchedSystemUser.fullName,
+        },
+        ttlMinutes * 60
+      );
       activeAuthTokens.set(token, {
         userId: matchedSystemUser.id,
         roleCode: matchedSystemUser.roleCode,
@@ -18151,11 +18479,24 @@ async function startServer() {
     });
 
     const legacyTtlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
-    const legacyToken = `erp-session-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${target.userId}`;
     const legacySystemUser = systemUsers.find((u) => u.id === target.userId);
+    const legacyRoleCode = target.roleCode || legacySystemUser?.roleCode || 'POS_CASHIER';
+    const legacyToken = signStatelessJwt(
+      {
+        typ: 'staff_erp',
+        sub: target.userId,
+        email: legacySystemUser?.email || `${target.userId}@grocemart.id`,
+        username: legacySystemUser?.username || target.userId,
+        role: target.userRole,
+        roleCode: legacyRoleCode,
+        branchId: target.assignedBranchId || target.storeId || 'ALL',
+        name: target.userName,
+      },
+      legacyTtlMinutes * 60
+    );
     activeAuthTokens.set(legacyToken, {
       userId: target.userId,
-      roleCode: target.roleCode || legacySystemUser?.roleCode || 'POS_CASHIER',
+      roleCode: legacyRoleCode,
       issuedAtMs: nowMs,
       expiresAtMs: nowMs + legacyTtlMinutes * 60 * 1000,
     });
@@ -18221,6 +18562,292 @@ async function startServer() {
     res.json({ success: true, message: 'ERP session locked and logged out.' });
   });
 
+  // =========================================================================
+  // B2C CUSTOMER STOREFRONT REST AUTH, ORDERS & ADDRESSES (Cloud SQL + Stateless JWT)
+  // =========================================================================
+  app.post('/api/customer/auth/login', async (req: Request, res: Response) => {
+    const { identifier, name, phone, password, demoProfile } = req.body || {};
+    const rawId = typeof identifier === 'string' ? identifier.trim() : '';
+    const profileKey = demoProfile === 'budi' ? 'budi' : demoProfile === 'sarah' ? 'sarah' : null;
+
+    if (!rawId && !profileKey) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_IDENTIFIER',
+        error: 'Email address or mobile phone number is required.',
+      });
+    }
+
+    const normalizedId = (
+      profileKey === 'budi'
+        ? 'budi.santoso@example.com'
+        : profileKey === 'sarah'
+        ? 'sarah.wijaya@example.com'
+        : rawId
+    ).toLowerCase();
+    const digitsOnly = normalizedId.replace(/\D+/g, '');
+
+    let account = customerAccountsStore.find(
+      (c) =>
+        c.email.toLowerCase() === normalizedId ||
+        (digitsOnly.length >= 7 && c.phone.replace(/\D+/g, '').endsWith(digitsOnly.slice(-9)))
+    );
+
+    if (!account) {
+      const isEmail = normalizedId.includes('@');
+      const displayName =
+        (typeof name === 'string' && name.trim()) ||
+        (isEmail ? normalizedId.split('@')[0] : 'GroceMart Member');
+      const resolvedPhone =
+        (typeof phone === 'string' && phone.trim()) ||
+        (!isEmail ? rawId : '+62 811 000 000');
+      const resolvedEmail = isEmail ? normalizedId : `${digitsOnly || Date.now()}@member.grocemart.id`;
+      account = {
+        id: `cust-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        name: displayName,
+        email: resolvedEmail,
+        phone: resolvedPhone,
+        passwordHash: typeof password === 'string' && password.length > 0 ? hashPasswordScrypt(password) : undefined,
+        memberTier: 'Silver Member',
+        grocePoints: 500,
+        memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        savedAddresses: [
+          {
+            id: 'addr-primary',
+            label: 'Primary Delivery Address',
+            recipient: displayName,
+            phone: resolvedPhone,
+            addressLine: 'Jl. Senopati No. 82, Kebayoran Baru',
+            city: 'Jakarta',
+            postalCode: '12110',
+            isDefault: true,
+          },
+        ],
+      };
+      customerAccountsStore.push(account);
+    } else if (account.passwordHash && typeof password === 'string' && password.length > 0 && !profileKey) {
+      if (!verifyPasswordScrypt(password, account.passwordHash)) {
+        return res.status(401).json({
+          success: false,
+          code: 'INVALID_CREDENTIALS',
+          error: 'Invalid email/phone or password.',
+        });
+      }
+    }
+
+    if (getDbMode() === 'cloud_sql') {
+      try {
+        await withTransaction(async (client) => {
+          await client.query(
+            `INSERT INTO customer_accounts (id, email, phone, name, password_hash, member_tier, groce_points, member_since, saved_addresses)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb)
+             ON CONFLICT (id) DO UPDATE SET
+               name = EXCLUDED.name,
+               phone = EXCLUDED.phone,
+               saved_addresses = EXCLUDED.saved_addresses,
+               updated_at = NOW()`,
+            [
+              account!.id,
+              account!.email,
+              account!.phone,
+              account!.name,
+              account!.passwordHash || null,
+              account!.memberTier,
+              account!.grocePoints,
+              account!.memberSince,
+              JSON.stringify(account!.savedAddresses || []),
+            ]
+          );
+        });
+      } catch (err) {
+        console.warn('[CloudSQL Customer Auth] Sync notice:', err instanceof Error ? err.message : err);
+      }
+    }
+
+    const customerToken = signStatelessJwt(
+      {
+        typ: 'b2c_customer',
+        sub: account.id,
+        email: account.email,
+        phone: account.phone,
+        name: account.name,
+      },
+      7 * 24 * 60 * 60
+    );
+    setCustomerSessionCookie(req, res, customerToken, 7 * 24 * 60 * 60);
+
+    const matchingOrders = customerOrders.filter(
+      (o) =>
+        o.userId === account!.id ||
+        (o.customerEmail && o.customerEmail.toLowerCase() === account!.email.toLowerCase())
+    );
+    return res.json({
+      success: true,
+      account: stripCustomerPassword(account),
+      orders: matchingOrders,
+    });
+  });
+
+  app.get('/api/customer/auth/session', (req: Request, res: Response) => {
+    const account = getAuthenticatedCustomerFromRequest(req);
+    if (!account) {
+      return res.json({ authenticated: false, account: null, orders: [] });
+    }
+    const matchingOrders = customerOrders.filter(
+      (o) =>
+        o.userId === account.id ||
+        (o.customerEmail && o.customerEmail.toLowerCase() === account.email.toLowerCase())
+    );
+    return res.json({
+      authenticated: true,
+      account,
+      orders: matchingOrders,
+    });
+  });
+
+  app.post('/api/customer/auth/logout', (req: Request, res: Response) => {
+    clearCustomerSessionCookie(req, res);
+    return res.json({ success: true });
+  });
+
+  app.get('/api/customer/orders', (req: Request, res: Response) => {
+    const account = getAuthenticatedCustomerFromRequest(req);
+    if (!account) {
+      return res.json({ orders: [] });
+    }
+    const matchingOrders = customerOrders.filter(
+      (o) =>
+        o.userId === account.id ||
+        (o.customerEmail && o.customerEmail.toLowerCase() === account.email.toLowerCase())
+    );
+    return res.json({ orders: matchingOrders });
+  });
+
+  app.post('/api/customer/orders', async (req: Request, res: Response) => {
+    const account = getAuthenticatedCustomerFromRequest(req);
+    const incomingOrder = req.body as Order;
+    if (!incomingOrder || typeof incomingOrder.id !== 'string' || !incomingOrder.id.trim()) {
+      return res.status(400).json({ success: false, error: 'Valid order payload with id is required.' });
+    }
+    const normalizedOrder: Order = {
+      ...incomingOrder,
+      userId: account?.id || incomingOrder.userId,
+      customerEmail: account?.email || incomingOrder.customerEmail,
+    };
+    const existingIdx = customerOrders.findIndex((o) => o.id === normalizedOrder.id);
+    if (existingIdx >= 0) {
+      customerOrders[existingIdx] = normalizedOrder;
+    } else {
+      customerOrders.unshift(normalizedOrder);
+    }
+
+    if (getDbMode() === 'cloud_sql') {
+      try {
+        await withTransaction(async (client) => {
+          await client.query(
+            `INSERT INTO customer_orders (id, customer_id, customer_name, customer_email, customer_phone, delivery_method, status, payment_method, payment_status, total_idr, order_payload)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
+             ON CONFLICT (id) DO UPDATE SET
+               status = EXCLUDED.status,
+               order_payload = EXCLUDED.order_payload,
+               updated_at = NOW()`,
+            [
+              normalizedOrder.id,
+              account?.id || null,
+              normalizedOrder.customerName || 'Guest Customer',
+              normalizedOrder.customerEmail || null,
+              normalizedOrder.customerPhone || null,
+              normalizedOrder.deliveryMethod || 'delivery',
+              normalizedOrder.status || 'placed',
+              normalizedOrder.paymentMethod || 'qris',
+              normalizedOrder.paymentStatus || 'paid',
+              Number(normalizedOrder.total || 0),
+              JSON.stringify(normalizedOrder),
+            ]
+          );
+        });
+      } catch (err) {
+        console.warn('[CloudSQL Customer Order] Persist notice:', err instanceof Error ? err.message : err);
+      }
+    }
+
+    scheduleStateSave();
+    return res.json({ success: true, order: normalizedOrder });
+  });
+
+  app.patch('/api/customer/orders/:orderId/status', async (req: Request, res: Response) => {
+    const account = getAuthenticatedCustomerFromRequest(req);
+    const staffUser = resolveSystemUserForRequest(req);
+    if (!account && !staffUser) {
+      return res.status(401).json({ success: false, error: 'Authentication required to update order status.' });
+    }
+    const { orderId } = req.params;
+    const { status, timeline } = req.body || {};
+    const target = customerOrders.find((o) => o.id === orderId);
+    if (!target) {
+      return res.status(404).json({ success: false, error: 'Order not found.' });
+    }
+    if (account && !staffUser) {
+      const ownsOrder =
+        (target.userId && target.userId === account.id) ||
+        (target.customerEmail && target.customerEmail.toLowerCase() === account.email.toLowerCase());
+      if (!ownsOrder) {
+        return res.status(403).json({ success: false, error: 'Forbidden: You can only update your own orders.' });
+      }
+    }
+    if (typeof status === 'string' && status.trim()) {
+      target.status = status as OrderStatus;
+    }
+    if (Array.isArray(timeline)) {
+      target.timeline = timeline;
+    }
+
+    if (getDbMode() === 'cloud_sql') {
+      try {
+        await withTransaction(async (client) => {
+          await client.query(
+            `UPDATE customer_orders SET status = $2, order_payload = $3::jsonb, updated_at = NOW() WHERE id = $1`,
+            [orderId, target.status, JSON.stringify(target)]
+          );
+        });
+      } catch (err) {
+        console.warn('[CloudSQL Customer Order Status] Persist notice:', err instanceof Error ? err.message : err);
+      }
+    }
+
+    scheduleStateSave();
+    return res.json({ success: true, order: target });
+  });
+
+  app.put('/api/customer/addresses', async (req: Request, res: Response) => {
+    const account = getAuthenticatedCustomerFromRequest(req);
+    if (!account) {
+      return res.status(401).json({ success: false, error: 'Customer authentication required.' });
+    }
+    const { savedAddresses } = req.body || {};
+    if (!Array.isArray(savedAddresses)) {
+      return res.status(400).json({ success: false, error: 'savedAddresses array is required.' });
+    }
+    const stored = customerAccountsStore.find((c) => c.id === account.id);
+    if (stored) {
+      stored.savedAddresses = savedAddresses as SavedAddress[];
+    }
+    if (getDbMode() === 'cloud_sql') {
+      try {
+        const pool = getPgPool();
+        if (pool) {
+          await pool.query(
+            `UPDATE customer_accounts SET saved_addresses = $2::jsonb, updated_at = NOW() WHERE id = $1`,
+            [account.id, JSON.stringify(savedAddresses)]
+          );
+        }
+      } catch (err) {
+        console.warn('[CloudSQL Customer Addresses] Persist notice:', err instanceof Error ? err.message : err);
+      }
+    }
+    return res.json({ success: true, savedAddresses });
+  });
+
   app.get('/api/admin/rbac/current-session', (req: Request, res: Response) => {
     syncAssignmentsOntoProfiles();
     const verifiedUser = resolveSystemUserForRequest(req);
@@ -18267,9 +18894,21 @@ async function startServer() {
     const nextSession = buildSessionFromSystemUser(targetSysUser);
     currentActiveStaffSession = nextSession;
 
-    // Issue a fresh server-verified session token bound to the switched target user
+    // Issue a fresh stateless HS256 JWT bound to the switched target user
     const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
-    const nextToken = `erp-sys-jwt-${nowMs}-${crypto.randomBytes(24).toString('hex')}-${targetSysUser.id}`;
+    const nextToken = signStatelessJwt(
+      {
+        typ: 'staff_erp',
+        sub: targetSysUser.id,
+        email: targetSysUser.email,
+        username: targetSysUser.username,
+        role: nextSession.userRole,
+        roleCode: targetSysUser.roleCode,
+        branchId: targetSysUser.branchId,
+        name: targetSysUser.fullName,
+      },
+      ttlMinutes * 60
+    );
     activeAuthTokens.set(nextToken, {
       userId: targetSysUser.id,
       roleCode: targetSysUser.roleCode,
@@ -39861,15 +40500,34 @@ async function startServer() {
     });
   });
 
-  // -------------------------------------------------------------
-  // VITE OR STATIC CLIENT MOUNT
-  // -------------------------------------------------------------
+// -------------------------------------------------------------
+// LOCAL / STANDALONE SERVER BOOTSTRAP (Skipped on Vercel Serverless)
+// -------------------------------------------------------------
+async function startLocalServer() {
+  const portArgIdx = process.argv.findIndex((arg) => arg === '--port' || arg === '-p');
+  const portArgEq = process.argv.find((arg) => arg.startsWith('--port='));
+  const cliPort = portArgEq
+    ? parseInt(portArgEq.split('=')[1], 10)
+    : portArgIdx !== -1 && process.argv[portArgIdx + 1]
+    ? parseInt(process.argv[portArgIdx + 1], 10)
+    : NaN;
+  const prodEnvPort =
+    process.env.NODE_ENV === 'production' && process.env.PORT
+      ? parseInt(process.env.PORT, 10)
+      : NaN;
+  const PORT = Number.isFinite(cliPort) ? cliPort : Number.isFinite(prodEnvPort) ? prodEnvPort : 3000;
+
+  const httpServer = http.createServer(app);
+  httpServer.keepAliveTimeout = 65000;
+  httpServer.headersTimeout = 66000;
+
   if (process.env.NODE_ENV === 'production') {
     app.use(express.static(path.resolve(__dirname, 'dist')));
     app.get('*', (_req, res) => {
       res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -39887,12 +40545,16 @@ async function startServer() {
   });
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`[GroceMart Backend] Server running on http://0.0.0.0:${PORT}`);
+    console.log(`[GroceMart Backend] Server running on http://0.0.0.0:${PORT} (dbMode: ${getDbMode()})`);
     console.log(`[GroceMart Backend] QRIS OpenAPI available at http://0.0.0.0:${PORT}/api/qris/openapi.json`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('[GroceMart Backend] Failed to start server:', err);
-  process.exit(1);
-});
+if (!process.env.VERCEL) {
+  startLocalServer().catch((err) => {
+    console.error('[GroceMart Backend] Failed to start server:', err);
+    process.exit(1);
+  });
+}
+
+export default app;

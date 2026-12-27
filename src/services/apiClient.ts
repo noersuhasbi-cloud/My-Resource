@@ -173,6 +173,10 @@ import type {
   VendorBillPoPrefillResponse,
   ConsumableIssuanceRecord,
   SystemSettingsSnapshot,
+  CustomerAccount,
+  Order,
+  OrderStatus,
+  SavedAddress,
 } from '../types/index.ts';
 import type { PromotionEvaluationResult } from '../utils/promotionEngine.ts';
 import { MOCK_VENDOR_CREDIT_NOTES, DEFAULT_MARKDOWN_CONFIG } from '../utils/groceryEngine.ts';
@@ -309,7 +313,7 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
     }
   }
   const finalInit: RequestInit = {
-    credentials: init?.credentials ?? 'same-origin',
+    credentials: init?.credentials ?? 'include',
     cache: init?.cache ?? 'no-store',
     ...init,
     headers,
@@ -5488,5 +5492,76 @@ export const apiClient = {
     });
     return parseJsonOrThrow(res, 'Gagal memperbarui perangkat kasir');
   },
+
+  // =========================================================================
+  // B2C CUSTOMER STOREFRONT REST AUTH, ORDERS & ADDRESSES (Replaces Firebase)
+  // =========================================================================
+  async customerLogin(payload: {
+    identifier: string;
+    name?: string;
+    phone?: string;
+    password?: string;
+    demoProfile?: 'sarah' | 'budi';
+  }): Promise<{ success: boolean; account: CustomerAccount; orders?: Order[] }> {
+    const res = await fetchApi('/api/customer/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseJsonOrThrow(res, 'Gagal masuk akun pelanggan');
+  },
+
+  async customerGetSession(): Promise<{
+    authenticated: boolean;
+    account?: CustomerAccount | null;
+    orders?: Order[];
+  }> {
+    const res = await fetchApi('/api/customer/auth/session');
+    return parseJsonOrThrow(res, 'Gagal memuat sesi pelanggan');
+  },
+
+  async customerLogout(): Promise<{ success: boolean }> {
+    const res = await fetchApi('/api/customer/auth/logout', { method: 'POST' });
+    return parseJsonOrThrow(res, 'Gagal keluar akun pelanggan');
+  },
+
+  async customerGetOrders(): Promise<{ orders: Order[] }> {
+    const res = await fetchApi('/api/customer/orders');
+    return parseJsonOrThrow(res, 'Gagal memuat riwayat pesanan pelanggan');
+  },
+
+  async customerSaveOrder(order: Order): Promise<{ success: boolean; order: Order }> {
+    const res = await fetchApi('/api/customer/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(order),
+    });
+    return parseJsonOrThrow(res, 'Gagal menyimpan pesanan pelanggan');
+  },
+
+  async customerUpdateOrderStatus(
+    orderId: string,
+    status: OrderStatus,
+    timeline: any[]
+  ): Promise<{ success: boolean }> {
+    const res = await fetchApi(`/api/customer/orders/${encodeURIComponent(orderId)}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status, timeline }),
+    });
+    return parseJsonOrThrow(res, 'Gagal memperbarui status pesanan');
+  },
+
+  async customerSaveAddresses(
+    addresses: SavedAddress[]
+  ): Promise<{ success: boolean; savedAddresses: SavedAddress[] }> {
+    const res = await fetchApi('/api/customer/addresses', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ savedAddresses: addresses }),
+    });
+    return parseJsonOrThrow(res, 'Gagal menyimpan alamat pelanggan');
+  },
 };
+
 

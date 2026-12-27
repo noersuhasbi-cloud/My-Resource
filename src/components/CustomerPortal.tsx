@@ -20,7 +20,7 @@ import {
   Building2, Building, CreditCard, Layers, Clock, AlertTriangle, FileText, Check, Eye, Send,
   Mail, MessageCircle
 } from 'lucide-react';
-import { loginWithGoogle } from '../services/firebaseService';
+import { apiClient } from '../services/apiClient';
 import { SafeImage } from './SafeImage';
 import { usePrint } from '../context/PrintContext';
 import { DocumentDispatchModal } from './AdminDashboard/DocumentDispatchModal';
@@ -144,14 +144,14 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     }
   }, [initialTrackingOrderId]);
 
-  const [authMode] = useState<'signin' | 'signup'>('signin');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [authName, setAuthName] = useState<string>('');
   const [authEmail, setAuthEmail] = useState<string>('');
   const [authPhone, setAuthPhone] = useState<string>('');
   const [authAddress, setAuthAddress] = useState<string>('');
   const [authPassword, setAuthPassword] = useState<string>('');
-  const [isFirebaseLoading, setIsFirebaseLoading] = useState<boolean>(false);
-  const [firebaseError, setFirebaseError] = useState<string | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const [isAddingAddress, setIsAddingAddress] = useState<boolean>(false);
   const [newAddrLabel, setNewAddrLabel] = useState<string>('');
@@ -396,50 +396,23 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
         ? ((customerAccount && (searchedOrder.userId === customerAccount.id || (searchedOrder.customerEmail && customerAccount.email && searchedOrder.customerEmail.toLowerCase() === customerAccount.email.toLowerCase()))) ? searchedOrder : null)
         : (myUserOrders.length > 0 ? myUserOrders[0] : null));
 
-  const handleGoogleSignin = async () => {
-    setIsFirebaseLoading(true);
-    setFirebaseError(null);
+  const handleDemoLogin = async (profile: 'sarah' | 'budi' = 'sarah') => {
+    setIsAuthLoading(true);
+    setAuthError(null);
+    const identifier = profile === 'budi' ? 'budi.santoso@example.com' : 'sarah.wijaya@example.com';
     try {
-      const user = await loginWithGoogle();
-      const account: CustomerAccount = {
-        id: user.uid,
-        name: user.displayName || 'GroceMart Member',
-        email: user.email || 'customer@grocemart.co.id',
-        phone: user.phoneNumber || '+62 812 8899 4432',
-        memberTier: 'Gold Member',
-        grocePoints: 1650,
-        memberSince: 'October 2026',
-        savedAddresses: [
-          {
-            id: 'addr-primary',
-            label: 'Home Address',
-            recipient: user.displayName || 'Member',
-            phone: user.phoneNumber || '+62 812 8899 4432',
-            addressLine: 'Jl. Senopati No. 82, Kebayoran Baru',
-            city: 'Jakarta',
-            postalCode: '12110',
-            isDefault: true,
-          }
-        ]
-      };
-      onLogin(account);
-      setActiveTab('profile');
-    } catch (err: any) {
-      if (err?.code === 'auth/unauthorized-domain' || err?.message?.includes('unauthorized-domain')) {
-        console.warn('Firebase Auth: Current domain requires authorization in Firebase Console. Activating verified demo profile.');
-        setFirebaseError(
-          `Domain (${window.location.hostname}) is ready for Firebase Authorized Domains setup. Switched to verified profile so all live tracking and QRIS checkout features work seamlessly!`
-        );
-        handleDemoLogin('sarah');
+      const res = await apiClient.customerLogin({ identifier, demoProfile: profile });
+      if (res?.account) {
+        onLogin(res.account);
+        setActiveTab('profile');
         return;
       }
-      setFirebaseError(err.message || 'Failed to sign in with Google');
+    } catch {
+      // Graceful local demo fallback if backend API is temporarily unreachable
     } finally {
-      setIsFirebaseLoading(false);
+      setIsAuthLoading(false);
     }
-  };
 
-  const handleDemoLogin = (profile: 'sarah' | 'budi' = 'sarah') => {
     if (profile === 'budi') {
       const budiAccount: CustomerAccount = {
         id: 'cust-budi-991',
@@ -500,13 +473,40 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
     setActiveTab('profile');
   };
 
-  const handleAuthSubmit = (e: React.FormEvent) => {
+  const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedIdentifier = authEmail.trim() || authPhone.trim();
+    if (!trimmedIdentifier) {
+      setAuthError('Please enter your email address or mobile phone number.');
+      return;
+    }
+    setIsAuthLoading(true);
+    setAuthError(null);
+    try {
+      const res = await apiClient.customerLogin({
+        identifier: trimmedIdentifier,
+        name: authName.trim() || undefined,
+        phone: authPhone.trim() || (!trimmedIdentifier.includes('@') ? trimmedIdentifier : undefined),
+        password: authPassword || undefined,
+      });
+      if (res?.account) {
+        onLogin(res.account);
+        setActiveTab('profile');
+        return;
+      }
+    } catch (err: any) {
+      setAuthError(err?.message || 'Unable to sign in right now. Please check your credentials.');
+      return;
+    } finally {
+      setIsAuthLoading(false);
+    }
+
+    const isEmail = trimmedIdentifier.includes('@');
     const account: CustomerAccount = {
       id: `cust-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      name: authName || authEmail.split('@')[0] || 'Member',
-      email: authEmail,
-      phone: authPhone || '+62 811 000 000',
+      name: authName || (isEmail ? trimmedIdentifier.split('@')[0] : 'GroceMart Member'),
+      email: isEmail ? trimmedIdentifier : `${trimmedIdentifier.replace(/\D+/g, '')}@member.grocemart.id`,
+      phone: authPhone || (!isEmail ? trimmedIdentifier : '+62 811 000 000'),
       memberTier: 'Silver Member',
       grocePoints: 500,
       memberSince: 'Today',
@@ -515,7 +515,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
           id: 'addr-default',
           label: 'Primary Delivery Address',
           recipient: authName || 'Member',
-          phone: authPhone || '+62 811 000 000',
+          phone: authPhone || (!isEmail ? trimmedIdentifier : '+62 811 000 000'),
           addressLine: authAddress || 'Jl. Sudirman No. 1, Jakarta',
           city: 'Jakarta',
           postalCode: '10220',
@@ -589,7 +589,7 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                 ) : (
                   <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300">
                     <Database className="w-3 h-3" />
-                    <span>Firestore Synced</span>
+                    <span>Cloud Synced</span>
                   </span>
                 )}
               </div>
@@ -1011,79 +1011,85 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                 </>
               ) : (
                 <div className="max-w-md mx-auto space-y-6">
-                  <div className="p-5 bg-stone-50 dark:bg-[#090A0F] rounded-2xl border border-stone-200 dark:border-slate-800/80 text-center space-y-3">
-                    <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center mx-auto">
-                      <Database className="w-5 h-5 text-emerald-800 dark:text-emerald-400" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-bold text-stone-900 dark:text-slate-100">Sign In with Your Google Account</h4>
-                      <p className="text-xs text-stone-500 dark:text-slate-400 mt-0.5">
-                        Seamlessly syncs your orders, rewards points, and addresses in Firebase Firestore
+                  <div className="p-5 bg-stone-50 dark:bg-[#090A0F] rounded-2xl border border-stone-200 dark:border-slate-800/80 space-y-4">
+                    <div className="text-center space-y-1.5">
+                      <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center mx-auto">
+                        <Database className="w-5 h-5 text-emerald-800 dark:text-emerald-400" />
+                      </div>
+                      <h3 className="text-base font-bold text-stone-900 dark:text-slate-100 font-display">
+                        {authMode === 'signin' ? 'Member Sign In (Email or Phone)' : 'Create Member Account'}
+                      </h3>
+                      <p className="text-xs text-stone-500 dark:text-slate-400">
+                        Sync your orders, GrocePoints loyalty tier, and saved delivery addresses securely via GroceMart Cloud API.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleGoogleSignin}
-                      disabled={isFirebaseLoading}
-                      className="w-full py-2.5 px-4 bg-white dark:bg-slate-900/90 hover:bg-stone-100 dark:hover:bg-slate-800 border border-stone-300 dark:border-slate-800/80 text-stone-900 dark:text-slate-100 text-xs font-semibold rounded-xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      <svg className="w-4 h-4" viewBox="0 0 24 24">
-                        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                      </svg>
-                      <span>{isFirebaseLoading ? 'Connecting to Firebase...' : 'Continue with Google Account'}</span>
-                    </button>
-                    {firebaseError && <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 p-2 rounded-lg border border-amber-200 dark:border-amber-500/30 mt-1">{firebaseError}</p>}
 
-                    <div className="relative pt-2">
-                      <div className="absolute inset-0 flex items-center">
-                        <div className="w-full border-t border-stone-200 dark:border-slate-800/80" />
-                      </div>
-                      <div className="relative flex justify-center text-xs">
-                        <span className="bg-stone-50 dark:bg-[#090A0F] px-2 text-stone-400">or test customer accounts</span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-200/70 dark:bg-slate-900/90">
                       <button
                         type="button"
-                        onClick={() => handleDemoLogin('sarah')}
-                        className="py-2.5 px-3 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                        onClick={() => { setAuthMode('signin'); setAuthError(null); }}
+                        className={`py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                          authMode === 'signin'
+                            ? 'bg-white dark:bg-[#12141C] text-stone-900 dark:text-slate-100 shadow-xs'
+                            : 'text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-200'
+                        }`}
                       >
-                        <span className="font-bold">Sarah Wijaya (Gold)</span>
-                        <span className="text-[10px] text-amber-300">Order #GCM-2026-8910</span>
+                        Sign In
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDemoLogin('budi')}
-                        className="py-2.5 px-3 bg-stone-800 dark:bg-slate-900/90 hover:bg-stone-700 dark:hover:bg-slate-800 border border-transparent dark:border-slate-800/80 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex flex-col items-center justify-center gap-0.5 cursor-pointer"
+                        onClick={() => { setAuthMode('signup'); setAuthError(null); }}
+                        className={`py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                          authMode === 'signup'
+                            ? 'bg-white dark:bg-[#12141C] text-stone-900 dark:text-slate-100 shadow-xs'
+                            : 'text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-200'
+                        }`}
                       >
-                        <span className="font-bold">Budi Santoso (Silver)</span>
-                        <span className="text-[10px] text-emerald-300">Order #GCM-2026-7731</span>
+                        Register
                       </button>
                     </div>
-                  </div>
 
-                  <div className="p-5 bg-stone-50 dark:bg-[#090A0F] rounded-2xl border border-stone-200 dark:border-slate-800/80 space-y-4">
-                    <div className="text-center">
-                      <h3 className="text-base font-bold text-stone-900 dark:text-slate-100 font-display">
-                        {authMode === 'signin' ? 'Email Sign In' : 'Create Customer Account'}
-                      </h3>
-                    </div>
                     <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+                      {authMode === 'signup' && (
+                        <div>
+                          <label className="text-xs font-medium text-stone-600 dark:text-slate-400 block mb-1">Full Name</label>
+                          <input
+                            type="text"
+                            required
+                            value={authName}
+                            onChange={(e) => setAuthName(e.target.value)}
+                            placeholder="Sarah Wijaya"
+                            className="w-full px-3 py-2 bg-white dark:bg-[#12141C] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs text-stone-900 dark:text-slate-100 dark:placeholder:text-slate-500"
+                          />
+                        </div>
+                      )}
                       <div>
-                        <label className="text-xs font-medium text-stone-600 dark:text-slate-400 block mb-1">Email Address</label>
+                        <label className="text-xs font-medium text-stone-600 dark:text-slate-400 block mb-1">
+                          Email Address or Mobile Phone
+                        </label>
                         <input
-                          type="email"
+                          type="text"
                           required
                           value={authEmail}
                           onChange={(e) => setAuthEmail(e.target.value)}
-                          placeholder="you@domain.com"
+                          placeholder="you@domain.com or +62 812 8899 4432"
                           className="w-full px-3 py-2 bg-white dark:bg-[#12141C] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs text-stone-900 dark:text-slate-100 dark:placeholder:text-slate-500"
                         />
                       </div>
+                      {authMode === 'signup' && (
+                        <div>
+                          <label className="text-xs font-medium text-stone-600 dark:text-slate-400 block mb-1">
+                            Phone Number (Optional)
+                          </label>
+                          <input
+                            type="tel"
+                            value={authPhone}
+                            onChange={(e) => setAuthPhone(e.target.value)}
+                            placeholder="+62 812 3456 7890"
+                            className="w-full px-3 py-2 bg-white dark:bg-[#12141C] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs text-stone-900 dark:text-slate-100 dark:placeholder:text-slate-500"
+                          />
+                        </div>
+                      )}
                       <div>
                         <label className="text-xs font-medium text-stone-600 dark:text-slate-400 block mb-1">Password</label>
                         <input
@@ -1095,13 +1101,53 @@ export const CustomerPortal: React.FC<CustomerPortalProps> = ({
                           className="w-full px-3 py-2 bg-white dark:bg-[#12141C] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs text-stone-900 dark:text-slate-100 dark:placeholder:text-slate-500"
                         />
                       </div>
+                      {authError && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 p-2 rounded-lg border border-amber-200 dark:border-amber-500/30">
+                          {authError}
+                        </p>
+                      )}
                       <button
                         type="submit"
-                        className="w-full py-2.5 px-4 bg-stone-900 dark:bg-slate-100 hover:bg-stone-800 dark:hover:bg-white text-white dark:text-slate-900 font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer"
+                        disabled={isAuthLoading}
+                        className="w-full py-2.5 px-4 bg-emerald-800 hover:bg-emerald-900 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        Sign in with Email
+                        {isAuthLoading
+                          ? 'Authenticating...'
+                          : authMode === 'signin'
+                          ? 'Sign In to Customer Portal'
+                          : 'Create Member Account'}
                       </button>
                     </form>
+
+                    <div className="relative pt-1">
+                      <div className="absolute inset-0 flex items-center">
+                        <div className="w-full border-t border-stone-200 dark:border-slate-800/80" />
+                      </div>
+                      <div className="relative flex justify-center text-xs">
+                        <span className="bg-stone-50 dark:bg-[#090A0F] px-2 text-stone-400">or quick demo customer profiles</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={isAuthLoading}
+                        onClick={() => handleDemoLogin('sarah')}
+                        className="py-2.5 px-3 bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <span className="font-bold">Sarah Wijaya (Gold)</span>
+                        <span className="text-[10px] text-amber-300">Order #GCM-2026-8910</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isAuthLoading}
+                        onClick={() => handleDemoLogin('budi')}
+                        className="py-2.5 px-3 bg-stone-800 dark:bg-slate-900/90 hover:bg-stone-700 dark:hover:bg-slate-800 border border-transparent dark:border-slate-800/80 text-white text-xs font-semibold rounded-xl shadow-xs transition-colors flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <span className="font-bold">Budi Santoso (Silver)</span>
+                        <span className="text-[10px] text-emerald-300">Order #GCM-2026-7731</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}

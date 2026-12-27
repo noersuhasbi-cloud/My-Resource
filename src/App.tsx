@@ -33,15 +33,6 @@ import {
   CompanyPublicBranding,
 } from './types';
 import { STORE_LOCATIONS, PRODUCTS, INITIAL_DEMO_ACCOUNT, INITIAL_ORDERS } from './data/mockData';
-import { auth } from './lib/firebase';
-import { onAuthStateChanged } from 'firebase/auth';
-import {
-  saveOrderToFirestore,
-  updateOrderStatusInFirestore,
-  subscribeToUserOrders,
-  initOrUpdateUserProfile,
-  logoutFirebase,
-} from './services/firebaseService';
 import { AdminDashboard } from './components/AdminDashboard/AdminDashboard';
 import { AdminLogin } from './components/AdminLogin';
 import { apiClient } from './services/apiClient';
@@ -290,33 +281,28 @@ function AppInner() {
     return INITIAL_ORDERS;
   });
 
-  // Listen to Firebase Auth state
+  // Hydrate B2C customer session & orders via REST API when Storefront portal is active
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (firebaseUser) {
-        try {
-          const profile = await initOrUpdateUserProfile(firebaseUser);
-          setCustomerAccount(profile);
-          showToast(`Logged in as ${profile.name}`, `Firebase Firestore synced (${profile.email})`);
-        } catch (err) {
-          console.error('Error initializing user profile in Firestore:', err);
+    if (portalView !== 'customer') return;
+    let active = true;
+    apiClient
+      .customerGetSession()
+      .then((res) => {
+        if (!active) return;
+        if (res?.authenticated && res.account) {
+          setCustomerAccount(res.account);
+          if (Array.isArray(res.orders) && res.orders.length > 0) {
+            setOrders(res.orders);
+          }
         }
-      }
-    });
-    return () => unsubscribe();
-  }, []);
-
-  // Listen to Firestore real-time orders if user has Firebase UID
-  const customerAccountId = customerAccount?.id;
-  useEffect(() => {
-    if (!customerAccountId || !auth.currentUser) return;
-    const unsubOrders = subscribeToUserOrders(auth.currentUser.uid, (firestoreOrders) => {
-      if (firestoreOrders.length > 0) {
-        setOrders(firestoreOrders);
-      }
-    });
-    return () => unsubOrders();
-  }, [customerAccountId]);
+      })
+      .catch(() => {
+        // Guest mode or local fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, [portalView]);
 
   // 4. Modals & Drawers state
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
@@ -580,9 +566,9 @@ function AppInner() {
       }
     }
 
-    // Persist to Firestore
-    saveOrderToFirestore(newOrder, customerAccount?.id).catch((e) => {
-      console.warn('Could not sync order to Firestore (local state preserved):', e);
+    // Persist order to backend PostgreSQL / REST store
+    apiClient.customerSaveOrder(newOrder).catch(() => {
+      // Local state already preserved
     });
 
     // Clear cart & voucher
@@ -629,11 +615,11 @@ function AppInner() {
 
     setOrders(updatedOrders);
 
-    // Update in Firestore
+    // Sync order status update via REST API
     const changed = updatedOrders.find((o) => o.id === orderId);
     if (changed) {
-      updateOrderStatusInFirestore(orderId, nextStatus, changed.timeline, changed).catch((e) => {
-        console.warn('Could not sync status to Firestore (local state updated):', e);
+      apiClient.customerUpdateOrderStatus(orderId, nextStatus, changed.timeline).catch(() => {
+        // Local state already updated
       });
     }
   };
@@ -898,9 +884,12 @@ function AppInner() {
         onLogin={(acc) => setCustomerAccount(acc)}
         onLogout={() => {
           setCustomerAccount(null);
-          logoutFirebase();
+          apiClient.customerLogout().catch(() => {});
         }}
-        onUpdateAccount={(acc) => setCustomerAccount(acc)}
+        onUpdateAccount={(acc) => {
+          setCustomerAccount(acc);
+          apiClient.customerSaveAddresses(acc.savedAddresses || []).catch(() => {});
+        }}
         orders={orders}
         onUpdateOrderStatus={handleUpdateOrderStatus}
         initialTrackingOrderId={trackingOrderId}
