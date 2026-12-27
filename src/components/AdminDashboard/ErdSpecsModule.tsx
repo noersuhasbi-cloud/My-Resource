@@ -62,7 +62,7 @@ export const ErdSpecsModule: React.FC<ErdSpecsModuleProps> = ({ theme }) => {
                 isLight ? 'text-slate-600' : 'text-emerald-100/80'
               }`}
             >
-              Complete enterprise documentation covering normalized PostgreSQL/Firestore schemas,
+              Complete enterprise documentation covering Cloud SQL PostgreSQL Runtime &amp; Relational Schemas,
               clean UI/UX Tailwind design tokens, and algorithmic logic for FEFO stock rotation,
               catch-weight pricing, and multi-store General Ledger double entries.
             </p>

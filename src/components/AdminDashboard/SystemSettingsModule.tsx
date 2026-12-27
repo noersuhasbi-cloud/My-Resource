@@ -19,6 +19,8 @@ import { apiClient } from '../../services/apiClient.ts';
 import type {
   ActiveModuleFlagKey,
   ActiveModulesFlags,
+  BusinessModePreset,
+  BusinessModePresetId,
   ChartOfAccount,
   CoaMappingConfig,
   ColdStorageMode,
@@ -28,7 +30,12 @@ import type {
   SystemSettingsSnapshot,
   WeightToleranceConfig,
 } from '../../types/index.ts';
-import { DEFAULT_ACTIVE_MODULES_FLAGS, isSuperAdminSession } from '../../utils/rbac.ts';
+import {
+  BUSINESS_MODE_PRESETS,
+  DEFAULT_ACTIVE_MODULES_FLAGS,
+  detectBusinessModePreset,
+  isSuperAdminSession,
+} from '../../utils/rbac.ts';
 import { InfoTooltip } from '../InfoTooltip.tsx';
 import { useTranslation } from '../../i18n/I18nContext.tsx';
 import { idDictionary } from '../../i18n/id.ts';
@@ -40,6 +47,7 @@ interface SystemSettingsModuleProps {
   systemSettings: SystemSettingsSnapshot | null;
   chartOfAccounts: ChartOfAccount[];
   focusModulesNonce?: number;
+  enableB2BAndStorefrontPortal?: boolean;
   onSettingsUpdated: (updated: SystemSettingsSnapshot, meta?: { languageOnly?: boolean }) => void;
   onNotify?: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -73,6 +81,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   systemSettings,
   chartOfAccounts,
   focusModulesNonce = 0,
+  enableB2BAndStorefrontPortal: propB2bPortal = false,
   onSettingsUpdated,
   onNotify,
 }) => {
@@ -130,6 +139,9 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   const [activeModules, setActiveModules] = useState<ActiveModulesFlags>(
     systemSettings?.activeModules || DEFAULT_ACTIVE_MODULES_FLAGS
   );
+  const [enableB2bPortal, setEnableB2bPortal] = useState<boolean>(
+    Boolean(systemSettings?.enableB2BAndStorefrontPortal ?? propB2bPortal)
+  );
   const [coldStorageMode, setColdStorageMode] = useState<ColdStorageMode>(
     systemSettings?.coldStorageMode || 'manual_log'
   );
@@ -178,6 +190,9 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   const hydrateFromSnapshot = useCallback(
     (snap: SystemSettingsSnapshot) => {
       setActiveModules({ ...DEFAULT_ACTIVE_MODULES_FLAGS, ...snap.activeModules });
+      if (typeof snap.enableB2BAndStorefrontPortal === 'boolean') {
+        setEnableB2bPortal(snap.enableB2BAndStorefrontPortal);
+      }
       setColdStorageMode(snap.coldStorageMode || 'manual_log');
       setRbacMatrix(Array.isArray(snap.rbacMatrix) ? snap.rbacMatrix : []);
       setAllowWarehouseStockOpname(Boolean(snap.allowWarehouseStockOpname));
@@ -345,12 +360,58 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
     );
   };
 
+  const activeBusinessPresetId: BusinessModePresetId | null = useMemo(
+    () => detectBusinessModePreset(activeModules, enableB2bPortal),
+    [activeModules, enableB2bPortal]
+  );
+
+  const handleApplyBusinessModePreset = async (preset: BusinessModePreset) => {
+    const nextModules: ActiveModulesFlags = {
+      ...activeModules,
+      ...preset.activeModules,
+    };
+    const nextB2b = preset.enableB2BAndStorefrontPortal;
+    setActiveModules(nextModules);
+    setEnableB2bPortal(nextB2b);
+    setIsSaving(true);
+    try {
+      const response = await apiClient.updateSystemSettings({
+        language: selectedLang,
+        activeModules: nextModules,
+        enableB2BAndStorefrontPortal: nextB2b,
+        businessModePreset: preset.id,
+        coldStorageMode,
+        businessRules,
+        rbacMatrix,
+        allowWarehouseStockOpname,
+        coaMapping,
+        weightTolerances,
+      });
+      if (response.settings) {
+        hydrateFromSnapshot(response.settings);
+        onSettingsUpdated(response.settings);
+      }
+      const label = t.businessModePresets[preset.id].label;
+      const msg = `${label} — ${t.savedSuccess}`;
+      triggerFloatingToast('success', msg);
+      onNotify?.(msg, 'success');
+    } catch (err: any) {
+      const msg = err?.message || t.saveError;
+      triggerFloatingToast('error', msg);
+      onNotify?.(msg, 'error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const handleSaveAll = async () => {
     setIsSaving(true);
     try {
       const response = await apiClient.updateSystemSettings({
         language: selectedLang,
         activeModules,
+        enableB2BAndStorefrontPortal: enableB2bPortal,
+        businessModePreset: detectBusinessModePreset(activeModules, enableB2bPortal) ?? undefined,
         coldStorageMode,
         businessRules,
         rbacMatrix,
@@ -525,8 +586,78 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
       {/* TAB 1: ACTIVE MODULES */}
       {activeSubTab === 'modules' && (
-        <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-5">
-          <div className="flex items-center gap-2">
+        <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-6">
+          {/* Commercial Business Mode & Package Presets */}
+          <div className="space-y-3" data-testid="business-mode-presets-section">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
+                  {t.businessModeHeading}
+                </h2>
+                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+                  {t.businessModeSubtitle}
+                </p>
+              </div>
+              {!activeBusinessPresetId && (
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 whitespace-nowrap">
+                  {t.businessModeCustomBadge}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              {BUSINESS_MODE_PRESETS.map((preset) => {
+                const isSelected = activeBusinessPresetId === preset.id;
+                const copy = t.businessModePresets[preset.id];
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={isSaving || isLoading}
+                    data-testid={`business-mode-preset-${preset.id}`}
+                    aria-pressed={isSelected}
+                    onClick={() => handleApplyBusinessModePreset(preset)}
+                    className={`text-left p-4 rounded-xl border transition-all duration-200 cursor-pointer disabled:opacity-60 flex flex-col justify-between gap-3 ${
+                      isSelected
+                        ? 'bg-[#EAF4EF] dark:bg-[#064E3B]/30 border-[#0F4C3A] dark:border-emerald-500 ring-1 ring-[#0F4C3A]/20 dark:ring-emerald-500/30 shadow-sm'
+                        : 'bg-[#FAFAFA] dark:bg-[#1C2023] border-[#E5E7EB] dark:border-[#2C3135] hover:border-[#0F4C3A]/45 dark:hover:border-emerald-500/40 hover:shadow-sm'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
+                          {copy.label}
+                        </span>
+                        {isSelected && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0F4C3A] dark:bg-emerald-600 text-white whitespace-nowrap shrink-0">
+                            {t.businessModeActiveBadge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11.5px] leading-relaxed text-[#4B5563] dark:text-[#9CA3AF]">
+                        {copy.desc}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${
+                          preset.enableB2BAndStorefrontPortal
+                            ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300'
+                            : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {preset.enableB2BAndStorefrontPortal
+                          ? t.businessModeB2bIncluded
+                          : t.businessModeB2bOff}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-[#E5E7EB] dark:border-[#2C3135] pt-5 flex items-center gap-2">
             <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
               {t.activeModulesHeading}
             </h2>

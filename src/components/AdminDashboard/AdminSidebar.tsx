@@ -12,6 +12,7 @@ import {
   isModulePermissionTabAllowed,
   isRoleTabAllowed,
   isOwnerRoleCode,
+  isPlatformOwnerSession,
   isSuperAdminSession,
   isTabEnabledByFeatureFlags,
   normalizeEnterpriseRole,
@@ -119,6 +120,7 @@ interface NavMenuItem {
   iconColorClass: string;
   badgeCount?: number;
   badgeTone?: 'amber' | 'sky';
+  sectionHeader?: string;
   allowed: boolean;
 }
 
@@ -166,6 +168,9 @@ export function isDashboardTabAllowed(
   if (tab === 'quotations' && !enableB2BAndStorefrontPortal) return false;
   if (tab === 'system_settings') {
     return isSuperAdminSession(session);
+  }
+  if (tab === 'openapi' || tab === 'erd') {
+    return isPlatformOwnerSession(session);
   }
   if (!isTabEnabledByFeatureFlags(tab, activeModules)) return false;
   if (!session) return true;
@@ -520,20 +525,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         iconColorClass: 'text-teal-600 dark:text-teal-400',
         items: [
           {
-            id: 'reports',
-            label: s.reports,
-            tab: 'reports',
-            icon: BarChart3,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
-            allowed: allow('reports'),
-          },
-          {
             id: 'accounting-pnl',
             label: s.pnl,
             tab: 'accounting',
             accountingSubTab: 'pnl',
             icon: TrendingUp,
             iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            sectionHeader: s.financeSectionStatements,
             allowed: allowAccountingSub('pnl'),
           },
           {
@@ -543,6 +541,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             accountingSubTab: 'balance_sheet',
             icon: Scale,
             iconColorClass: 'text-blue-600 dark:text-blue-400',
+            sectionHeader: s.financeSectionStatements,
             allowed: allowAccountingSub('balance_sheet'),
           },
           {
@@ -552,6 +551,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             accountingSubTab: 'trial_balance',
             icon: FileSpreadsheet,
             iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            sectionHeader: s.financeSectionStatements,
             allowed: allowAccountingSub('trial_balance'),
           },
           {
@@ -561,6 +561,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             accountingSubTab: 'cash_flow',
             icon: DollarSign,
             iconColorClass: 'text-amber-600 dark:text-amber-400',
+            sectionHeader: s.financeSectionStatements,
             allowed: allowAccountingSub('cash_flow'),
           },
           {
@@ -570,6 +571,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             accountingSubTab: 'gl',
             icon: ReceiptText,
             iconColorClass: 'text-purple-600 dark:text-purple-400',
+            sectionHeader: s.financeSectionLedger,
             allowed: allowAccountingSub('gl'),
           },
           {
@@ -579,6 +581,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             accountingSubTab: 'coa',
             icon: Building2,
             iconColorClass: 'text-teal-600 dark:text-teal-400',
+            sectionHeader: s.financeSectionLedger,
             allowed: allowAccountingSub('coa'),
           },
           {
@@ -588,7 +591,18 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             accountingSubTab: 'vendor_bills',
             icon: FileCheck2,
             iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+            sectionHeader: s.financeSectionLedger,
             allowed: allowAccountingSub('vendor_bills'),
+          },
+          {
+            id: 'accounting-consignment',
+            label: s.consignment,
+            tab: 'accounting',
+            accountingSubTab: 'consignment',
+            icon: PackageCheck,
+            iconColorClass: 'text-teal-600 dark:text-teal-400',
+            sectionHeader: s.financeSectionLedger,
+            allowed: allowAccountingSub('consignment'),
           },
           {
             id: 'accounting-b2b_ar',
@@ -597,7 +611,17 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             accountingSubTab: 'b2b_ar',
             icon: CreditCard,
             iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            sectionHeader: s.financeSectionLedger,
             allowed: allowAccountingSub('b2b_ar'),
+          },
+          {
+            id: 'reports',
+            label: s.reports,
+            tab: 'reports',
+            icon: BarChart3,
+            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            sectionHeader: s.financeSectionAnalytics,
+            allowed: allow('reports'),
           },
           {
             id: 'accounting-analytic_budgets',
@@ -606,6 +630,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             accountingSubTab: 'analytic_budgets',
             icon: PieChart,
             iconColorClass: 'text-purple-600 dark:text-purple-400',
+            sectionHeader: s.financeSectionAnalytics,
             allowed: allowAccountingSub('analytic_budgets'),
           },
           {
@@ -615,16 +640,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             accountingSubTab: 'margin_analysis',
             icon: BarChart3,
             iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            sectionHeader: s.financeSectionAnalytics,
             allowed: allowAccountingSub('margin_analysis'),
-          },
-          {
-            id: 'accounting-consignment',
-            label: s.consignment,
-            tab: 'accounting',
-            accountingSubTab: 'consignment',
-            icon: PackageCheck,
-            iconColorClass: 'text-teal-600 dark:text-teal-400',
-            allowed: allowAccountingSub('consignment'),
           },
         ],
       },
@@ -672,6 +689,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'openapi',
             icon: FileCode2,
             iconColorClass: 'text-violet-600 dark:text-violet-400',
+            sectionHeader: s.platformDeveloperDivider,
             allowed: allow('openapi'),
           },
           {
@@ -680,6 +698,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'erd',
             icon: Database,
             iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            sectionHeader: s.platformDeveloperDivider,
             allowed: allow('erd'),
           },
         ],
@@ -1102,46 +1121,65 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                       isLight ? 'border-slate-200' : 'border-slate-800'
                     }`}
                   >
-                    {group.items.map((item) => {
+                    {group.items.map((item, idx) => {
                       const ItemIcon = item.icon;
                       const active = isItemActive(item);
+                      const prevHeader = idx > 0 ? group.items[idx - 1].sectionHeader : undefined;
+                      const showSectionHeader = Boolean(item.sectionHeader && item.sectionHeader !== prevHeader);
                       return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          data-testid={`sidebar-nav-item-${item.id}`}
-                          onClick={() => handleSelectItem(item)}
-                          className={`relative w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] transition-all cursor-pointer ${
-                            active
-                              ? "bg-gradient-to-r from-[#0A4D3C] to-[#117A5E] dark:from-[#0E7A5C] dark:to-[#10B981] text-white font-semibold shadow-[0_2px_10px_-2px_rgba(10,77,60,0.35)] before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-emerald-300"
-                              : isLight
-                              ? 'text-slate-600 hover:text-[#0F241D] hover:bg-[#EAF4EF]/90 font-medium'
-                              : 'text-slate-400 hover:text-emerald-100 hover:bg-emerald-950/50 font-medium'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <ItemIcon
-                              className={`w-3.5 h-3.5 flex-shrink-0 ${
-                                active ? 'text-white' : item.iconColorClass
-                              }`}
-                            />
-                            <span className="whitespace-nowrap text-left">{item.label}</span>
-                          </span>
-
-                          {item.badgeCount !== undefined && item.badgeCount > 0 && (
-                            <span
-                              className={`px-1.5 py-0.2 rounded text-[10px] font-bold tabular-nums shrink-0 ${
-                                active
-                                  ? 'bg-white/20 text-white'
-                                  : item.badgeTone === 'sky'
-                                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        <React.Fragment key={item.id}>
+                          {showSectionHeader && (
+                            <div
+                              data-testid={`sidebar-section-label-${group.id}-${idx}`}
+                              className={`px-2.5 text-[9.5px] font-bold tracking-[0.08em] uppercase whitespace-nowrap ${
+                                idx > 0
+                                  ? `mt-2 pt-2 border-t ${
+                                      isLight ? 'border-slate-200/80 text-slate-400' : 'border-slate-800/80 text-slate-500'
+                                    }`
+                                  : isLight
+                                  ? 'pt-1 pb-0.5 text-slate-400'
+                                  : 'pt-1 pb-0.5 text-slate-500'
                               }`}
                             >
-                              {item.badgeCount}
-                            </span>
+                              {item.sectionHeader}
+                            </div>
                           )}
-                        </button>
+                          <button
+                            type="button"
+                            data-testid={`sidebar-nav-item-${item.id}`}
+                            onClick={() => handleSelectItem(item)}
+                            className={`relative w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] transition-all cursor-pointer ${
+                              active
+                                ? "bg-gradient-to-r from-[#0A4D3C] to-[#117A5E] dark:from-[#0E7A5C] dark:to-[#10B981] text-white font-semibold shadow-[0_2px_10px_-2px_rgba(10,77,60,0.35)] before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-emerald-300"
+                                : isLight
+                                ? 'text-slate-600 hover:text-[#0F241D] hover:bg-[#EAF4EF]/90 font-medium'
+                                : 'text-slate-400 hover:text-emerald-100 hover:bg-emerald-950/50 font-medium'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              <ItemIcon
+                                className={`w-3.5 h-3.5 flex-shrink-0 ${
+                                  active ? 'text-white' : item.iconColorClass
+                                }`}
+                              />
+                              <span className="whitespace-nowrap text-left">{item.label}</span>
+                            </span>
+
+                            {item.badgeCount !== undefined && item.badgeCount > 0 && (
+                              <span
+                                className={`px-1.5 py-0.2 rounded text-[10px] font-bold tabular-nums shrink-0 ${
+                                  active
+                                    ? 'bg-white/20 text-white'
+                                    : item.badgeTone === 'sky'
+                                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                }`}
+                              >
+                                {item.badgeCount}
+                              </span>
+                            )}
+                          </button>
+                        </React.Fragment>
                       );
                     })}
                   </div>

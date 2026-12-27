@@ -2749,9 +2749,23 @@ export interface RbacSixRoleMatrixRow {
   };
 }
 
+export type BusinessModePresetId =
+  | 'back_office_core'
+  | 'b2c_retail'
+  | 'b2b_wholesale'
+  | 'hybrid_all_in';
+
+export interface BusinessModePreset {
+  id: BusinessModePresetId;
+  activeModules: Omit<ActiveModulesFlags, 'iotColdChain'>;
+  enableB2BAndStorefrontPortal: boolean;
+}
+
 export interface SystemSettingsSnapshot {
   language?: 'id' | 'en';
   activeModules: ActiveModulesFlags;
+  enableB2BAndStorefrontPortal?: boolean;
+  businessModePreset?: BusinessModePresetId;
   coldStorageMode: ColdStorageMode;
   businessRules: SystemBusinessRules;
   rbacMatrix: RbacSixRoleMatrixRow[];

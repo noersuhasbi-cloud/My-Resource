@@ -134,6 +134,7 @@ import {
   canSessionViewValuation,
   isRoleTabAllowed,
   isOwnerRoleCode,
+  isPlatformOwnerSession,
   isSuperAdminSession,
   canViewExecutiveTicker,
   canSelectAllOutlets,
@@ -1721,6 +1722,254 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             ? omzetData?.storeBreakdown || []
             : (omzetData?.storeBreakdown || []).filter((s) => s.storeId === selectedGlobalStore);
           const openOutletsCount = scopedBreakdown.filter((s) => s.status !== 'Closed').length;
+          const isPosModuleActive = activeModulesFlags.posKasir !== false;
+
+          if (!isPosModuleActive) {
+            const scopedBatches = isConsolidatedScope
+              ? inventoryBatches
+              : inventoryBatches.filter((b) => b.storeId === selectedGlobalStore);
+            const activeBatches = scopedBatches.filter((b) => (Number(b.currentStock) || 0) > 0);
+            const expiring7dBatches = activeBatches.filter((b) => {
+              if (!b.expiryDate) return false;
+              const diffDays = Math.ceil((new Date(b.expiryDate).getTime() - Date.now()) / 86400000);
+              return Number.isFinite(diffDays) && diffDays <= 7;
+            });
+            const critical2dCount = expiring7dBatches.filter((b) => {
+              const diffDays = Math.ceil((new Date(b.expiryDate!).getTime() - Date.now()) / 86400000);
+              return diffDays <= 2;
+            }).length;
+
+            const scopedPos = isConsolidatedScope
+              ? purchaseOrders
+              : purchaseOrders.filter((p) => p.storeId === selectedGlobalStore);
+            const openPoCount = scopedPos.filter((p) => {
+              const st = String(p.status || '').toUpperCase();
+              return st !== 'COMPLETED' && st !== 'CANCELLED' && st !== 'REJECTED';
+            }).length;
+            const scopedGrs = isConsolidatedScope
+              ? goodsReceipts
+              : goodsReceipts.filter((g) => g.storeId === selectedGlobalStore);
+
+            const scopedWaste = isConsolidatedScope
+              ? wasteRecords
+              : wasteRecords.filter((w) => w.storeId === selectedGlobalStore);
+            const pendingWasteList = scopedWaste.filter(
+              (w) => String(w.approvalStatus || '').toUpperCase() === 'PENDING' || String(w.approvalStatus || '').toUpperCase() === 'PENDING_APPROVAL'
+            );
+            const pendingWasteLossIDR = pendingWasteList.reduce(
+              (sum, w) => sum + (Number((w as any).estimatedLossIDR ?? (w as any).lossValueIDR ?? 0) || 0),
+              0
+            );
+            const visibleOutlets = isConsolidatedScope
+              ? storeOutlets
+              : storeOutlets.filter((o) => o.storeId === selectedGlobalStore);
+
+            return (
+              <div className="space-y-6" data-testid="overview-backoffice-mode">
+                {/* Subtle Back-Office Mode Banner */}
+                <div className={`${cardClass} p-4 flex flex-wrap items-center justify-between gap-3 border-emerald-500/25 dark:border-emerald-500/20`}>
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0F4C3A] dark:bg-emerald-600 text-white whitespace-nowrap">
+                        {dict.overview.backOfficeModeBadge}
+                      </span>
+                      <h2 className={`text-sm font-bold ${textTitle}`}>
+                        {dict.overview.backOfficeBannerTitle}
+                      </h2>
+                    </div>
+                    <p className={`text-xs ${textMuted}`}>
+                      {dict.overview.backOfficeBannerDesc}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {activeModulesFlags.inventoryFefo !== false && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('fefo')}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#0F4C3A]/25 dark:border-emerald-500/30 text-[#0F4C3A] dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer whitespace-nowrap"
+                      >
+                        {dict.overview.viewFefo}
+                      </button>
+                    )}
+                    {activeModulesFlags.purchasing !== false && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('procurement')}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white cursor-pointer whitespace-nowrap"
+                      >
+                        {dict.overview.viewPurchasing}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Back-Office Operational KPI Strip */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <div className={`${cardClass} p-5`}>
+                    <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+                      <span>{dict.overview.stockHealth}</span>
+                      <span className="p-1.5 bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-400 rounded-lg">
+                        <Package className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                      {canViewValuation
+                        ? formatIDR(inventoryMetrics.totalValuationWAC)
+                        : `${inventoryMetrics.totalStockCount.toLocaleString('id-ID')} ${dict.common.units}`}
+                    </div>
+                    <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
+                      <span>{inventoryMetrics.totalStockCount.toLocaleString('id-ID')} {dict.common.units}</span>
+                      <span>•</span>
+                      <span className={inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-emerald-600 font-semibold'}>
+                        {inventoryMetrics.lowStockCount} {dict.overview.lowStockCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={`${cardClass} p-5`}>
+                    <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+                      <span className="inline-flex items-center gap-1.5">
+                        {dict.overview.expiringLotsLabel}
+                        <InfoTooltip text={dict.overview.expiringLotsTip} />
+                      </span>
+                      <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg">
+                        <AlertTriangle className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                      {expiring7dBatches.length.toLocaleString('id-ID')}
+                    </div>
+                    <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
+                      <span className={critical2dCount > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-emerald-600 font-semibold'}>
+                        {critical2dCount} {dict.overview.criticalExpiringUnit}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className={`${cardClass} p-5`}>
+                    <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+                      <span className="inline-flex items-center gap-1.5">
+                        {dict.overview.openPosLabel}
+                        <InfoTooltip text={dict.overview.openPosTip} />
+                      </span>
+                      <span className="p-1.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 rounded-lg">
+                        <TrendingUp className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                      {openPoCount.toLocaleString('id-ID')}
+                    </div>
+                    <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
+                      <span>{scopedGrs.length} {dict.overview.pendingGrUnit}</span>
+                    </div>
+                  </div>
+
+                  <div className={`${cardClass} p-5`}>
+                    <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+                      <span className="inline-flex items-center gap-1.5">
+                        {dict.overview.shrinkageRiskLabel}
+                        <InfoTooltip text={dict.overview.shrinkageRiskTip} />
+                      </span>
+                      <span className="p-1.5 bg-rose-500/10 text-rose-600 dark:text-rose-400 rounded-lg">
+                        <AlertTriangle className="w-4 h-4" />
+                      </span>
+                    </div>
+                    <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                      {canViewValuation
+                        ? formatIDR(pendingWasteLossIDR)
+                        : `${pendingWasteList.length.toLocaleString('id-ID')}`}
+                    </div>
+                    <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
+                      <span className={pendingWasteList.length > 0 ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-emerald-600 font-semibold'}>
+                        {pendingWasteList.length} {dict.overview.pendingWasteUnit}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Branch Status & Recent Goods Receipts */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className={`${cardClass} p-5`}>
+                    <div className="flex items-center justify-between mb-4">
+                      <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.backOfficeOperationsTitle}</h2>
+                      <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 whitespace-nowrap">
+                        {visibleOutlets.filter((o) => !o.isEmergencyClosed).length} / {visibleOutlets.length} {dict.overview.openBranchesUnit}
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead>
+                          <tr className={tableHeaderClass}>
+                            <th className="py-2 px-3">{dict.overview.colBranch}</th>
+                            <th className="py-2 px-3">{dict.overview.colCity}</th>
+                            <th className="py-2 px-3 text-right">{dict.overview.colStatus}</th>
+                          </tr>
+                        </thead>
+                        <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-slate-800/80'}`}>
+                          {visibleOutlets.map((outlet) => (
+                            <tr key={outlet.storeId}>
+                              <td className={`py-2.5 px-3 font-semibold ${textTitle}`}>{outlet.storeName}</td>
+                              <td className={`py-2.5 px-3 ${textMuted}`}>{outlet.city}</td>
+                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                                    outlet.isEmergencyClosed
+                                      ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20'
+                                      : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
+                                  }`}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full ${outlet.isEmergencyClosed ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                                  {outlet.isEmergencyClosed ? dict.overview.statusClosed : dict.overview.statusOpen}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className={`${cardClass} p-5`}>
+                    <div className="flex items-center justify-between mb-4">
+                      <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.recentGrTitle}</h2>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('inventory')}
+                        className="text-xs text-[#0F4C3A] dark:text-emerald-400 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                      >
+                        {dict.overview.viewWarehouseStock}
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    {scopedGrs.length === 0 ? (
+                      <div className={`py-8 text-center text-xs ${textMuted}`}>
+                        {dict.overview.noPendingGr}
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {scopedGrs.slice(0, 5).map((gr) => (
+                          <div
+                            key={gr.id}
+                            className={`${subCardClass} p-3 flex items-center justify-between gap-3 text-xs`}
+                          >
+                            <div className="min-w-0">
+                              <div className={`font-mono font-bold ${textTitle} truncate`}>{gr.id}</div>
+                              <div className={`text-[11px] ${textMuted} truncate`}>
+                                {gr.vendorName} • {gr.storeName}
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 whitespace-nowrap shrink-0">
+                              {gr.items?.length || 0} SKU
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          }
 
           return (
           <div className="space-y-6">
@@ -2864,7 +3113,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* ========================================================================= */}
         {/* TAB 6: QRIS OPEN API & SPECS */}
         {/* ========================================================================= */}
-        {activeTab === 'openapi' && (
+        {activeTab === 'openapi' && isPlatformOwnerSession(activeStaffSession) && (
           <div className="space-y-6">
             <div className={`${cardClass} p-6 space-y-4`}>
               <div className="flex items-center justify-between">
@@ -3005,7 +3254,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* ========================================================================= */}
         {/* TAB: SYSTEM ARCHITECTURE & ERD SPECIFICATION */}
         {/* ========================================================================= */}
-        {activeTab === 'erd' && (
+        {activeTab === 'erd' && isPlatformOwnerSession(activeStaffSession) && (
           <ErdSpecsModule theme={theme} />
         )}
 
@@ -3110,6 +3359,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             systemSettings={systemSettings}
             chartOfAccounts={chartOfAccounts}
             focusModulesNonce={settingsModulesFocusNonce}
+            enableB2BAndStorefrontPortal={Boolean(
+              systemSettings?.enableB2BAndStorefrontPortal ??
+                enterpriseSettings?.erpSettings?.enableB2BFeatures ??
+                enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ??
+                propEnableB2BPortal
+            )}
             onSettingsUpdated={(updated, meta) => {
               setSystemSettings(updated);
               if (!meta?.languageOnly) {

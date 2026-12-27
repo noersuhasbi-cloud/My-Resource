@@ -10789,7 +10789,15 @@ async function startServer() {
   // -------------------------------------------------------------
   // OPENAPI 3.0.3 SPECIFICATION ENDPOINT
   // -------------------------------------------------------------
-  app.get('/api/qris/openapi.json', (_req: Request, res: Response) => {
+  app.get('/api/qris/openapi.json', (req: Request, res: Response) => {
+    const callerSystemUser = resolveSystemUserForRequest(req);
+    if (!callerSystemUser || callerSystemUser.roleCode !== 'PLATFORM_OWNER') {
+      return res.status(403).json({
+        success: false,
+        code: 'ONLY_PLATFORM_OWNER_ALLOWED',
+        error: 'Access Denied (403): OpenAPI specification is restricted strictly to Platform Owner (PLATFORM_OWNER).',
+      });
+    }
     res.json({
       openapi: '3.0.3',
       info: {
@@ -21657,6 +21665,9 @@ async function startServer() {
     const snapshot: SystemSettingsSnapshot = {
       language: erp.language === 'en' ? 'en' : 'id',
       activeModules: mergeActiveModules(erp.activeModules),
+      enableB2BAndStorefrontPortal: Boolean(
+        erp.enableB2BFeatures ?? erp.enableB2BAndStorefrontPortal
+      ),
       coldStorageMode: erp.coldStorageMode === 'iot_sensor' ? 'iot_sensor' : 'manual_log',
       businessRules: mergeBusinessRules(erp.businessRules),
       rbacMatrix: mergeRbacSixRoleMatrix(erp.rbacSixRoleMatrix),
@@ -21718,6 +21729,10 @@ async function startServer() {
       typeof body.allowWarehouseStockOpname === 'boolean'
         ? body.allowWarehouseStockOpname
         : Boolean(currentErp.allowWarehouseStockOpname);
+    const nextEnableB2BAndStorefrontPortal =
+      typeof body.enableB2BAndStorefrontPortal === 'boolean'
+        ? body.enableB2BAndStorefrontPortal
+        : Boolean(currentErp.enableB2BFeatures ?? currentErp.enableB2BAndStorefrontPortal);
 
     const nowIso = new Date().toISOString();
     const operatorName = getEffectiveOperatorName(req);
@@ -21770,6 +21785,8 @@ async function startServer() {
       ...currentErp,
       language: nextLanguage,
       activeModules: nextActiveModules,
+      enableB2BAndStorefrontPortal: nextEnableB2BAndStorefrontPortal,
+      enableB2BFeatures: nextEnableB2BAndStorefrontPortal,
       coldStorageMode: nextColdStorageMode,
       businessRules: nextBusinessRules,
       rbacSixRoleMatrix: nextRbacMatrix,
@@ -21788,13 +21805,15 @@ async function startServer() {
       module: 'SECURITY',
       action: 'SYSTEM_SETTINGS_UPDATED',
       referenceId: 'SYSTEM_SETTINGS',
-      summary: `Pengaturan Sistem diperbarui oleh ${operatorName} (Bahasa=${nextLanguage.toUpperCase()}, IoT Cold-Chain=${nextActiveModules.iotColdChain ? 'ON' : 'OFF'}, Stok Negatif=${nextBusinessRules.allow_negative_stock ? 'ON' : 'OFF'}, Blind Close=${nextBusinessRules.pos_blind_close ? 'ON' : 'OFF'}, Warehouse Opname=${nextAllowWarehouseStockOpname ? 'ON' : 'OFF'}).`,
+      summary: `Pengaturan Sistem diperbarui oleh ${operatorName} (Bahasa=${nextLanguage.toUpperCase()}, Preset=${body.businessModePreset || 'CUSTOM'}, B2BPortal=${nextEnableB2BAndStorefrontPortal ? 'ON' : 'OFF'}, IoT Cold-Chain=${nextActiveModules.iotColdChain ? 'ON' : 'OFF'}, Stok Negatif=${nextBusinessRules.allow_negative_stock ? 'ON' : 'OFF'}, Blind Close=${nextBusinessRules.pos_blind_close ? 'ON' : 'OFF'}, Warehouse Opname=${nextAllowWarehouseStockOpname ? 'ON' : 'OFF'}).`,
     });
     scheduleStateSave();
 
     const snapshot: SystemSettingsSnapshot = {
       language: nextLanguage,
       activeModules: nextActiveModules,
+      enableB2BAndStorefrontPortal: nextEnableB2BAndStorefrontPortal,
+      businessModePreset: body.businessModePreset,
       coldStorageMode: nextColdStorageMode,
       businessRules: nextBusinessRules,
       rbacMatrix: nextRbacMatrix,

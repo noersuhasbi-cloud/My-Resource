@@ -1,6 +1,8 @@
 import type {
   AccountingSubFlagKey,
   ActiveModulesFlags,
+  BusinessModePreset,
+  BusinessModePresetId,
   DivisionRoleCode,
   ModulePermissionAction,
   ModulePermissionKey,
@@ -194,6 +196,15 @@ export function isSuperAdminSession(session?: StaffShiftSession | null): boolean
   return !session.roleCode && normalizeEnterpriseRole(session.userRole) === 'super_admin';
 }
 
+/**
+ * Strictly identifies the Platform Vendor Owner (`PLATFORM_OWNER`).
+ * NEVER returns true for `CLIENT_OWNER`, `coo`, or operational tenant roles.
+ */
+export function isPlatformOwnerSession(session?: StaffShiftSession | null): boolean {
+  if (!session) return false;
+  return session.roleCode === 'PLATFORM_OWNER';
+}
+
 export function canViewExecutiveTicker(session?: StaffShiftSession | null): boolean {
   if (!session) return false;
   return isSuperAdminSession(session) || isFinanceRoleCode(session.roleCode, session.userRole);
@@ -214,6 +225,80 @@ export const DEFAULT_ACTIVE_MODULES_FLAGS: ActiveModulesFlags = {
   fleetLogistik: true,
   iotColdChain: false,
 };
+
+export const BUSINESS_MODE_PRESETS: BusinessModePreset[] = [
+  {
+    id: 'back_office_core',
+    activeModules: {
+      inventoryFefo: true,
+      wasteShrinkage: true,
+      purchasing: true,
+      posKasir: false,
+      akuntansiCoa: false,
+      crm: false,
+      fleetLogistik: false,
+    },
+    enableB2BAndStorefrontPortal: false,
+  },
+  {
+    id: 'b2c_retail',
+    activeModules: {
+      inventoryFefo: true,
+      wasteShrinkage: true,
+      purchasing: true,
+      posKasir: true,
+      akuntansiCoa: true,
+      crm: true,
+      fleetLogistik: false,
+    },
+    enableB2BAndStorefrontPortal: false,
+  },
+  {
+    id: 'b2b_wholesale',
+    activeModules: {
+      inventoryFefo: true,
+      wasteShrinkage: true,
+      purchasing: true,
+      posKasir: false,
+      akuntansiCoa: true,
+      crm: true,
+      fleetLogistik: true,
+    },
+    enableB2BAndStorefrontPortal: true,
+  },
+  {
+    id: 'hybrid_all_in',
+    activeModules: {
+      inventoryFefo: true,
+      wasteShrinkage: true,
+      purchasing: true,
+      posKasir: true,
+      akuntansiCoa: true,
+      crm: true,
+      fleetLogistik: true,
+    },
+    enableB2BAndStorefrontPortal: true,
+  },
+];
+
+export function detectBusinessModePreset(
+  activeModules?: Partial<ActiveModulesFlags> | null,
+  enableB2BAndStorefrontPortal?: boolean
+): BusinessModePresetId | null {
+  const merged: ActiveModulesFlags = {
+    ...DEFAULT_ACTIVE_MODULES_FLAGS,
+    ...(activeModules || {}),
+  };
+  const b2bOn = Boolean(enableB2BAndStorefrontPortal);
+  for (const preset of BUSINESS_MODE_PRESETS) {
+    const modKeys = Object.keys(preset.activeModules) as Array<keyof BusinessModePreset['activeModules']>;
+    const modsMatch = modKeys.every((k) => Boolean(merged[k]) === preset.activeModules[k]);
+    if (modsMatch && b2bOn === preset.enableB2BAndStorefrontPortal) {
+      return preset.id;
+    }
+  }
+  return null;
+}
 
 export function isTabEnabledByFeatureFlags(
   tab: AdminDashboardTab,
@@ -238,6 +323,7 @@ export function isTabEnabledByFeatureFlags(
     case 'pos':
       return flags.posKasir !== false;
     case 'accounting':
+    case 'reports':
       return flags.akuntansiCoa !== false;
     case 'crm':
       return flags.crm !== false;
@@ -814,8 +900,6 @@ const ROLE_ALLOWED_TABS: Record<CanonicalEnterpriseRole, AdminDashboardTab[]> = 
     'accounting',
     'rbac',
     'audit',
-    'openapi',
-    'erd',
   ],
   super_admin: [
     'overview',
@@ -916,9 +1000,10 @@ export function isModulePermissionTabAllowed(
     case 'system_settings':
       return isOwnerRoleCode(roleCode);
     case 'rbac':
+      return mp.settings?.approve === true;
     case 'openapi':
     case 'erd':
-      return mp.settings?.approve === true;
+      return roleCode === 'PLATFORM_OWNER';
     default:
       return false;
   }

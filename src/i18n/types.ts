@@ -173,6 +173,25 @@ export interface TranslationDictionary {
     statusClosed: string;
     colRevenueIdr: string;
     grossRevenueTip: string;
+    backOfficeModeBadge: string;
+    backOfficeBannerTitle: string;
+    backOfficeBannerDesc: string;
+    lowStockSkusLabel: string;
+    lowStockSkusTip: string;
+    expiringLotsLabel: string;
+    expiringLotsTip: string;
+    criticalExpiringUnit: string;
+    openPosLabel: string;
+    openPosTip: string;
+    pendingGrUnit: string;
+    shrinkageRiskLabel: string;
+    shrinkageRiskTip: string;
+    pendingWasteUnit: string;
+    backOfficeOperationsTitle: string;
+    recentGrTitle: string;
+    viewPurchasing: string;
+    viewFefo: string;
+    noPendingGr: string;
   };
   sidebar: {
     sectionOverview: string;
@@ -265,6 +284,10 @@ export interface TranslationDictionary {
     searchEmptyTitle: string;
     searchEmptyHint: string;
     openNavMenu: string;
+    financeSectionStatements: string;
+    financeSectionLedger: string;
+    financeSectionAnalytics: string;
+    platformDeveloperDivider: string;
   };
   appLauncher: {
     buttonLabel: string;
@@ -326,6 +349,18 @@ export interface TranslationDictionary {
     tabBusinessRules: string;
     activeModulesHeading: string;
     activeModulesTooltip: string;
+    businessModeHeading: string;
+    businessModeSubtitle: string;
+    businessModeCustomBadge: string;
+    businessModeActiveBadge: string;
+    businessModeB2bIncluded: string;
+    businessModeB2bOff: string;
+    businessModePresets: {
+      back_office_core: { label: string; desc: string };
+      b2c_retail: { label: string; desc: string };
+      b2b_wholesale: { label: string; desc: string };
+      hybrid_all_in: { label: string; desc: string };
+    };
     defaultOffNote: string;
     coldStorageModeTitle: string;
     coldStorageModeTooltip: string;
