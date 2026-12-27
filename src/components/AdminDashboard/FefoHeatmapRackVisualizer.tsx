@@ -24,6 +24,7 @@ import type {
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { canSessionViewValuation, normalizeEnterpriseRole } from '../../utils/rbac';
+import { computeUnifiedFefoMetrics } from '../../utils/fefoMetrics';
 import { useTranslation } from '../../i18n/I18nContext';
 import { FlashSaleClearanceModal } from './FlashSaleClearanceModal';
 
@@ -42,7 +43,7 @@ interface FefoHeatmapRackVisualizerProps {
 
 const classifyFefoTier = (daysUntilExpiry: number): FefoZoneTier => {
   if (daysUntilExpiry <= 2) return 'CRITICAL';
-  if (daysUntilExpiry <= 7) return 'WARNING';
+  if (daysUntilExpiry <= 5) return 'WARNING';
   return 'SAFE';
 };
 
@@ -171,65 +172,44 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
     void loadVisualizerData();
   }, [loadVisualizerData]);
 
-  // Active batches with positive stock
+  // Single Source of Truth FEFO Metrics (identical across ExecutiveStockTicker, FefoModule & Heatmap)
+  const unifiedFefo = useMemo(
+    () => computeUnifiedFefoMetrics(localBatches, selectedStore),
+    [localBatches, selectedStore]
+  );
+
+  // Active batches sorted by nearest expiry first (sourced from computeUnifiedFefoMetrics)
   const activeBatches = useMemo(() => {
-    return localBatches
-      .filter((b) => {
-        if (b.currentStock <= 0) return false;
-        if (b.status === 'depleted' || b.status === 'recalled') return false;
-        if (
-          selectedStore &&
-          selectedStore !== 'CONSOLIDATED' &&
-          selectedStore !== 'ALL' &&
-          b.storeId !== selectedStore
-        ) {
-          return false;
-        }
-        return true;
-      })
-      .sort((a, b) => a.daysUntilExpiry - b.daysUntilExpiry);
-  }, [localBatches, selectedStore]);
+    return [...unifiedFefo.activeBatches].sort((a, b) => a.daysUntilExpiry - b.daysUntilExpiry);
+  }, [unifiedFefo.activeBatches]);
 
-  // Summary Header Metrics (3-second audit — operational only for Warehouse Staff, cost-valued for Owner/Manager)
+  // Summary Header Metrics (operational counts from unifiedFefo, Rupiah cost-masked for Warehouse Staff)
   const summary = useMemo(() => {
-    let safeCount = 0;
-    let safeUnits = 0;
-    let warningCount = 0;
-    let warningUnits = 0;
-    let criticalCount = 0;
-    let criticalUnits = 0;
-    let criticalLossIDR = 0;
-    let warningValueIDR = 0;
-
-    for (const b of activeBatches) {
-      const tier = classifyFefoTier(b.daysUntilExpiry);
-      const val = Math.round(b.currentStock * resolveBatchUnitCost(b));
-      if (tier === 'SAFE') {
-        safeCount += 1;
-        safeUnits += b.currentStock;
-      } else if (tier === 'WARNING') {
-        warningCount += 1;
-        warningUnits += b.currentStock;
-        warningValueIDR += val;
-      } else {
-        criticalCount += 1;
-        criticalUnits += b.currentStock;
-        criticalLossIDR += val;
-      }
-    }
+    const safeUnits = unifiedFefo.freshBatches.reduce((s, b) => s + (Number(b.currentStock) || 0), 0);
+    const warningUnits = unifiedFefo.warningBatches.reduce((s, b) => s + (Number(b.currentStock) || 0), 0);
+    const criticalUnits = unifiedFefo.criticalBatches.reduce((s, b) => s + (Number(b.currentStock) || 0), 0);
+    const criticalLossIDR = unifiedFefo.criticalBatches.reduce(
+      (s, b) => s + Math.round((Number(b.currentStock) || 0) * resolveBatchUnitCost(b)),
+      0
+    );
+    const warningValueIDR = unifiedFefo.warningBatches.reduce(
+      (s, b) => s + Math.round((Number(b.currentStock) || 0) * resolveBatchUnitCost(b)),
+      0
+    );
 
     return {
-      totalBatches: activeBatches.length,
-      safeCount,
+      totalBatches: unifiedFefo.totalActiveBatches,
+      safeCount: unifiedFefo.freshCount,
       safeUnits,
-      warningCount,
+      warningCount: unifiedFefo.warningCount,
       warningUnits,
       warningValueIDR,
-      criticalCount,
+      criticalCount: unifiedFefo.criticalCount,
       criticalUnits,
       criticalLossIDR,
+      shrinkageRiskValueIDR: unifiedFefo.shrinkageRiskValueIDR,
     };
-  }, [activeBatches, resolveBatchUnitCost]);
+  }, [unifiedFefo, resolveBatchUnitCost]);
 
   // Filtered batches for grid cells
   const filteredBatches = useMemo(() => {
@@ -313,8 +293,8 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
         : list;
 
     return visible.sort((a, b) => {
-      const aCrit = a.batches.filter((x) => classifyFefoTier(x.daysUntilExpiry) === 'CRITICAL').length;
-      const bCrit = b.batches.filter((x) => classifyFefoTier(x.daysUntilExpiry) === 'CRITICAL').length;
+      const aCrit = computeUnifiedFefoMetrics(a.batches, a.storeId).criticalCount;
+      const bCrit = computeUnifiedFefoMetrics(b.batches, b.storeId).criticalCount;
       if (bCrit !== aCrit) return bCrit - aCrit;
       if (b.batches.length !== a.batches.length) return b.batches.length - a.batches.length;
       return a.rackBinCode.localeCompare(b.rackBinCode);
@@ -629,9 +609,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
               rack.maxCapacity > 0
                 ? Math.min(100, Math.round((rack.currentOccupancy / rack.maxCapacity) * 100))
                 : 0;
-            const rackCritCount = rack.batches.filter(
-              (b) => classifyFefoTier(b.daysUntilExpiry) === 'CRITICAL'
-            ).length;
+            const rackCritCount = computeUnifiedFefoMetrics(rack.batches, rack.storeId).criticalCount;
 
             return (
               <div

@@ -283,7 +283,7 @@ function AppInner() {
 
   // Hydrate B2C customer session & orders via REST API when Storefront portal is active
   useEffect(() => {
-    if (portalView !== 'customer') return;
+    if (!enableB2BAndStorefrontPortal || portalView !== 'customer') return;
     let active = true;
     apiClient
       .customerGetSession()
@@ -296,13 +296,13 @@ function AppInner() {
           }
         }
       })
-      .catch(() => {
-        // Guest mode or local fallback
+      .catch((err) => {
+        console.warn('[CustomerPortal] Session hydration failed:', err instanceof Error ? err.message : err);
       });
     return () => {
       active = false;
     };
-  }, [portalView]);
+  }, [enableB2BAndStorefrontPortal, portalView]);
 
   // 4. Modals & Drawers state
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
@@ -566,10 +566,12 @@ function AppInner() {
       }
     }
 
-    // Persist order to backend PostgreSQL / REST store
-    apiClient.customerSaveOrder(newOrder).catch(() => {
-      // Local state already preserved
-    });
+    // Persist order to backend REST store when B2C storefront portal is active
+    if (enableB2BAndStorefrontPortal && portalView === 'customer') {
+      apiClient.customerSaveOrder(newOrder).catch((err) => {
+        console.warn('[CustomerPortal] Order persistence failed:', err instanceof Error ? err.message : err);
+      });
+    }
 
     // Clear cart & voucher
     setCartItems([]);
@@ -615,11 +617,11 @@ function AppInner() {
 
     setOrders(updatedOrders);
 
-    // Sync order status update via REST API
+    // Sync order status update via REST API when B2C storefront portal is active
     const changed = updatedOrders.find((o) => o.id === orderId);
-    if (changed) {
-      apiClient.customerUpdateOrderStatus(orderId, nextStatus, changed.timeline).catch(() => {
-        // Local state already updated
+    if (changed && enableB2BAndStorefrontPortal && portalView === 'customer') {
+      apiClient.customerUpdateOrderStatus(orderId, nextStatus, changed.timeline).catch((err) => {
+        console.warn('[CustomerPortal] Order status sync failed:', err instanceof Error ? err.message : err);
       });
     }
   };
@@ -884,11 +886,19 @@ function AppInner() {
         onLogin={(acc) => setCustomerAccount(acc)}
         onLogout={() => {
           setCustomerAccount(null);
-          apiClient.customerLogout().catch(() => {});
+          if (enableB2BAndStorefrontPortal) {
+            apiClient.customerLogout().catch((err) => {
+              console.warn('[CustomerPortal] Logout request failed:', err instanceof Error ? err.message : err);
+            });
+          }
         }}
         onUpdateAccount={(acc) => {
           setCustomerAccount(acc);
-          apiClient.customerSaveAddresses(acc.savedAddresses || []).catch(() => {});
+          if (enableB2BAndStorefrontPortal) {
+            apiClient.customerSaveAddresses(acc.savedAddresses || []).catch((err) => {
+              console.warn('[CustomerPortal] Address save failed:', err instanceof Error ? err.message : err);
+            });
+          }
         }}
         orders={orders}
         onUpdateOrderStatus={handleUpdateOrderStatus}

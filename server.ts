@@ -302,6 +302,7 @@ import {
 } from './src/db/erpRepository.ts';
 import { signAuthToken, verifyAuthToken } from './server/jwtAuth.ts';
 import { createSyncBatchHandler } from './server/syncBatchHandler.ts';
+import { createCustomerPortalRouter } from './server/customerPortalRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3448,18 +3449,12 @@ function commitBalancedGlBatch(entries: GeneralLedgerEntry[], updateCoa: boolean
     }
   }
   const existingGlIds = new Set(generalLedger.map((g) => g.id));
-  let maxGlSeq = generalLedger.length;
-  for (const g of generalLedger) {
-    const m = /^GLE-\d{4}-(\d+)$/.exec(g.id);
-    if (m) {
-      const seq = Number(m[1]);
-      if (Number.isFinite(seq) && seq > maxGlSeq) maxGlSeq = seq;
-    }
-  }
   for (const entry of entries) {
     if (!entry.id || existingGlIds.has(entry.id)) {
-      maxGlSeq += 1;
-      entry.id = `GLE-2026-${maxGlSeq.toString().padStart(4, '0')}`;
+      entry.id = generateUniqueGlEntryId();
+    }
+    while (existingGlIds.has(entry.id)) {
+      entry.id = generateUniqueGlEntryId();
     }
     existingGlIds.add(entry.id);
     generalLedger.unshift(entry);
@@ -3467,6 +3462,15 @@ function commitBalancedGlBatch(entries: GeneralLedgerEntry[], updateCoa: boolean
       updateCoaLedgerBalance(entry.accountCode, entry.debit, entry.credit);
     }
   }
+}
+
+function generateUniqueGlEntryId(suffix?: string): string {
+  const core = `GLE-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase()}`;
+  return suffix ? `${core}-${suffix}` : core;
+}
+
+function generateUniqueStockLedgerId(): string {
+  return `STL-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase()}`;
 }
 
 function getSupplierOpenAdvance1150IDR(supplierName: string): number {
@@ -3878,7 +3882,12 @@ type CoaMappingRoleKey =
   | 'qris'
   | 'edc'
   | 'cash_short'
-  | 'cash_over';
+  | 'cash_over'
+  | 'output_vat'
+  | 'pb1_payable'
+  | 'b2b_ar'
+  | 'giro_pdc'
+  | 'b2b_revenue';
 
 function resolveMappedCoaAccount(
   roleKey: CoaMappingRoleKey,
@@ -3922,8 +3931,8 @@ function resolveMappedCoaAccount(
       rawName = cfg.taxPayableAccountName;
       break;
     case 'cash':
-      rawCode = cfg.cashClearingAccountCode;
-      rawName = cfg.cashClearingAccountName;
+      rawCode = cfg.cashAccountCode || cfg.posCashDrawerAccountCode || cfg.cashClearingAccountCode;
+      rawName = cfg.cashAccountName || cfg.posCashDrawerAccountName || cfg.cashClearingAccountName;
       break;
     case 'qris':
       rawCode = cfg.qrisClearingAccountCode;
@@ -3940,6 +3949,26 @@ function resolveMappedCoaAccount(
     case 'cash_over':
       rawCode = cfg.cashOverAccountCode;
       rawName = cfg.cashOverAccountName;
+      break;
+    case 'output_vat':
+      rawCode = cfg.outputVatAccountCode || cfg.taxPayableAccountCode;
+      rawName = cfg.outputVatAccountName || cfg.taxPayableAccountName;
+      break;
+    case 'pb1_payable':
+      rawCode = cfg.pb1TaxPayableAccountCode;
+      rawName = cfg.pb1TaxPayableAccountName;
+      break;
+    case 'b2b_ar':
+      rawCode = cfg.b2bArAccountCode;
+      rawName = cfg.b2bArAccountName;
+      break;
+    case 'giro_pdc':
+      rawCode = cfg.giroPdcAccountCode;
+      rawName = cfg.giroPdcAccountName;
+      break;
+    case 'b2b_revenue':
+      rawCode = cfg.b2bRevenueAccountCode;
+      rawName = cfg.b2bRevenueAccountName;
       break;
   }
   const accountCode = String(rawCode || fallbackCode).trim() || fallbackCode;
@@ -4644,7 +4673,7 @@ function appendStockLedgerEntry(params: {
     .reduce((sum, e) => sum + e.quantityBaseDelta, 0);
   const balanceAfterBase = priorBalance + qtyBaseDelta;
   const entry: StockLedgerEntry = {
-    id: `STL-${Date.now().toString(36).toUpperCase()}-${(stockLedger.length + 1).toString().padStart(5, '0')}`,
+    id: generateUniqueStockLedgerId(),
     timestamp: params.timestamp || new Date().toISOString(),
     storeId: params.storeId,
     storeName: params.storeName,
@@ -10299,7 +10328,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       isPublicReadOnlyLookup ||
       urlPath === '/auth/login' ||
       urlPath === '/admin/auth/login' ||
-      urlPath === '/admin/auth/logout'
+      urlPath === '/admin/auth/logout' ||
+      urlPath.startsWith('/customer/')
     ) {
       return next();
     }
@@ -10885,6 +10915,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
       timestamp: nowMs,
     });
   });
+
+  // Mount strictly isolated B2C Customer Portal Router (separate JWT secret/audience)
+  app.use(
+    '/api/customer',
+    createCustomerPortalRouter({
+      getOrders: () => customerOrders,
+      scheduleStateSave,
+      defaultBranchId: storeSchedules[0]?.storeId || 'store-jkt-senopati',
+    })
+  );
 
   app.post(
     '/api/sync/batch',
@@ -11742,10 +11782,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
         // 2. Automated Double-Entry General Ledger (GL) Recording
         const timestamp = new Date().toISOString();
-        const gleId1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-        const gleId2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
-        const gleId3 = `GLE-2026-${(generalLedger.length + 3).toString().padStart(4, '0')}`;
-        const gleId4 = `GLE-2026-${(generalLedger.length + 4).toString().padStart(4, '0')}`;
+        const gleId1 = generateUniqueGlEntryId();
+        const gleId2 = generateUniqueGlEntryId();
+        const gleId3 = generateUniqueGlEntryId();
+        const gleId4 = generateUniqueGlEntryId();
         const qrisJournalIds = [gleId1, gleId2];
 
         const qrisRevenueGlBatch: GeneralLedgerEntry[] = [
@@ -11780,7 +11820,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ];
 
         if (!preReservedFulfillment && qrisPpnIDR > 0) {
-          const gleTaxPpn = `GLE-2026-${(generalLedger.length + 3).toString().padStart(4, '0')}-VAT`;
+          const gleTaxPpn = generateUniqueGlEntryId('VAT');
           qrisJournalIds.push(gleTaxPpn);
           qrisRevenueGlBatch.push({
             id: gleTaxPpn,
@@ -11796,7 +11836,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           });
         }
         if (!preReservedFulfillment && qrisPb1IDR > 0) {
-          const gleTaxPb1 = `GLE-2026-${(generalLedger.length + 4).toString().padStart(4, '0')}-PB1`;
+          const gleTaxPb1 = generateUniqueGlEntryId('PB1');
           qrisJournalIds.push(gleTaxPb1);
           qrisRevenueGlBatch.push({
             id: gleTaxPb1,
@@ -12815,8 +12855,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     // Post balanced double-entry GL adjustment (#1040 Inventory Asset <-> #5210 Inventory Shrinkage & Opname Variance)
-    const gleId = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const gleContraId = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+    const gleId = generateUniqueGlEntryId();
+    const gleContraId = generateUniqueGlEntryId();
     const adjTimestamp = new Date().toISOString();
     const roundedCostDelta = roundIDR(costDelta);
 
@@ -13580,8 +13620,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const journalEntryIds: string[] = [];
     let gleId1 = '';
     if (estimatedLossIDR > 0) {
-      gleId1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-      const gleId2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+      gleId1 = generateUniqueGlEntryId();
+      const gleId2 = generateUniqueGlEntryId();
       journalEntryIds.push(gleId1, gleId2);
       const shrinkCode = coaMappingConfig.shrinkageExpenseAccountCode || '6030';
       const shrinkName = coaMappingConfig.shrinkageExpenseAccountName || 'Beban Susut & Waste Persediaan';
@@ -15527,7 +15567,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
         // 4. Book balanced integer IDR General Ledger entries (DR === CR)
         const glJournalIds: string[] = [];
-        const seq = (generalLedger.length + 1).toString().padStart(4, '0');
+        const seq = crypto.randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase();
         const isB2bOrAccount = Boolean(order.crmAccountId && order.paymentStatus !== 'paid');
         const priorQrisTx = order.paymentStatus === 'paid' ? qrisTransactions.get(order.orderId) : undefined;
         const paidDepositIDR =
@@ -16799,8 +16839,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     // Create Goods Receipt Record
     const grId = `GR-2026-${(goodsReceipts.length + 1).toString().padStart(3, '0')}`;
-    const gleId1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const gleId2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+    const gleId1 = generateUniqueGlEntryId();
+    const gleId2 = generateUniqueGlEntryId();
 
     // Tag the newly created batch(es) from this GR with sourceGrId for exact Lot -> GR traceability
     grItemsReceived.forEach((grLine) => {
@@ -16864,7 +16904,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         const drId =
           grBatchLines.length === 0
             ? gleId1
-            : `GLE-2026-${(glSeq + grBatchLines.length).toString().padStart(4, '0')}`;
+            : generateUniqueGlEntryId();
         grBatchLines.push({
           id: drId,
           timestamp: grGlIso,
@@ -16898,7 +16938,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         });
         totalDebited = roundedOwnedCost;
       }
-      const crId = `GLE-2026-${(glSeq + grBatchLines.length).toString().padStart(4, '0')}`;
+      const crId = generateUniqueGlEntryId();
       grBatchLines.push({
         id: crId,
         timestamp: grGlIso,
@@ -16929,8 +16969,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const lcGlIds: string[] = [];
       const nowLcIso = new Date().toISOString();
       if (effectiveLandedExtrasOnly > 0) {
-        const lcGlDrId = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-        const lcGlCrId = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+        const lcGlDrId = generateUniqueGlEntryId();
+        const lcGlCrId = generateUniqueGlEntryId();
         commitBalancedGlBatch(
           [
             {
@@ -17002,8 +17042,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     if (safeUnloadingFee > 0) {
       ensureRegulatoryCoaAccounts();
-      const ulGlDrId = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-      const ulGlCrId = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+      const ulGlDrId = generateUniqueGlEntryId();
+      const ulGlCrId = generateUniqueGlEntryId();
       const nowUlIso = new Date().toISOString();
       const payerAccountMeta =
         resolvedUnloadingPayerCoa === '2010'
@@ -17220,7 +17260,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let mainReversingEntry: GeneralLedgerEntry | null = null;
 
     targetBatch.forEach((line, idx) => {
-      const reversingId = `GLE-2026-REV-${(generalLedger.length + idx + 1).toString().padStart(4, '0')}`;
+      const reversingId = generateUniqueGlEntryId('REV');
       const revEntry: GeneralLedgerEntry = {
         id: reversingId,
         timestamp,
@@ -18217,8 +18257,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     // Credit 1040: Merchandise Inventory Asset
     const timestamp = new Date().toISOString();
     const evapId = `EVAP-2026-${(naturalShrinkageAdjustments.length + 1).toString().padStart(3, '0')}`;
-    const gleId1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const gleId2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+    const gleId1 = generateUniqueGlEntryId();
+    const gleId2 = generateUniqueGlEntryId();
 
     const classification = isWithinNaturalTolerance
       ? 'Natural Shrinkage / Evaporation Loss'
@@ -18567,8 +18607,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const journalIds: string[] = [];
     if (prompt.absorbPriceDifference && prompt.priceDelta > 0) {
       const timestamp = new Date().toISOString();
-      const gleId1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-      const gleId2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+      const gleId1 = generateUniqueGlEntryId();
+      const gleId2 = generateUniqueGlEntryId();
 
       commitBalancedGlBatch(
         [
@@ -20436,32 +20476,34 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     // 3. Automatic Accounting & General Ledger Double-Entry (Exact DR === CR Parity)
     ensureRegulatoryCoaAccounts();
-    const gleId1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const gleId2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
-    const gleId3 = `GLE-2026-${(generalLedger.length + 3).toString().padStart(4, '0')}`;
-    const gleId4 = `GLE-2026-${(generalLedger.length + 4).toString().padStart(4, '0')}`;
+    const gleId1 = generateUniqueGlEntryId();
+    const gleId2 = generateUniqueGlEntryId();
+    const gleId3 = generateUniqueGlEntryId();
+    const gleId4 = generateUniqueGlEntryId();
     const journalEntryIds: string[] = [];
+
+    const posCashCoa = resolveMappedCoaAccount('cash', '1010', 'Cash on Hand & Store Registers');
+    const posQrisCoa = resolveMappedCoaAccount('qris', '1030', 'QRIS Settlement Receivable (ASPI Clearing)');
+    const posEdcCoa = resolveMappedCoaAccount('edc', '1020', 'Bank BCA Operational Clearing');
+    const posRevenueCoa = resolveMappedCoaAccount('sales_revenue', '4010', 'Grocery Sales Revenue');
+    const posVatCoa = resolveMappedCoaAccount('output_vat', '2025', 'PPN Keluaran (VAT Output Payable 11%/12%)');
+    const posPb1Coa = resolveMappedCoaAccount('pb1_payable', '2027', 'Pajak Daerah PB1 (10% Ready-to-Eat Deli)');
 
     const posRevenueGlBatch: GeneralLedgerEntry[] = [];
 
     if (hasSplitPayments) {
       normalizedSplitLegs.forEach((leg, legIdx) => {
-        const legGleId = `${gleId1}-S${legIdx + 1}`;
+        const legGleId = generateUniqueGlEntryId(`S${legIdx + 1}`);
         journalEntryIds.push(legGleId);
-        const isCashLeg = leg.method === 'CASH';
-        const legAccCode: AccountCode = isCashLeg ? '1011' : '1020';
-        const legAccName = isCashLeg
-          ? 'POS Cash Drawer (Laci Kasir Register)'
-          : leg.method === 'QRIS'
-          ? 'Digital/QRIS & Bank BCA Clearing'
-          : 'Bank BCA Operational Clearing';
+        const legCoa =
+          leg.method === 'CASH' ? posCashCoa : leg.method === 'QRIS' ? posQrisCoa : posEdcCoa;
         posRevenueGlBatch.push({
           id: legGleId,
           timestamp,
           storeId,
           storeName,
-          accountCode: legAccCode,
-          accountName: legAccName,
+          accountCode: legCoa.accountCode,
+          accountName: legCoa.accountName,
           category: 'Asset',
           debit: leg.amountIDR,
           credit: 0,
@@ -20471,23 +20513,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
         });
       });
     } else {
-      let assetAccountCode: AccountCode = '1010';
-      let assetAccountName = 'Cash on Hand & Store Registers';
-      if (paymentMethod === 'qris') {
-        assetAccountCode = '1030';
-        assetAccountName = 'QRIS Settlement Receivable (ASPI Clearing)';
-      } else if (paymentMethod === 'debit_card' || paymentMethod === 'credit_card') {
-        assetAccountCode = '1020';
-        assetAccountName = 'Bank BCA Operational Clearing';
-      }
+      const singleCoa =
+        paymentMethod === 'qris'
+          ? posQrisCoa
+          : paymentMethod === 'debit_card' || paymentMethod === 'credit_card'
+          ? posEdcCoa
+          : posCashCoa;
       journalEntryIds.push(gleId1);
       posRevenueGlBatch.push({
         id: gleId1,
         timestamp,
         storeId,
         storeName,
-        accountCode: assetAccountCode,
-        accountName: assetAccountName,
+        accountCode: singleCoa.accountCode,
+        accountName: singleCoa.accountName,
         category: 'Asset',
         debit: resolvedTotal,
         credit: 0,
@@ -20503,8 +20542,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       timestamp,
       storeId,
       storeName,
-      accountCode: resolveMappedCoaAccount('sales_revenue', '4010', 'Grocery Sales Revenue').accountCode,
-      accountName: 'Grocery Sales Revenue',
+      accountCode: posRevenueCoa.accountCode,
+      accountName: posRevenueCoa.accountName,
       category: 'Revenue',
       debit: 0,
       credit: netRevenueIDR,
@@ -20514,15 +20553,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
 
     if (resolvedPpn > 0) {
-      const gleTaxPpn = `GLE-2026-${(generalLedger.length + 3).toString().padStart(4, '0')}-VAT`;
+      const gleTaxPpn = generateUniqueGlEntryId('VAT');
       journalEntryIds.push(gleTaxPpn);
       posRevenueGlBatch.push({
         id: gleTaxPpn,
         timestamp,
         storeId,
         storeName,
-        accountCode: '2025',
-        accountName: 'PPN Keluaran (VAT Output Payable 11%/12%)',
+        accountCode: posVatCoa.accountCode,
+        accountName: posVatCoa.accountName,
         category: 'Liability',
         debit: 0,
         credit: resolvedPpn,
@@ -20532,15 +20571,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
     if (resolvedPb1 > 0) {
-      const gleTaxPb1 = `GLE-2026-${(generalLedger.length + 4).toString().padStart(4, '0')}-PB1`;
+      const gleTaxPb1 = generateUniqueGlEntryId('PB1');
       journalEntryIds.push(gleTaxPb1);
       posRevenueGlBatch.push({
         id: gleTaxPb1,
         timestamp,
         storeId,
         storeName,
-        accountCode: '2027',
-        accountName: 'Pajak Daerah PB1 (10% Ready-to-Eat Deli)',
+        accountCode: posPb1Coa.accountCode,
+        accountName: posPb1Coa.accountName,
         category: 'Liability',
         debit: 0,
         credit: resolvedPb1,
@@ -23057,6 +23096,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
       ['accountsPayableAccountCode', 'accountsPayableAccountName'],
       ['consignmentPayableAccountCode', 'consignmentPayableAccountName'],
       ['inputVatAccountCode', 'inputVatAccountName'],
+      ['cashAccountCode', 'cashAccountName'],
+      ['posCashDrawerAccountCode', 'posCashDrawerAccountName'],
+      ['outputVatAccountCode', 'outputVatAccountName'],
+      ['pb1TaxPayableAccountCode', 'pb1TaxPayableAccountName'],
+      ['b2bArAccountCode', 'b2bArAccountName'],
+      ['giroPdcAccountCode', 'giroPdcAccountName'],
+      ['b2bRevenueAccountCode', 'b2bRevenueAccountName'],
     ];
     const nextCfgRecord = nextCfg as unknown as Record<string, string | undefined>;
     for (const [codeKey, nameKey] of syncPairs) {
@@ -23214,7 +23260,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
 
     const glEntryIds: string[] = [];
-    const gleId1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
+    const gleId1 = generateUniqueGlEntryId();
     glEntryIds.push(gleId1);
 
     const lcGlBatch: GeneralLedgerEntry[] = [
@@ -23237,7 +23283,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     // Credit side: Split between Petty Cash #1015 (for informal labor) and Accrual Clearing #2040 (for formal freight/customs)
     const formalAccrualIDR = totalLandedCostIDR - safeInformalLabor;
     if (formalAccrualIDR > 0) {
-      const gleId2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+      const gleId2 = generateUniqueGlEntryId();
       glEntryIds.push(gleId2);
       lcGlBatch.push({
         id: gleId2,
@@ -23256,7 +23302,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     if (safeInformalLabor > 0) {
-      const gleId3 = `GLE-2026-${(generalLedger.length + 3).toString().padStart(4, '0')}`;
+      const gleId3 = generateUniqueGlEntryId();
       glEntryIds.push(gleId3);
       lcGlBatch.push({
         id: gleId3,
@@ -23365,12 +23411,27 @@ async function initializeServerRoutes(): Promise<express.Express> {
       transferProofUrl,
       crmAccountId,
       redeemPoints = 0,
+      storeId: rawB2bStoreId,
+      branchId: rawB2bBranchId,
     } = req.body;
 
     const customer = b2bCustomersList.find((c) => c.id === customerId);
     if (!customer) {
       return res.status(404).json({ error: 'B2B Customer profile not found' });
     }
+    const defaultB2bBranchId = storeSchedules[0]?.storeId || 'store-jkt-senopati';
+    const rawRequestedB2bBranch = String(
+      rawB2bStoreId ||
+        rawB2bBranchId ||
+        (customer as unknown as { storeId?: string; preferredBranchId?: string }).storeId ||
+        (customer as unknown as { preferredBranchId?: string }).preferredBranchId ||
+        defaultB2bBranchId
+    ).trim();
+    const resolvedB2bStoreId =
+      rawRequestedB2bBranch && rawRequestedB2bBranch !== 'CONSOLIDATED' && rawRequestedB2bBranch !== 'ALL'
+        ? rawRequestedB2bBranch
+        : defaultB2bBranchId;
+    const resolvedB2bStoreName = resolveBranchNameById(resolvedB2bStoreId);
 
     if (!items || items.length === 0) {
       return res.status(400).json({ error: 'Wholesale cart cannot be empty' });
@@ -23576,8 +23637,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
         pendingB2bConsignmentEntries.push({
           id: `CSG-B2B-${Date.now().toString().slice(-6)}-${pendingB2bConsignmentEntries.length + 1}`,
           timestamp: orderTimestamp,
-          storeId: 'CONSOLIDATED',
-          storeName: 'Central Wholesale Logistics Hub',
+          storeId: resolvedB2bStoreId,
+          storeName: resolvedB2bStoreName,
           channel: 'B2B',
           referenceId: orderId,
           sku: targetSku,
@@ -23621,12 +23682,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const timestamp = orderTimestamp;
     const journalEntryIds: string[] = [];
 
-    // General Ledger Automation (Exact DR === CR Parity with split Revenue #4020 and Output VAT #2025)
-    const gle1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const gle2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
-    const gle3 = `GLE-2026-${(generalLedger.length + 3).toString().padStart(4, '0')}`;
-    const gle4 = `GLE-2026-${(generalLedger.length + 4).toString().padStart(4, '0')}`;
+    // General Ledger Automation (Exact DR === CR Parity with dynamic mapped COA & branch attribution)
+    const gle1 = generateUniqueGlEntryId();
+    const gle2 = generateUniqueGlEntryId();
+    const gle3 = generateUniqueGlEntryId();
+    const gle4 = generateUniqueGlEntryId();
     journalEntryIds.push(gle1, gle2);
+
+    const b2bGiroCoa = resolveMappedCoaAccount('giro_pdc', '1210', 'Bilyet Giro & PDC Clearing Receivable');
+    const b2bArCoa = resolveMappedCoaAccount('b2b_ar', '1200', 'Accounts Receivable - B2B Wholesale');
+    const b2bRevCoa = resolveMappedCoaAccount('b2b_revenue', '4020', 'B2B Wholesale Grocery Revenue');
+    const b2bVatCoa = resolveMappedCoaAccount('output_vat', '2025', 'PPN Keluaran (VAT Output Payable 11%/12%)');
+    const b2bPb1Coa = resolveMappedCoaAccount('pb1_payable', '2027', 'Pajak Daerah PB1 (10% Ready-to-Eat Deli)');
+    const b2bCogsCoa = resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS) - FIFO / WAC');
+    const b2bInvCoa = resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset');
+    const b2bCsgCoa = resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM');
 
     let paymentStatus: B2BWholesaleOrder['paymentStatus'] = 'APPROVED_CREDIT';
     let orderStatus: B2BWholesaleOrder['status'] = 'CONFIRMED';
@@ -23648,8 +23718,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
         requestedBy: 'Wholesale Sales Desk',
         requestedAt: timestamp,
         amountIDR: totalAmountIDR,
-        storeId: 'CONSOLIDATED',
-        storeName: 'Central Wholesale Logistics Hub',
+        storeId: resolvedB2bStoreId,
+        storeName: resolvedB2bStoreName,
         currentTierLevel: 1,
         requiredTierLevel: totalAmountIDR > 50000000 ? 3 : 2,
         status: 'PENDING',
@@ -23699,10 +23769,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       b2bRevenueGlBatch.push({
         id: gle1,
         timestamp,
-        storeId: 'CONSOLIDATED',
-        storeName: 'Consolidated Company-Wide',
-        accountCode: '1210',
-        accountName: 'Bilyet Giro & PDC Clearing Receivable',
+        storeId: resolvedB2bStoreId,
+        storeName: resolvedB2bStoreName,
+        accountCode: b2bGiroCoa.accountCode,
+        accountName: b2bGiroCoa.accountName,
         category: 'Asset',
         debit: totalAmountIDR,
         credit: 0,
@@ -23714,10 +23784,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       b2bRevenueGlBatch.push({
         id: gle1,
         timestamp,
-        storeId: 'CONSOLIDATED',
-        storeName: 'Consolidated Company-Wide',
-        accountCode: '1200',
-        accountName: 'Accounts Receivable - B2B Wholesale',
+        storeId: resolvedB2bStoreId,
+        storeName: resolvedB2bStoreName,
+        accountCode: b2bArCoa.accountCode,
+        accountName: b2bArCoa.accountName,
         category: 'Asset',
         debit: totalAmountIDR,
         credit: 0,
@@ -23727,14 +23797,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    // Credit Net Wholesale Revenue #4020
+    // Credit Net Wholesale Revenue (mapped COA)
     b2bRevenueGlBatch.push({
       id: gle2,
       timestamp,
-      storeId: 'CONSOLIDATED',
-      storeName: 'Consolidated Company-Wide',
-      accountCode: '4020',
-      accountName: 'B2B Wholesale Grocery Revenue',
+      storeId: resolvedB2bStoreId,
+      storeName: resolvedB2bStoreName,
+      accountCode: b2bRevCoa.accountCode,
+      accountName: b2bRevCoa.accountName,
       category: 'Revenue',
       debit: 0,
       credit: subtotalIDR,
@@ -23743,17 +23813,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
       description: `B2B Wholesale Order [${orderId}]: Net revenue recognized for ${items.length} wholesale lines`,
     });
 
-    // Credit Output VAT #2025 / PB1 #2027
+    // Credit Output VAT / PB1 (mapped COA)
     if (totalPpnIDR > 0) {
-      const gleTax = `GLE-2026-${(generalLedger.length + 3).toString().padStart(4, '0')}-VAT`;
+      const gleTax = generateUniqueGlEntryId('VAT');
       journalEntryIds.push(gleTax);
       b2bRevenueGlBatch.push({
         id: gleTax,
         timestamp,
-        storeId: 'CONSOLIDATED',
-        storeName: 'Consolidated Company-Wide',
-        accountCode: '2025',
-        accountName: 'PPN Keluaran (VAT Output Payable 11%/12%)',
+        storeId: resolvedB2bStoreId,
+        storeName: resolvedB2bStoreName,
+        accountCode: b2bVatCoa.accountCode,
+        accountName: b2bVatCoa.accountName,
         category: 'Liability',
         debit: 0,
         credit: totalPpnIDR,
@@ -23763,15 +23833,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
     if (totalPb1IDR > 0) {
-      const glePb1 = `GLE-2026-${(generalLedger.length + 4).toString().padStart(4, '0')}-PB1`;
+      const glePb1 = generateUniqueGlEntryId('PB1');
       journalEntryIds.push(glePb1);
       b2bRevenueGlBatch.push({
         id: glePb1,
         timestamp,
-        storeId: 'CONSOLIDATED',
-        storeName: 'Consolidated Company-Wide',
-        accountCode: '2027',
-        accountName: 'Pajak Daerah PB1 (10% Ready-to-Eat Deli)',
+        storeId: resolvedB2bStoreId,
+        storeName: resolvedB2bStoreName,
+        accountCode: b2bPb1Coa.accountCode,
+        accountName: b2bPb1Coa.accountName,
         category: 'Liability',
         debit: 0,
         credit: totalPb1IDR,
@@ -23782,7 +23852,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
     commitBalancedGlBatch(b2bRevenueGlBatch, true);
 
-    // Debit COGS #5010 / Credit Merchandise Inventory #1040 (and #2015 for Consignment items)
+    // Debit COGS / Credit Merchandise Inventory (and Consignment Payable for Titip Jual items)
     if (totalOwnedB2bCogsIDR > 0) {
       journalEntryIds.push(gle3, gle4);
       commitBalancedGlBatch(
@@ -23790,10 +23860,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle3,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
-            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
-            accountName: 'Cost of Goods Sold (COGS) - FIFO / WAC',
+            storeId: resolvedB2bStoreId,
+            storeName: resolvedB2bStoreName,
+            accountCode: b2bCogsCoa.accountCode,
+            accountName: b2bCogsCoa.accountName,
             category: 'Expense',
             debit: totalOwnedB2bCogsIDR,
             credit: 0,
@@ -23804,10 +23874,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle4,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
-            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
-            accountName: 'Merchandise Inventory Asset',
+            storeId: resolvedB2bStoreId,
+            storeName: resolvedB2bStoreName,
+            accountCode: b2bInvCoa.accountCode,
+            accountName: b2bInvCoa.accountName,
             category: 'Asset',
             debit: 0,
             credit: totalOwnedB2bCogsIDR,
@@ -23822,17 +23892,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     if (totalB2bConsignmentPayableIDR > 0) {
       ensureRegulatoryCoaAccounts();
-      const b2bCsg1 = `GLE-B2B-CSG-${Date.now().toString().slice(-6)}-1`;
-      const b2bCsg2 = `GLE-B2B-CSG-${Date.now().toString().slice(-6)}-2`;
+      const b2bCsg1 = generateUniqueGlEntryId('B2B-CSG1');
+      const b2bCsg2 = generateUniqueGlEntryId('B2B-CSG2');
       journalEntryIds.push(b2bCsg1, b2bCsg2);
       commitBalancedGlBatch(
         [
           {
             id: b2bCsg1,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
-            accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
+            storeId: resolvedB2bStoreId,
+            storeName: resolvedB2bStoreName,
+            accountCode: b2bCogsCoa.accountCode,
             accountName: 'Cost of Goods Sold (COGS) — Consignment Payout',
             category: 'Expense',
             debit: totalB2bConsignmentPayableIDR,
@@ -23844,10 +23914,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: b2bCsg2,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
-            accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
-            accountName: 'Consignment Payable — Titip Jual UMKM',
+            storeId: resolvedB2bStoreId,
+            storeName: resolvedB2bStoreName,
+            accountCode: b2bCsgCoa.accountCode,
+            accountName: b2bCsgCoa.accountName,
             category: 'Liability',
             debit: 0,
             credit: totalB2bConsignmentPayableIDR,
@@ -23897,6 +23967,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       duePaymentDate: new Date(Date.now() + 86400000 * 14).toISOString(),
       journalEntryIds,
     };
+    (newOrder as unknown as { storeId?: string; storeName?: string }).storeId = resolvedB2bStoreId;
+    (newOrder as unknown as { storeId?: string; storeName?: string }).storeName = resolvedB2bStoreName;
 
     b2bOrdersList.unshift(newOrder);
 
@@ -23983,8 +24055,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const timestamp = new Date().toISOString();
     const giroId = `GIRO-2026-${(giroRecordsList.length + 1).toString().padStart(3, '0')}`;
     const dueIso = clearingDueDate || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
-    const gle1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const gle2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+    const gle1 = generateUniqueGlEntryId();
+    const gle2 = generateUniqueGlEntryId();
     const isOutgoing = direction === 'OUTGOING';
     const settlementCoaCode = isOutgoing ? '2030' : '1030';
 
@@ -24116,8 +24188,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     giro.status = 'CLEARED';
     giro.clearedAt = timestamp;
 
-    const gle1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const gle2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+    const gle1 = generateUniqueGlEntryId();
+    const gle2 = generateUniqueGlEntryId();
     const isOutgoing = giro.direction === 'OUTGOING' || giro.settlementCoaCode === '2030';
     const clearingCoa = giro.settlementCoaCode || '1210';
     const requestedDest = req.body?.destinationAccountCode === '1010'
@@ -24271,10 +24343,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
     giro.bounceReason = reason;
     giro.penaltyFeeIDR = penaltyFee;
 
-    const gle1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const gle2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
-    const gle3 = `GLE-2026-${(generalLedger.length + 3).toString().padStart(4, '0')}`;
-    const gle4 = `GLE-2026-${(generalLedger.length + 4).toString().padStart(4, '0')}`;
+    const gle1 = generateUniqueGlEntryId();
+    const gle2 = generateUniqueGlEntryId();
+    const gle3 = generateUniqueGlEntryId();
+    const gle4 = generateUniqueGlEntryId();
     const journalEntryIds: string[] = [gle1, gle2];
 
     let customer: B2BCustomer | undefined;
@@ -24577,7 +24649,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const netApAdjustmentIDR = billTotalIDR - grAccruedIDR;
     const glIds: string[] = [];
     let seqOffset = 1;
-    const nextGleId = () => `GLE-2026-${(generalLedger.length + seqOffset++).toString().padStart(4, '0')}`;
+    const nextGleId = () => generateUniqueGlEntryId();
 
     const approvalGlBatch: GeneralLedgerEntry[] = [];
 
@@ -25218,8 +25290,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     bill.paymentReference = paymentReference;
     bill.paidAt = new Date().toISOString();
 
-    const gleId1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const gleId2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+    const gleId1 = generateUniqueGlEntryId();
+    const gleId2 = generateUniqueGlEntryId();
     const payAmountIDR = Math.round(payAmt * bill.exchangeRate);
 
     commitBalancedGlBatch(
@@ -25287,7 +25359,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       bill.glEntryIds.forEach((origId) => {
         const orig = generalLedger.find((g) => g.id === origId);
         if (orig && !orig.isReversed) {
-          const revId = `GLE-2026-${(generalLedger.length + seqOffset++).toString().padStart(4, '0')}`;
+          const revId = generateUniqueGlEntryId();
           reversingIds.push(revId);
           orig.isReversed = true;
           orig.reversedByVoucherId = revId;
@@ -26297,8 +26369,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const sessionId = rawSession.id || `OPN-2026-${(stockOpnameSessions.length + 1).toString().padStart(3, '0')}`;
     if (netFinancialVarianceIDR !== 0) {
       const absVal = Math.abs(roundIDR(netFinancialVarianceIDR));
-      const g1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-      const g2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+      const g1 = generateUniqueGlEntryId();
+      const g2 = generateUniqueGlEntryId();
       glEntryIds.push(g1, g2);
 
       if (netFinancialVarianceIDR < 0) {
@@ -27833,15 +27905,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
                 }
               }
               const ts = new Date().toISOString();
+              const orderStoreRaw = String(
+                (order as unknown as { storeId?: string }).storeId ||
+                  reqItem.storeId ||
+                  storeSchedules[0]?.storeId ||
+                  'store-jkt-senopati'
+              ).trim();
+              const trfBranchId =
+                orderStoreRaw && orderStoreRaw !== 'CONSOLIDATED' && orderStoreRaw !== 'ALL'
+                  ? orderStoreRaw
+                  : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+              const trfBranchName = resolveBranchNameById(trfBranchId);
+              const trfEdcCoa = resolveMappedCoaAccount('edc', '1020', 'Bank BCA Operational Clearing');
+              const trfArCoa = resolveMappedCoaAccount('b2b_ar', '1200', 'Accounts Receivable - B2B Wholesale');
               commitBalancedGlBatch(
                 [
                   {
-                    id: `GLE-TRF-${Date.now().toString().slice(-5)}-1`,
+                    id: generateUniqueGlEntryId('TRF1'),
                     timestamp: ts,
-                    storeId: 'CONSOLIDATED',
-                    storeName: 'Consolidated Company-Wide',
-                    accountCode: '1020',
-                    accountName: 'Bank BCA Operational Clearing',
+                    storeId: trfBranchId,
+                    storeName: trfBranchName,
+                    accountCode: trfEdcCoa.accountCode,
+                    accountName: trfEdcCoa.accountName,
                     category: 'Asset',
                     debit: order.totalAmountIDR,
                     credit: 0,
@@ -27850,12 +27935,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
                     description: `Verified bank transfer settlement for B2B Order ${order.id} (${order.companyName})`,
                   },
                   {
-                    id: `GLE-TRF-${Date.now().toString().slice(-5)}-2`,
+                    id: generateUniqueGlEntryId('TRF2'),
                     timestamp: ts,
-                    storeId: 'CONSOLIDATED',
-                    storeName: 'Consolidated Company-Wide',
-                    accountCode: '1200',
-                    accountName: 'Accounts Receivable - B2B Wholesale',
+                    storeId: trfBranchId,
+                    storeName: trfBranchName,
+                    accountCode: trfArCoa.accountCode,
+                    accountName: trfArCoa.accountName,
                     category: 'Asset',
                     debit: 0,
                     credit: order.totalAmountIDR,
@@ -28355,8 +28440,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
       if (safeDriverAllowance > 0) {
         ensureRegulatoryCoaAccounts();
-        const trpGleDrId = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-        const trpGleCrId = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+        const trpGleDrId = generateUniqueGlEntryId();
+        const trpGleCrId = generateUniqueGlEntryId();
         const tripStoreId = selectedSjs[0].senderStoreId || 'store-jkt-senopati';
         const tripStoreName = selectedSjs[0].senderStoreName || 'GroceMart Senopati Flagship';
         const crMeta =
@@ -28787,7 +28872,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
           // Reconcile Sales Return Credit Memo GL Batch (DR === CR)
           creditMemoNumber = `CM-${sj.documentNumber.replace(/\//g, '-')}`;
-          const glSeq = (generalLedger.length + 1).toString().padStart(4, '0');
+          const glSeq = crypto.randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase();
           const adjustedNetSalesReturnIDR = Math.max(
             0,
             totalCreditAmountIDR - totalPpnReturnIDR - totalPb1ReturnIDR
@@ -32982,16 +33067,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (cashVarianceIDR !== 0) {
       const absVar = Math.abs(cashVarianceIDR);
       const isShort = cashVarianceIDR < 0;
-      const g1 = `GLE-ZRP-${Date.now().toString().slice(-5)}-1`;
-      const g2 = `GLE-ZRP-${Date.now().toString().slice(-5)}-2`;
+      const g1 = generateUniqueGlEntryId('ZRP1');
+      const g2 = generateUniqueGlEntryId('ZRP2');
       glIds.push(g1, g2);
 
-      const cashShortCode = coaMappingConfig.cashShortAccountCode || '6090';
-      const cashShortName = coaMappingConfig.cashShortAccountName || 'Beban Selisih Kas Kurang';
-      const cashOverCode = coaMappingConfig.cashOverAccountCode || '4090';
-      const cashOverName = coaMappingConfig.cashOverAccountName || 'Pendapatan Selisih Kas Lebih';
-      const cashAssetCode = coaMappingConfig.cashClearingAccountCode || '1010';
-      const cashAssetName = coaMappingConfig.cashClearingAccountName || 'Kas Toko & Laci Kasir';
+      const cashShortCoa = resolveMappedCoaAccount('cash_short', '6090', 'Beban Selisih Kas Kurang');
+      const cashOverCoa = resolveMappedCoaAccount('cash_over', '4090', 'Pendapatan Selisih Kas Lebih');
+      const cashAssetCoa = resolveMappedCoaAccount('cash', '1010', 'Kas Toko & Laci Kasir');
+      const cashShortCode = cashShortCoa.accountCode;
+      const cashShortName = cashShortCoa.accountName;
+      const cashOverCode = cashOverCoa.accountCode;
+      const cashOverName = cashOverCoa.accountName;
+      const cashAssetCode = cashAssetCoa.accountCode;
+      const cashAssetName = cashAssetCoa.accountName;
 
       if (isShort) {
         commitBalancedGlBatch(
@@ -41098,8 +41186,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
       const glIds: string[] = [];
       if (refundDepositIDR > 0) {
-        const g1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-        const g2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+        const g1 = generateUniqueGlEntryId();
+        const g2 = generateUniqueGlEntryId();
         glIds.push(g1, g2);
         const cashOrBankCode = record.settlementAccountCode || '1010';
         const cashOrBankName =
@@ -41239,8 +41327,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const glIds: string[] = [];
     if (totalDepositIDR > 0) {
-      const g1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-      const g2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+      const g1 = generateUniqueGlEntryId();
+      const g2 = generateUniqueGlEntryId();
       glIds.push(g1, g2);
 
       if (direction === 'OUT_TO_CUSTOMER') {
@@ -41461,8 +41549,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     ensureRegulatoryCoaAccounts();
     const timestamp = new Date().toISOString();
     const dnId = `DN-2026-${(supplierDebitNotesList.length + 1).toString().padStart(3, '0')}`;
-    const g1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const g2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+    const g1 = generateUniqueGlEntryId();
+    const g2 = generateUniqueGlEntryId();
     const isRebate = category === 'GONDOLA_REBATE';
     const invItem = sku ? inventoryList.find((i) => i.sku === sku) : undefined;
 
@@ -41711,9 +41799,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const timestamp = new Date().toISOString();
     const batchId = `STL-2026-${(settlementBatchesList.length + 1).toString().padStart(3, '0')}`;
-    const g1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-    const g2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
-    const g3 = `GLE-2026-${(generalLedger.length + 3).toString().padStart(4, '0')}`;
+    const g1 = generateUniqueGlEntryId();
+    const g2 = generateUniqueGlEntryId();
+    const g3 = generateUniqueGlEntryId();
 
     const glBatch: GeneralLedgerEntry[] = [
       {
@@ -42267,8 +42355,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
         }
       }
 
-      const gle1 = `GLE-2026-${(generalLedger.length + 1).toString().padStart(4, '0')}`;
-      const gle2 = `GLE-2026-${(generalLedger.length + 2).toString().padStart(4, '0')}`;
+      const gle1 = generateUniqueGlEntryId();
+      const gle2 = generateUniqueGlEntryId();
       commitBalancedGlBatch(
         [
           {

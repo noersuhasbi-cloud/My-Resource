@@ -1810,6 +1810,20 @@ export interface CoaMappingConfig {
   consignmentPayableAccountName?: string;
   inputVatAccountCode?: string;
   inputVatAccountName?: string;
+  cashAccountCode?: string;
+  cashAccountName?: string;
+  posCashDrawerAccountCode?: string;
+  posCashDrawerAccountName?: string;
+  outputVatAccountCode?: string;
+  outputVatAccountName?: string;
+  pb1TaxPayableAccountCode?: string;
+  pb1TaxPayableAccountName?: string;
+  b2bArAccountCode?: string;
+  b2bArAccountName?: string;
+  giroPdcAccountCode?: string;
+  giroPdcAccountName?: string;
+  b2bRevenueAccountCode?: string;
+  b2bRevenueAccountName?: string;
   updatedAt: string;
   updatedBy: string;
 }
