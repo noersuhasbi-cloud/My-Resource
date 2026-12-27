@@ -278,6 +278,10 @@ import {
   resolveWholesaleTierPrice,
   getBpjphExpiryInfo,
 } from './src/utils/indonesianCompliance.ts';
+import {
+  lookupSyncIdempotencyLog,
+  saveSyncIdempotencyLog,
+} from './src/db/pool.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -313,6 +317,36 @@ function storeIdempotencyPayload(scope: string, key: string, payload: any): void
   recentIdempotencyCache.set(`${scope}:${key}`, {
     expiresAt: Date.now() + IDEMPOTENCY_WINDOW_MS,
     payload,
+  });
+}
+
+async function lookupIdempotencyHybrid(scope: string, key: string): Promise<any | null> {
+  if (!key) return null;
+  const memHit = getCachedIdempotencyPayload(scope, key);
+  if (memHit) return memHit;
+  const dbRow = await lookupSyncIdempotencyLog(`${scope}:${key}`);
+  if (dbRow && dbRow.response_json && typeof dbRow.response_json === 'object') {
+    storeIdempotencyPayload(scope, key, dbRow.response_json);
+    return dbRow.response_json;
+  }
+  return null;
+}
+
+async function saveIdempotencyHybrid(
+  scope: string,
+  key: string,
+  payload: any,
+  meta?: { entityType?: string; branchId?: string | null; userId?: string | null; status?: string }
+): Promise<void> {
+  if (!key) return;
+  storeIdempotencyPayload(scope, key, payload);
+  await saveSyncIdempotencyLog({
+    clientMutationId: `${scope}:${key}`,
+    entityType: meta?.entityType || scope.toUpperCase(),
+    branchId: meta?.branchId ?? null,
+    userId: meta?.userId ?? null,
+    status: meta?.status || 'COMMITTED',
+    responseJson: payload,
   });
 }
 
@@ -9639,8 +9673,9 @@ async function initializeCleanProductionStore(req?: Request) {
 
 hydrateStateFromSnapshot();
 
+const app = express();
+
 async function startServer() {
-  const app = express();
   app.set('trust proxy', 1);
 
   // Express 4 async route safety wrapper: forwards any unhandled Promise rejection to error middleware
@@ -9682,76 +9717,6 @@ async function startServer() {
   const httpServer = http.createServer(app);
   httpServer.keepAliveTimeout = 65000;
   httpServer.headersTimeout = 66000;
-
-  // Same-origin Firestore WebChannel & RPC streaming proxy (prevents browser/proxy/extension WebChannel blocks)
-  app.all('/google.firestore.v1.Firestore/*', (req: Request, res: Response) => {
-    const forwardHeaders: Record<string, string | string[]> = {};
-    for (const [key, val] of Object.entries(req.headers)) {
-      const lower = key.toLowerCase();
-      if (
-        val !== undefined &&
-        !['host', 'connection', 'origin', 'referer', 'cookie', 'accept-encoding'].includes(lower)
-      ) {
-        forwardHeaders[key] = val;
-      }
-    }
-    forwardHeaders['host'] = 'firestore.googleapis.com';
-
-    const proxyReq = https.request(
-      {
-        hostname: 'firestore.googleapis.com',
-        port: 443,
-        path: req.originalUrl,
-        method: req.method,
-        headers: forwardHeaders,
-      },
-      (proxyRes) => {
-        res.status(proxyRes.statusCode || 200);
-        for (const [key, val] of Object.entries(proxyRes.headers)) {
-          const lower = key.toLowerCase();
-          if (
-            val !== undefined &&
-            !['transfer-encoding', 'connection', 'content-encoding', 'alt-svc', 'x-frame-options'].includes(lower)
-          ) {
-            res.setHeader(key, val);
-          }
-        }
-        res.setHeader('Cache-Control', 'no-cache, no-transform');
-        res.setHeader('X-Accel-Buffering', 'no');
-        if (typeof res.flushHeaders === 'function') {
-          res.flushHeaders();
-        }
-        proxyRes.on('error', () => {
-          if (!res.writableEnded) {
-            res.end();
-          }
-        });
-        proxyRes.pipe(res);
-      }
-    );
-
-    proxyReq.on('error', (err) => {
-      if (!res.headersSent) {
-        res.status(502).json({ error: { code: 502, status: 'UNAVAILABLE', message: err.message } });
-      } else {
-        res.end();
-      }
-    });
-
-    req.on('error', () => {
-      if (!proxyReq.destroyed) {
-        proxyReq.destroy();
-      }
-    });
-
-    res.on('close', () => {
-      if (!res.writableEnded && !proxyReq.destroyed) {
-        proxyReq.destroy();
-      }
-    });
-
-    req.pipe(proxyReq);
-  });
 
   app.use(express.json({ limit: '25mb' }));
   app.use((req: Request, _res: Response, next) => {
@@ -9879,9 +9844,11 @@ async function startServer() {
         req.headers['x-role-code']
     );
     const isPublicB2bPortalCall =
-      urlPath.startsWith('/b2b/') &&
-      !urlPath.endsWith('/clear') &&
-      !urlPath.endsWith('/bounce') &&
+      req.method === 'GET' &&
+      (urlPath === '/b2b/products' ||
+        urlPath === '/b2b/catalog' ||
+        urlPath === '/b2b/pwp-rules' ||
+        urlPath === '/b2b/health') &&
       !hasExplicitOperatorAuth;
 
     // Zero-Trust Session Token & 15-Division Granular Module Permissions Enforcement
@@ -15945,14 +15912,14 @@ async function startServer() {
   });
 
   // GOODS RECEIPT WITH PARTIAL SHIPMENT FULFILLMENT + ADVANCED LANDED COST INJECTION
-  const handleReceivePartialGoods = (req: Request, res: Response) => {
+  const handleReceivePartialGoods = async (req: Request, res: Response) => {
     const grIdempotencyKey = extractRequestIdempotencyKey(req);
-    const cachedGrResponse = getCachedIdempotencyPayload('gr', grIdempotencyKey);
+    const cachedGrResponse = await lookupIdempotencyHybrid('gr', grIdempotencyKey);
     if (cachedGrResponse) {
       return res.json({
         ...cachedGrResponse,
         deduplicated: true,
-        message: `Duplicate Goods Receipt ignored within 10s idempotency window (${grIdempotencyKey}).`,
+        message: `Duplicate Goods Receipt ignored by idempotency guard (${grIdempotencyKey}).`,
       });
     }
 
@@ -16587,7 +16554,11 @@ async function startServer() {
         : undefined,
       unloadingLaborSummary,
     };
-    storeIdempotencyPayload('gr', grIdempotencyKey, grResponsePayload);
+    await saveIdempotencyHybrid('gr', grIdempotencyKey, grResponsePayload, {
+      entityType: 'GOODS_RECEIPT',
+      branchId: po?.storeId || null,
+      userId: getEffectiveOperatorId(req),
+    });
     res.json(grResponsePayload);
   };
   app.post('/api/admin/procurement/gr/receive-partial', handleReceivePartialGoods);
@@ -18781,7 +18752,7 @@ async function startServer() {
     );
   });
 
-  app.post('/api/pos/checkout', (req: Request, res: Response) => {
+  app.post('/api/pos/checkout', async (req: Request, res: Response) => {
     const effectiveRole = getEffectiveRequestRole(req);
     const effectiveOperatorId = getEffectiveOperatorId(req);
     const effectiveOperatorName = getEffectiveOperatorName(req);
@@ -18819,13 +18790,22 @@ async function startServer() {
         ? rawPosStoreName
         : resolveBranchNameById(storeId) || rawPosStoreName || 'GroceMart Senopati Flagship';
 
+    const posPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (posPeriodLock.locked) {
+      return res.status(403).json({
+        error: 'ACCOUNTING_PERIOD_LOCKED',
+        lockDate: posPeriodLock.lockDate,
+        message: posPeriodLock.message,
+      });
+    }
+
     const cleanIdempotencyKey = extractRequestIdempotencyKey(req) || (clientIdempotencyKey ? String(clientIdempotencyKey).trim() : '');
-    const cachedPosResponse = getCachedIdempotencyPayload('pos', cleanIdempotencyKey);
+    const cachedPosResponse = await lookupIdempotencyHybrid('pos', cleanIdempotencyKey);
     if (cachedPosResponse) {
       return res.json({
         ...cachedPosResponse,
         deduplicated: true,
-        message: `Duplicate POS checkout ignored within 10s idempotency window (${cleanIdempotencyKey}) — zero duplicate GL or stock mutation.`,
+        message: `Duplicate POS checkout ignored by idempotency guard (${cleanIdempotencyKey}) — zero duplicate GL or stock mutation.`,
       });
     }
     const rawOfflineId = offlineReceiptNumber || (req.body as any)?.offlineReceiptId;
@@ -19916,7 +19896,11 @@ async function startServer() {
       },
       message: `POS checkout completed! Receipt #${receiptNumber}. Stock deducted across ${items.length} items & GL ledger posted.`,
     };
-    storeIdempotencyPayload('pos', cleanIdempotencyKey, posResponsePayload);
+    await saveIdempotencyHybrid('pos', cleanIdempotencyKey, posResponsePayload, {
+      entityType: 'POS_CHECKOUT',
+      branchId: storeId,
+      userId: effectiveOperatorId,
+    });
     res.json(posResponsePayload);
   });
 
@@ -20859,7 +20843,7 @@ async function startServer() {
         destTier.physicalStock = newStock;
         destTier.incomingStock = Math.max(0, (destTier.incomingStock || 0) - record.quantity);
         destTier.availableStock = Math.max(0, Number((destTier.physicalStock - destTier.reservedStock).toFixed(2)));
-        destTier.totalValuation = Math.round(destTier.physicalStock * destTier.unitCost);
+        destTier.totalValuation = destTier.isConsignment ? 0 : Math.round(destTier.physicalStock * destTier.unitCost);
         destTier.lastRestockedAt = timestamp;
         destTier.updatedAt = timestamp;
       }
@@ -23693,6 +23677,15 @@ async function startServer() {
       autoApprove = false,
     } = req.body;
 
+    const vbCreateLock = checkAccountingPeriodLock(billDate);
+    if (vbCreateLock.locked) {
+      return res.status(403).json({
+        error: 'ACCOUNTING_PERIOD_LOCKED',
+        lockDate: vbCreateLock.lockDate,
+        message: vbCreateLock.message,
+      });
+    }
+
     const resolvedLinkedGrIds: string[] = [];
     if (Array.isArray(rawLinkedGrIds)) {
       rawLinkedGrIds.forEach((gid: any) => {
@@ -23921,6 +23914,14 @@ async function startServer() {
     if (bill.status === 'APPROVED' || bill.status === 'PAID') {
       return res.status(400).json({ error: `Vendor Bill #${bill.billNumber} is already ${bill.status}.` });
     }
+    const vbApproveLock = checkAccountingPeriodLock((req.body as any)?.transactionDate || bill.billDate);
+    if (vbApproveLock.locked) {
+      return res.status(403).json({
+        error: 'ACCOUNTING_PERIOD_LOCKED',
+        lockDate: vbApproveLock.lockDate,
+        message: vbApproveLock.message,
+      });
+    }
 
     bill.status = 'APPROVED';
     bill.approvedBy = approverName;
@@ -23950,9 +23951,27 @@ async function startServer() {
     res.json({ success: true, vendorBill: bill, syncedApprovalIds, message: `Vendor Bill #${id} approved.` });
   });
 
-  app.post('/api/admin/procurement/vendor-bills/:id/pay', (req: Request, res: Response) => {
+  app.post('/api/admin/procurement/vendor-bills/:id/pay', async (req: Request, res: Response) => {
+    const vbPayIdempKey = extractRequestIdempotencyKey(req);
+    const cachedVbPayResponse = await lookupIdempotencyHybrid('vendor_bill_pay', vbPayIdempKey);
+    if (cachedVbPayResponse) {
+      return res.json({
+        ...cachedVbPayResponse,
+        deduplicated: true,
+        message: `Duplicate Vendor Bill payment ignored by idempotency guard (${vbPayIdempKey}).`,
+      });
+    }
+
     const { id } = req.params;
     const { amountPaid, paymentMethod = 'BANK_TRANSFER', paymentReference } = req.body;
+    const vbPayLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (vbPayLock.locked) {
+      return res.status(403).json({
+        error: 'ACCOUNTING_PERIOD_LOCKED',
+        lockDate: vbPayLock.lockDate,
+        message: vbPayLock.message,
+      });
+    }
     const bill = vendorBillsList.find((b) => b.id === id);
     if (!bill) return res.status(404).json({ error: 'Vendor Bill not found.' });
     if (bill.paymentStatus === 'PAID' || bill.remainingDue <= 0) {
@@ -24020,7 +24039,13 @@ async function startServer() {
       true
     );
 
-    res.json({ success: true, vendorBill: bill, message: `Payment of ${payAmt} recorded for Bill #${id}.` });
+    const vbPayPayload = { success: true, vendorBill: bill, message: `Payment of ${payAmt} recorded for Bill #${id}.` };
+    await saveIdempotencyHybrid('vendor_bill_pay', vbPayIdempKey, vbPayPayload, {
+      entityType: 'VENDOR_BILL_PAYMENT',
+      branchId: bill.storeId || null,
+      userId: getEffectiveOperatorId(req),
+    });
+    res.json(vbPayPayload);
   });
 
   app.post('/api/admin/procurement/vendor-bills/:id/void', (req: Request, res: Response) => {
@@ -24359,6 +24384,134 @@ async function startServer() {
     const { id } = req.params;
     const quo = enterpriseQuotationsList.find((q) => q.id === id);
     if (!quo) return res.status(404).json({ error: 'Quotation not found.' });
+    if (quo.status === 'CONVERTED_TO_ORDER') {
+      return res.status(409).json({
+        error: `Quotation ${quo.quotationNumber} has already been converted to Order ${quo.convertedOrderId || ''}.`,
+        code: 'ALREADY_CONVERTED',
+      });
+    }
+
+    // 1. Strict SKU / Product ID Resolution (zero silent fallback to PRODUCTS[0])
+    const resolvedLines: Array<{
+      it: EnterpriseQuotationItem;
+      sku: string;
+      qty: number;
+      invItem?: InventoryItem;
+      productRef: typeof PRODUCTS[number];
+    }> = [];
+    for (const it of quo.items || []) {
+      const rawSku = String(it.sku || '').trim();
+      const rawProdId = String((it as any).productId || '').trim();
+      const rawSkuLower = rawSku.toLowerCase();
+      const rawProdIdLower = rawProdId.toLowerCase();
+
+      const invMatch =
+        (rawSku ? inventoryList.find((i) => i.sku.toLowerCase() === rawSkuLower) : undefined) ||
+        (rawProdId ? inventoryList.find((i) => String((i as any).id || i.sku).toLowerCase() === rawProdIdLower) : undefined);
+
+      const prodMatch =
+        (rawProdId ? PRODUCTS.find((p) => p.id.toLowerCase() === rawProdIdLower) : undefined) ||
+        (rawSku ? PRODUCTS.find((p) => p.id.toLowerCase() === rawSkuLower || String((p as any).sku || '').toLowerCase() === rawSkuLower) : undefined) ||
+        (invMatch ? PRODUCTS.find((p) => p.name.toLowerCase() === String(invMatch.productName || invMatch.name || '').toLowerCase()) : undefined);
+
+      const wholesaleMatch =
+        (rawSku ? wholesaleProductsList.find((wp) => wp.sku.toLowerCase() === rawSkuLower) : undefined) ||
+        (rawProdId ? wholesaleProductsList.find((wp) => wp.id.toLowerCase() === rawProdIdLower) : undefined);
+
+      if (!invMatch && !prodMatch && !wholesaleMatch) {
+        return res.status(400).json({
+          error: `Unresolved SKU/Product reference on quotation line '${it.productName || rawSku || rawProdId || 'UNKNOWN'}' (sku: '${rawSku}').`,
+          code: 'INVALID_SKU_REFERENCE',
+          sku: rawSku || undefined,
+        });
+      }
+
+      const canonicalSku = invMatch?.sku || wholesaleMatch?.sku || rawSku || prodMatch?.id || '';
+      const qty = Math.max(0, Number(it.quantity) || 0);
+      if (qty <= 0) {
+        return res.status(400).json({
+          error: `Invalid quantity (${it.quantity}) for SKU '${canonicalSku}'.`,
+          code: 'INVALID_QUANTITY',
+        });
+      }
+
+      const productRef: typeof PRODUCTS[number] = prodMatch || {
+        id: wholesaleMatch?.id || invMatch?.sku || canonicalSku,
+        sku: canonicalSku,
+        name: it.productName || invMatch?.productName || invMatch?.name || wholesaleMatch?.name || canonicalSku,
+        category: (invMatch?.category || wholesaleMatch?.category || 'produce') as any,
+        categoryLabel: wholesaleMatch?.categoryLabel || String(invMatch?.category || 'Produce'),
+        price: Number(it.unitPrice) || invMatch?.sellingPrice || wholesaleMatch?.baseUnitPrice || 0,
+        unit: it.unit || invMatch?.unit || wholesaleMatch?.baseUnit || 'unit',
+        origin: 'Indonesia',
+        image: wholesaleMatch?.image || '',
+        fallbackGradient: wholesaleMatch?.fallbackGradient || 'from-emerald-100 to-slate-100',
+        description: it.productName || canonicalSku,
+        rating: 5,
+        reviewCount: 0,
+        stock: Number(invMatch?.currentStock || wholesaleMatch?.currentStockBaseUnits || 0),
+      };
+
+      resolvedLines.push({ it, sku: canonicalSku, qty, invItem: invMatch, productRef });
+    }
+
+    // 2. Enforce B2B Customer Credit Lock & Credit Limit Validation
+    const targetCustomerId = String((quo as any).customerId || (req.body as any)?.customerId || '').trim();
+    const targetEmail = String(quo.customerEmail || '').trim().toLowerCase();
+    const targetCompany = String(quo.customerCompany || quo.customerName || '').trim().toLowerCase();
+    const b2bCustomer =
+      (targetCustomerId ? b2bCustomersList.find((c) => c.id === targetCustomerId) : undefined) ||
+      (targetEmail ? b2bCustomersList.find((c) => String(c.email || '').trim().toLowerCase() === targetEmail) : undefined) ||
+      (targetCompany ? b2bCustomersList.find((c) => String(c.companyName || '').trim().toLowerCase() === targetCompany) : undefined);
+
+    if (b2bCustomer) {
+      if (b2bCustomer.status === 'CREDIT_LOCKED') {
+        return res.status(409).json({
+          error: `Credit limit / lock blocked: Customer '${b2bCustomer.companyName}' is CREDIT_LOCKED (${b2bCustomer.lockReason || 'Overdue receivables'}).`,
+          code: 'CREDIT_LIMIT_EXCEEDED',
+          customerId: b2bCustomer.id,
+        });
+      }
+      if (b2bCustomer.outstandingAR + quo.total > b2bCustomer.creditLimit) {
+        return res.status(409).json({
+          error: `Credit limit exceeded: Outstanding AR (Rp ${b2bCustomer.outstandingAR.toLocaleString('id-ID')}) + Quotation Total (Rp ${quo.total.toLocaleString('id-ID')}) exceeds Credit Limit (Rp ${b2bCustomer.creditLimit.toLocaleString('id-ID')}).`,
+          code: 'CREDIT_LIMIT_EXCEEDED',
+          customerId: b2bCustomer.id,
+          outstandingAR: b2bCustomer.outstandingAR,
+          quotationTotal: quo.total,
+          creditLimit: b2bCustomer.creditLimit,
+        });
+      }
+    }
+
+    // 3. Validate ATP Stock Availability & Reserve Inventory Atomically
+    const targetStoreId = String((quo as any).storeId || (req.body as any)?.storeId || 'store-jkt-senopati');
+    const reservationPlans: Array<{ tier: StoreInventoryStock; qty: number }> = [];
+    for (const line of resolvedLines) {
+      const tier =
+        storeInventoryTiers.find((t) => t.sku === line.sku && t.storeId === targetStoreId) ||
+        storeInventoryTiers.find((t) => t.sku === line.sku);
+      if (tier) {
+        const availableAtp = Number(tier.availableStock ?? Math.max(0, tier.physicalStock - tier.reservedStock));
+        if (availableAtp < line.qty) {
+          return res.status(409).json({
+            error: `Insufficient ATP stock for SKU '${line.sku}' at ${tier.storeName}: requested ${line.qty}, available ${availableAtp}.`,
+            code: 'INSUFFICIENT_ATP_STOCK',
+            sku: line.sku,
+            requested: line.qty,
+            available: availableAtp,
+          });
+        }
+        reservationPlans.push({ tier, qty: line.qty });
+      }
+    }
+
+    const timestamp = new Date().toISOString();
+    reservationPlans.forEach(({ tier, qty }) => {
+      tier.reservedStock = Number(((tier.reservedStock || 0) + qty).toFixed(2));
+      tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
+      tier.updatedAt = timestamp;
+    });
 
     const orderId = `GCM-B2B-${Date.now().toString().slice(-6)}`;
     quo.status = 'CONVERTED_TO_ORDER';
@@ -24366,7 +24519,7 @@ async function startServer() {
 
     const newOrder: Order = {
       id: orderId,
-      createdAt: new Date().toISOString(),
+      createdAt: timestamp,
       customerName: quo.customerName,
       customerEmail: quo.customerEmail,
       customerPhone: quo.customerPhone,
@@ -24378,17 +24531,11 @@ async function startServer() {
         addressLine: quo.customerCompany || 'Commercial Kitchen / Foodservice Hub',
         city: 'Jakarta',
       },
-      items: quo.items.map((it) => {
-        const targetName = String(it.productName || '').trim().toLowerCase();
-        const prod =
-          (targetName ? PRODUCTS.find((p) => p.name.toLowerCase() === targetName) : undefined) ||
-          PRODUCTS[0];
-        return {
-          product: { ...prod, price: Number(it.unitPrice) || prod.price, name: it.productName || prod.name },
-          quantity: Number(it.quantity) || 1,
-          notes: `Converted from Quotation #${quo.quotationNumber}`,
-        };
-      }),
+      items: resolvedLines.map(({ it, productRef, qty }) => ({
+        product: { ...productRef, price: Number(it.unitPrice) || productRef.price, name: it.productName || productRef.name },
+        quantity: qty,
+        notes: `Converted from Quotation #${quo.quotationNumber}`,
+      })),
       subtotal: quo.subtotal,
       deliveryFee: 0,
       discount: 0,
@@ -24401,13 +24548,14 @@ async function startServer() {
           status: 'placed',
           label: 'Quotation Converted to Order',
           description: `B2B Order created from signed Quotation #${quo.quotationNumber}`,
-          timestamp: new Date().toISOString(),
+          timestamp,
           completed: true,
         },
       ],
     };
 
     customerOrders.unshift(newOrder);
+    scheduleStateSave();
 
     emitEnterpriseNotification({
       dedupeKey: `QUO_PICKER:${orderId}`,
@@ -24423,6 +24571,7 @@ async function startServer() {
       success: true,
       order: newOrder,
       quotation: quo,
+      reservedLineCount: reservationPlans.length,
       message: `Quotation ${quo.quotationNumber} converted to active Order #${orderId}!`,
     });
   });
@@ -24622,7 +24771,17 @@ async function startServer() {
     res.json(sanitizedSessions);
   });
 
-  app.post('/api/admin/inventory/stock-opname/reconcile', (req: Request, res: Response) => {
+  app.post('/api/admin/inventory/stock-opname/reconcile', async (req: Request, res: Response) => {
+    const opnameIdempKey = extractRequestIdempotencyKey(req);
+    const cachedOpnameResponse = await lookupIdempotencyHybrid('stock_opname', opnameIdempKey);
+    if (cachedOpnameResponse) {
+      return res.json({
+        ...cachedOpnameResponse,
+        deduplicated: true,
+        message: `Duplicate Stock Opname reconciliation ignored by idempotency guard (${opnameIdempKey}).`,
+      });
+    }
+
     const rawSession = req.body as Partial<StockOpnameSession>;
     const timestamp = new Date().toISOString();
     const isWarehouseStaffSubmit = isWarehouseStaffRoleForRequest(req);
@@ -24658,7 +24817,7 @@ async function startServer() {
           tier.physicalStock = counted;
           tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
           tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-          tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
+          tier.totalValuation = tier.isConsignment ? 0 : Math.round(tier.physicalStock * tier.unitCost);
           tier.updatedAt = timestamp;
         }
         const inv = inventoryList.find((i) => i.sku === line.sku);
@@ -24826,12 +24985,18 @@ async function startServer() {
       referenceId: sessionId,
       summary: `Reconciled Stock Opname ${sessionId} across ${items.length} SKU(s) with net variance Rp ${roundIDR(netFinancialVarianceIDR).toLocaleString('id-ID')}.`,
     });
-    res.json({
+    const opnamePayload = {
       success: true,
       session,
       journalEntryIds: glEntryIds,
       message: `Stock Opname ${sessionId} reconciled across ${items.length} SKUs (${glEntryIds.length > 0 ? `GL posted: ${glEntryIds.join(', ')}` : 'zero variance — balanced'}).`,
+    };
+    await saveIdempotencyHybrid('stock_opname', opnameIdempKey, opnamePayload, {
+      entityType: 'STOCK_OPNAME',
+      branchId: storeId,
+      userId: getEffectiveOperatorId(req),
     });
+    res.json(opnamePayload);
   });
 
   app.get('/api/admin/inventory/transfer', (req: Request, res: Response) => {
@@ -24877,7 +25042,17 @@ async function startServer() {
     res.json(enriched);
   });
 
-  app.post('/api/admin/inventory/transfer', (req: Request, res: Response) => {
+  app.post('/api/admin/inventory/transfer', async (req: Request, res: Response) => {
+    const trfIdempKey = extractRequestIdempotencyKey(req);
+    const cachedTrfResponse = await lookupIdempotencyHybrid('transfer', trfIdempKey);
+    if (cachedTrfResponse) {
+      return res.json({
+        ...cachedTrfResponse,
+        deduplicated: true,
+        message: `Duplicate Stock Transfer ignored by idempotency guard (${trfIdempKey}).`,
+      });
+    }
+
     const { sku, sourceStoreId, destinationStoreId, quantity, notes, status: reqStatus, returnableAsset } = req.body;
     const qty = Math.max(0, Number(quantity) || 0);
 
@@ -25167,7 +25342,7 @@ async function startServer() {
       });
     }
 
-    res.json({
+    const trfPayload = {
       success: true,
       record,
       returnableAssetRecord: linkedReturnable,
@@ -25177,7 +25352,13 @@ async function startServer() {
           : linkedReturnable
           ? `Stock transferred with ${retQty}x ${linkedReturnable.containerLabel} logged to Returnable Asset ledger.`
           : 'Stock transferred and warehouse tiers synchronized.',
+    };
+    await saveIdempotencyHybrid('transfer', trfIdempKey, trfPayload, {
+      entityType: 'STOCK_TRANSFER',
+      branchId: sourceStoreId,
+      userId: getEffectiveOperatorId(req),
     });
+    res.json(trfPayload);
   });
 
   app.post('/api/admin/inventory/transfer/:id/approve', (req: Request, res: Response) => {
@@ -25324,7 +25505,17 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/inventory/transfer/:id/receive', (req: Request, res: Response) => {
+  app.post('/api/admin/inventory/transfer/:id/receive', async (req: Request, res: Response) => {
+    const trfRecvIdempKey = extractRequestIdempotencyKey(req);
+    const cachedTrfRecvResponse = await lookupIdempotencyHybrid('transfer_receive', trfRecvIdempKey);
+    if (cachedTrfRecvResponse) {
+      return res.json({
+        ...cachedTrfRecvResponse,
+        deduplicated: true,
+        message: `Duplicate Transfer Receive ignored by idempotency guard (${trfRecvIdempKey}).`,
+      });
+    }
+
     const { id } = req.params;
     const record = stockTransfersList.find((t) => t.id === id);
     if (!record) return res.status(404).json({ error: 'Stock transfer record not found.' });
@@ -25337,8 +25528,15 @@ async function startServer() {
     }
 
     const timestamp = new Date().toISOString();
+    const srcTier = storeInventoryTiers.find(
+      (t) => t.sku === record.sku && t.storeId === record.sourceStoreId
+    );
+    const invMaster = inventoryList.find((i) => i.sku === record.sku);
     const destTier = storeInventoryTiers.find(
       (t) => t.sku === record.sku && t.storeId === record.destinationStoreId
+    );
+    const isConsignmentTransfer = Boolean(
+      destTier?.isConsignment || srcTier?.isConsignment || invMaster?.isConsignment
     );
     if (destTier) {
       const oldStock = Math.max(0, Number(destTier.physicalStock) || 0);
@@ -25350,7 +25548,8 @@ async function startServer() {
       destTier.physicalStock = newStock;
       destTier.incomingStock = Math.max(0, (destTier.incomingStock || 0) - record.quantity);
       destTier.availableStock = Math.max(0, Number((destTier.physicalStock - destTier.reservedStock).toFixed(2)));
-      destTier.totalValuation = Math.round(destTier.physicalStock * destTier.unitCost);
+      if (isConsignmentTransfer) destTier.isConsignment = true;
+      destTier.totalValuation = isConsignmentTransfer ? 0 : Math.round(destTier.physicalStock * destTier.unitCost);
       destTier.lastRestockedAt = timestamp;
       destTier.updatedAt = timestamp;
     }
@@ -25390,6 +25589,7 @@ async function startServer() {
         status: isExpiredLot ? 'expired' : daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh',
         storageZone: lot.storageZone,
         supplierName: lot.supplierName,
+        isConsignment: isConsignmentTransfer || undefined,
         notes: `Received from ${record.sourceStoreName} (${record.id})`,
       });
     });
@@ -25398,7 +25598,13 @@ async function startServer() {
     record.status = 'completed';
     markEnterpriseNotificationReadByDedupeKey(`TRANSFER_IN_TRANSIT:${id}`);
     scheduleStateSave();
-    res.json({ success: true, record, message: `Transfer #${id} received at ${record.destinationStoreName}.` });
+    const trfRecvPayload = { success: true, record, message: `Transfer #${id} received at ${record.destinationStoreName}.` };
+    await saveIdempotencyHybrid('transfer_receive', trfRecvIdempKey, trfRecvPayload, {
+      entityType: 'STOCK_TRANSFER_RECEIVE',
+      branchId: record.destinationStoreId,
+      userId: getEffectiveOperatorId(req),
+    });
+    res.json(trfRecvPayload);
   });
 
   // RETURNABLE ASSET CONFIRMATION FOR WAREHOUSE TRANSFERS (Decrements asset liability & logs pool return)
@@ -29327,6 +29533,8 @@ async function startServer() {
     let totalPpnReversed = 0;
     let totalRestockCogs = 0;
     let totalScrapLoss = 0;
+    let totalConsignmentReversalPayableIDR = 0;
+    const pendingConsignmentReversals: ConsignmentLedgerEntry[] = [];
     const erpActiveVat = getErpSettings().activeVatRatePct;
 
     const sourceNetRatio = (() => {
@@ -29350,6 +29558,9 @@ async function startServer() {
         matchedB2bSrc?.items?.find((bi: any) => (bi.product?.sku || bi.sku) === it.sku);
       const inv = inventoryList.find((p) => p.sku === it.sku);
       const tierForCost = storeInventoryTiers.find((t) => t.sku === it.sku && t.storeId === storeId);
+      const isConsignmentLine = Boolean(
+        inv?.isConsignment || tierForCost?.isConsignment || (matchedLine as any)?.isConsignment
+      );
       const refUnitPrice = Number((matchedLine as any)?.unitPrice || inv?.sellingPrice || 0);
       const rawUPrice = Math.max(0, Number(it.unitPriceIDR ?? it.unitPrice ?? refUnitPrice));
       const maxNetUnitPrice = refUnitPrice > 0 && sourceNetRatio < 1 ? Math.round(refUnitPrice * sourceNetRatio) : rawUPrice;
@@ -29373,6 +29584,39 @@ async function startServer() {
       totalSubtotalReversed += taxCalc.dppIDR;
       totalPpnReversed += taxCalc.ppnIDR + taxCalc.pb1IDR;
 
+      if (isConsignmentLine) {
+        const commPct = Number(inv?.consignmentCommissionPercent ?? (matchedLine as any)?.consignmentCommissionPercent ?? 20);
+        const origCsg = consignmentLedger.find(
+          (e) => e.referenceId === canonicalRef && e.sku === it.sku && e.payableToVendorIDR > 0
+        );
+        const effectiveCommPct = origCsg ? origCsg.commissionPercent : commPct;
+        const grossReturnedIDR = roundIDR(lineGross);
+        const marginReversalIDR = roundIDR((grossReturnedIDR * effectiveCommPct) / 100);
+        const payableReversalIDR = Math.max(0, grossReturnedIDR - marginReversalIDR);
+        totalConsignmentReversalPayableIDR += payableReversalIDR;
+        pendingConsignmentReversals.push({
+          id: `CSG-RMA-${Date.now().toString().slice(-6)}-${pendingConsignmentReversals.length + 1}`,
+          timestamp,
+          storeId,
+          storeName,
+          channel: sourceChannel === 'B2B' ? 'B2B' : 'POS',
+          referenceId: notaReturNumber,
+          sku: it.sku,
+          productName: prodName,
+          consignmentSupplierId: inv?.consignmentSupplierId || origCsg?.consignmentSupplierId,
+          supplierName: inv?.consignmentSupplier || origCsg?.supplierName || inv?.supplierName || 'Consignment UMKM Partner',
+          lotNumber: it.lotNumber || (matchedLine as any)?.lotNumber,
+          quantitySold: -Math.abs(qty),
+          sellingPriceIDR: uPrice,
+          grossSalesIDR: -grossReturnedIDR,
+          commissionPercent: effectiveCommPct,
+          storeMarginIDR: -marginReversalIDR,
+          payableToVendorIDR: -payableReversalIDR,
+          status: 'UNSETTLED',
+          glVoucherIds: [],
+        });
+      }
+
       const rawDisp = String(it.disposition || 'RESTOCK_ATP').trim().toUpperCase();
       const normalizedDisp: RmaDisposition =
         rawDisp === 'RESTOCK' || rawDisp === 'RESTOCK_ATP' || rawDisp === 'RESTOCK_INVENTORY'
@@ -29380,14 +29624,16 @@ async function startServer() {
           : 'SCRAP_QUARANTINE';
 
       if (normalizedDisp === 'RESTOCK_ATP') {
-        totalRestockCogs += Math.round(qty * uCost);
+        if (!isConsignmentLine) {
+          totalRestockCogs += Math.round(qty * uCost);
+        }
         const tier = storeInventoryTiers.find(
           (t) => t.sku === it.sku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
         );
         if (tier) {
           tier.physicalStock = Number((tier.physicalStock + qty).toFixed(2));
           tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-          tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
+          tier.totalValuation = tier.isConsignment ? 0 : Math.round(tier.physicalStock * tier.unitCost);
           tier.updatedAt = timestamp;
         }
         if (inv) {
@@ -29395,7 +29641,9 @@ async function startServer() {
         }
         syncBatchesForStockVariance(it.sku, storeId, qty, uCost, it.lotNumber || (matchedLine as any)?.lotNumber);
       } else {
-        totalScrapLoss += Math.round(qty * uCost);
+        if (!isConsignmentLine) {
+          totalScrapLoss += Math.round(qty * uCost);
+        }
         const batchId = `BAT-QUAR-${Date.now().toString().slice(-5)}`;
         inventoryBatches.unshift({
           batchId,
@@ -29645,6 +29893,125 @@ async function startServer() {
       );
     }
 
+    if (totalConsignmentReversalPayableIDR > 0) {
+      ensureRegulatoryCoaAccounts();
+      const csgDrGle = `GLE-RMA-${seq}-CSG-AP`;
+      const csgCrGle = `GLE-RMA-${seq}-CSG-COGS`;
+      glIds.push(csgDrGle, csgCrGle);
+      commitBalancedGlBatch(
+        [
+          {
+            id: csgDrGle,
+            timestamp,
+            storeId,
+            storeName,
+            accountCode: '2015',
+            accountName: 'Consignment Payable — Titip Jual UMKM',
+            category: 'Liability',
+            debit: totalConsignmentReversalPayableIDR,
+            credit: 0,
+            referenceType: 'CONSIGNMENT_SALE',
+            referenceId: notaReturNumber,
+            description: `Consignment payable reversal on customer return ${notaReturNumber} (Ref #${canonicalRef})`,
+          },
+          {
+            id: csgCrGle,
+            timestamp,
+            storeId,
+            storeName,
+            accountCode: '5010',
+            accountName: 'Cost of Goods Sold (COGS)',
+            category: 'Expense',
+            debit: 0,
+            credit: totalConsignmentReversalPayableIDR,
+            referenceType: 'CONSIGNMENT_SALE',
+            referenceId: notaReturNumber,
+            description: `Consignment payout COGS reversal on customer return ${notaReturNumber} (Ref #${canonicalRef})`,
+          },
+        ],
+        true
+      );
+      pendingConsignmentReversals.forEach((entry) => {
+        entry.glVoucherIds = [csgDrGle, csgCrGle];
+        consignmentLedger.unshift(entry);
+      });
+    } else if (pendingConsignmentReversals.length > 0) {
+      pendingConsignmentReversals.forEach((entry) => consignmentLedger.unshift(entry));
+    }
+
+    // Proportional CRM Loyalty Clawback (earned points) & Redemption Restore
+    let loyaltyAdjustment:
+      | {
+          crmAccountId: string;
+          clawedBackEarnedPts: number;
+          restoredRedeemedPts: number;
+          balanceAfter: number;
+          returnRatio: number;
+        }
+      | undefined;
+    const linkedCrmId =
+      matchedPosSrc?.crmAccountId ||
+      (matchedB2bSrc as any)?.crmAccountId ||
+      (rawBody.crmAccountId ? String(rawBody.crmAccountId) : undefined);
+    if (linkedCrmId) {
+      const crmAcc = crmAccounts.find((a) => a.id === linkedCrmId);
+      if (crmAcc) {
+        const origTotalQty = matchedPosSrc
+          ? matchedPosSrc.items.reduce((s, ri) => s + Number(ri.quantity || 0), 0)
+          : matchedB2bSrc
+          ? matchedB2bSrc.items.reduce((s, bi: any) => s + Number(bi.quantity || 0), 0)
+          : 0;
+        const returnedTotalQty = processedItems.reduce((s, it) => s + Number(it.quantity || 0), 0);
+        const returnRatio =
+          origTotalQty > 0
+            ? Math.min(1, returnedTotalQty / origTotalQty)
+            : matchedPosSrc && matchedPosSrc.total > 0
+            ? Math.min(1, totalCreditNoteIDR / matchedPosSrc.total)
+            : 1;
+        const earnedOrig = Math.max(0, Number(matchedPosSrc?.loyaltyPointsEarned || 0));
+        const redeemedOrig = Math.max(0, Number(matchedPosSrc?.loyaltyPointsRedeemed || 0));
+        const clawedBackEarnedPts = earnedOrig > 0 ? Math.min(earnedOrig, Math.round(earnedOrig * returnRatio)) : 0;
+        const restoredRedeemedPts = redeemedOrig > 0 ? Math.min(redeemedOrig, Math.round(redeemedOrig * returnRatio)) : 0;
+
+        if (clawedBackEarnedPts > 0 || restoredRedeemedPts > 0) {
+          if (clawedBackEarnedPts > 0) {
+            crmAcc.pointsBalance = Math.max(0, Number(crmAcc.pointsBalance || 0) - clawedBackEarnedPts);
+            crmAcc.pointsLedger.unshift({
+              id: `PTS-CLW-${Date.now().toString().slice(-6)}`,
+              timestamp,
+              type: 'REDEEM',
+              pointsDelta: -clawedBackEarnedPts,
+              balanceAfter: crmAcc.pointsBalance,
+              referenceId: notaReturNumber,
+              channel: sourceChannel === 'B2B' ? 'B2B' : 'POS',
+              note: `Loyalty points clawback (${Math.round(returnRatio * 100)}% return) for ${notaReturNumber} (Ref #${canonicalRef})`,
+            });
+          }
+          if (restoredRedeemedPts > 0) {
+            crmAcc.pointsBalance = Math.max(0, Number(crmAcc.pointsBalance || 0) + restoredRedeemedPts);
+            crmAcc.pointsLedger.unshift({
+              id: `PTS-RST-${Date.now().toString().slice(-6)}`,
+              timestamp,
+              type: 'BONUS',
+              pointsDelta: restoredRedeemedPts,
+              balanceAfter: crmAcc.pointsBalance,
+              referenceId: notaReturNumber,
+              channel: sourceChannel === 'B2B' ? 'B2B' : 'POS',
+              note: `Restored redeemed loyalty points (${Math.round(returnRatio * 100)}% return) for ${notaReturNumber} (Ref #${canonicalRef})`,
+            });
+          }
+          crmAcc.updatedAt = timestamp;
+          loyaltyAdjustment = {
+            crmAccountId: crmAcc.id,
+            clawedBackEarnedPts,
+            restoredRedeemedPts,
+            balanceAfter: crmAcc.pointsBalance,
+            returnRatio: Number(returnRatio.toFixed(4)),
+          };
+        }
+      }
+    }
+
     const rmaRecord: CustomerRmaRecord = {
       id: rmaId,
       notaReturNumber,
@@ -29730,7 +30097,7 @@ async function startServer() {
       module: options.forcePosChannel ? 'POS' : 'FINANCE',
       action: 'CUSTOMER_RMA_NOTA_RETUR_ISSUED',
       referenceId: notaReturNumber,
-      summary: `Issued Return ${rmaId} (${notaReturNumber}, Rp ${totalCreditNoteIDR.toLocaleString('id-ID')} via ${refundMethod}) for ${canonicalRef}${supervisorApproval.supervisorName ? ` [PIN Verified: ${supervisorApproval.supervisorName}]` : ''}.`,
+      summary: `Issued Return ${rmaId} (${notaReturNumber}, Rp ${totalCreditNoteIDR.toLocaleString('id-ID')} via ${refundMethod}) for ${canonicalRef}${supervisorApproval.supervisorName ? ` [PIN Verified: ${supervisorApproval.supervisorName}]` : ''}${totalConsignmentReversalPayableIDR > 0 ? ` [Consignment AP Reversed: Rp ${totalConsignmentReversalPayableIDR.toLocaleString('id-ID')}]` : ''}${loyaltyAdjustment ? ` [CRM Pts Clawback: -${loyaltyAdjustment.clawedBackEarnedPts} / Restored: +${loyaltyAdjustment.restoredRedeemedPts}]` : ''}.`,
     });
     scheduleStateSave();
 
@@ -29739,6 +30106,9 @@ async function startServer() {
       rma: rmaRecord,
       posReturn: posRetRecord,
       notaReturNumber,
+      consignmentReversalPayableIDR: totalConsignmentReversalPayableIDR,
+      consignmentReversalEntries: pendingConsignmentReversals,
+      loyaltyAdjustment,
       message: `Credit Note ${notaReturNumber} issued (${refundMethod}) with PPN Keluaran adjustment Rp ${totalPpnReversed.toLocaleString('id-ID')}.`,
     });
   }
@@ -29897,7 +30267,7 @@ async function startServer() {
       }
       tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
       tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-      tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
+      tier.totalValuation = tier.isConsignment ? 0 : Math.round(tier.physicalStock * tier.unitCost);
       tier.updatedAt = timestamp;
     }
     if (inv) {
@@ -34329,7 +34699,17 @@ async function startServer() {
     res.json(list);
   });
 
-  app.post('/api/admin/inventory/stocktake/commit', (req: Request, res: Response) => {
+  app.post('/api/admin/inventory/stocktake/commit', async (req: Request, res: Response) => {
+    const stkIdempKey = extractRequestIdempotencyKey(req);
+    const cachedStkResponse = await lookupIdempotencyHybrid('stocktake_commit', stkIdempKey);
+    if (cachedStkResponse) {
+      return res.json({
+        ...cachedStkResponse,
+        deduplicated: true,
+        message: `Duplicate Rack Stocktake commit ignored by idempotency guard (${stkIdempKey}).`,
+      });
+    }
+
     const {
       storeId,
       storageZone = 'ALL',
@@ -34582,7 +34962,7 @@ async function startServer() {
     });
     scheduleStateSave();
 
-    res.json({
+    const stkCommitPayload = {
       success: true,
       status: 'COMMITTED',
       routedToApproval: false,
@@ -34590,7 +34970,13 @@ async function startServer() {
       submission,
       glVoucherIds,
       message: `Rack Blind Opname ${sheetNumber} committed. Stock & balanced GL (${glVoucherIds.length} vouchers) synchronized.`,
+    };
+    await saveIdempotencyHybrid('stocktake_commit', stkIdempKey, stkCommitPayload, {
+      entityType: 'RACK_STOCKTAKE',
+      branchId: outlet.storeId,
+      userId: getEffectiveOperatorId(req),
     });
+    res.json(stkCommitPayload);
   });
 
   // =============================================================
@@ -36136,7 +36522,17 @@ async function startServer() {
     });
   });
 
-  app.post('/api/admin/accounting/consignment/settle', (req: Request, res: Response) => {
+  app.post('/api/admin/accounting/consignment/settle', async (req: Request, res: Response) => {
+    const csgSettleIdempKey = extractRequestIdempotencyKey(req);
+    const cachedCsgSettleResponse = await lookupIdempotencyHybrid('consignment_settle', csgSettleIdempKey);
+    if (cachedCsgSettleResponse) {
+      return res.json({
+        ...cachedCsgSettleResponse,
+        deduplicated: true,
+        message: `Duplicate Consignment Settlement ignored by idempotency guard (${csgSettleIdempKey}).`,
+      });
+    }
+
     const { supplierName, ledgerIds } = (req.body || {}) as {
       supplierName?: string;
       ledgerIds?: string[];
@@ -36263,14 +36659,20 @@ async function startServer() {
     });
 
     scheduleStateSave();
-    res.json({
+    const csgSettlePayload = {
       success: true,
       vendorBill: newBill,
       settledCount: targets.length,
       totalPayableIDR,
       glVoucherIds: [gle1, gle2],
       message: `Settled ${targets.length} consignment sale(s) for ${resolvedSupplier} -> Vendor Bill ${billNumber} (Rp ${totalPayableIDR.toLocaleString('id-ID')}).`,
+    };
+    await saveIdempotencyHybrid('consignment_settle', csgSettleIdempKey, csgSettlePayload, {
+      entityType: 'CONSIGNMENT_SETTLEMENT',
+      branchId: 'CONSOLIDATED',
+      userId: getEffectiveOperatorId(req),
     });
+    res.json(csgSettlePayload);
   });
 
   app.post('/api/admin/accounting/consignment/rtv', (req: Request, res: Response) => {
@@ -40350,3 +40752,5 @@ startServer().catch((err) => {
   console.error('[GroceMart Backend] Failed to start server:', err);
   process.exit(1);
 });
+
+export default app;

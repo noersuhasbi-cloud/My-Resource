@@ -2757,6 +2757,35 @@ export interface RbacSixRoleMatrixRow {
   };
 }
 
+export type RbacDepartmentGroup =
+  | 'executive'
+  | 'store_pos'
+  | 'warehouse_quality'
+  | 'procurement'
+  | 'finance_tax';
+
+export interface RbacFifteenRoleMatrixRow {
+  roleCode: DivisionRoleCode;
+  label: string;
+  department: RbacDepartmentGroup;
+  branchLocked: boolean;
+  canViewExecutiveTicker: boolean;
+  canSelectAllOutlets: boolean;
+  blindOpnameOnly: boolean;
+  hideFinancialCost: boolean;
+  modules: {
+    inventoryFefo: boolean;
+    wasteShrinkage: boolean;
+    qualityControl: boolean;
+    purchasing: boolean;
+    posKasir: boolean;
+    akuntansiCoa: boolean;
+    crm: boolean;
+    fleetLogistik: boolean;
+  };
+  activeModulesCount: number;
+}
+
 export type BusinessModePresetId =
   | 'back_office_core'
   | 'b2c_retail'
