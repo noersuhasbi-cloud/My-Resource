@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, FileSpreadsheet, ShieldCheck, AlertTriangle, Search } from 'lucide-react';
 import type { IndonesianTaxCategory, SkuTaxRule } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
+import { useTranslation } from '../../i18n/I18nContext';
 
 interface IndonesianTaxRulesPanelProps {
   theme: 'light' | 'dark';
@@ -16,6 +17,8 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
   enableB2BFeatures = false,
   onShowToast,
 }) => {
+  const { dict } = useTranslation();
+  const ec = dict.enterpriseConfig;
   const isLight = theme === 'light';
   const [rules, setRules] = useState<SkuTaxRule[]>([]);
   const [search, setSearch] = useState<string>('');
@@ -110,22 +113,22 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
           </div>
           <div>
             <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
-              Indonesian VAT / PPN Tax Engine &amp; 16-Digit NPWP/NIK Validator
+              {ec.taxTitle}
             </h3>
             <p className="text-[11px] text-gray-500 dark:text-slate-400">
-              Configure SKU tax status: BKP Standar (PPN 11%/12%), BKP Dibebaskan PPN (Sembako), and Non-BKP PB1 10%
+              {ec.taxDesc}
             </p>
           </div>
         </div>
 
-        <div className="relative">
+        <div className="relative shrink-0">
           <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter SKU..."
-            className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border ${
+            placeholder={ec.taxFilterSkuPlaceholder}
+            className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border w-full sm:w-56 ${
               isLight
                 ? 'bg-white border-gray-300 text-gray-900'
                 : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
@@ -134,37 +137,41 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
         </div>
       </div>
 
-      {/* Quick 16-Digit NPWP / NIK Validator */}
+      {/* Compact 1-Row DJP Coretax 16-Digit NPWP / NIK Format Validator */}
       <div
-        className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
-          isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+        data-testid="npwp-validator-row"
+        className={`px-3.5 py-2.5 rounded-xl border flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 text-xs ${
+          isLight ? 'bg-gray-50/90 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
         }`}
       >
-        <div className="flex-1 space-y-1">
-          <span className="font-bold block">DJP Coretax 16-Digit NPWP / NIK Format Validator</span>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={npwpTestInput}
-              onChange={(e) => setNpwpTestInput(e.target.value)}
-              placeholder="Enter 16-digit NIK/NPWP or 15-digit legacy NPWP"
-              className={`flex-1 max-w-sm px-3 py-1.5 rounded-lg border font-mono ${
-                isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
-              }`}
-            />
-            <button
-              type="button"
-              onClick={handleValidateNpwp}
-              className="px-3 py-1.5 rounded-lg bg-[#0F4C3A] text-white font-bold cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Validate TIN
-            </button>
-          </div>
+        <span className="font-bold text-[11.5px] whitespace-nowrap shrink-0 text-gray-800 dark:text-slate-200">
+          {ec.taxValidatorTitle}
+        </span>
+
+        <div className="flex items-center gap-2 flex-1 min-w-[240px]">
+          <input
+            type="text"
+            value={npwpTestInput}
+            onChange={(e) => setNpwpTestInput(e.target.value)}
+            placeholder={ec.taxValidatorPlaceholder}
+            className={`flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border font-mono text-xs ${
+              isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+            }`}
+          />
+          <button
+            type="button"
+            data-testid="validate-tin-btn"
+            onClick={handleValidateNpwp}
+            className="px-3.5 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0b3a2c] text-white font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+          >
+            {ec.taxValidateTinBtn}
+          </button>
         </div>
 
         {npwpResult && (
           <div
-            className={`px-3 py-2 rounded-lg border text-[11px] font-mono ${
+            data-testid="validate-tin-result"
+            className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-mono whitespace-nowrap shrink-0 ${
               npwpResult.valid
                 ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
                 : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
@@ -172,12 +179,12 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
           >
             {npwpResult.valid ? (
               <span className="flex items-center gap-1.5 font-bold">
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 {npwpResult.type}: {npwpResult.formatted}
               </span>
             ) : (
               <span className="flex items-center gap-1.5 font-bold">
-                <AlertTriangle className="w-3.5 h-3.5" />
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 {npwpResult.error}
               </span>
             )}
@@ -185,30 +192,30 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
         )}
       </div>
 
-      {/* Per-SKU Classification Table */}
-      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80 max-h-72 overflow-y-auto">
+      {/* Per-SKU Classification Table — Sticky Header & Spacious Rows */}
+      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80 max-h-[380px] overflow-y-auto">
         <table className="w-full text-left text-xs">
           <thead
-            className={`sticky top-0 z-10 border-b text-[10px] font-bold uppercase tracking-wider ${
-              isLight ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+            className={`sticky top-0 z-10 border-b text-[10px] font-bold uppercase tracking-wider shadow-2xs ${
+              isLight ? 'bg-gray-50/95 backdrop-blur-xs text-gray-500 border-gray-200' : 'bg-[#090A0F]/95 backdrop-blur-xs text-slate-400 border-slate-800/80'
             }`}
           >
             <tr>
-              <th className="py-2.5 px-3">SKU &amp; Product</th>
-              <th className="py-2.5 px-3">Indonesian Tax Classification</th>
-              <th className="py-2.5 px-3 text-center">Tariff (%)</th>
-              <th className="py-2.5 px-3 text-center">Retail Pricing Mode</th>
-              {enableB2BFeatures && <th className="py-2.5 px-3 text-center">B2B Pricing Mode</th>}
+              <th className="py-3 px-3.5">{ec.taxColSkuProduct}</th>
+              <th className="py-3 px-3.5">{ec.taxColClassification}</th>
+              <th className="py-3 px-3.5 text-center">{ec.taxColTariff}</th>
+              <th className="py-3 px-3.5 text-center">{ec.taxColRetailMode}</th>
+              {enableB2BFeatures && <th className="py-3 px-3.5 text-center">{ec.taxColB2bMode}</th>}
             </tr>
           </thead>
           <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
             {filtered.slice(0, 20).map((rule) => (
               <tr key={rule.sku} className={isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/60'}>
-                <td className="py-2.5 px-3">
+                <td className="py-3 px-3.5">
                   <span className="font-mono text-[10px] text-gray-400 block">{rule.sku}</span>
                   <span className="font-semibold">{rule.productName}</span>
                 </td>
-                <td className="py-2.5 px-3">
+                <td className="py-3 px-3.5">
                   <select
                     disabled={!canEdit}
                     value={rule.taxCategory}

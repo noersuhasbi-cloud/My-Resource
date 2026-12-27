@@ -4,26 +4,29 @@ import type {
   ApprovalTierRule,
   ApprovalRequest,
   ApprovalModuleType,
+  DivisionRoleCode,
   StaffShiftSession,
 } from '../../types/index.ts';
 import { formatIDR } from '../../utils/formatters';
 import { apiClient } from '../../services/apiClient';
-import { hasModuleAccess, normalizeEnterpriseRole } from '../../utils/rbac';
+import {
+  DIVISION_ROLE_PRESETS,
+  RBAC_DEPARTMENT_GROUPS,
+  hasModuleAccess,
+  normalizeApprovalRoleCode,
+  normalizeEnterpriseRole,
+} from '../../utils/rbac';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   FileCheck2,
   CheckCircle2,
   XCircle,
   Clock,
-  ShieldCheck,
-  AlertTriangle,
   Sliders,
   Save,
   RefreshCw,
-  Search,
-  Filter,
   Check,
   ArrowRight,
-  UserCheck,
   Lock,
 } from 'lucide-react';
 
@@ -37,6 +40,42 @@ interface ApprovalMatrixModuleProps {
   onShowToast: (title: string, message: string) => void;
 }
 
+const MODULE_LABELS: Record<string, { en: string; id: string }> = {
+  procurement_pr: { en: 'Procurement PR', id: 'Permintaan Beli (PR)' },
+  procurement_po: { en: 'Procurement PO', id: 'Pesanan Pembelian (PO)' },
+  waste_write_off: { en: 'Waste Write-Off', id: 'Penghapusan Waste' },
+  stock_adjustment: { en: 'Stock Adjustment', id: 'Penyesuaian Stok' },
+  rack_stocktake: { en: 'Rack Stocktake', id: 'Opname Rak' },
+  blind_stock_opname: { en: 'Blind Stock Opname', id: 'Blind Stock Opname' },
+  b2b_credit_term: { en: 'B2B Credit Term', id: 'Kredit B2B' },
+  b2b_transfer_verification: { en: 'B2B Transfer Verification', id: 'Verifikasi Transfer B2B' },
+};
+
+function formatNumberDots(val: number): string {
+  const safe = Number.isFinite(val) ? Math.max(0, Math.round(val)) : 0;
+  return safe.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function parseNumberDots(raw: string): number {
+  const digits = raw.replace(/[^\d]/g, '');
+  if (!digits) return 0;
+  const parsed = Number(digits);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function normalizeRulesList(rules: ApprovalTierRule[]): ApprovalTierRule[] {
+  return rules.map((r) => {
+    let nextRole = normalizeApprovalRoleCode(r.requiredRole);
+    if (r.id === 'RULE-PO-02' && String(r.requiredRole).toLowerCase() === 'store_manager') {
+      nextRole = 'FINANCE_MANAGER';
+    }
+    return {
+      ...r,
+      requiredRole: nextRole as any,
+    };
+  });
+}
+
 export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
   theme,
   selectedStore = 'CONSOLIDATED',
@@ -46,25 +85,42 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
   onRefreshData,
   onShowToast,
 }) => {
+  const { language } = useTranslation();
+  const isId = language === 'id';
   const isLight = theme === 'light';
   const canonicalRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
   const canDecideAndEditRules =
     hasModuleAccess(activeStaffSession, 'approvalMatrix', 'approve') ||
     ['store_manager', 'coo', 'super_admin'].includes(canonicalRole);
 
-  // Sub-tabs: 'queue' | 'rules'
+  const humanizeModule = (mod: string): string => {
+    const entry = MODULE_LABELS[mod];
+    if (entry) return isId ? entry.id : entry.en;
+    return mod
+      .split('_')
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  };
+
+  // Default strictly to 'queue' (Pending Queue) for instant actionability
   const [subTab, setSubTab] = useState<'queue' | 'rules'>('queue');
   const [selectedModule, setSelectedModule] = useState<'ALL' | ApprovalModuleType>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
 
   // Internal data loading if not supplied by parent
-  const [internalRules, setInternalRules] = useState<ApprovalTierRule[]>(approvalRules || []);
+  const [internalRules, setInternalRules] = useState<ApprovalTierRule[]>(
+    approvalRules ? normalizeRulesList(approvalRules) : []
+  );
   const [internalQueue, setInternalQueue] = useState<ApprovalRequest[]>(approvalQueue || []);
+  const [rulesState, setRulesState] = useState<ApprovalTierRule[]>(
+    approvalRules ? normalizeRulesList(approvalRules) : []
+  );
+  const [isSavingRules, setIsSavingRules] = useState<boolean>(false);
 
   const loadApprovalData = async (forceFetch = false) => {
     try {
       if (forceFetch || !approvalRules) {
-        const rules = await apiClient.getApprovalRules();
+        const rules = normalizeRulesList(await apiClient.getApprovalRules());
         setInternalRules(rules);
         setRulesState(rules);
       }
@@ -83,8 +139,9 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
 
   useEffect(() => {
     if (approvalRules) {
-      setInternalRules(approvalRules);
-      setRulesState(approvalRules);
+      const normalized = normalizeRulesList(approvalRules);
+      setInternalRules(normalized);
+      setRulesState(normalized);
     }
   }, [approvalRules]);
 
@@ -94,7 +151,6 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
     }
   }, [approvalQueue]);
 
-  const activeRules = internalRules.length > 0 ? internalRules : (approvalRules || []);
   const activeQueue = internalQueue;
 
   // Action Modal State
@@ -104,14 +160,18 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [isSubmittingId, setIsSubmittingId] = useState<string | null>(null);
 
-  // Editable rules state
-  const [rulesState, setRulesState] = useState<ApprovalTierRule[]>(approvalRules || []);
-  const [isSavingRules, setIsSavingRules] = useState<boolean>(false);
-
   const handleOpenAction = (req: ApprovalRequest, type: 'APPROVED' | 'REJECTED') => {
     setActiveActionRequest(req);
     setActionType(type);
-    setActionComment(type === 'APPROVED' ? 'Approved based on operational review and budget availability.' : 'Rejected due to budget constraints or excess stock.');
+    setActionComment(
+      type === 'APPROVED'
+        ? isId
+          ? 'Disetujui berdasarkan tinjauan operasional dan ketersediaan anggaran.'
+          : 'Approved based on operational review and budget availability.'
+        : isId
+          ? 'Ditolak karena batasan anggaran atau stok berlebih.'
+          : 'Rejected due to budget constraints or excess stock.'
+    );
   };
 
   const handleExecuteAction = async () => {
@@ -135,13 +195,13 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
             : [res.request, ...prev];
         });
       }
-      onShowToast('Approval Action Executed', res.message);
+      onShowToast(isId ? 'Keputusan Persetujuan Diproses' : 'Approval Action Executed', res.message);
       setActiveActionRequest(null);
       await loadApprovalData(true);
       if (onRefreshData) onRefreshData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Action Failed', msg);
+      onShowToast(isId ? 'Gagal Memproses' : 'Action Failed', msg);
     } finally {
       setIsProcessing(false);
       setIsSubmittingId(null);
@@ -151,13 +211,22 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
   const handleSaveRules = async () => {
     setIsSavingRules(true);
     try {
-      const res = await apiClient.updateApprovalRules(rulesState);
-      onShowToast('Approval Rules Saved', res.message);
+      const normalizedPayload = normalizeRulesList(rulesState);
+      const res = await apiClient.updateApprovalRules(normalizedPayload);
+      if (Array.isArray(res.rules)) {
+        const synced = normalizeRulesList(res.rules);
+        setInternalRules(synced);
+        setRulesState(synced);
+      }
+      onShowToast(
+        isId ? 'Aturan Matriks Disimpan' : 'Approval Rules Saved',
+        res.message
+      );
       if (onRefreshData) onRefreshData();
-      else loadApprovalData();
+      else loadApprovalData(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Save Failed', msg);
+      onShowToast(isId ? 'Gagal Menyimpan' : 'Save Failed', msg);
     } finally {
       setIsSavingRules(false);
     }
@@ -177,125 +246,121 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
 
   const cardClass = `rounded-2xl border transition-all ${
     isLight
-      ? 'bg-white border-gray-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.03)]'
-      : 'bg-[#12141C] border-slate-800/80 shadow-[0_4px_16px_rgba(0,0,0,0.4)]'
+      ? 'bg-white border-[#D8E8E0] shadow-xs'
+      : 'bg-[#0C1714] border-emerald-400/15 shadow-xs'
   }`;
 
   return (
-    <div className="space-y-6 animate-fadeIn">
-      {/* Header & Sub-Nav */}
-      <div className={`${cardClass} gm-hero-banner p-5 sm:p-6 space-y-6`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shadow-xs">
-              <FileCheck2 className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
-                  Governance &amp; Controls
-                </span>
-                <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-800 dark:text-indigo-300 border border-indigo-500/20">
-                  Multi-Tier Authorization Matrix
-                </span>
-              </div>
-              <h1 className={`text-xl font-bold mt-1 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                Approval Workflow &amp; Threshold Matrix
-              </h1>
-              <p className={`text-xs mt-0.5 max-w-2xl ${isLight ? "text-slate-600" : "text-slate-400"}`}>
-                Configure authorization levels for Procurement Requests, Purchase Orders, Physical Stocktake Adjustments, and Waste Write-Offs with strict audit sign-offs.
-              </p>
-            </div>
+    <div className="space-y-4 animate-fadeIn" data-testid="approval-matrix-module">
+      {/* Compact 1-Row Odoo Sub-Navigation Header (Zero Giant Hero Bloat) */}
+      <div className={`${cardClass} px-4 py-3 flex flex-wrap items-center justify-between gap-3`}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[#0A4D3C]/10 dark:bg-emerald-500/15 text-[#0A4D3C] dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <FileCheck2 className="w-4.5 h-4.5" />
           </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setSubTab('queue')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                subTab === 'queue'
-                  ? 'bg-[#0F4C3A] text-white shadow-xs'
-                  : isLight
-                  ? 'text-gray-600 hover:bg-gray-100'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>Pending Queue ({pendingCount})</span>
-            </button>
-
-            <button
-              onClick={() => setSubTab('rules')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                subTab === 'rules'
-                  ? 'bg-[#0F4C3A] text-white shadow-xs'
-                  : isLight
-                  ? 'text-gray-600 hover:bg-gray-100'
-                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              <span>Matrix Rules Config</span>
-            </button>
+          <div className="min-w-0">
+            <h1 className="text-[15px] font-bold tracking-tight text-[#0F241D] dark:text-emerald-50 truncate">
+              {isId ? 'Alur Persetujuan & Matriks Otorisasi' : 'Approval Workflow & Authorization Matrix'}
+            </h1>
+            <p className="text-[11px] text-[#4B635B] dark:text-emerald-100/60 truncate">
+              {isId
+                ? 'Tinjau antrean dokumen tertunda dan atur batas nilai persetujuan sesuai 15 peran staf ERP.'
+                : 'Review pending operational approvals and configure multi-tier thresholds bound to the 15 real ERP staff roles.'}
+            </p>
           </div>
         </div>
 
-        {!canDecideAndEditRules && (
-          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
-            <Lock className="w-4 h-4 shrink-0" />
-            <span>
-              <strong>Read-Only Governance Mode:</strong> Approval execution and threshold rule edits require Store Manager, COO, or Super Admin clearance.
-            </span>
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 bg-[#F2F7F5] dark:bg-[#060D0B] p-1 rounded-xl border border-[#DCEBE3] dark:border-emerald-400/15 shrink-0">
+          <button
+            type="button"
+            data-testid="approvals-tab-queue"
+            onClick={() => setSubTab('queue')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              subTab === 'queue'
+                ? 'bg-[#0A4D3C] text-white shadow-2xs'
+                : 'text-[#4B635B] dark:text-emerald-100/70 hover:text-[#0A4D3C] dark:hover:text-emerald-200'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>{isId ? `Antrean Tertunda (${pendingCount})` : `Pending Queue (${pendingCount})`}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="approvals-tab-rules"
+            onClick={() => setSubTab('rules')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+              subTab === 'rules'
+                ? 'bg-[#0A4D3C] text-white shadow-2xs'
+                : 'text-[#4B635B] dark:text-emerald-100/70 hover:text-[#0A4D3C] dark:hover:text-emerald-200'
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5 shrink-0" />
+            <span>{isId ? 'Aturan Matriks Otorisasi' : 'Authorization Matrix Rules'}</span>
+          </button>
+        </div>
       </div>
 
+      {!canDecideAndEditRules && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+          <Lock className="w-4 h-4 shrink-0" />
+          <span>
+            <strong>{isId ? 'Mode Baca Saja:' : 'Read-Only Governance Mode:'}</strong>{' '}
+            {isId
+              ? 'Eksekusi persetujuan dan perubahan batas matriks memerlukan otorisasi Store Manager, Finance Manager, atau Owner.'
+              : 'Approval execution and threshold rule edits require Store Manager, Finance Manager, or Owner clearance.'}
+          </span>
+        </div>
+      )}
+
       {/* ========================================================================= */}
-      {/* 1. APPROVAL QUEUE TAB */}
+      {/* 1. APPROVAL QUEUE TAB (DEFAULT ACTIVE VIEW) */}
       {/* ========================================================================= */}
       {subTab === 'queue' && (
-        <div className={cardClass}>
-          <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
-                  <CheckCircle2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-                  <span>Pending Document Approvals</span>
+        <div className={cardClass} data-testid="approvals-queue-panel">
+          <div className={`px-4 py-3 border-b ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#060D0B]'}`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-[#0A4D3C] dark:text-emerald-400 shrink-0" />
+                <h3 className="text-sm font-bold text-[#0F241D] dark:text-emerald-50">
+                  {isId ? 'Antrean Persetujuan Dokumen' : 'Pending Document Approvals'}
                 </h3>
-                <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-0.5`}>
-                  Documents routed to your managerial tier for review and clearance
-                </p>
+                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-[#0A4D3C] dark:text-emerald-300">
+                  {filteredQueue.length}
+                </span>
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
                 <select
                   value={selectedModule}
                   onChange={(e) => setSelectedModule(e.target.value as any)}
-                  className={`px-3 py-1.5 text-xs rounded-xl border font-semibold ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  className={`px-2.5 py-1.5 text-xs rounded-lg border font-semibold ${
+                    isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0C1714] border-emerald-400/20 text-emerald-50'
                   }`}
                 >
-                  <option value="ALL">All Modules</option>
-                  <option value="procurement_pr">Procurement Requests (PR)</option>
-                  <option value="procurement_po">Purchase Orders (PO)</option>
-                  <option value="stock_adjustment">Stock Adjustments</option>
-                  <option value="rack_stocktake">Rack Stocktake Variances</option>
-                  <option value="blind_stock_opname">Blind Stock Opname</option>
-                  <option value="waste_write_off">Waste Write-Offs</option>
-                  <option value="b2b_credit_term">B2B Wholesale Credit Terms (&gt;10M)</option>
-                  <option value="b2b_transfer_verification">B2B Bank Transfer Verification</option>
+                  <option value="ALL">{isId ? 'Semua Modul' : 'All Modules'}</option>
+                  <option value="procurement_pr">{humanizeModule('procurement_pr')}</option>
+                  <option value="procurement_po">{humanizeModule('procurement_po')}</option>
+                  <option value="stock_adjustment">{humanizeModule('stock_adjustment')}</option>
+                  <option value="rack_stocktake">{humanizeModule('rack_stocktake')}</option>
+                  <option value="blind_stock_opname">{humanizeModule('blind_stock_opname')}</option>
+                  <option value="waste_write_off">{humanizeModule('waste_write_off')}</option>
+                  <option value="b2b_credit_term">{humanizeModule('b2b_credit_term')}</option>
+                  <option value="b2b_transfer_verification">{humanizeModule('b2b_transfer_verification')}</option>
                 </select>
 
                 <div className="flex items-center gap-1">
                   {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((st) => (
                     <button
                       key={st}
+                      type="button"
                       onClick={() => setStatusFilter(st)}
-                      className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all capitalize ${
+                      className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all cursor-pointer ${
                         statusFilter === st
-                          ? 'bg-[#0F4C3A] text-white shadow-xs'
+                          ? 'bg-[#0A4D3C] text-white shadow-2xs'
                           : isLight
-                          ? 'text-gray-600 hover:bg-gray-100'
-                          : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
+                          ? 'text-slate-600 hover:bg-slate-100'
+                          : 'text-emerald-100/60 hover:text-emerald-100 hover:bg-emerald-950/60'
                       }`}
                     >
                       {st}
@@ -306,30 +371,30 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
             </div>
           </div>
 
-          <div className="divide-y divide-gray-100 dark:divide-slate-800/80">
+          <div className="divide-y divide-[#EAF2EE] dark:divide-emerald-400/10">
             {filteredQueue.length === 0 ? (
-              <div className="py-12 text-center text-xs text-gray-500 dark:text-slate-400">
-                No approval requests matching current criteria.
+              <div className="py-10 text-center text-xs text-[#4B635B] dark:text-emerald-100/60">
+                {isId ? 'Tidak ada permintaan persetujuan pada filter saat ini.' : 'No approval requests matching current criteria.'}
               </div>
             ) : (
               filteredQueue.map((req) => (
                 <div
                   key={req.id}
-                  className={`p-5 transition-colors ${
-                    isLight ? 'hover:bg-gray-50/60' : 'hover:bg-slate-900/60'
+                  className={`px-4 py-3.5 transition-colors ${
+                    isLight ? 'hover:bg-[#F7FAF8]' : 'hover:bg-emerald-950/25'
                   }`}
                 >
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="space-y-1.5">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs font-bold text-[#0F4C3A] dark:text-emerald-400">
+                        <span className="font-mono text-xs font-bold text-[#0A4D3C] dark:text-emerald-400">
                           {req.documentId}
                         </span>
-                        <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 font-mono">
-                          {req.module.replace(/_/g, ' ').toUpperCase()}
+                        <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
+                          {humanizeModule(req.module)}
                         </span>
                         <span
-                          className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold border ${
                             req.status === 'APPROVED'
                               ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
                               : req.status === 'REJECTED'
@@ -341,58 +406,60 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                         </span>
                       </div>
 
-                      <h4 className="text-sm font-bold">{req.documentTitle}</h4>
-                      <p className={`text-xs ${isLight ? "text-slate-600" : "text-slate-400"}`}>
-                        Requested by <strong className="text-gray-900 dark:text-slate-100">{req.requestedBy}</strong> at {req.storeName} ({new Date(req.requestedAt).toLocaleDateString()})
+                      <h4 className="text-sm font-bold text-[#0F241D] dark:text-emerald-50">{req.documentTitle}</h4>
+                      <p className="text-xs text-[#4B635B] dark:text-emerald-100/60">
+                        {isId ? 'Diajukan oleh' : 'Requested by'}{' '}
+                        <strong className="text-[#0F241D] dark:text-emerald-100">{req.requestedBy}</strong> · {req.storeName} ({new Date(req.requestedAt).toLocaleDateString()})
                       </p>
 
                       {/* Tier Step Progress Indicator */}
-                      <div className="flex items-center gap-2 pt-2 text-xs">
-                        <span className="font-semibold text-slate-700 dark:text-slate-300">Authorization Step:</span>
+                      <div className="flex items-center gap-1.5 pt-1 text-[11px] flex-wrap">
+                        <span className="font-semibold text-[#4B635B] dark:text-emerald-100/70">
+                          {isId ? 'Tahap Otorisasi:' : 'Authorization Step:'}
+                        </span>
                         <div className="flex items-center gap-1.5 font-mono">
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                            className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
                               req.currentTierLevel >= 1
-                                ? 'bg-emerald-500 text-white'
-                                : 'bg-gray-200 dark:bg-slate-900/90 text-gray-700 dark:text-slate-300'
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                             }`}
                           >
-                            Tier 1 (Supervisor)
+                            Tier 1 (Store Manager)
                           </span>
-                          <ArrowRight className="w-3 h-3 text-gray-400 dark:text-slate-500" />
+                          <ArrowRight className="w-3 h-3 text-slate-400" />
                           <span
-                            className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                            className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
                               req.currentTierLevel >= 2
-                                ? 'bg-emerald-500 text-white'
+                                ? 'bg-emerald-600 text-white'
                                 : req.requiredTierLevel >= 2
-                                ? 'bg-amber-500 text-slate-950 font-black animate-pulse'
-                                : 'bg-gray-200 dark:bg-slate-900/90 text-gray-500 dark:text-slate-400 opacity-60'
+                                ? 'bg-amber-500 text-slate-950 font-black'
+                                : 'bg-slate-200 dark:bg-slate-800 text-slate-500 opacity-60'
                             }`}
                           >
-                            Tier 2 (Branch GM)
+                            Tier 2 (Finance / Head Purchasing)
                           </span>
                           {req.requiredTierLevel >= 3 && (
                             <>
-                              <ArrowRight className="w-3 h-3 text-gray-400 dark:text-slate-500" />
+                              <ArrowRight className="w-3 h-3 text-slate-400" />
                               <span
-                                className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
                                   req.currentTierLevel >= 3
-                                    ? 'bg-emerald-500 text-white'
-                                    : 'bg-gray-200 dark:bg-slate-900/90 text-gray-700 dark:text-slate-300'
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                                 }`}
                               >
-                                Tier 3 (CFO / Director)
+                                Tier 3 (Client Owner)
                               </span>
                             </>
                           )}
                         </div>
                       </div>
 
-                      {/* History Log */}
                       {req.history.length > 0 && (
-                        <div className="pt-2 pl-3 border-l-2 border-emerald-500 text-xs space-y-1">
+                        <div className="pt-1.5 pl-2.5 border-l-2 border-emerald-500 text-[11px] space-y-0.5">
                           {req.history.map((h, idx) => (
-                            <div key={idx} className="text-[11px] text-gray-600 dark:text-slate-300">
+                            <div key={idx} className="text-[#4B635B] dark:text-emerald-100/70">
                               <strong className="text-emerald-700 dark:text-emerald-400">{h.action}</strong> by {h.approverName} ({h.approverRole}): &quot;{h.comments}&quot;
                             </div>
                           ))}
@@ -401,10 +468,12 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                     </div>
 
                     {/* Amount & Actions */}
-                    <div className="flex flex-col lg:items-end justify-between gap-3 flex-shrink-0">
+                    <div className="flex flex-col lg:items-end justify-between gap-2.5 shrink-0">
                       <div className="text-left lg:text-right">
-                        <span className="text-[11px] text-gray-400 block">Total Authorization Amount:</span>
-                        <span className="font-mono text-base font-bold text-[#0F4C3A] dark:text-emerald-400">
+                        <span className="text-[10.5px] text-[#4B635B] dark:text-emerald-100/50 block">
+                          {isId ? 'Nilai Otorisasi:' : 'Authorization Amount:'}
+                        </span>
+                        <span className="font-mono text-base font-bold text-[#0A4D3C] dark:text-emerald-400 whitespace-nowrap">
                           {formatIDR(req.amountIDR)}
                         </span>
                       </div>
@@ -412,25 +481,27 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                       {req.status === 'PENDING' && canDecideAndEditRules && (
                         <div className="flex items-center gap-2">
                           <button
+                            type="button"
                             disabled={isProcessing || isSubmittingId === req.id}
                             onClick={() => handleOpenAction(req, 'REJECTED')}
-                            className="px-3 py-1.5 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                            className="px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-all disabled:opacity-50 cursor-pointer"
                           >
-                            Reject
+                            {isId ? 'Tolak' : 'Reject'}
                           </button>
                           <button
+                            type="button"
                             disabled={isProcessing || isSubmittingId === req.id}
                             onClick={() => handleOpenAction(req, 'APPROVED')}
-                            className="px-4 py-1.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1.5"
+                            className="px-3.5 py-1.5 rounded-lg bg-[#0A4D3C] hover:bg-[#083B2E] text-white text-xs font-bold shadow-2xs transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            <span>Approve Tier {req.currentTierLevel}</span>
+                            <span>{isId ? `Setujui Tier ${req.currentTierLevel}` : `Approve Tier ${req.currentTierLevel}`}</span>
                           </button>
                         </div>
                       )}
                       {req.status === 'PENDING' && !canDecideAndEditRules && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-gray-100 dark:bg-slate-900/90 text-gray-500 dark:text-slate-400 border border-transparent dark:border-slate-800/80">
-                          <Lock className="w-3 h-3" /> Read-Only Queue
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-900 text-slate-500">
+                          <Lock className="w-3 h-3" /> {isId ? 'Hanya Baca' : 'Read-Only Queue'}
                         </span>
                       )}
                     </div>
@@ -443,111 +514,158 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
       )}
 
       {/* ========================================================================= */}
-      {/* 2. MATRIX RULES CONFIGURATION TAB */}
+      {/* 2. AUTHORIZATION MATRIX RULES TAB (COMPACT HORIZONTAL TABLE, 15 REAL ROLES) */}
       {/* ========================================================================= */}
       {subTab === 'rules' && (
-        <div className={`${cardClass} p-5 sm:p-6 space-y-6`}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-4 border-gray-100 dark:border-slate-800/80">
+        <div className={`${cardClass} overflow-hidden`} data-testid="approvals-rules-panel">
+          <div className={`px-4 py-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#060D0B]'}`}>
             <div>
-              <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                Authorization Threshold Matrix
+              <h3 className="text-sm font-bold text-[#0F241D] dark:text-emerald-50">
+                {isId ? 'Matriks Batas Otorisasi (15 Peran Staf Aktif)' : 'Authorization Threshold Matrix (15 Active Staff Roles)'}
               </h3>
-              <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-0.5`}>
-                Set multi-tier financial thresholds and managerial role clearances per operational domain
+              <p className="text-[11px] text-[#4B635B] dark:text-emerald-100/60 mt-0.5">
+                {isId
+                  ? 'Semua peran penyetuju terhubung langsung ke 15 peran staf ERP tanpa peran fiktif.'
+                  : 'All required approver dropdowns are bound strictly to the 15 active ERP staff roles.'}
               </p>
             </div>
 
             <button
+              type="button"
+              data-testid="save-approval-rules-btn"
               onClick={handleSaveRules}
               disabled={isSavingRules || !canDecideAndEditRules}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A4D3C] hover:bg-[#083B2E] text-white text-xs font-bold rounded-lg shadow-2xs transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
             >
-              {isSavingRules ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              <span>{canDecideAndEditRules ? 'Save Approval Matrix' : 'Rules Read-Only'}</span>
+              {isSavingRules ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>
+                {canDecideAndEditRules
+                  ? isId ? 'Simpan Matriks Persetujuan' : 'Save Approval Matrix'
+                  : isId ? 'Aturan Baca Saja' : 'Rules Read-Only'}
+              </span>
             </button>
           </div>
 
-          <div className="space-y-4">
-            {rulesState.map((rule, idx) => (
-              <div
-                key={rule.id}
-                className={`p-4 rounded-xl border space-y-3 ${
-                  isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
-                }`}
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#0F4C3A] text-white">
-                      Tier {rule.tierLevel}
-                    </span>
-                    <span className="font-bold text-xs">{rule.tierName}</span>
-                    <span className="text-[11px] text-gray-500 dark:text-slate-400">({rule.module.replace(/_/g, ' ')})</span>
-                  </div>
-
-                  <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                    Threshold: {formatIDR(rule.minThresholdIDR)} {rule.maxThresholdIDR ? `- ${formatIDR(rule.maxThresholdIDR)}` : 'and above'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Required Approver Role</label>
-                    <select
-                      value={rule.requiredRole}
-                      disabled={!canDecideAndEditRules}
-                      onChange={(e) => {
-                        const copy = [...rulesState];
-                        copy[idx].requiredRole = e.target.value;
-                        setRulesState(copy);
-                      }}
-                      className={`w-full px-2.5 py-1.5 rounded-lg border text-xs disabled:opacity-60 ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
-                      }`}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#F2F7F5] dark:bg-[#060D0B] border-b border-[#DCEBE3] dark:border-emerald-400/15 text-[10.5px] font-bold uppercase tracking-wider text-[#4B635B] dark:text-emerald-100/65">
+                  <th className="py-2.5 pl-4 pr-3 whitespace-nowrap">{isId ? 'Tingkat & Domain' : 'Tier & Domain'}</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">{isId ? 'Rentang Nilai (IDR)' : 'Threshold Range (IDR)'}</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">{isId ? 'Peran Penyetuju Wajib' : 'Required Approver Role'}</th>
+                  <th className="py-2.5 px-3 whitespace-nowrap">{isId ? 'Batas Minimum (Rp)' : 'Min Threshold (IDR)'}</th>
+                  <th className="py-2.5 pl-3 pr-4 text-center whitespace-nowrap">{isId ? 'PIN Manajer' : 'Manager PIN'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EAF2EE] dark:divide-emerald-400/10">
+                {rulesState.map((rule, idx) => {
+                  const normalizedRole = normalizeApprovalRoleCode(rule.requiredRole);
+                  return (
+                    <tr
+                      key={rule.id}
+                      data-testid={`approval-rule-row-${rule.id}`}
+                      className="hover:bg-[#F7FAF8]/90 dark:hover:bg-emerald-950/25 transition-colors"
                     >
-                      <option value="store_manager">Store Manager / Supervisor</option>
-                      <option value="admin">Supply Chain VP / Admin</option>
-                      <option value="auditor">Inventory QA Auditor</option>
-                      <option value="executive">Executive / COO</option>
-                    </select>
-                  </div>
+                      <td className="py-2.5 pl-4 pr-3">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#0A4D3C] text-white shrink-0">
+                            Tier {rule.tierLevel}
+                          </span>
+                          <span className="font-bold text-[#0F241D] dark:text-emerald-50">
+                            {rule.tierName}
+                          </span>
+                        </div>
+                        <div className="mt-1">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-[#0A4D3C] dark:text-emerald-300 border border-emerald-500/20">
+                            {humanizeModule(rule.module)}
+                          </span>
+                        </div>
+                      </td>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Min Threshold (IDR)</label>
-                    <input
-                      type="number"
-                      disabled={!canDecideAndEditRules}
-                      value={rule.minThresholdIDR}
-                      onChange={(e) => {
-                        const copy = [...rulesState];
-                        copy[idx].minThresholdIDR = Number(e.target.value);
-                        setRulesState(copy);
-                      }}
-                      className={`w-full px-2.5 py-1.5 rounded-lg border font-mono text-xs disabled:opacity-60 ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
-                      }`}
-                    />
-                  </div>
+                      <td className="py-2.5 px-3 whitespace-nowrap font-mono font-semibold text-[#0A4D3C] dark:text-emerald-400">
+                        {formatIDR(rule.minThresholdIDR)}{' '}
+                        {rule.maxThresholdIDR ? `– ${formatIDR(rule.maxThresholdIDR)}` : isId ? 'ke atas' : '& above'}
+                      </td>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">Manager PIN Clearance</label>
-                    <div className="flex items-center gap-2 pt-1.5">
-                      <input
-                        type="checkbox"
-                        disabled={!canDecideAndEditRules}
-                        checked={rule.requiresPin}
-                        onChange={(e) => {
-                          const copy = [...rulesState];
-                          copy[idx].requiresPin = e.target.checked;
-                          setRulesState(copy);
-                        }}
-                        className="rounded disabled:opacity-60"
-                      />
-                      <span className="text-xs">Require Manager PIN Verification</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
+                      <td className="py-2.5 px-3 min-w-[210px]">
+                        <select
+                          data-testid={`approval-role-select-${rule.id}`}
+                          value={normalizedRole}
+                          disabled={!canDecideAndEditRules}
+                          onChange={(e) => {
+                            const nextRole = e.target.value as DivisionRoleCode;
+                            setRulesState((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, requiredRole: nextRole as any } : item))
+                            );
+                          }}
+                          className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/30 ${
+                            isLight
+                              ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
+                              : 'bg-[#060D0B] border-emerald-400/20 text-emerald-50'
+                          }`}
+                        >
+                          {RBAC_DEPARTMENT_GROUPS.map((grp) => (
+                            <optgroup key={grp.id} label={isId ? grp.labelId : grp.labelEn}>
+                              {grp.roles.map((rc) => (
+                                <option key={rc} value={rc}>
+                                  {DIVISION_ROLE_PRESETS[rc].divisionLabel}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ))}
+                        </select>
+                      </td>
+
+                      <td className="py-2.5 px-3 min-w-[155px]">
+                        <div className="relative">
+                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[11px] font-mono text-slate-400 pointer-events-none">
+                            Rp
+                          </span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            data-testid={`approval-min-input-${rule.id}`}
+                            disabled={!canDecideAndEditRules}
+                            value={formatNumberDots(rule.minThresholdIDR)}
+                            onChange={(e) => {
+                              const parsed = parseNumberDots(e.target.value);
+                              setRulesState((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, minThresholdIDR: parsed } : item))
+                              );
+                            }}
+                            className={`w-full pl-8 pr-2.5 py-1.5 rounded-lg border font-mono text-xs font-semibold disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/30 ${
+                              isLight
+                                ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
+                                : 'bg-[#060D0B] border-emerald-400/20 text-emerald-50'
+                            }`}
+                          />
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 pl-3 pr-4 text-center whitespace-nowrap">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            disabled={!canDecideAndEditRules}
+                            checked={rule.requiresPin}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setRulesState((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, requiresPin: checked } : item))
+                              );
+                            }}
+                            className="h-4 w-4 rounded border-[#C6DCD1] text-[#0A4D3C] focus:ring-[#0A4D3C] disabled:opacity-60 cursor-pointer"
+                          />
+                          <span className="text-[11px] font-medium text-[#4B635B] dark:text-emerald-100/70">
+                            {rule.requiresPin ? (isId ? 'Wajib PIN' : 'PIN Req.') : (isId ? 'Standar' : 'Standard')}
+                          </span>
+                        </label>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
@@ -561,61 +679,68 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
           >
             <div
               className={`w-full max-w-md p-5 sm:p-6 rounded-2xl border shadow-2xl space-y-4 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto ${
-                isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'dark bg-[#0C1714] border-emerald-400/20 text-emerald-50'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center gap-2 border-b pb-3 border-gray-100 dark:border-slate-800/80">
+              <div className="flex items-center gap-2 border-b pb-3 border-[#DCEBE3] dark:border-emerald-400/15">
                 {actionType === 'APPROVED' ? (
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 ) : (
                   <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
                 )}
                 <h3 className="font-bold text-base">
-                  Confirm {actionType === 'APPROVED' ? 'Approval' : 'Rejection'}
+                  {isId
+                    ? `Konfirmasi ${actionType === 'APPROVED' ? 'Persetujuan' : 'Penolakan'}`
+                    : `Confirm ${actionType === 'APPROVED' ? 'Approval' : 'Rejection'}`}
                 </h3>
               </div>
 
-              <p className="text-xs text-gray-600 dark:text-slate-300">
-                You are about to execute <strong>{actionType}</strong> on{' '}
-                <strong className="font-mono text-[#0F4C3A] dark:text-emerald-400">
+              <p className="text-xs text-[#4B635B] dark:text-emerald-100/70">
+                {isId ? 'Anda akan mengeksekusi' : 'You are about to execute'} <strong>{actionType}</strong>{' '}
+                {isId ? 'pada' : 'on'}{' '}
+                <strong className="font-mono text-[#0A4D3C] dark:text-emerald-400">
                   {activeActionRequest.documentId}
                 </strong>{' '}
                 ({formatIDR(activeActionRequest.amountIDR)}).
               </p>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Approval Review Commentary
+                <label className="block text-xs font-semibold mb-1">
+                  {isId ? 'Catatan Tinjauan Persetujuan' : 'Approval Review Commentary'}
                 </label>
                 <textarea
                   rows={3}
                   value={actionComment}
                   onChange={(e) => setActionComment(e.target.value)}
                   className={`w-full px-3 py-2 text-xs rounded-xl border ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                    isLight
+                      ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
+                      : 'bg-[#060D0B] border-emerald-400/20 text-emerald-50 placeholder:text-emerald-100/40'
                   }`}
-                  placeholder="Enter approval review commentary or rationale..."
+                  placeholder={isId ? 'Masukkan catatan persetujuan...' : 'Enter approval review commentary or rationale...'}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-slate-800/80">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#DCEBE3] dark:border-emerald-400/15">
                 <button
                   type="button"
                   onClick={() => setActiveActionRequest(null)}
-                  className="px-4 py-2 rounded-xl border border-gray-200 dark:border-slate-800/80 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 >
-                  Cancel
+                  {isId ? 'Batal' : 'Cancel'}
                 </button>
                 <button
                   type="button"
                   onClick={handleExecuteAction}
                   disabled={isProcessing}
                   className={`px-4 py-2 rounded-xl text-xs font-bold text-white transition-all disabled:opacity-50 cursor-pointer shadow-sm ${
-                    actionType === 'APPROVED' ? 'bg-[#0F4C3A] hover:bg-[#0b382b]' : 'bg-rose-600 hover:bg-rose-700'
+                    actionType === 'APPROVED' ? 'bg-[#0A4D3C] hover:bg-[#083B2E]' : 'bg-rose-600 hover:bg-rose-700'
                   }`}
                 >
-                  {isProcessing ? 'Processing...' : `Confirm ${actionType}`}
+                  {isProcessing
+                    ? isId ? 'Memproses...' : 'Processing...'
+                    : isId ? `Konfirmasi ${actionType}` : `Confirm ${actionType}`}
                 </button>
               </div>
             </div>

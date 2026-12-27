@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Boxes,
   Clock,
@@ -10,11 +11,24 @@ import {
   Truck,
   FileText,
   ArrowUpRight,
+  Search,
+  X,
 } from 'lucide-react';
 import type { ActiveModulesFlags, StaffShiftSession } from '../../types/index.ts';
 import type { AdminDashboardTab } from './AdminSidebar';
-import { DEFAULT_ACTIVE_MODULES_FLAGS, isSuperAdminSession } from '../../utils/rbac';
+import {
+  DEFAULT_ACTIVE_MODULES_FLAGS,
+  isModulePermissionTabAllowed,
+  isRoleTabAllowed,
+  isSuperAdminSession,
+  isTabEnabledByFeatureFlags,
+  normalizeApprovalRoleCode,
+} from '../../utils/rbac';
 import { useTranslation } from '../../i18n/I18nContext';
+import {
+  GroceBrandEmblem,
+  FluidSilkWavePattern,
+} from '../BrandPatterns';
 
 interface OwnerAppLauncherPopoverProps {
   theme: 'light' | 'dark';
@@ -30,9 +44,20 @@ interface LauncherTileConfig {
   targetTab: AdminDashboardTab;
   matchTabs: AdminDashboardTab[];
   icon: React.FC<{ className?: string }>;
-  iconColorClass: string;
+  squircleGradient: string;
+  squircleShadow: string;
   isEnabled: boolean;
 }
+
+const MULTI_MODULE_LAUNCHER_ROLES = new Set([
+  'PLATFORM_OWNER',
+  'CLIENT_OWNER',
+  'STORE_MANAGER',
+  'WAREHOUSE_HEAD',
+  'PURCHASING_HEAD',
+  'FINANCE_MANAGER',
+  'HEAD_ACCOUNTING',
+]);
 
 const NineDotGridIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg
@@ -63,19 +88,25 @@ export const OwnerAppLauncherPopover: React.FC<OwnerAppLauncherPopoverProps> = (
 }) => {
   const { dict } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Strict RBAC guard: ONLY Owner / Super Admin sees the 9-dot App Launcher
   const isOwner = isSuperAdminSession(activeStaffSession);
+  const resolvedRoleCode = activeStaffSession
+    ? normalizeApprovalRoleCode(activeStaffSession.roleCode || activeStaffSession.userRole)
+    : null;
+  const canUseLauncher =
+    isOwner || (Boolean(resolvedRoleCode) && MULTI_MODULE_LAUNCHER_ROLES.has(resolvedRoleCode as string));
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      setSearchQuery('');
+      return;
+    }
 
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
+    const focusTimer = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 30);
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -83,107 +114,158 @@ export const OwnerAppLauncherPopover: React.FC<OwnerAppLauncherPopoverProps> = (
       }
     };
 
-    document.addEventListener('mousedown', handleOutsideClick);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     document.addEventListener('keydown', handleKeyDown);
+
     return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
 
-  if (!isOwner) {
+  const flags: ActiveModulesFlags = useMemo(
+    () => ({
+      ...DEFAULT_ACTIVE_MODULES_FLAGS,
+      ...(activeModules || {}),
+    }),
+    [activeModules]
+  );
+
+  const tiles = useMemo(() => {
+    const fefoEnabled = flags.inventoryFefo !== false;
+    const wasteEnabled = flags.wasteShrinkage !== false;
+    const fefoWasteEnabled = fefoEnabled || wasteEnabled;
+    const fefoWasteTarget: AdminDashboardTab = fefoEnabled ? 'fefo' : 'waste';
+
+    const allTiles: LauncherTileConfig[] = [
+      {
+        id: 'warehouse',
+        targetTab: 'inventory',
+        matchTabs: ['inventory', 'picker', 'transfers'],
+        icon: Boxes,
+        squircleGradient: 'from-[#0A4D3C] via-[#0F6E56] to-[#10B981]',
+        squircleShadow: 'shadow-emerald-900/25',
+        isEnabled: flags.inventoryFefo !== false,
+      },
+      {
+        id: 'fefoWaste',
+        targetTab: fefoWasteTarget,
+        matchTabs: ['fefo', 'waste', 'qc'],
+        icon: Clock,
+        squircleGradient: 'from-[#B45309] via-[#D97706] to-[#F59E0B]',
+        squircleShadow: 'shadow-amber-900/25',
+        isEnabled: fefoWasteEnabled,
+      },
+      {
+        id: 'purchasing',
+        targetTab: 'procurement',
+        matchTabs: ['procurement', 'quotations'],
+        icon: Truck,
+        squircleGradient: 'from-[#0369A1] via-[#0284C7] to-[#38BDF8]',
+        squircleShadow: 'shadow-sky-900/25',
+        isEnabled: flags.purchasing !== false,
+      },
+      {
+        id: 'pos',
+        targetTab: 'pos',
+        matchTabs: ['pos'],
+        icon: CreditCard,
+        squircleGradient: 'from-[#047857] via-[#059669] to-[#34D399]',
+        squircleShadow: 'shadow-emerald-900/25',
+        isEnabled: flags.posKasir !== false,
+      },
+      {
+        id: 'finance',
+        targetTab: 'accounting',
+        matchTabs: ['accounting', 'reports'],
+        icon: ReceiptText,
+        squircleGradient: 'from-[#0F766E] via-[#0D9488] to-[#2DD4BF]',
+        squircleShadow: 'shadow-teal-900/25',
+        isEnabled: flags.akuntansiCoa !== false,
+      },
+      {
+        id: 'crm',
+        targetTab: 'crm',
+        matchTabs: ['crm'],
+        icon: HeartHandshake,
+        squircleGradient: 'from-[#4338CA] via-[#4F46E5] to-[#818CF8]',
+        squircleShadow: 'shadow-indigo-900/25',
+        isEnabled: flags.crm !== false,
+      },
+      {
+        id: 'fleet',
+        targetTab: 'logistics',
+        matchTabs: ['logistics'],
+        icon: FileText,
+        squircleGradient: 'from-[#1D4ED8] via-[#2563EB] to-[#60A5FA]',
+        squircleShadow: 'shadow-blue-900/25',
+        isEnabled: flags.fleetLogistik !== false,
+      },
+      {
+        id: 'settings',
+        targetTab: 'system_settings',
+        matchTabs: ['system_settings', 'settings', 'rbac', 'approvals', 'audit', 'openapi', 'erd'],
+        icon: Sliders,
+        squircleGradient: 'from-[#1E293B] via-[#334155] to-[#0F4C3A]',
+        squircleShadow: 'shadow-slate-900/30',
+        isEnabled: true,
+      },
+    ];
+
+    const isTabAllowedForSession = (tab: AdminDashboardTab): boolean => {
+      if (!activeStaffSession) return false;
+      if (!isTabEnabledByFeatureFlags(tab, flags)) return false;
+      if (activeStaffSession.modulePermissions) {
+        return isModulePermissionTabAllowed(activeStaffSession.modulePermissions, tab, activeStaffSession.roleCode);
+      }
+      return isRoleTabAllowed(activeStaffSession.userRole, tab);
+    };
+
+    return isOwner
+      ? allTiles
+      : allTiles
+          .map((tile) => {
+            if (!tile.isEnabled) return null;
+            const allowedTarget = tile.matchTabs.find((tab) => isTabAllowedForSession(tab));
+            if (!allowedTarget) return null;
+            return { ...tile, targetTab: allowedTarget };
+          })
+          .filter((t): t is LauncherTileConfig => Boolean(t));
+  }, [activeStaffSession, flags, isOwner]);
+
+  const filteredTiles = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return tiles;
+    return tiles.filter((tile) => {
+      const copy = dict.appLauncher.tiles[tile.id];
+      return (
+        copy.label.toLowerCase().includes(q) ||
+        copy.desc.toLowerCase().includes(q) ||
+        tile.id.toLowerCase().includes(q)
+      );
+    });
+  }, [dict.appLauncher.tiles, searchQuery, tiles]);
+
+  if (!canUseLauncher || tiles.length === 0) {
     return null;
   }
 
   const isLight = theme === 'light';
-  const flags: ActiveModulesFlags = {
-    ...DEFAULT_ACTIVE_MODULES_FLAGS,
-    ...(activeModules || {}),
-  };
-
-  const fefoEnabled = flags.inventoryFefo !== false;
-  const wasteEnabled = flags.wasteShrinkage !== false;
-  const fefoWasteEnabled = fefoEnabled || wasteEnabled;
-  const fefoWasteTarget: AdminDashboardTab = fefoEnabled ? 'fefo' : 'waste';
-
-  const tiles: LauncherTileConfig[] = [
-    {
-      id: 'warehouse',
-      targetTab: 'inventory',
-      matchTabs: ['inventory', 'picker', 'transfers'],
-      icon: Boxes,
-      iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
-      isEnabled: flags.inventoryFefo !== false,
-    },
-    {
-      id: 'fefoWaste',
-      targetTab: fefoWasteTarget,
-      matchTabs: ['fefo', 'waste', 'qc'],
-      icon: Clock,
-      iconColorClass: 'text-emerald-700 dark:text-emerald-400',
-      isEnabled: fefoWasteEnabled,
-    },
-    {
-      id: 'purchasing',
-      targetTab: 'procurement',
-      matchTabs: ['procurement', 'quotations'],
-      icon: Truck,
-      iconColorClass: 'text-sky-700 dark:text-sky-400',
-      isEnabled: flags.purchasing !== false,
-    },
-    {
-      id: 'pos',
-      targetTab: 'pos',
-      matchTabs: ['pos'],
-      icon: CreditCard,
-      iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
-      isEnabled: flags.posKasir !== false,
-    },
-    {
-      id: 'finance',
-      targetTab: 'accounting',
-      matchTabs: ['accounting', 'reports'],
-      icon: ReceiptText,
-      iconColorClass: 'text-teal-700 dark:text-teal-400',
-      isEnabled: flags.akuntansiCoa !== false,
-    },
-    {
-      id: 'crm',
-      targetTab: 'crm',
-      matchTabs: ['crm'],
-      icon: HeartHandshake,
-      iconColorClass: 'text-emerald-700 dark:text-emerald-400',
-      isEnabled: flags.crm !== false,
-    },
-    {
-      id: 'fleet',
-      targetTab: 'logistics',
-      matchTabs: ['logistics'],
-      icon: FileText,
-      iconColorClass: 'text-indigo-700 dark:text-indigo-400',
-      isEnabled: flags.fleetLogistik !== false,
-    },
-    {
-      id: 'settings',
-      targetTab: 'system_settings',
-      matchTabs: ['system_settings', 'settings', 'rbac', 'audit', 'openapi', 'erd'],
-      icon: Sliders,
-      iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
-      isEnabled: true,
-    },
-  ];
+  const ec = dict.enterpriseConfig;
 
   const handleTileClick = (tile: LauncherTileConfig) => {
     setIsOpen(false);
     if (!tile.isEnabled) {
-      onOpenActiveModulesSettings();
+      if (isOwner) onOpenActiveModulesSettings();
       return;
     }
     onSelectTab(tile.targetTab);
   };
 
   return (
-    <div ref={containerRef} className="relative flex-shrink-0">
+    <div className="relative flex-shrink-0">
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
@@ -203,143 +285,227 @@ export const OwnerAppLauncherPopover: React.FC<OwnerAppLauncherPopoverProps> = (
         <NineDotGridIcon className="w-4 h-4" />
       </button>
 
-      {isOpen && (
-        <div
-          role="dialog"
-          aria-label={dict.appLauncher.title}
-          data-testid="owner-app-launcher-popover"
-          className={`absolute left-0 top-full mt-2 w-[340px] sm:w-[416px] max-w-[calc(100vw-2rem)] rounded-xl border shadow-xl z-50 overflow-hidden ${
-            isLight
-              ? 'bg-white border-slate-200 text-slate-900'
-              : 'bg-[#12141C] border-slate-800 text-slate-100'
-          }`}
-        >
-          {/* Popover Header */}
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${
-              isLight ? 'border-slate-100 bg-slate-50/70' : 'border-slate-800/80 bg-[#090A0F]/60'
+            role="dialog"
+            aria-modal="true"
+            aria-label={dict.appLauncher.title}
+            data-testid="owner-app-launcher-popover"
+            onClick={() => setIsOpen(false)}
+            className={`fixed inset-0 z-50 flex flex-col overflow-y-auto backdrop-blur-xl animate-fadeIn ${
+              isLight
+                ? 'bg-[#F4F8F6]/94 text-[#0F241D]'
+                : 'dark bg-[#060D0B]/92 text-emerald-50'
             }`}
           >
-            <div className="min-w-0">
-              <div className="text-xs font-bold tracking-tight whitespace-nowrap">
-                {dict.appLauncher.title}
-              </div>
-              <div className={`text-[11px] truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                {dict.appLauncher.subtitle}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false);
-                onOpenActiveModulesSettings();
-              }}
-              className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            {/* Subtle Botanical Ambient Silk Pattern */}
+            <FluidSilkWavePattern
+              variant="workspace"
+              className="fixed inset-0 z-0 opacity-[0.08] pointer-events-none"
+            />
+
+            {/* Overlay Top Bar */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`relative z-10 w-full border-b px-4 sm:px-8 h-16 flex items-center justify-between gap-4 shrink-0 ${
                 isLight
-                  ? 'text-[#0F4C3A] hover:bg-emerald-50'
-                  : 'text-emerald-400 hover:bg-emerald-950/60'
+                  ? 'border-[#DCEBE3]/90 bg-white/60'
+                  : 'border-emerald-400/15 bg-[#0C1714]/65'
               }`}
             >
-              <span>{dict.appLauncher.manageModulesLink}</span>
-              <ArrowUpRight className="w-3 h-3" />
-            </button>
-          </div>
+              {/* Left: Brand Emblem + Title */}
+              <div className="flex items-center gap-2.5 shrink-0">
+                <GroceBrandEmblem size="sm" />
+                <div className="leading-tight hidden sm:block">
+                  <div className="text-sm font-bold tracking-tight">GroceMart ERP</div>
+                  <div className={`text-[11px] ${isLight ? 'text-[#4B635B]' : 'text-emerald-100/60'}`}>
+                    {dict.appLauncher.title}
+                  </div>
+                </div>
+              </div>
 
-          {/* 8 Existing Modules Grid */}
-          <div className="p-3 grid grid-cols-2 gap-2">
-            {tiles.map((tile) => {
-              const Icon = tile.icon;
-              const copy = dict.appLauncher.tiles[tile.id];
-              const isCurrent = tile.isEnabled && tile.matchTabs.includes(activeTab);
-
-              return (
-                <button
-                  key={tile.id}
-                  type="button"
-                  data-testid={`launcher-tile-${tile.id}`}
-                  data-module-enabled={tile.isEnabled ? 'true' : 'false'}
-                  onClick={() => handleTileClick(tile)}
-                  title={!tile.isEnabled ? dict.appLauncher.inactiveTooltip : copy.label}
-                  className={`group flex items-start gap-2.5 p-2.5 rounded-lg border text-left transition-all cursor-pointer ${
-                    !tile.isEnabled
-                      ? isLight
-                        ? 'bg-slate-50/80 border-dashed border-slate-200 text-slate-400 hover:border-slate-300 hover:bg-slate-100/70'
-                        : 'bg-[#090A0F]/60 border-dashed border-slate-800 text-slate-500 hover:border-slate-700'
-                      : isCurrent
-                      ? isLight
-                        ? 'bg-emerald-50/80 border-[#0F4C3A]/35 text-[#0F4C3A]'
-                        : 'bg-emerald-950/60 border-emerald-700/60 text-emerald-200'
-                      : isLight
-                      ? 'bg-white border-slate-200/80 hover:border-[#0F4C3A]/35 hover:bg-slate-50 text-slate-800'
-                      : 'bg-[#090A0F]/40 border-slate-800/80 hover:border-emerald-700/50 hover:bg-slate-900/70 text-slate-200'
+              {/* Center: Quick-Filter Search Box */}
+              <div className="relative flex-1 max-w-md mx-auto">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  data-testid="app-launcher-search-input"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={ec.launcherSearchPlaceholder}
+                  className={`w-full pl-10 pr-8 py-2 rounded-xl border text-xs sm:text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/35 ${
+                    isLight
+                      ? 'bg-white border-[#CFE5DA] text-[#0F241D] placeholder:text-slate-400 shadow-2xs'
+                      : 'bg-[#0C1714] border-emerald-400/25 text-emerald-50 placeholder:text-emerald-100/45'
                   }`}
-                >
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label={dict.sidebar.searchClear}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {/* Right: Close (Esc) */}
+              <button
+                type="button"
+                data-testid="app-launcher-close-btn"
+                onClick={() => setIsOpen(false)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors shrink-0 cursor-pointer ${
+                  isLight
+                    ? 'bg-white hover:bg-slate-100 border-[#CFE5DA] text-[#1D3A30]'
+                    : 'bg-[#0C1714] hover:bg-emerald-950/70 border-emerald-400/20 text-emerald-100'
+                }`}
+              >
+                <X className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{ec.launcherCloseEsc}</span>
+              </button>
+            </div>
+
+            {/* Centered Odoo-Style Tile Grid */}
+            <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-8 py-10">
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[880px] mx-auto"
+              >
+                {filteredTiles.length === 0 ? (
                   <div
-                    className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
-                      !tile.isEnabled
-                        ? isLight
-                          ? 'bg-slate-100 border-slate-200 text-slate-400'
-                          : 'bg-slate-900 border-slate-800 text-slate-500'
-                        : isCurrent
-                        ? 'bg-[#0F4C3A] border-[#0F4C3A] text-white'
-                        : isLight
-                        ? 'bg-slate-50 border-slate-200/80 group-hover:bg-emerald-50/70 group-hover:border-emerald-200'
-                        : 'bg-slate-900 border-slate-800 group-hover:bg-emerald-950/60'
+                    className={`py-14 text-center rounded-2xl border text-sm font-medium ${
+                      isLight
+                        ? 'bg-white/80 border-[#DCEBE3] text-[#4B635B]'
+                        : 'bg-[#0C1714]/80 border-emerald-400/15 text-emerald-100/60'
                     }`}
                   >
-                    <Icon
-                      className={`w-4 h-4 ${
-                        !tile.isEnabled
-                          ? 'text-slate-400'
-                          : isCurrent
-                          ? 'text-white'
-                          : tile.iconColorClass
-                      }`}
-                    />
+                    {ec.launcherNoResults}
                   </div>
+                ) : (
+                  <div
+                    data-testid="app-launcher-grid"
+                    className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-6"
+                  >
+                    {filteredTiles.map((tile) => {
+                      const Icon = tile.icon;
+                      const copy = dict.appLauncher.tiles[tile.id];
+                      const isCurrent = tile.isEnabled && tile.matchTabs.includes(activeTab);
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className={`text-xs font-semibold leading-tight whitespace-nowrap ${
-                          !tile.isEnabled
-                            ? 'text-slate-500 dark:text-slate-400'
-                            : isCurrent
-                            ? 'text-[#0F4C3A] dark:text-emerald-300'
-                            : isLight
-                            ? 'text-slate-800'
-                            : 'text-slate-100'
-                        }`}
-                      >
-                        {copy.label}
-                      </span>
-                      {!tile.isEnabled && (
-                        <span
-                          className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400 shrink-0"
-                          aria-label={dict.appLauncher.inactiveBadge}
+                      return (
+                        <button
+                          key={tile.id}
+                          type="button"
+                          data-testid={`launcher-tile-${tile.id}`}
+                          data-module-enabled={tile.isEnabled ? 'true' : 'false'}
+                          onClick={() => handleTileClick(tile)}
+                          title={!tile.isEnabled ? dict.appLauncher.inactiveTooltip : copy.desc}
+                          className={`group relative flex flex-col items-center text-center px-4 py-5 rounded-2xl border transition-all duration-200 cursor-pointer ${
+                            !tile.isEnabled
+                              ? isLight
+                                ? 'bg-white/55 border-dashed border-slate-300/90 text-slate-400 hover:bg-white/90 hover:border-slate-400'
+                                : 'bg-[#0C1714]/50 border-dashed border-slate-700 text-slate-500 hover:bg-[#0C1714]/80 hover:border-slate-600'
+                              : isCurrent
+                              ? isLight
+                                ? 'bg-white border-[#0A4D3C] ring-2 ring-[#0A4D3C]/20 shadow-lg -translate-y-0.5'
+                                : 'bg-[#0F241D] border-emerald-400/70 ring-2 ring-emerald-400/20 shadow-lg -translate-y-0.5'
+                              : isLight
+                              ? 'bg-white/85 border-[#DCEBE3] hover:bg-white hover:border-[#0A4D3C]/45 hover:shadow-lg hover:-translate-y-1'
+                              : 'bg-[#0C1714]/85 border-emerald-400/15 hover:bg-[#10231D] hover:border-emerald-400/45 hover:shadow-xl hover:-translate-y-1'
+                          }`}
                         >
-                          <Lock className="w-2.5 h-2.5" />
-                        </span>
-                      )}
-                    </div>
-                    <p
-                      className={`text-[11px] leading-snug mt-0.5 truncate ${
-                        !tile.isEnabled
-                          ? 'text-slate-400 dark:text-slate-500'
-                          : isLight
-                          ? 'text-slate-500'
-                          : 'text-slate-400'
+                          {/* Active Indicator Dot */}
+                          {isCurrent && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute top-3 right-3 w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.7)]"
+                            />
+                          )}
+
+                          {/* Locked Indicator Badge (Owner-only OFF feature flag) */}
+                          {!tile.isEnabled && (
+                            <span
+                              aria-label={dict.appLauncher.inactiveBadge}
+                              className="absolute top-3 right-3 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                            >
+                              <Lock className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+
+                          {/* 64x64 Gradient Icon Squircle */}
+                          <div
+                            className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-3.5 transition-transform duration-200 group-hover:scale-105 ${
+                              !tile.isEnabled
+                                ? isLight
+                                  ? 'bg-slate-200/80 text-slate-400'
+                                  : 'bg-slate-800/80 text-slate-500'
+                                : `bg-gradient-to-br ${tile.squircleGradient} text-white shadow-lg ${tile.squircleShadow}`
+                            }`}
+                          >
+                            <Icon className="w-7 h-7" />
+                          </div>
+
+                          {/* Clean Centered 1–2 Word Module Title */}
+                          <span
+                            className={`text-sm font-bold tracking-tight leading-snug ${
+                              !tile.isEnabled
+                                ? 'text-slate-500 dark:text-slate-400'
+                                : isLight
+                                ? 'text-[#0F241D]'
+                                : 'text-emerald-50'
+                            }`}
+                          >
+                            {copy.label}
+                          </span>
+
+                          {/* Subtle Subtitle on Hover (always softly visible on mobile/touch) */}
+                          <span
+                            className={`mt-1 text-[11px] leading-snug line-clamp-2 transition-opacity duration-200 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 ${
+                              !tile.isEnabled
+                                ? 'text-slate-400 dark:text-slate-500 sm:opacity-80'
+                                : isLight
+                                ? 'text-[#4B635B]'
+                                : 'text-emerald-100/70'
+                            }`}
+                          >
+                            {!tile.isEnabled ? dict.appLauncher.inactiveBadge : copy.desc}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Owner-Only Footer Quick-Link */}
+                {isOwner && (
+                  <div className="mt-8 flex justify-center">
+                    <button
+                      type="button"
+                      data-testid="app-launcher-manage-modules-link"
+                      onClick={() => {
+                        setIsOpen(false);
+                        onOpenActiveModulesSettings();
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                        isLight
+                          ? 'bg-white/90 hover:bg-white border-[#CFE5DA] text-[#0A4D3C] shadow-xs'
+                          : 'bg-[#0C1714]/90 hover:bg-emerald-950/80 border-emerald-400/25 text-emerald-300 shadow-xs'
                       }`}
                     >
-                      {!tile.isEnabled ? dict.appLauncher.inactiveBadge : copy.desc}
-                    </p>
+                      <span>{dict.appLauncher.manageModulesLink}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

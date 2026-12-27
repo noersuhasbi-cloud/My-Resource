@@ -24,6 +24,7 @@ import {
   mapDashboardTabToGovernanceModule,
 } from '../../utils/trialGovernance';
 import { useTranslation } from '../../i18n/I18nContext';
+import { GroceBrandEmblem, BauhausMosaicAccent } from '../BrandPatterns';
 import {
   LayoutDashboard,
   Store,
@@ -764,18 +765,17 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         } ${isLight ? 'border-slate-200 bg-white' : 'border-slate-800/80 bg-[#12141C]'}`}
       >
         <div
+          data-brand-monogram={sidebarMonogram}
           className={`flex items-center min-w-0 overflow-hidden ${
             compact ? 'justify-center' : 'flex-1'
           }`}
         >
           {sidebarLogo ? (
-            <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden">
+            <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#060D0B] border border-[#D8E8E0] dark:border-emerald-400/20 flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden">
               <img src={sidebarLogo} alt={sidebarBrandName} className="w-full h-full object-contain" />
             </div>
           ) : (
-            <div className="w-8 h-8 rounded-lg bg-[#0F4C3A] flex items-center justify-center text-white font-extrabold text-xs tracking-wider flex-shrink-0">
-              {sidebarMonogram}
-            </div>
+            <GroceBrandEmblem size="sm" />
           )}
 
           {!compact && (
@@ -930,9 +930,16 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       </div>
 
       {/* Main Navigation Body: Search Results OR 7-Group Single-Open Accordion */}
+      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+        {!compact && (
+          <BauhausMosaicAccent
+            variant="sidebar"
+            className="pointer-events-none absolute bottom-0 left-0 right-0 h-52 z-0"
+          />
+        )}
       <nav
         aria-label="ERP Navigation"
-        className={`flex-1 overflow-y-auto overflow-x-hidden ${
+        className={`relative z-10 flex-1 overflow-y-auto overflow-x-hidden ${
           compact
             ? 'px-2 py-3 space-y-1.5 no-scrollbar'
             : 'px-2.5 py-3 space-y-1 scrollbar-thin scrollbar-thumb-gray-200 dark:scrollbar-thumb-slate-800'
@@ -950,12 +957,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     type="button"
                     data-testid={`sidebar-search-item-${item.id}`}
                     onClick={() => handleSelectItem(item)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-all cursor-pointer ${
                       active
-                        ? 'bg-[#0F4C3A] text-white font-semibold'
+                        ? 'bg-gradient-to-r from-[#0A4D3C] to-[#117A5E] dark:from-[#0E7A5C] dark:to-[#10B981] text-white font-semibold shadow-[0_2px_10px_-2px_rgba(10,77,60,0.35)]'
                         : isLight
-                        ? 'text-slate-700 hover:bg-slate-100'
-                        : 'text-slate-200 hover:bg-slate-900/90'
+                        ? 'text-slate-700 hover:bg-[#EAF4EF]'
+                        : 'text-slate-200 hover:bg-emerald-950/50'
                     }`}
                   >
                     <ItemIcon
@@ -1017,12 +1024,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     onMouseLeave={() => setRailTooltip(null)}
                     aria-label={group.label}
                     title={group.label}
-                    className={`relative w-10 h-10 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`relative w-10 h-10 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
                       hasActiveChild
-                        ? 'bg-[#0F4C3A] text-white shadow-xs'
+                        ? 'bg-gradient-to-br from-[#0A4D3C] to-[#117A5E] dark:from-[#0E7A5C] dark:to-[#10B981] text-white shadow-[0_2px_10px_-2px_rgba(10,77,60,0.35)]'
                         : isLight
-                        ? 'text-slate-600 hover:bg-slate-100 hover:text-[#0F4C3A]'
-                        : 'text-slate-300 hover:bg-slate-900 hover:text-emerald-300'
+                        ? 'text-slate-600 hover:bg-[#EAF4EF] hover:text-[#0A4D3C]'
+                        : 'text-slate-300 hover:bg-emerald-950/60 hover:text-emerald-300'
                     }`}
                   >
                     <GroupIcon
@@ -1104,12 +1111,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                           type="button"
                           data-testid={`sidebar-nav-item-${item.id}`}
                           onClick={() => handleSelectItem(item)}
-                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] transition-colors cursor-pointer ${
+                          className={`relative w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12px] transition-all cursor-pointer ${
                             active
-                              ? 'bg-[#0F4C3A] text-white font-semibold shadow-2xs'
+                              ? "bg-gradient-to-r from-[#0A4D3C] to-[#117A5E] dark:from-[#0E7A5C] dark:to-[#10B981] text-white font-semibold shadow-[0_2px_10px_-2px_rgba(10,77,60,0.35)] before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-emerald-300"
                               : isLight
-                              ? 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium'
-                              : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/80 font-medium'
+                              ? 'text-slate-600 hover:text-[#0F241D] hover:bg-[#EAF4EF]/90 font-medium'
+                              : 'text-slate-400 hover:text-emerald-100 hover:bg-emerald-950/50 font-medium'
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0">
@@ -1144,6 +1151,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           })
         )}
       </nav>
+      </div>
 
       {/* Footer / Exit Links (Preserved) */}
       <div
@@ -1206,12 +1214,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   return (
     <>
-      {/* Desktop Fixed Collapsible Sidebar (264px Expanded <-> 72px Icon Rail) */}
+      {/* Desktop Fixed Collapsible Sidebar (264px Expanded <-> 64px Icon Rail) */}
       <aside
         data-testid="admin-sidebar-desktop"
         data-collapsed={isCollapsed ? 'true' : 'false'}
         className={`hidden lg:block print:hidden fixed inset-y-0 left-0 z-40 gm-sidebar-aside border-r gm-surface ${
-          isCollapsed ? 'w-[72px]' : 'w-[264px]'
+          isCollapsed ? 'w-[64px]' : 'w-[264px]'
         } ${
           isLight
             ? 'gm-chrome-surface border-slate-200 shadow-[4px_0_24px_rgba(15,35,24,0.04)]'
@@ -1226,7 +1234,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <div
           role="tooltip"
           style={{ top: railTooltip.top }}
-          className="hidden lg:block fixed left-[78px] -translate-y-1/2 z-50 pointer-events-none px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap bg-slate-900 text-white shadow-lg border border-slate-700"
+          className="hidden lg:block fixed left-[70px] -translate-y-1/2 z-50 pointer-events-none px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap bg-slate-900 text-white shadow-lg border border-slate-700"
         >
           {railTooltip.label}
         </div>

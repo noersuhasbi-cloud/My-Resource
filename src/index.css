@@ -9,30 +9,33 @@
 }
 
 :root {
-  --gm-canvas-bg: linear-gradient(145deg, #DCE4DF 0%, #D5DFD9 50%, #CED9D2 100%);
-  --gm-surface-card: linear-gradient(180deg, #EEF3F0 0%, #E6EDE8 100%);
-  --gm-surface-card-solid: #EAF0EC;
-  --gm-surface-chrome: rgba(231, 238, 234, 0.94);
-  --gm-surface-hero: linear-gradient(135deg, #D2E1D9 0%, #C5D7CD 100%);
-  --gm-surface-hero-kpi: #F1F5F3;
-  --gm-surface-muted: #E2EBE6;
-  --gm-surface-hover: #E7EEEA;
-  --gm-surface-input: #F2F6F4;
-  --gm-btn-primary: linear-gradient(180deg, #166534 0%, #114B27 100%);
-  --gm-btn-secondary: linear-gradient(180deg, #E7EEEA 0%, #DCE5DF 100%);
-  --gm-border-hairline: #C3D0C8;
-  --gm-border-chrome: #C1CEC6;
-  --gm-border-hero: #AEC3B7;
-  --gm-border-hero-kpi: #C3D1C9;
-  --gm-border-table: #C4D1C9;
-  --gm-border-input: #B8C7BE;
-  --gm-border-btn-primary: #0F3F21;
-  --gm-border-btn-secondary: #BCC9C1;
-  --gm-text-primary: #13221B;
-  --gm-text-secondary: #42544B;
-  --gm-text-muted: #5D7066;
-  --gm-text-btn-secondary: #1B2B23;
-  --gm-shadow-card: 0 3px 12px -2px rgba(16, 36, 26, 0.08);
+  /* Botanical Porcelain & Deep Forest (Light Mode) */
+  --gm-canvas-bg: linear-gradient(145deg, #F4F8F6 0%, #EFF6F3 52%, #F6FAF8 100%);
+  --gm-surface-card: linear-gradient(180deg, #FFFFFF 0%, #FCFDFD 100%);
+  --gm-surface-card-solid: #FFFFFF;
+  --gm-surface-chrome: rgba(255, 255, 255, 0.92);
+  --gm-surface-hero: linear-gradient(135deg, #E6F4EE 0%, #EEF7F3 100%);
+  --gm-surface-hero-kpi: #FFFFFF;
+  --gm-surface-muted: #F2F7F5;
+  --gm-surface-hover: #EAF4EF;
+  --gm-surface-input: #FFFFFF;
+  --gm-btn-primary: linear-gradient(135deg, #0A4D3C 0%, #117A5E 100%);
+  --gm-btn-primary-hover: linear-gradient(135deg, #0D624C 0%, #10B981 100%);
+  --gm-btn-secondary: linear-gradient(180deg, #FFFFFF 0%, #F3F8F5 100%);
+  --gm-border-hairline: #D8E8E0;
+  --gm-border-chrome: #DCEBE3;
+  --gm-border-hero: #C2DDD0;
+  --gm-border-hero-kpi: #D8E8E0;
+  --gm-border-table: #DDECE4;
+  --gm-border-input: #C9DDD3;
+  --gm-border-btn-primary: #083D2F;
+  --gm-border-btn-secondary: #D0E2D9;
+  --gm-text-primary: #0F241D;
+  --gm-text-secondary: #4B635B;
+  --gm-text-muted: #5F776F;
+  --gm-text-btn-secondary: #0F241D;
+  --gm-shadow-card: 0 4px 20px -4px rgba(10, 77, 60, 0.06);
+  --gm-accent-mint: #E6F4EE;
 }
 
 html, body {
@@ -386,12 +389,12 @@ button:not(:disabled):active {
 }
 
 /* ========================================================================= */
-/* SMOKED SAGE-STONE UNIVERSAL DAYLIGHT THEME (LIGHT MODE ONLY)              */
+/* BOTANICAL PORCELAIN & DEEP FOREST (LIGHT MODE DESIGN SYSTEM)              */
 /* ========================================================================= */
 @media screen {
   html:not(.dark),
   html:not(.dark) body {
-    background-color: #D5DFD9;
+    background-color: #F4F8F6;
     background-image: var(--gm-canvas-bg);
     background-attachment: fixed;
     color: var(--gm-text-primary);
@@ -399,7 +402,7 @@ button:not(:disabled):active {
 
   html:not(.dark) .gm-daylight-canvas,
   html:not(.dark) .min-h-screen {
-    background-color: #D5DFD9;
+    background-color: #F4F8F6;
     background-image: var(--gm-canvas-bg);
     color: var(--gm-text-primary);
   }
@@ -434,12 +437,12 @@ button:not(:disabled):active {
     box-shadow: var(--gm-shadow-card);
   }
 
-  /* Unified Satin-Soft Sage-Emerald Hero Banners + Elevated Inner KPI Cards */
+  /* Unified Botanical Porcelain Hero Banners + Elevated Inner KPI Cards */
   html:not(.dark) .gm-hero-banner,
   html:not(.dark) [class*="from-emerald-50"][class*="via-white"],
   html:not(.dark) [class*="from-rose-50"][class*="via-white"],
   html:not(.dark) [class*="from-slate-50"][class*="via-white"] {
-    background-color: #C9D9D0 !important;
+    background-color: #E6F4EE !important;
     background-image: var(--gm-surface-hero) !important;
     border-color: var(--gm-border-hero) !important;
     box-shadow: var(--gm-shadow-card);
@@ -482,8 +485,8 @@ button:not(:disabled):active {
   }
 
   html:not(.dark) select option {
-    background-color: #EEF3F0;
-    color: #13221B;
+    background-color: #FFFFFF;
+    color: #0F241D;
   }
 
   html:not(.dark) input::placeholder,
@@ -491,15 +494,19 @@ button:not(:disabled):active {
     color: var(--gm-text-muted);
   }
 
-  /* Harmonized Primary & Secondary Button Gradients */
-  html:not(.dark) button:is(.bg-\[\#0F4C3A\], .bg-\[\#164E29\], .bg-emerald-700, .bg-emerald-600):not(:disabled) {
+  /* Harmonized Deep Forest Primary & Porcelain Secondary Button Gradients */
+  html:not(.dark) button:is(.bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\], .bg-emerald-700, .bg-emerald-600):not(:disabled) {
     background-image: var(--gm-btn-primary) !important;
     border-color: var(--gm-border-btn-primary) !important;
-    color: #F4F8F5 !important;
+    color: #F4FBF8 !important;
+  }
+
+  html:not(.dark) button:is(.bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\], .bg-emerald-700, .bg-emerald-600):not(:disabled):hover {
+    background-image: var(--gm-btn-primary-hover) !important;
   }
 
   html:not(.dark) button:is(.bg-white, .bg-white\/95, .bg-white\/90, .bg-slate-50, .bg-slate-100, .bg-gray-50, .bg-gray-100):not([class*="text-rose-"]):not([class*="text-red-"]):not([class*="text-amber-"]):not(.rounded-full) {
-    background-color: #E2EAE5 !important;
+    background-color: #F4F8F6 !important;
     background-image: var(--gm-btn-secondary) !important;
     border-color: var(--gm-border-btn-secondary) !important;
     color: var(--gm-text-btn-secondary) !important;
@@ -575,18 +582,57 @@ button:not(:disabled):active {
   background: rgba(107, 114, 128, 0.7);
 }
 
+/* ========================================================================= */
+/* NOCTURNAL PINE & LUMINOUS EMERALD (DARK MODE DESIGN SYSTEM)               */
+/* ========================================================================= */
 html.dark,
 .dark body {
-  background-color: #090a0f;
-  color: #f1f5f9;
+  background-color: #060D0B;
+  color: #ECFDF5;
+}
+
+@media screen {
+  html.dark .min-h-screen {
+    background-color: #060D0B;
+  }
+
+  /* Nocturnal Obsidian-Pine Chrome: Sidebar, Top Header & Executive Ticker */
+  html.dark aside,
+  html.dark header,
+  html.dark .gm-chrome-surface,
+  html.dark [aria-label="Executive Stock Ticker"] {
+    background-color: rgba(12, 23, 20, 0.92);
+    border-color: rgba(52, 211, 153, 0.14);
+  }
+
+  /* Elevated Nocturnal Cards & Panels with Subtle Luminous Emerald Rim */
+  html.dark .dark\:bg-\[\#12141C\]:not(#printable-document-root):not(#printable-document-root *):not(#gr-receipt-print-sheet):not(#gr-receipt-print-sheet *),
+  html.dark .dark\:bg-\[\#161925\]:not(#printable-document-root):not(#printable-document-root *):not(#gr-receipt-print-sheet):not(#gr-receipt-print-sheet *) {
+    background-color: #0C1714;
+    border-color: rgba(52, 211, 153, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  html.dark .dark\:bg-\[\#090A0F\]:not(#printable-document-root):not(#printable-document-root *) {
+    background-color: #060D0B;
+  }
+
+  html.dark .dark\:bg-\[\#1E2130\] {
+    background-color: #101E1A;
+  }
+
+  html.dark select option {
+    background-color: #0C1714;
+    color: #ECFDF5;
+  }
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(51, 65, 85, 0.7);
+  background: rgba(52, 211, 153, 0.24);
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(71, 85, 105, 0.9);
+  background: rgba(52, 211, 153, 0.44);
 }
 
 /* Hide scrollbar cleanly for narrow collapsed navigation rail */
@@ -618,6 +664,10 @@ html.dark,
 }
 
 @media print {
+  [data-brand-pattern] {
+    display: none !important;
+  }
+
   *,
   *::before,
   *::after {

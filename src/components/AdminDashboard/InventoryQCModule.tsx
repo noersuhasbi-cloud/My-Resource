@@ -12,6 +12,7 @@ import type {
 import { apiClient, isAbortError } from '../../services/apiClient';
 import { normalizeEnterpriseRole } from '../../utils/rbac';
 import { getBpjphExpiryInfo } from '../../utils/indonesianCompliance';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -59,6 +60,9 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
   onRefreshData,
   onShowToast,
 }) => {
+  const { language } = useTranslation();
+  const isId = language === 'id';
+  const [showHalalAlertPanel, setShowHalalAlertPanel] = useState(false);
   const isLight = theme === 'light';
   const canonicalRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
   const canCreateInspection =
@@ -339,177 +343,190 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
       : 'bg-[#12141C] border-slate-800/80 shadow-[0_4px_16px_rgba(0,0,0,0.2)]'
   }`;
 
+  const lotLabel = (count: number) =>
+    isId ? `${count} Lot` : `${count} ${count === 1 ? 'Lot' : 'Lots'}`;
+
   return (
     <>
-      <div className="space-y-6 animate-fadeIn">
-      {/* Top Header & Overview */}
-      <div className={`${cardClass} gm-hero-banner p-5 sm:p-6 space-y-6`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-teal-500/10 text-teal-700 dark:text-teal-400 flex items-center justify-center shadow-xs">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-teal-700 dark:text-teal-400">
-                  HACCP &amp; BPOM Standard
-                </span>
-                <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-500/10 text-teal-800 dark:text-teal-300 border border-teal-500/25">
-                  Gate 1 Quality Control
-                </span>
-                {complianceExpirySummary.totalSkus > 0 && (
-                  <span
-                    title={`BPJPH Halal / BPOM Expiry Alert (≤${effectiveWarningDays}d): ${complianceExpirySummary.tooltip}`}
-                    className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
-                  >
-                    <ShieldAlert className="w-3 h-3 shrink-0" />
-                    <span>
-                      BPJPH/BPOM ≤{effectiveWarningDays}d: {complianceExpirySummary.totalSkus} SKU
-                    </span>
-                  </span>
-                )}
-              </div>
-              <h1 className={`text-xl font-bold mt-1 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                Perishables Quality Control (QC) &amp; Disposition
+      <div className="space-y-3.5 animate-fadeIn" data-testid="qc-halal-module">
+      {/* Strip 1: Compact Odoo QC & Halal Header Bar */}
+      <div
+        className={`px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+          isLight
+            ? 'bg-white border-[#D8E8E0] text-[#0F241D] shadow-xs'
+            : 'bg-[#0C1714] border-emerald-400/15 text-emerald-50'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+          <div className="w-9 h-9 rounded-xl bg-[#0A4D3C]/10 dark:bg-emerald-500/15 text-[#0A4D3C] dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-[15px] font-bold tracking-tight text-[#0F241D] dark:text-emerald-50 whitespace-nowrap">
+                {isId ? 'Inspeksi QC & Halal (HACCP / BPOM)' : 'QC & Halal Inspection (HACCP / BPOM)'}
               </h1>
-              <p className={`text-xs mt-0.5 max-w-2xl ${isLight ? 'text-gray-600' : 'text-slate-400'}`}>
-                Audit incoming farm shipments, evaluate cold-chain temperature thresholds, and execute formal disposition (Passed to Shelf, Quarantined Hold, Return to Vendor, or Scrap Write-Off).
-              </p>
-            </div>
-          </div>
-
-          {canCreateInspection && (
-            <button
-              onClick={() => setIsModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer self-start sm:self-auto"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Quality Inspection</span>
-            </button>
-          )}
-        </div>
-
-        {/* KPI Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-          <div
-            className={`p-4 rounded-xl border ${
-              isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
-            }`}
-          >
-            <div className={`text-xs font-semibold ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Inspection Pass Rate
-            </div>
-            <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">
-              {passRate}%
-            </div>
-            <div className="text-[11px] text-emerald-700 dark:text-emerald-300 mt-0.5">
-              {passedCount} of {activeQcRecords.length} lots passed Grade A/B
-            </div>
-          </div>
-
-          <div
-            className={`p-4 rounded-xl border ${
-              isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
-            }`}
-          >
-            <div className={`text-xs font-semibold ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Quarantine Isolation Hold
-            </div>
-            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 font-mono">
-              {quarantinedCount} Lots
-            </div>
-            <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
-              Awaiting 24h secondary re-test
-            </div>
-          </div>
-
-          <div
-            className={`p-4 rounded-xl border ${
-              isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
-            }`}
-          >
-            <div className={`text-xs font-semibold ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Rejected / Return to Vendor (RTV)
-            </div>
-            <div className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1 font-mono">
-              {rejectedCount} Lots
-            </div>
-            <div className="text-[11px] text-rose-700 dark:text-rose-300 mt-0.5">
-              Debit notes &amp; vendor claims generated
-            </div>
-          </div>
-
-          <div
-            className={`p-4 rounded-xl border ${
-              isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
-            }`}
-          >
-            <div className={`text-xs font-semibold ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Active Cold-Chain Protocol
-            </div>
-            <div className="text-sm font-bold text-teal-700 dark:text-teal-300 mt-1 flex items-center gap-1.5">
-              <Thermometer className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              <span>Chilled: 2 - 4°C | Frozen: -18°C</span>
-            </div>
-            <div className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">
-              Instant trigger on &gt;1.5°C temperature breach
-            </div>
-          </div>
-        </div>
-
-        {bpjphExpiringAlerts.length > 0 && (
-          <div
-            className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
-              isLight
-                ? 'bg-amber-50 border-amber-200 text-amber-900'
-                : 'bg-amber-950/30 border-amber-800/60 text-amber-200'
-            }`}
-          >
-            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <div className="font-bold">
-                Peringatan Sertifikat Halal BPJPH (Masa Berlaku &le; 30 Hari): {bpjphExpiringAlerts.length} SKU
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {bpjphExpiringAlerts.map((al) => (
-                  <span
-                    key={al.sku}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-white/80 dark:bg-[#090A0F] border border-amber-300/70 dark:border-amber-700/60"
-                  >
-                    {al.sku} ({al.name}) · {al.certNumber} ·{' '}
-                    {al.isExpired ? 'EXPIRED' : `${al.daysUntilExpiry}d left`}
+              <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-500/10 text-teal-800 dark:text-teal-300 border border-teal-500/20">
+                Gate 1 QC
+              </span>
+              {(bpjphExpiringAlerts.length > 0 || bpomBatchExpiringAlerts.length > 0) && (
+                <button
+                  type="button"
+                  data-testid="qc-halal-expiry-pill"
+                  onClick={() => setShowHalalAlertPanel((prev) => !prev)}
+                  title={complianceExpirySummary.tooltip}
+                  className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-md text-[10.5px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
+                >
+                  <ShieldAlert className="w-3 h-3 shrink-0" />
+                  <span>
+                    {isId
+                      ? `Halal BPJPH ≤${effectiveWarningDays}h: ${bpjphExpiringAlerts.length} SKU`
+                      : `BPJPH Halal ≤${effectiveWarningDays}d: ${bpjphExpiringAlerts.length} SKU`}
+                    {bpomBatchExpiringAlerts.length > 0
+                      ? ` · ${bpomBatchExpiringAlerts.length} ${isId ? 'Batch' : bpomBatchExpiringAlerts.length === 1 ? 'Batch' : 'Batches'}`
+                      : ''}
                   </span>
-                ))}
-              </div>
+                </button>
+              )}
             </div>
           </div>
+        </div>
+
+        {canCreateInspection && (
+          <button
+            type="button"
+            data-testid="qc-new-inspection-btn"
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0A4D3C] hover:bg-[#083B2E] text-white text-xs font-bold rounded-lg shadow-2xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            <span>{isId ? 'Inspeksi Kualitas Baru' : 'New Quality Inspection'}</span>
+          </button>
         )}
       </div>
 
-      {/* QC Logs Table */}
+      {/* Strip 2: Compact Single-Row Horizontal KPI Bar (<=54px) */}
+      <div
+        data-testid="qc-compact-kpi-bar"
+        className={`rounded-xl border grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x ${
+          isLight
+            ? 'bg-white border-[#D8E8E0] divide-[#EAF2EE] shadow-xs'
+            : 'bg-[#0C1714] border-emerald-400/15 divide-emerald-400/10'
+        }`}
+      >
+        <div className="px-3.5 py-2 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-semibold text-[#4B635B] dark:text-emerald-100/60 truncate">
+              {isId ? 'Tingkat Lolos QC' : 'Pass Rate'}
+            </div>
+            <div className="text-[10px] text-[#4B635B] dark:text-emerald-100/50 truncate">
+              {passedCount}/{activeQcRecords.length} Grade A/B
+            </div>
+          </div>
+          <span className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 whitespace-nowrap shrink-0">
+            {passRate}%
+          </span>
+        </div>
+
+        <div className="px-3.5 py-2 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-semibold text-[#4B635B] dark:text-emerald-100/60 truncate">
+              {isId ? 'Karantina (Hold)' : 'Quarantine Hold'}
+            </div>
+            <div className="text-[10px] text-amber-700/80 dark:text-amber-300/70 truncate">
+              {isId ? 'Menunggu uji ulang 24j' : '24h secondary re-test'}
+            </div>
+          </div>
+          <span className="text-sm font-bold font-mono text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
+            {lotLabel(quarantinedCount)}
+          </span>
+        </div>
+
+        <div className="px-3.5 py-2 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-semibold text-[#4B635B] dark:text-emerald-100/60 truncate">
+              {isId ? 'Ditolak / Retur (RTV)' : 'Rejected / RTV'}
+            </div>
+            <div className="text-[10px] text-rose-700/80 dark:text-rose-300/70 truncate">
+              {isId ? 'Klaim & nota debit' : 'Debit notes & claims'}
+            </div>
+          </div>
+          <span className="text-sm font-bold font-mono text-rose-600 dark:text-rose-400 whitespace-nowrap shrink-0">
+            {lotLabel(rejectedCount)}
+          </span>
+        </div>
+
+        <div className="px-3.5 py-2 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-[10.5px] font-semibold text-[#4B635B] dark:text-emerald-100/60 truncate">
+              {isId ? 'Spesifikasi Rantai Dingin' : 'Cold-Chain Spec'}
+            </div>
+            <div className="text-[11px] font-bold font-mono text-teal-700 dark:text-teal-300 whitespace-nowrap truncate flex items-center gap-1">
+              <Thermometer className="w-3 h-3 shrink-0" />
+              <span>Chilled 2–4°C • Frozen -18°C</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Collapsible Bilingual BPJPH Halal Expiry Strip (Click Header Pill to Expand) */}
+      {showHalalAlertPanel && bpjphExpiringAlerts.length > 0 && (
+        <div
+          data-testid="qc-halal-expiry-panel"
+          className={`px-3.5 py-2.5 rounded-xl border text-xs flex items-start gap-2.5 ${
+            isLight
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-amber-950/30 border-amber-800/60 text-amber-200'
+          }`}
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="space-y-1.5 min-w-0 flex-1">
+            <div className="font-bold">
+              {isId
+                ? `Peringatan Sertifikat Halal BPJPH (Masa Berlaku ≤ ${effectiveWarningDays} Hari): ${bpjphExpiringAlerts.length} SKU`
+                : `BPJPH Halal Certificate Expiry Warning (≤ ${effectiveWarningDays} Days Remaining): ${bpjphExpiringAlerts.length} SKU`}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {bpjphExpiringAlerts.map((al) => (
+                <button
+                  key={al.sku}
+                  type="button"
+                  onClick={() => setSearchTerm(al.sku)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-white/90 dark:bg-[#060D0B] border border-amber-300/70 dark:border-amber-700/60 hover:border-amber-500 cursor-pointer"
+                >
+                  {al.sku} ({al.name}) · {al.certNumber} ·{' '}
+                  {al.isExpired ? (isId ? 'KEDALUWARSA' : 'EXPIRED') : `${al.daysUntilExpiry}d ${isId ? 'tersisa' : 'left'}`}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* QC Logs Table — Immediately Visible Above The Fold */}
       <div className={cardClass}>
-        <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
-                <FileText className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-                <span>Quality Inspection Log &amp; Disposition Records</span>
+        <div className={`px-4 py-2.5 border-b ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#060D0B]'}`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText className="w-4 h-4 text-[#0A4D3C] dark:text-emerald-400 shrink-0" />
+              <h3 className={`text-sm font-bold truncate ${isLight ? 'text-[#0F241D]' : 'text-emerald-50'}`}>
+                {isId ? 'Log Inspeksi Kualitas & Disposisi' : 'Quality Inspection Log & Disposition Records'}
               </h3>
-              <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-0.5`}>
-                Official audit trail of all produce grading, temperature verifications, and action routing
-              </p>
+              <span className="text-[10.5px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-[#0A4D3C] dark:text-emerald-300 shrink-0">
+                {filteredRecords.length}
+              </span>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search SKU or batch..."
-                  className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                  placeholder={isId ? 'Cari SKU atau batch...' : 'Search SKU or batch...'}
+                  className={`pl-8 pr-3 py-1 text-xs rounded-lg border focus:outline-none focus:border-[#0A4D3C] ${
+                    isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0C1714] border-emerald-400/20 text-emerald-50 placeholder:text-emerald-100/40'
                   }`}
                 />
               </div>
@@ -518,13 +535,14 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                 {(['ALL', 'PASSED', 'QUARANTINED', 'REJECTED'] as const).map((disp) => (
                   <button
                     key={disp}
+                    type="button"
                     onClick={() => setFilterDisposition(disp)}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all capitalize ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all capitalize cursor-pointer ${
                       filterDisposition === disp
-                        ? 'bg-[#0F4C3A] text-white shadow-xs'
+                        ? 'bg-[#0A4D3C] text-white shadow-2xs'
                         : isLight
-                        ? 'text-gray-600 hover:bg-gray-100'
-                        : 'text-slate-400 hover:bg-slate-900/90'
+                        ? 'text-slate-600 hover:bg-slate-100'
+                        : 'text-emerald-100/60 hover:bg-emerald-950/60'
                     }`}
                   >
                     {disp}

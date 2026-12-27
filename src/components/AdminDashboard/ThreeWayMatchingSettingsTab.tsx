@@ -6,6 +6,7 @@ import type {
   GoodsReceiptRecord,
 } from '../../types/index.ts';
 import { formatIDR } from '../../utils/formatters';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -43,9 +44,17 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
   onOpenVendorBillsModal,
   onShowToast,
 }) => {
+  const { dict } = useTranslation();
+  const ec = dict.enterpriseConfig;
   const isLight = theme === 'light';
 
   const [config, setConfig] = useState(settings.threeWayMatching);
+  const enforcementBadgeLabel =
+    config.enforcementMode === 'TOLERANCE_3_WAY'
+      ? ec.matchingToleranceBadge
+      : config.enforcementMode === 'STRICT_3_WAY'
+      ? ec.matchingStrictBadge
+      : ec.matchingTwoWayBadge;
   const [isSaving, setIsSaving] = useState(false);
 
   // Simulation state
@@ -130,10 +139,10 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
                 </span>
               </div>
               <h2 className="text-base sm:text-lg font-bold mt-1 text-gray-900 dark:text-slate-100">
-                Procurement 3-Way Matching Controls
+                {ec.matchingControlsTitle}
               </h2>
               <p className="text-xs mt-0.5 max-w-2xl text-gray-500 dark:text-slate-400 leading-relaxed">
-                Enforce automatic mathematical validation between Purchase Orders (PO), Goods Receipts (GR), and Vendor Bills. Prevent unauthorized supplier overpayments and quantity variances before disbursement.
+                {ec.matchingControlsDesc}
               </p>
             </div>
           </div>
@@ -178,8 +187,11 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
                 </p>
               </div>
             </div>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold border border-emerald-500/20">
-              Active Control
+            <span
+              data-testid="three-way-humanized-badge"
+              className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-500/20 whitespace-nowrap"
+            >
+              {enforcementBadgeLabel}
             </span>
           </div>
 

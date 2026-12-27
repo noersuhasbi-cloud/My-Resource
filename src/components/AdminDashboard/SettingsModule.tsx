@@ -186,6 +186,7 @@ interface SettingsModuleProps {
   onNavigateToQuotations?: () => void;
   onTrialGovernanceUpdated?: (snapshot: TrialGovernanceStatusSnapshot) => void;
   onErpSettingsUpdated?: (erpSettings: ErpConfigurationSettings) => void;
+  onOpenSystemSettings?: () => void;
 }
 
 export const SettingsModule: React.FC<SettingsModuleProps> = ({
@@ -206,9 +207,28 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   onNavigateToQuotations,
   onTrialGovernanceUpdated,
   onErpSettingsUpdated,
+  onOpenSystemSettings,
 }) => {
-  const { dict } = useTranslation();
+  const { dict, language } = useTranslation();
+  const isId = language === 'id';
   const tt = dict.transfers;
+  const ec = dict.enterpriseConfig;
+  const [settingsNavQuery, setSettingsNavQuery] = useState('');
+
+  // Pure UI formatting helpers for IDR threshold inputs (keeps exact numeric state underneath)
+  const formatDotIdrInput = (num: number | undefined | null): string => {
+    const safe = Number.isFinite(Number(num)) ? Math.max(0, Math.round(Number(num))) : 0;
+    return safe.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  };
+  const parseDotIdrInput = (raw: string): number => {
+    const digits = raw.replace(/\D/g, '');
+    return digits ? Number(digits) : 0;
+  };
+  const humanizeEnforcementMode = (mode: string): string => {
+    if (mode === 'TOLERANCE_3_WAY') return ec.matchingToleranceBadge;
+    if (mode === 'STRICT_3_WAY') return ec.matchingStrictBadge;
+    return ec.matchingTwoWayBadge;
+  };
   const isLight = theme === 'light';
   const currentRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
   const canViewValuation = canSessionViewValuation(activeStaffSession);
@@ -2159,223 +2179,264 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
   const labelClass = `block text-[13px] font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-200'} dark:text-slate-200`;
 
+  type SettingsNavItem = {
+    id: string;
+    label: string;
+    tab: SettingsSubTab;
+    enterpriseFilter?: 'ALL' | 'VALUATION' | 'WAREHOUSE' | 'ANALYTICS' | 'QUOTATIONS' | 'MATCHING' | 'TAX' | 'ERP_CONFIG' | 'TRIAL_GOV';
+    icon: React.FC<{ className?: string }>;
+    badge?: string | number;
+    visible?: boolean;
+  };
+
+  const settingsNavGroups: Array<{ groupTitle: string; items: SettingsNavItem[] }> = [
+    {
+      groupTitle: isId ? 'Profil Toko & Perusahaan' : 'Store & Company Profile',
+      items: [
+        { id: 'ent_all', label: isId ? 'Semua Panel Konfigurasi' : 'All Enterprise Panels', tab: 'enterprise', enterpriseFilter: 'ALL', icon: Sparkles },
+        { id: 'branches', label: isId ? 'Cabang, Omzet & Akses' : 'Branches, Omzet & Access', tab: 'branch_monitor', icon: MapPin, visible: canViewBranchMonitor },
+        { id: 'ent_tax', label: isId ? 'Pajak Indonesia & NPWP' : 'Indonesian Tax & NPWP', tab: 'enterprise', enterpriseFilter: 'TAX', icon: ReceiptText },
+        { id: 'ent_erp', label: isId ? 'Aturan ERP & Kunci Periode' : 'ERP Rules & Period Lock', tab: 'enterprise', enterpriseFilter: 'ERP_CONFIG', icon: Settings },
+      ],
+    },
+    {
+      groupTitle: isId ? 'Inventori & Gudang' : 'Inventory & Warehouse',
+      items: [
+        { id: 'valuation', label: isId ? 'Valuasi & HPP' : 'Valuation & Costing', tab: 'valuation', icon: Scale },
+        { id: 'warehouse', label: isId ? 'Rute Gudang' : 'Warehouse Routing', tab: 'warehouse', icon: Warehouse },
+        { id: 'ent_val', label: isId ? 'Kebijakan Landed Cost' : 'Landed Cost & Stock Policy', tab: 'enterprise', enterpriseFilter: 'VALUATION', icon: Layers },
+      ],
+    },
+    {
+      groupTitle: isId ? 'Pembelian & Hutang (AP)' : 'Procurement & AP',
+      items: [
+        { id: 'matching', label: '3-Way Matching AP', tab: 'matching', icon: ShieldCheck },
+        { id: 'ent_quote', label: isId ? 'Penawaran & Kebijakan B2B' : 'Quotations & Policies', tab: 'enterprise', enterpriseFilter: 'QUOTATIONS', icon: FileText },
+      ],
+    },
+    {
+      groupTitle: isId ? 'POS, Promo & Loyalitas' : 'POS, Promos & Loyalty',
+      items: [
+        { id: 'pos', label: isId ? 'Aturan POS & Kasir' : 'POS & Checkout Rules', tab: 'pos', icon: CreditCard },
+        { id: 'promotions', label: isId ? 'Promo & Loyalitas' : 'Promotions & Loyalty', tab: 'promotions', icon: Sparkles, badge: promotions.length },
+      ],
+    },
+    {
+      groupTitle: isId ? 'Keuangan & Tata Kelola' : 'Finance & Governance',
+      items: [
+        { id: 'coa', label: isId ? 'Daftar Akun (COA)' : 'Chart of Accounts', tab: 'coa', icon: Building2 },
+        { id: 'ent_analytic', label: isId ? 'Pusat Biaya Analitik' : 'Analytic Cost Centers', tab: 'enterprise', enterpriseFilter: 'ANALYTICS', icon: BarChart3 },
+        { id: 'approval_matrix', label: isId ? 'Matriks Persetujuan' : 'Approval Matrix', tab: 'approval_matrix', icon: ShieldCheck },
+      ],
+    },
+    {
+      groupTitle: isId ? 'Integrasi & Audit' : 'Integrations & Audit',
+      items: [
+        { id: 'comm', label: 'Email (SMTP) & WhatsApp', tab: 'communication_gateway', icon: Mail },
+        { id: 'audit', label: isId ? 'Jejak Audit & KPI Operator' : 'Audit Trail & Operator KPIs', tab: 'audit_kpis', icon: History, visible: canViewAuditAndKpis },
+        { id: 'ent_trial', label: isId ? 'Tata Kelola Trial & Demo' : 'Trial & Demo Governance', tab: 'enterprise', enterpriseFilter: 'TRIAL_GOV', icon: Lock },
+      ],
+    },
+  ];
+
+  const normalizedNavQ = settingsNavQuery.trim().toLowerCase();
+  const isNavItemActive = (item: SettingsNavItem): boolean => {
+    if (item.tab !== activeSubTab) return false;
+    if (item.tab === 'enterprise') {
+      return enterpriseQuickFilter === (item.enterpriseFilter || 'ALL');
+    }
+    return true;
+  };
+
+  const activeNavItem =
+    settingsNavGroups
+      .flatMap((g) => g.items)
+      .find((item) => item.visible !== false && isNavItemActive(item)) || settingsNavGroups[0].items[0];
+
+  const handleSelectSettingsNav = (item: SettingsNavItem) => {
+    setActiveSubTab(item.tab);
+    if (item.tab === 'enterprise') {
+      setEnterpriseQuickFilter(item.enterpriseFilter || 'ALL');
+    }
+    if (item.tab === 'branch_monitor') {
+      loadBranchMonitorData();
+    }
+  };
+
   return (
-    <div className={standaloneMode === 'transfer' ? 'space-y-3' : 'space-y-6'}>
+    <div
+      data-testid={!standaloneMode ? 'store-profile-odoo-layout' : undefined}
+      className={
+        standaloneMode === 'transfer'
+          ? 'space-y-3'
+          : standaloneMode
+          ? 'space-y-6'
+          : 'flex flex-col lg:flex-row gap-5 items-start'
+      }
+    >
+      {/* Left Vertical Navigation Rail (Odoo 2-Column Settings Shell) */}
       {!standaloneMode && (
-      <div className={`${cardClass} gm-hero-banner p-5 sm:p-6`}>
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 min-w-0">
-          <div className="flex items-start gap-3.5 min-w-0 flex-1">
-            <div className="p-3 rounded-xl bg-[#0F4C3A] text-white shadow-xs shrink-0">
-              <Settings className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500 dark:text-slate-400 font-medium">
-                <span className="font-semibold text-[#0F4C3A] dark:text-emerald-400">
-                  Enterprise Configuration
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>System Administration &amp; Compliance</span>
-              </div>
-              <h1 className="text-[19px] sm:text-[20px] font-semibold tracking-[-0.01em] mt-1 text-slate-900 dark:text-slate-100 break-words">
-                Settings &amp; Configuration Hub
-              </h1>
-              <p className="text-[13px] mt-1 max-w-2xl text-slate-500 dark:text-slate-400 leading-relaxed break-words">
-                Centralized enterprise administration: configure product valuation, multi-step warehouse routes, department cost centers, quotation rules, frontline POS controls, and dynamic COA mappings.
-              </p>
-            </div>
+        <aside
+          data-testid="store-profile-left-rail"
+          className={`w-full lg:w-[236px] shrink-0 lg:sticky lg:top-[68px] rounded-2xl border p-3 space-y-3 shadow-xs ${
+            isLight
+              ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
+              : 'bg-[#0C1714] border-emerald-400/15 text-emerald-50'
+          }`}
+        >
+          {/* Inline Settings Search */}
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              data-testid="store-profile-search"
+              value={settingsNavQuery}
+              onChange={(e) => setSettingsNavQuery(e.target.value)}
+              placeholder={isId ? 'Cari pengaturan...' : 'Search settings...'}
+              className={`w-full pl-8 pr-2.5 py-1.5 rounded-lg border text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/30 ${
+                isLight
+                  ? 'bg-[#F7FAF8] border-[#DCEBE3] text-[#0F241D] placeholder:text-slate-400'
+                  : 'bg-[#060D0B] border-emerald-400/20 text-emerald-50 placeholder:text-emerald-100/40'
+              }`}
+            />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
-            <span className={`text-[12px] font-medium px-3 py-1.5 rounded-xl border inline-flex items-center gap-1.5 max-w-full break-words ${
-              isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
-            }`}>
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>Strict Warehouse Isolation Active</span>
-            </span>
-          </div>
-        </div>
+          {/* 6 Grouped Vertical Sections */}
+          <nav className="space-y-3 max-h-[calc(100vh-220px)] overflow-y-auto pr-0.5">
+            {settingsNavGroups.map((group) => {
+              const visibleItems = group.items.filter((item) => {
+                if (item.visible === false) return false;
+                if (!normalizedNavQ) return true;
+                return (
+                  item.label.toLowerCase().includes(normalizedNavQ) ||
+                  group.groupTitle.toLowerCase().includes(normalizedNavQ)
+                );
+              });
+              if (visibleItems.length === 0) return null;
 
-        {/* Primary Sub-Tab Navigation Bar */}
-        <div className="flex flex-wrap items-center gap-2.5 mt-6 pt-5 border-t border-slate-200 dark:border-slate-800/80">
-          <button
-            onClick={() => setActiveSubTab('enterprise')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'enterprise'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-emerald-400" />
-            <span>Enterprise Configuration</span>
-          </button>
-
-          {canViewBranchMonitor && (
-            <button
-              onClick={() => {
-                setActiveSubTab('branch_monitor');
-                loadBranchMonitorData();
-              }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-                activeSubTab === 'branch_monitor'
-                  ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                  : isLight
-                  ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                  : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-              }`}
-            >
-              <MapPin className="w-4 h-4 text-emerald-500" />
-              <span>Branches, Omzet &amp; Access</span>
-            </button>
-          )}
-
-          <button
-            onClick={() => setActiveSubTab('valuation')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'valuation'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Scale className="w-4 h-4" />
-            <span>Valuation &amp; Costing</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('warehouse')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'warehouse'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Warehouse className="w-4 h-4" />
-            <span>Warehouse Routing</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('matching')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'matching'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4 text-blue-400" />
-            <span>3-Way Matching AP</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('coa')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'coa'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Building2 className="w-4 h-4" />
-            <span>Chart of Accounts</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('pos')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'pos'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <CreditCard className="w-4 h-4" />
-            <span>POS &amp; Checkout Rules</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('promotions')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'promotions'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-amber-500" />
-            <span>Promotions &amp; Loyalty</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-                activeSubTab === 'promotions'
-                  ? 'bg-white/15 text-amber-100 border-white/25'
-                  : 'bg-amber-500/15 text-amber-800 border-amber-500/30 dark:text-amber-300'
-              }`}
-            >
-              {promotions.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('approval_matrix')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'approval_matrix'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>Approval Matrix</span>
-          </button>
-
-          <button
-            onClick={() => setActiveSubTab('communication_gateway')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-              activeSubTab === 'communication_gateway'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Mail className="w-4 h-4 text-emerald-500" />
-            <span>Email (SMTP) &amp; WhatsApp Gateway</span>
-          </button>
-
-          {canViewAuditAndKpis && (
-            <button
-              onClick={() => setActiveSubTab('audit_kpis')}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] transition-all cursor-pointer whitespace-nowrap ${
-                activeSubTab === 'audit_kpis'
-                  ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                  : isLight
-                  ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                  : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-              }`}
-            >
-              <History className="w-4 h-4 text-amber-500" />
-              <span>Audit Trail &amp; Operator KPIs</span>
-            </button>
-          )}
-        </div>
-      </div>
+              return (
+                <div key={group.groupTitle} className="space-y-0.5">
+                  <div className="px-2 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#4B635B] dark:text-emerald-100/50">
+                    {group.groupTitle}
+                  </div>
+                  {visibleItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = isNavItemActive(item);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectSettingsNav(item)}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-[12px] transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0A4D3C] text-white font-semibold shadow-2xs'
+                            : isLight
+                            ? 'text-[#314A41] hover:bg-[#F2F7F5] font-medium'
+                            : 'text-emerald-100/80 hover:bg-emerald-950/60 font-medium'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-emerald-200' : 'text-[#0A4D3C] dark:text-emerald-400'}`} />
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.badge !== undefined && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
+                              active
+                                ? 'bg-white/20 text-white'
+                                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </nav>
+        </aside>
       )}
+
+      {/* Right Focused Configuration Workspace */}
+      <div className={standaloneMode ? 'w-full space-y-3' : 'flex-1 min-w-0 w-full space-y-4'}>
+        {!standaloneMode && (
+          <div
+            className={`px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+              isLight
+                ? 'bg-white border-[#D8E8E0] text-[#0F241D] shadow-xs'
+                : 'bg-[#0C1714] border-emerald-400/15 text-emerald-50'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="p-2 rounded-xl bg-[#0A4D3C] text-white shrink-0">
+                <Settings className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 space-y-0.5">
+                {onOpenSystemSettings && isSuperAdmin ? (
+                  <div
+                    data-testid="settings-top-switcher"
+                    className="inline-flex items-center p-0.5 rounded-lg border border-[#DCEBE3] dark:border-emerald-400/20 bg-[#F4F8F6] dark:bg-[#060D0B] text-[11px] font-semibold"
+                  >
+                    <button
+                      type="button"
+                      onClick={onOpenSystemSettings}
+                      className="px-2.5 py-0.5 rounded-md text-[#4B635B] dark:text-emerald-100/70 hover:text-[#0F4C3A] dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                    >
+                      {ec.tabSystemSettings}
+                    </button>
+                    <span className="px-2.5 py-0.5 rounded-md bg-[#0F4C3A] text-white shadow-2xs">
+                      {ec.tabStoreEnterprise}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#4B635B] dark:text-emerald-100/60">
+                    <span className="font-semibold text-[#0A4D3C] dark:text-emerald-400">
+                      {ec.tabStoreEnterprise}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate">{activeNavItem.label}</span>
+                  </div>
+                )}
+                <h1 className="text-[15px] sm:text-base font-bold tracking-tight truncate">
+                  {activeNavItem.label}
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {activeSubTab === 'enterprise' && enterpriseQuickFilter !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setEnterpriseQuickFilter('ALL')}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-[#CFE5DA] dark:border-emerald-500/25 bg-[#F2F7F5] dark:bg-emerald-950/50 text-[#0A4D3C] dark:text-emerald-300 hover:opacity-85 cursor-pointer whitespace-nowrap"
+                >
+                  {isId ? 'Ringkasan Semua Panel' : 'All Panels Summary'}
+                </button>
+              )}
+              <span
+                data-testid="strict-warehouse-isolation-badge"
+                className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                  isLight
+                    ? 'bg-emerald-50/70 border-emerald-200/80 text-[#0A4D3C]'
+                    : 'bg-emerald-950/50 border-emerald-500/25 text-emerald-300'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span>{isId ? 'Isolasi Gudang Ketat Aktif' : 'Strict Warehouse Isolation Active'}</span>
+              </span>
+            </div>
+          </div>
+        )}
 
       <div key={activeSubTab} className="gm-tab-enter">
       {/* ========================================================================= */}
-      {/* 0. ENTERPRISE CONFIGURATION HUB (GRID-ALIGNED SECTIONS) */}
+      {/* 0. ENTERPRISE CONFIGURATION HUB (EXECUTIVE SUMMARY + DEDICATED FULL EDITORS) */}
       {/* ========================================================================= */}
       {activeSubTab === 'enterprise' && (
-        <div className="space-y-6 animate-fadeIn">
+        <div className="space-y-5 animate-fadeIn">
           {isReadOnlyPolicyRole && (
             <div className={`p-3.5 rounded-xl border flex items-center gap-2.5 text-xs ${
               isLight ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-amber-950/30 border-amber-800/40 text-amber-200'
@@ -2386,44 +2447,233 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </span>
             </div>
           )}
-          {/* Quick Filter Pill Bar */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[11px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider shrink-0 mr-1">
-              Filter Sections:
-            </span>
-            {(
-              [
-                { id: 'ALL', label: 'All Enterprise Panels' },
-                { id: 'VALUATION', label: 'Valuation & Costing' },
-                { id: 'WAREHOUSE', label: 'Warehouse & Routes' },
-                { id: 'ANALYTICS', label: 'Analytic Cost Centers' },
-                { id: 'QUOTATIONS', label: 'Quotations & Policies' },
-                { id: 'MATCHING', label: '3-Way Matching' },
-                { id: 'TAX', label: 'Indonesian Tax & NPWP' },
-                { id: 'ERP_CONFIG', label: 'ERP Rules & Period Lock' },
-                { id: 'TRIAL_GOV', label: 'Trial & Demo Governance' },
-              ] as const
-            ).map((filter) => (
-              <button
-                key={filter.id}
-                onClick={() => setEnterpriseQuickFilter(filter.id)}
-                className={`px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                  enterpriseQuickFilter === filter.id
-                    ? 'bg-[#0F4C3A] text-white shadow-xs'
-                    : isLight
-                    ? 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
-                    : 'bg-slate-900/90 border border-slate-800/80 text-slate-300 hover:bg-slate-800'
-                }`}
-              >
-                {filter.label}
-              </button>
-            ))}
-          </div>
 
+          {/* SCANNABLE 2-COLUMN EXECUTIVE SUMMARY GRID (Replaces 6,000px Vertical Stack on 'ALL') */}
+          {enterpriseQuickFilter === 'ALL' && (() => {
+            const b2bEnabled =
+              erpConfigDraft.enableB2BFeatures === true ||
+              erpConfigDraft.enableB2BAndStorefrontPortal === true;
+            const summaryCards: Array<{
+              id: string;
+              title: string;
+              subtitle: string;
+              icon: React.FC<{ className?: string }>;
+              accentClass: string;
+              statusLabel: string;
+              statusOn: boolean;
+              metrics: Array<{ label: string; value: string }>;
+              onOpen: () => void;
+            }> = [
+              {
+                id: 'summary-valuation',
+                title: isId ? 'Valuasi & Biaya Landed Cost' : 'Valuation & Costing Engine',
+                subtitle: isId ? 'Metode HPP, freight & penyerapan biaya stok' : 'Costing method, landed costs & stock asset absorption',
+                icon: Scale,
+                accentClass: 'border-t-emerald-600',
+                statusLabel: enterpriseSettings.landedCosts.enabled ? ec.statusActive : ec.statusInactive,
+                statusOn: enterpriseSettings.landedCosts.enabled,
+                metrics: [
+                  { label: isId ? 'Alokasi Biaya' : 'Allocation', value: enterpriseSettings.landedCosts.defaultAllocationMethod },
+                  { label: isId ? 'Biaya Landed' : 'Landed Costs', value: `${landedCosts.length} ${isId ? 'entri' : 'records'}` },
+                  { label: isId ? 'Lacak Lot/ED' : 'Lot Tracking', value: enterpriseSettings.invoiceTracking.displayLotsOnInvoices ? 'ON' : 'OFF' },
+                ],
+                onOpen: () => setActiveSubTab('valuation'),
+              },
+              {
+                id: 'summary-warehouse',
+                title: isId ? 'Rute Gudang & Multi-Tahap' : 'Warehouse Routing & Bins',
+                subtitle: isId ? 'Rute penerimaan, rak bin & strategi FEFO' : 'Receiving routes, bin locations & FEFO rack strategy',
+                icon: Warehouse,
+                accentClass: 'border-t-teal-600',
+                statusLabel: enterpriseSettings.warehouseRouting.multiStepRoutingEnabled ? ec.statusActive : ec.statusInactive,
+                statusOn: enterpriseSettings.warehouseRouting.multiStepRoutingEnabled,
+                metrics: [
+                  { label: isId ? 'Rute Default' : 'Route Mode', value: enterpriseSettings.warehouseRouting.defaultRouteSteps },
+                  { label: isId ? 'Lokasi Rak/Bin' : 'Bin Locations', value: `${warehouseBins.length}` },
+                  { label: isId ? 'Zona Gudang' : 'Storage Zones', value: `${warehouseZones.length}` },
+                ],
+                onOpen: () => setActiveSubTab('warehouse'),
+              },
+              {
+                id: 'summary-matching',
+                title: ec.matchingControlsTitle,
+                subtitle: ec.matchingControlsDesc,
+                icon: ShieldCheck,
+                accentClass: 'border-t-blue-600',
+                statusLabel: humanizeEnforcementMode(enterpriseSettings.threeWayMatching.enforcementMode),
+                statusOn: true,
+                metrics: [
+                  { label: ec.matchingQtyBuffer, value: `±${enterpriseSettings.threeWayMatching.quantityTolerancePercent}%` },
+                  { label: ec.matchingPriceBuffer, value: `±${enterpriseSettings.threeWayMatching.priceTolerancePercent}%` },
+                  { label: ec.matchingPaymentFreeze, value: enterpriseSettings.threeWayMatching.blockPaymentOnMismatch ? 'ON' : 'OFF' },
+                ],
+                onOpen: () => setActiveSubTab('matching'),
+              },
+              {
+                id: 'summary-tax',
+                title: isId ? 'Pajak PPN Indonesia & NPWP' : 'Indonesian Tax & NPWP (Coretax)',
+                subtitle: isId ? 'Tarif BKP 11%/12%, Sembako 0%, PB1 & validasi NIK' : 'SKU BKP 11%/12%, Sembako 0%, PB1 & 16-digit TIN validator',
+                icon: ReceiptText,
+                accentClass: 'border-t-emerald-500',
+                statusLabel: `PPN ${erpConfigDraft.activeVatRatePct}%`,
+                statusOn: true,
+                metrics: [
+                  { label: 'PPN / PPh 22 / 23', value: `${erpConfigDraft.activeVatRatePct}% / ${erpConfigDraft.pph22RatePct}% / ${erpConfigDraft.pph23RatePct}%` },
+                  { label: 'NPWP', value: erpConfigDraft.companyNpwp || '-' },
+                  { label: 'e-Faktur', value: erpConfigDraft.efakturSignerName || '-' },
+                ],
+                onOpen: () => setEnterpriseQuickFilter('TAX'),
+              },
+              {
+                id: 'summary-erp-policy',
+                title: ec.policyHeaderTitle,
+                subtitle: isId ? 'Safe Drop, MDR, Ojol, Halal, Loyalitas & Kunci Periode' : 'Safe Drop, MDR, Ojol rates, Halal caps, Loyalty & Period Lock',
+                icon: Sliders,
+                accentClass: 'border-t-amber-500',
+                statusLabel: ec.statusActive,
+                statusOn: true,
+                metrics: [
+                  { label: 'Safe Drop', value: `Rp ${formatDotIdrInput(erpConfigDraft.safeDropThresholdIDR)}` },
+                  { label: 'Margin Floor', value: `${erpConfigDraft.minMarginFloorPct ?? 2}%` },
+                  { label: isId ? 'Kunci Periode' : 'Period Lock', value: erpConfigDraft.accountingLockBeforeDate || '-' },
+                ],
+                onOpen: () => setEnterpriseQuickFilter('ERP_CONFIG'),
+              },
+              {
+                id: 'summary-analytics',
+                title: isId ? 'Pusat Biaya Analitik & Margin' : 'Analytic Cost Centers & Margin',
+                subtitle: isId ? 'Anggaran divisi, pusat biaya & pemantauan margin' : 'Department budgets, cost centers & margin guardrails',
+                icon: BarChart3,
+                accentClass: 'border-t-indigo-500',
+                statusLabel: enterpriseSettings.analyticAccounting.enabled ? ec.statusActive : ec.statusInactive,
+                statusOn: enterpriseSettings.analyticAccounting.enabled,
+                metrics: [
+                  { label: isId ? 'Divisi Anggaran' : 'Cost Centers', value: `${enterpriseSettings.analyticAccounting.departments.length}` },
+                  { label: isId ? 'Ambang Margin' : 'Margin Alert', value: `${enterpriseSettings.analyticAccounting.marginWarningThresholdPercent}%` },
+                  { label: isId ? 'Cabang Aktif' : 'Active Branches', value: `${storeOutlets.length}` },
+                ],
+                onOpen: () => setEnterpriseQuickFilter('ANALYTICS'),
+              },
+              {
+                id: 'summary-quotations',
+                title: isId ? 'Penawaran & Kebijakan B2B' : 'Quotations & B2B Policies',
+                subtitle: isId ? 'Visibilitas portal B2B, masa berlaku & templat RFQ' : 'B2B portal visibility, quote validity & RFQ templates',
+                icon: FileText,
+                accentClass: 'border-t-sky-500',
+                statusLabel: b2bEnabled ? ec.statusActive : ec.statusInactive,
+                statusOn: b2bEnabled,
+                metrics: [
+                  { label: 'B2B Portal', value: b2bEnabled ? 'ON' : 'OFF' },
+                  { label: isId ? 'Masa Berlaku' : 'Quote Validity', value: `${enterpriseSettings.quotationsAndSales.defaultValidityDays}d` },
+                  { label: isId ? 'Poin Loyalitas' : 'Spend / 1 Pt', value: `Rp ${formatDotIdrInput(erpConfigDraft.loyaltySpendPerPointIDR)}` },
+                ],
+                onOpen: () => setEnterpriseQuickFilter('QUOTATIONS'),
+              },
+              {
+                id: 'summary-trial-gov',
+                title: isId ? 'Tata Kelola Trial & Demo' : 'Trial & Demo Governance',
+                subtitle: isId ? 'Kunci kedaluwarsa, 14 sub-peran, 17 gerbang modul & log' : 'Server expiry lock, 14 sub-roles, 17 module gates & diagnostics',
+                icon: Lock,
+                accentClass: 'border-t-rose-500',
+                statusLabel: isSuperAdmin ? ec.statusActive : ec.statusLocked,
+                statusOn: true,
+                metrics: [
+                  { label: isId ? 'Sub-Peran' : 'Sub-Role Controls', value: '14 Divisions' },
+                  { label: isId ? 'Gerbang Modul' : 'Module Gates', value: '17 Modules' },
+                  { label: isId ? 'Akses Editor' : 'Editor Access', value: 'Super Admin' },
+                ],
+                onOpen: () => setEnterpriseQuickFilter('TRIAL_GOV'),
+              },
+            ];
+
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#0F241D] dark:text-emerald-50">
+                      {ec.allPanelsOverviewTitle}
+                    </h2>
+                    <p className="text-[11.5px] text-[#4B635B] dark:text-emerald-100/60">
+                      {ec.allPanelsOverviewDesc}
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  data-testid="all-enterprise-summary-grid"
+                  className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch"
+                >
+                  {summaryCards.map((card) => {
+                    const Icon = card.icon;
+                    return (
+                      <div
+                        key={card.id}
+                        data-testid={card.id}
+                        className={`${cardClass} border-t-2 ${card.accentClass} p-4 sm:p-5 flex flex-col justify-between gap-4 hover:shadow-md transition-all`}
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-[#0A4D3C] dark:text-emerald-400 shrink-0">
+                                <Icon className="w-4 h-4" />
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100 leading-snug">
+                                  {card.title}
+                                </h3>
+                                <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5 line-clamp-1">
+                                  {card.subtitle}
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap shrink-0 ${
+                                card.statusOn
+                                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                  : 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+                              }`}
+                            >
+                              {card.statusLabel}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-gray-100 dark:border-emerald-400/10">
+                            {card.metrics.map((m) => (
+                              <div key={m.label} className="min-w-0">
+                                <div className="text-[10px] text-gray-500 dark:text-slate-400 truncate">
+                                  {m.label}
+                                </div>
+                                <div className="text-xs font-bold font-mono text-gray-900 dark:text-slate-100 truncate mt-0.5">
+                                  {m.value}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="pt-2.5 border-t border-gray-100 dark:border-emerald-400/10 flex items-center justify-end">
+                          <button
+                            type="button"
+                            onClick={card.onOpen}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0A4D3C] dark:text-emerald-400 hover:underline cursor-pointer"
+                          >
+                            <span>{ec.openFullConfig}</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {enterpriseQuickFilter !== 'ALL' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* SECTION 1: VALUATION & LANDED COST */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'VALUATION') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
+            {enterpriseQuickFilter === 'VALUATION' && (
+              <div className={`${cardClass} p-5 sm:p-6 space-y-4 lg:col-span-2`}>
                 <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
@@ -2531,8 +2781,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 2: WAREHOUSE MULTI-STEP LOGISTICS */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'WAREHOUSE') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
+            {enterpriseQuickFilter === 'WAREHOUSE' && (
+              <div className={`${cardClass} p-5 sm:p-6 space-y-4 lg:col-span-2`}>
                 <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-400">
@@ -2636,8 +2886,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 3: COST CENTERS & ANALYTIC ACCOUNTING */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'ANALYTICS') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
+            {enterpriseQuickFilter === 'ANALYTICS' && (
+              <div className={`${cardClass} p-5 sm:p-6 space-y-4 lg:col-span-2`}>
                 <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400">
@@ -2773,8 +3023,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 4: QUOTATIONS & SALES POLICIES */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'QUOTATIONS') && (
-              <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
+            {enterpriseQuickFilter === 'QUOTATIONS' && (
+              <div className={`${cardClass} p-5 sm:p-6 space-y-4 lg:col-span-2`}>
                 <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
@@ -2923,7 +3173,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 5: 3-WAY MATCHING CONTROLS */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'MATCHING') && (
+            {enterpriseQuickFilter === 'MATCHING' && (
               <div className={`${cardClass} p-5 sm:p-6 space-y-4 lg:col-span-2`}>
                 <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
@@ -2932,38 +3182,45 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     </div>
                     <div>
                       <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
-                        Procurement 3-Way Matching AP Controls
+                        {ec.matchingControlsTitle}
                       </h3>
                       <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                        Cross-validation of Purchase Orders, Dock Goods Receipts, and Invoices
+                        {ec.matchingControlsDesc}
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 font-mono">
-                    {enterpriseSettings.threeWayMatching.enforcementMode}
+                  <span
+                    data-testid="three-way-overview-humanized-badge"
+                    className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20"
+                  >
+                    {humanizeEnforcementMode(enterpriseSettings.threeWayMatching.enforcementMode)}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                   <div className="space-y-1">
-                    <span className="text-gray-500 dark:text-slate-400">Quantity Discrepancy Buffer:</span>
+                    <span className="text-gray-500 dark:text-slate-400">{ec.matchingQtyBuffer}:</span>
                     <div className="font-mono font-bold text-base text-gray-900 dark:text-slate-100">
                       &plusmn;{enterpriseSettings.threeWayMatching.quantityTolerancePercent}%
                     </div>
                     <span className="text-[10px] text-gray-500 dark:text-slate-400">Moisture transpiration &amp; scales</span>
                   </div>
                   <div className="space-y-1">
-                    <span className="text-gray-500 dark:text-slate-400">Price Variance Discrepancy:</span>
+                    <span className="text-gray-500 dark:text-slate-400">{ec.matchingPriceBuffer}:</span>
                     <div className="font-mono font-bold text-base text-gray-900 dark:text-slate-100">
                       &plusmn;{enterpriseSettings.threeWayMatching.priceTolerancePercent}%
                     </div>
                     <span className="text-[10px] text-gray-500 dark:text-slate-400">Unit rate deviation limit</span>
                   </div>
                   <div className="space-y-1">
-                    <span className="text-gray-500 dark:text-slate-400">Payment Freezes:</span>
+                    <span className="text-gray-500 dark:text-slate-400">{ec.matchingPaymentFreeze}:</span>
                     <div className="font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1.5 mt-0.5">
                       <Lock className="w-4 h-4" />
-                      <span>{enterpriseSettings.threeWayMatching.blockPaymentOnMismatch ? 'Automatic Block Active' : 'Unblocked'}</span>
+                      <span>
+                        {enterpriseSettings.threeWayMatching.blockPaymentOnMismatch
+                          ? ec.matchingAutoBlockActive
+                          : ec.matchingUnblocked}
+                      </span>
                     </div>
                     <span className="text-[10px] text-gray-500 dark:text-slate-400">Treasury wire lock on variance</span>
                   </div>
@@ -2971,13 +3228,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                 <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-slate-800/80">
                   <span className="text-xs text-gray-500 dark:text-slate-400">
-                    {vendorBills.length} AP Bills evaluated
+                    {vendorBills.length} {ec.matchingBillsEvaluated}
                   </span>
                   <button
                     onClick={() => setActiveSubTab('matching')}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
                   >
-                    <span>Launch Live 3-Way Matching Simulator</span>
+                    <span>{ec.matchingLaunchSimulator}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -2985,7 +3242,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 6: INDONESIAN TAXATION, PPN 11%/12% & NPWP/NIK VALIDATOR */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'TAX') && (
+            {enterpriseQuickFilter === 'TAX' && (
               <div className="lg:col-span-2">
                 <IndonesianTaxRulesPanel
                   theme={theme}
@@ -3000,30 +3257,39 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 7: RETAIL & WHOLESALE ERP PARAMETERS (TAX, TREASURY, COLD-CHAIN, LOYALTY & PERIOD LOCK) */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'ERP_CONFIG') && (
+            {enterpriseQuickFilter === 'ERP_CONFIG' && (
               <div className={`${cardClass} p-5 sm:p-6 space-y-5 lg:col-span-2`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
+                {/* Sticky Save Header Bar — Always 1 Click Away */}
+                <div
+                  data-testid="erp-policy-sticky-bar"
+                  className={`sticky top-[54px] z-20 -mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3.5 rounded-t-2xl border-b backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    isLight
+                      ? 'bg-white/92 border-[#DCEBE3]'
+                      : 'bg-[#0C1714]/92 border-emerald-400/15'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 shrink-0">
                       <Sliders className="w-5 h-5" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
-                        Retail &amp; Wholesale ERP Policy Parameters
+                        {ec.policyHeaderTitle}
                       </h3>
-                      <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                        Dynamic Coretax rates, POS Safe Drop &amp; MDR fees, Ojol markups, Halal/shrinkage tolerances, Loyalty ratios &amp; Accounting Period Lock
+                      <p className="text-[11px] text-gray-500 dark:text-slate-400 line-clamp-1">
+                        {ec.policyHeaderDesc}
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
+                    data-testid="save-erp-parameters-btn"
                     disabled={isReadOnlyPolicyRole || isSavingErpConfig}
                     onClick={handleSaveErpConfig}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold shadow-xs transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>{isSavingErpConfig ? 'Saving Parameters...' : 'Save ERP Parameters'}</span>
+                    <span>{isSavingErpConfig ? ec.policySavingBtn : ec.policySaveBtn}</span>
                   </button>
                 </div>
 
@@ -3031,7 +3297,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   {/* Group 1: Indonesian Tax & Coretax */}
                   <div className={`${subCardClass} space-y-3.5 p-5`}>
                     <div className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-400">
-                      1. Indonesian Tax &amp; Coretax
+                      {ec.policyGroup1}
                     </div>
                     <div className="grid grid-cols-3 gap-3.5">
                       <div>
@@ -3109,12 +3375,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   {/* Group 2: POS Treasury, MDR & Quick-Commerce */}
                   <div className={`${subCardClass} space-y-3.5 p-5`}>
                     <div className="text-[13px] font-semibold text-amber-700 dark:text-amber-400">
-                      2. POS Treasury, MDR &amp; Quick-Commerce
+                      {ec.policyGroup2}
                     </div>
                     <div className="grid grid-cols-2 gap-3.5">
                       <div>
                         <label className={`${labelClass} flex items-center gap-1.5`}>
-                          <span>Safe Drop Threshold (IDR)</span>
+                          <span>{ec.policySafeDropLabel}</span>
                           <span
                             title="Triggers mandatory Brankas Safe Drop cash transfer alert when POS cash drawer exceeds this limit"
                             className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-help"
@@ -3123,25 +3389,35 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           </span>
                         </label>
                         <input
-                          type="number"
-                          step="100000"
-                          min="100000"
+                          type="text"
+                          inputMode="numeric"
+                          data-testid="policy-safe-drop-input"
                           disabled={isReadOnlyPolicyRole}
-                          value={erpConfigDraft.safeDropThresholdIDR}
-                          onChange={(e) => setErpConfigDraft((p) => ({ ...p, safeDropThresholdIDR: Math.max(0, Number(e.target.value) || 0) }))}
-                          className={`${inputClass} border font-mono`}
+                          value={formatDotIdrInput(erpConfigDraft.safeDropThresholdIDR)}
+                          onChange={(e) =>
+                            setErpConfigDraft((p) => ({
+                              ...p,
+                              safeDropThresholdIDR: parseDotIdrInput(e.target.value),
+                            }))
+                          }
+                          className={`${inputClass} border font-mono tabular-nums`}
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Paid-Out Max No PIN (IDR)</label>
+                        <label className={labelClass}>{ec.policyPaidOutLabel}</label>
                         <input
-                          type="number"
-                          step="25000"
-                          min="0"
+                          type="text"
+                          inputMode="numeric"
+                          data-testid="policy-paid-out-input"
                           disabled={isReadOnlyPolicyRole}
-                          value={erpConfigDraft.pettyCashMaxWithoutPinIDR}
-                          onChange={(e) => setErpConfigDraft((p) => ({ ...p, pettyCashMaxWithoutPinIDR: Math.max(0, Number(e.target.value) || 0) }))}
-                          className={`${inputClass} border font-mono`}
+                          value={formatDotIdrInput(erpConfigDraft.pettyCashMaxWithoutPinIDR)}
+                          onChange={(e) =>
+                            setErpConfigDraft((p) => ({
+                              ...p,
+                              pettyCashMaxWithoutPinIDR: parseDotIdrInput(e.target.value),
+                            }))
+                          }
+                          className={`${inputClass} border font-mono tabular-nums`}
                         />
                       </div>
                     </div>
@@ -3201,134 +3477,170 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 text-[11px]">
-                      <div>
-                        <label className={labelClass}>GrabMart Mkp/Comm %</label>
-                        <div className="flex gap-1">
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="50"
-                            disabled={isReadOnlyPolicyRole}
-                            value={erpConfigDraft.ojolChannelRates.grabMart.markupPct}
-                            onChange={(e) =>
-                              setErpConfigDraft((p) => ({
-                                ...p,
-                                ojolChannelRates: {
-                                  ...p.ojolChannelRates,
-                                  grabMart: { ...p.ojolChannelRates.grabMart, markupPct: Number(e.target.value) || 0 },
-                                },
-                              }))
-                            }
-                            className={`${inputClass} border font-mono px-2`}
-                            title="GrabMart Markup %"
-                          />
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="50"
-                            disabled={isReadOnlyPolicyRole}
-                            value={erpConfigDraft.ojolChannelRates.grabMart.commissionPct}
-                            onChange={(e) =>
-                              setErpConfigDraft((p) => ({
-                                ...p,
-                                ojolChannelRates: {
-                                  ...p.ojolChannelRates,
-                                  grabMart: { ...p.ojolChannelRates.grabMart, commissionPct: Number(e.target.value) || 0 },
-                                },
-                              }))
-                            }
-                            className={`${inputClass} border font-mono px-2`}
-                            title="GrabMart Commission %"
-                          />
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[11px]">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-bold text-gray-800 dark:text-slate-200">
+                          GrabMart
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <div>
+                            <span className="block text-[9.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">
+                              {ec.policyMarkupShort}
+                            </span>
+                            <input
+                              type="number"
+                              step="1"
+                              min="0"
+                              max="50"
+                              disabled={isReadOnlyPolicyRole}
+                              value={erpConfigDraft.ojolChannelRates.grabMart.markupPct}
+                              onChange={(e) =>
+                                setErpConfigDraft((p) => ({
+                                  ...p,
+                                  ojolChannelRates: {
+                                    ...p.ojolChannelRates,
+                                    grabMart: { ...p.ojolChannelRates.grabMart, markupPct: Number(e.target.value) || 0 },
+                                  },
+                                }))
+                              }
+                              className={`${inputClass} border font-mono px-2`}
+                              title="GrabMart Markup %"
+                            />
+                          </div>
+                          <div>
+                            <span className="block text-[9.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">
+                              {ec.policyCommShort}
+                            </span>
+                            <input
+                              type="number"
+                              step="1"
+                              min="0"
+                              max="50"
+                              disabled={isReadOnlyPolicyRole}
+                              value={erpConfigDraft.ojolChannelRates.grabMart.commissionPct}
+                              onChange={(e) =>
+                                setErpConfigDraft((p) => ({
+                                  ...p,
+                                  ojolChannelRates: {
+                                    ...p.ojolChannelRates,
+                                    grabMart: { ...p.ojolChannelRates.grabMart, commissionPct: Number(e.target.value) || 0 },
+                                  },
+                                }))
+                              }
+                              className={`${inputClass} border font-mono px-2`}
+                              title="GrabMart Commission %"
+                            />
+                          </div>
                         </div>
                       </div>
-                      <div>
-                        <label className={labelClass}>GoMart Mkp/Comm %</label>
-                        <div className="flex gap-1">
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="50"
-                            disabled={isReadOnlyPolicyRole}
-                            value={erpConfigDraft.ojolChannelRates.goMart.markupPct}
-                            onChange={(e) =>
-                              setErpConfigDraft((p) => ({
-                                ...p,
-                                ojolChannelRates: {
-                                  ...p.ojolChannelRates,
-                                  goMart: { ...p.ojolChannelRates.goMart, markupPct: Number(e.target.value) || 0 },
-                                },
-                              }))
-                            }
-                            className={`${inputClass} border font-mono px-2`}
-                            title="GoMart Markup %"
-                          />
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="50"
-                            disabled={isReadOnlyPolicyRole}
-                            value={erpConfigDraft.ojolChannelRates.goMart.commissionPct}
-                            onChange={(e) =>
-                              setErpConfigDraft((p) => ({
-                                ...p,
-                                ojolChannelRates: {
-                                  ...p.ojolChannelRates,
-                                  goMart: { ...p.ojolChannelRates.goMart, commissionPct: Number(e.target.value) || 0 },
-                                },
-                              }))
-                            }
-                            className={`${inputClass} border font-mono px-2`}
-                            title="GoMart Commission %"
-                          />
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-bold text-gray-800 dark:text-slate-200">
+                          GoMart
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <div>
+                            <span className="block text-[9.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">
+                              {ec.policyMarkupShort}
+                            </span>
+                            <input
+                              type="number"
+                              step="1"
+                              min="0"
+                              max="50"
+                              disabled={isReadOnlyPolicyRole}
+                              value={erpConfigDraft.ojolChannelRates.goMart.markupPct}
+                              onChange={(e) =>
+                                setErpConfigDraft((p) => ({
+                                  ...p,
+                                  ojolChannelRates: {
+                                    ...p.ojolChannelRates,
+                                    goMart: { ...p.ojolChannelRates.goMart, markupPct: Number(e.target.value) || 0 },
+                                  },
+                                }))
+                              }
+                              className={`${inputClass} border font-mono px-2`}
+                              title="GoMart Markup %"
+                            />
+                          </div>
+                          <div>
+                            <span className="block text-[9.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">
+                              {ec.policyCommShort}
+                            </span>
+                            <input
+                              type="number"
+                              step="1"
+                              min="0"
+                              max="50"
+                              disabled={isReadOnlyPolicyRole}
+                              value={erpConfigDraft.ojolChannelRates.goMart.commissionPct}
+                              onChange={(e) =>
+                                setErpConfigDraft((p) => ({
+                                  ...p,
+                                  ojolChannelRates: {
+                                    ...p.ojolChannelRates,
+                                    goMart: { ...p.ojolChannelRates.goMart, commissionPct: Number(e.target.value) || 0 },
+                                  },
+                                }))
+                              }
+                              className={`${inputClass} border font-mono px-2`}
+                              title="GoMart Commission %"
+                            />
+                          </div>
                         </div>
                       </div>
-                      <div>
-                        <label className={labelClass}>ShopeeFood Mkp/Comm %</label>
-                        <div className="flex gap-1">
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="50"
-                            disabled={isReadOnlyPolicyRole}
-                            value={erpConfigDraft.ojolChannelRates.shopeeFood.markupPct}
-                            onChange={(e) =>
-                              setErpConfigDraft((p) => ({
-                                ...p,
-                                ojolChannelRates: {
-                                  ...p.ojolChannelRates,
-                                  shopeeFood: { ...p.ojolChannelRates.shopeeFood, markupPct: Number(e.target.value) || 0 },
-                                },
-                              }))
-                            }
-                            className={`${inputClass} border font-mono px-2`}
-                            title="ShopeeFood Markup %"
-                          />
-                          <input
-                            type="number"
-                            step="1"
-                            min="0"
-                            max="50"
-                            disabled={isReadOnlyPolicyRole}
-                            value={erpConfigDraft.ojolChannelRates.shopeeFood.commissionPct}
-                            onChange={(e) =>
-                              setErpConfigDraft((p) => ({
-                                ...p,
-                                ojolChannelRates: {
-                                  ...p.ojolChannelRates,
-                                  shopeeFood: { ...p.ojolChannelRates.shopeeFood, commissionPct: Number(e.target.value) || 0 },
-                                },
-                              }))
-                            }
-                            className={`${inputClass} border font-mono px-2`}
-                            title="ShopeeFood Commission %"
-                          />
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-bold text-gray-800 dark:text-slate-200">
+                          ShopeeFood
+                        </label>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <div>
+                            <span className="block text-[9.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">
+                              {ec.policyMarkupShort}
+                            </span>
+                            <input
+                              type="number"
+                              step="1"
+                              min="0"
+                              max="50"
+                              disabled={isReadOnlyPolicyRole}
+                              value={erpConfigDraft.ojolChannelRates.shopeeFood.markupPct}
+                              onChange={(e) =>
+                                setErpConfigDraft((p) => ({
+                                  ...p,
+                                  ojolChannelRates: {
+                                    ...p.ojolChannelRates,
+                                    shopeeFood: { ...p.ojolChannelRates.shopeeFood, markupPct: Number(e.target.value) || 0 },
+                                  },
+                                }))
+                              }
+                              className={`${inputClass} border font-mono px-2`}
+                              title="ShopeeFood Markup %"
+                            />
+                          </div>
+                          <div>
+                            <span className="block text-[9.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-0.5">
+                              {ec.policyCommShort}
+                            </span>
+                            <input
+                              type="number"
+                              step="1"
+                              min="0"
+                              max="50"
+                              disabled={isReadOnlyPolicyRole}
+                              value={erpConfigDraft.ojolChannelRates.shopeeFood.commissionPct}
+                              onChange={(e) =>
+                                setErpConfigDraft((p) => ({
+                                  ...p,
+                                  ojolChannelRates: {
+                                    ...p.ojolChannelRates,
+                                    shopeeFood: { ...p.ojolChannelRates.shopeeFood, commissionPct: Number(e.target.value) || 0 },
+                                  },
+                                }))
+                              }
+                              className={`${inputClass} border font-mono px-2`}
+                              title="ShopeeFood Commission %"
+                            />
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -3337,7 +3649,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   {/* Group 3: Warehouse, Cold-Chain & Halal Compliance */}
                   <div className={`${subCardClass} space-y-3.5 p-5`}>
                     <div className="text-[13px] font-semibold text-cyan-700 dark:text-cyan-400">
-                      3. Warehouse, Cold-Chain &amp; Halal Compliance
+                      {ec.policyGroup3}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                       <div>
@@ -3416,46 +3728,45 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   {/* Group 4: CRM Loyalty & Accounting Period Lock */}
                   <div className={`${subCardClass} space-y-3.5 p-5`}>
                     <div className="text-[13px] font-semibold text-indigo-700 dark:text-indigo-400">
-                      4. CRM Loyalty &amp; Accounting Period Lock
+                      {ec.policyGroup4}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
                       <div>
-                        <label className={labelClass}>Spend / 1 Pt (IDR)</label>
+                        <label className={labelClass}>{ec.policySpendPerPtLabel}</label>
                         <input
-                          type="number"
-                          step="1000"
-                          min="1000"
+                          type="text"
+                          inputMode="numeric"
+                          data-testid="policy-spend-pt-input"
                           disabled={isReadOnlyPolicyRole}
-                          value={erpConfigDraft.loyaltySpendPerPointIDR}
+                          value={formatDotIdrInput(erpConfigDraft.loyaltySpendPerPointIDR)}
                           onChange={(e) =>
                             setErpConfigDraft((p) => ({
                               ...p,
-                              loyaltySpendPerPointIDR: Math.max(100, Number(e.target.value) || 10000),
+                              loyaltySpendPerPointIDR: Math.max(100, parseDotIdrInput(e.target.value) || 10000),
                             }))
                           }
-                          className={`${inputClass} border font-mono`}
+                          className={`${inputClass} border font-mono tabular-nums`}
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Redeem / Pt (IDR)</label>
+                        <label className={labelClass}>{ec.policyRedeemPerPtLabel}</label>
                         <input
-                          type="number"
-                          step="10"
-                          min="1"
+                          type="text"
+                          inputMode="numeric"
                           disabled={isReadOnlyPolicyRole}
-                          value={erpConfigDraft.loyaltyPointRedeemValueIDR}
+                          value={formatDotIdrInput(erpConfigDraft.loyaltyPointRedeemValueIDR)}
                           onChange={(e) =>
                             setErpConfigDraft((p) => ({
                               ...p,
-                              loyaltyPointRedeemValueIDR: Math.max(1, Number(e.target.value) || 100),
+                              loyaltyPointRedeemValueIDR: Math.max(1, parseDotIdrInput(e.target.value) || 100),
                             }))
                           }
-                          className={`${inputClass} border font-mono`}
+                          className={`${inputClass} border font-mono tabular-nums`}
                         />
                       </div>
                       <div>
                         <label className={`${labelClass} flex items-center gap-1.5`}>
-                          <span>Period Lock Before</span>
+                          <span>{ec.policyPeriodLockLabel}</span>
                           <span
                             title="Blocks backdated journal postings or reversals prior to this closed accounting period cutoff"
                             className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-help"
@@ -3479,41 +3790,41 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                       <div>
-                        <label className={labelClass}>GOLD Tier Threshold (IDR)</label>
+                        <label className={labelClass}>{ec.policyGoldTierLabel}</label>
                         <input
-                          type="number"
-                          step="500000"
-                          min="0"
+                          type="text"
+                          inputMode="numeric"
+                          data-testid="policy-gold-tier-input"
                           disabled={isReadOnlyPolicyRole}
-                          value={erpConfigDraft.goldTierThresholdIDR}
+                          value={formatDotIdrInput(erpConfigDraft.goldTierThresholdIDR)}
                           onChange={(e) =>
                             setErpConfigDraft((p) => ({
                               ...p,
-                              goldTierThresholdIDR: Math.max(0, Number(e.target.value) || 0),
+                              goldTierThresholdIDR: parseDotIdrInput(e.target.value),
                             }))
                           }
-                          className={`${inputClass} border font-mono`}
+                          className={`${inputClass} border font-mono tabular-nums`}
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>PLATINUM Tier Threshold (IDR)</label>
+                        <label className={labelClass}>{ec.policyPlatinumTierLabel}</label>
                         <input
-                          type="number"
-                          step="1000000"
-                          min="0"
+                          type="text"
+                          inputMode="numeric"
+                          data-testid="policy-platinum-tier-input"
                           disabled={isReadOnlyPolicyRole}
-                          value={erpConfigDraft.platinumTierThresholdIDR}
+                          value={formatDotIdrInput(erpConfigDraft.platinumTierThresholdIDR)}
                           onChange={(e) =>
                             setErpConfigDraft((p) => ({
                               ...p,
-                              platinumTierThresholdIDR: Math.max(0, Number(e.target.value) || 0),
+                              platinumTierThresholdIDR: parseDotIdrInput(e.target.value),
                             }))
                           }
-                          className={`${inputClass} border font-mono`}
+                          className={`${inputClass} border font-mono tabular-nums`}
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Max Allowed Outlets (Quota)</label>
+                        <label className={labelClass}>{ec.policyMaxOutletsLabel}</label>
                         <input
                           type="number"
                           step="1"
@@ -3532,7 +3843,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Max Allowed Users (Quota)</label>
+                        <label className={labelClass}>{ec.policyMaxUsersLabel}</label>
                         <input
                           type="number"
                           step="1"
@@ -3559,10 +3870,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   <div className="space-y-0.5">
                     <div className="text-xs font-bold text-gray-900 dark:text-slate-100 flex items-center gap-1.5">
                       <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>Indonesia-Only Localization Lock (Nasional)</span>
+                      <span>{ec.policyLocalizationTitle}</span>
                     </div>
                     <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                      Seluruh konfigurasi mata uang, zona waktu, dan kepatuhan pajak dikunci khusus untuk Indonesia. Pengaturan Europe, Australia &amp; America dinonaktifkan di UI.
+                      {ec.policyLocalizationDesc}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono font-bold shrink-0">
@@ -3582,10 +3893,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <div className={`${subCardClass} flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
                   <div className="space-y-0.5">
                     <div className="text-xs font-bold text-gray-900 dark:text-slate-100">
-                      Global B2B Visibility &amp; Portal Control
+                      {ec.policyB2bTitle}
                     </div>
                     <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                      Saat nonaktif (default), seluruh modul B2B (CRM B2B Pipeline, Quotations &amp; Pro Forma, B2B AR &amp; Giro, Katalog B2B, dan Storefront Portal) disembunyikan otomatis.
+                      {ec.policyB2bDesc}
                     </p>
                   </div>
                   <label className="inline-flex items-center gap-2.5 text-xs font-semibold text-gray-800 dark:text-slate-200 cursor-pointer shrink-0 select-none">
@@ -3606,15 +3917,15 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       }}
                       className="w-4 h-4 text-[#0F4C3A] rounded border-gray-300 dark:border-slate-700 disabled:opacity-50"
                     />
-                    <span>Enable B2B Module &amp; Portal (CRM B2B, Corporate Quotations &amp; Storefront)</span>
+                    <span>{ec.policyB2bToggleLabel}</span>
                   </label>
                 </div>
               </div>
             )}
 
             {/* Off-Site Backup, Restore & Store Mode Initialization (Super Admin) */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'ERP_CONFIG') && (
-              <div className={`${cardClass} p-5`}>
+            {enterpriseQuickFilter === 'ERP_CONFIG' && (
+              <div className={`${cardClass} p-5 lg:col-span-2`}>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
@@ -3868,7 +4179,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             )}
 
             {/* SECTION 8 (ADDITIVE): TRIAL / DEMO GOVERNANCE, GRANULAR SUB-ROLE RESTRICTIONS & IMPORT/EXPORT DIAGNOSTICS */}
-            {(enterpriseQuickFilter === 'ALL' || enterpriseQuickFilter === 'TRIAL_GOV') && (
+            {enterpriseQuickFilter === 'TRIAL_GOV' && (
               <TrialGovernancePanel
                 isLight={isLight}
                 isSuperAdmin={isSuperAdmin}
@@ -3882,6 +4193,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               />
             )}
           </div>
+          )}
         </div>
       )}
 
@@ -8478,6 +8790,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       {activeSubTab === 'audit_kpis' && canViewAuditAndKpis && (
         <AuditTrailKpiTab theme={theme} onShowToast={onShowToast} />
       )}
+      </div>
       </div>
 
       {showOpnameCameraScanner && (

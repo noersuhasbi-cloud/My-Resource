@@ -1,6 +1,7 @@
 import React from 'react';
 import type { OmzetAnalyticsReport } from '../../types/index.ts';
 import { InfoTooltip } from '../InfoTooltip.tsx';
+import { ModularEcosystemPattern } from '../BrandPatterns';
 import { useTranslation } from '../../i18n/I18nContext.tsx';
 import {
   TrendingUp,
@@ -72,143 +73,167 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
   const informalVouchers = omzetData?.informalLandedCostSummary?.voucherCount ?? 0;
 
   const cardClass =
-    'bg-white dark:bg-[#12141C] border border-gray-200/90 dark:border-slate-800/80 shadow-[0_4px_12px_rgba(0,0,0,0.03)] text-gray-900 dark:text-slate-100 rounded-2xl';
+    'bg-white dark:bg-[#0C1714] border border-[#D8E8E0] dark:border-emerald-400/15 shadow-[0_4px_20px_-4px_rgba(10,77,60,0.06)] text-[#0F241D] dark:text-emerald-50 rounded-2xl';
+  const kpiCardClass =
+    `${cardClass} relative overflow-hidden p-5 transition-all duration-200 hover:border-emerald-500/40 dark:hover:border-emerald-400/35 hover:shadow-[0_10px_28px_-6px_rgba(10,77,60,0.12)] dark:hover:shadow-[0_10px_28px_-6px_rgba(16,185,129,0.14)]`;
   const subCardClass =
-    'bg-white dark:bg-[#090A0F]/80 border border-gray-200 dark:border-slate-800/80 text-gray-900 dark:text-slate-100 rounded-xl shadow-xs';
-  const textTitle = 'text-gray-900 dark:text-slate-100';
-  const textMuted = 'text-gray-500 dark:text-slate-400';
+    'bg-white dark:bg-[#060D0B]/80 border border-[#D8E8E0] dark:border-emerald-400/15 text-[#0F241D] dark:text-emerald-50 rounded-xl shadow-xs';
+  const textTitle = 'text-[#0F241D] dark:text-emerald-50';
+  const textMuted = 'text-[#4B635B] dark:text-emerald-100/60';
   const tableHeaderClass =
-    'border-b border-gray-200 dark:border-slate-800/80 bg-gray-50/70 dark:bg-[#090A0F] text-gray-500 dark:text-slate-400 font-semibold uppercase text-[10px]';
+    'border-b border-[#DDECE4] dark:border-emerald-400/15 bg-[#F2F7F5] dark:bg-[#060D0B] text-[#4B635B] dark:text-emerald-100/65 font-semibold uppercase text-[10px]';
 
   return (
     <div className="space-y-6">
       {/* KPI Stat Cards — Synchronized with live branch-scoped data */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className={`${cardClass} p-5`}>
-          <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-            <span>{t.grossRevenueMtd}</span>
-            <span className="p-1.5 bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-400 rounded-lg">
-              <TrendingUp className="w-4 h-4" />
-            </span>
-          </div>
-          <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
-            {formatRp(scopedOmzetMTD)}
-          </div>
-          <div className="mt-2 flex items-center gap-2 text-xs">
-            <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
-              <ArrowUpRight className="w-3.5 h-3.5" />
-              {formatRp(scopedDailyTurnover)}{dict.ticker.perDay}
-            </span>
-            <span className={textMuted}>•</span>
-            <span className={textMuted}>
-              {momGrowth >= 0 ? `+${momGrowth}%` : `${momGrowth}%`} MoM ({wowGrowth >= 0 ? `+${wowGrowth}%` : `${wowGrowth}%`} WoW)
-            </span>
-          </div>
-        </div>
-
-        <div className={`${cardClass} p-5`}>
-          <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-            <span>{t.totalPaidTx}</span>
-            <span className="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg">
-              <Package className="w-4 h-4" />
-            </span>
-          </div>
-          <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
-            {formatNumber(scopedOrders)}
-          </div>
-          <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
-            <span>{t.avgReceipt}</span>
-            <span className={`font-semibold font-mono ${textTitle}`}>
-              {formatRp(scopedAvgBasket)}
-            </span>
+        <div className={kpiCardClass}>
+          <ModularEcosystemPattern variant="kpi-micro" className="absolute -top-2 -right-2 w-24 h-24 z-0" />
+          <div className="relative z-10">
+            <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+              <span>{t.grossRevenueMtd}</span>
+              <span className="p-1.5 bg-emerald-500/10 text-[#0A4D3C] dark:text-emerald-400 rounded-lg shrink-0">
+                <TrendingUp className="w-4 h-4" />
+              </span>
+            </div>
+            <div className={`mt-2.5 text-xl xl:text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
+              {formatRp(scopedOmzetMTD)}
+            </div>
+            <div className="mt-2 space-y-0.5 text-[11.5px]">
+              <div className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold font-mono whitespace-nowrap">
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                <span>{formatRp(scopedDailyTurnover)}{dict.ticker.perDay}</span>
+              </div>
+              <div className={`${textMuted} font-mono text-[11px] whitespace-nowrap`}>
+                {momGrowth >= 0 ? `+${momGrowth}%` : `${momGrowth}%`} MoM · {wowGrowth >= 0 ? `+${wowGrowth}%` : `${wowGrowth}%`} WoW
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className={`${cardClass} p-5`}>
-          <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-            <span>{t.qrisSuccess}</span>
-            <span className="p-1.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-lg">
-              <QrCode className="w-4 h-4" />
-            </span>
-          </div>
-          <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
-            {qrisConversion}%
-          </div>
-          <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
-            <span className="text-purple-600 dark:text-purple-400 font-medium font-mono">
-              {qrisSettled} / {qrisAttempts} {t.settled}
-            </span>
-            <span>•</span>
-            <span>{t.avgSeconds} {qrisAvgSec} {t.secUnit}</span>
+        <div className={kpiCardClass}>
+          <ModularEcosystemPattern variant="kpi-micro" className="absolute -top-2 -right-2 w-24 h-24 z-0" />
+          <div className="relative z-10">
+            <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+              <span>{t.totalPaidTx}</span>
+              <span className="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
+                <Package className="w-4 h-4" />
+              </span>
+            </div>
+            <div className={`mt-2.5 text-xl xl:text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
+              {formatNumber(scopedOrders)}
+            </div>
+            <div className={`mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] ${textMuted}`}>
+              <span className="whitespace-nowrap">{t.avgReceipt}</span>
+              <span className={`font-semibold font-mono whitespace-nowrap ${textTitle}`}>
+                {formatRp(scopedAvgBasket)}
+              </span>
+            </div>
           </div>
         </div>
 
-        <div className={`${cardClass} p-5`}>
-          <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
-            <span>{t.inventoryValue}</span>
-            <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg">
-              <AlertTriangle className="w-4 h-4" />
-            </span>
+        <div className={kpiCardClass}>
+          <ModularEcosystemPattern variant="kpi-micro" className="absolute -top-2 -right-2 w-24 h-24 z-0" />
+          <div className="relative z-10">
+            <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+              <span>{t.qrisSuccess}</span>
+              <span className="p-1.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-lg shrink-0">
+                <QrCode className="w-4 h-4" />
+              </span>
+            </div>
+            <div className={`mt-2.5 text-xl xl:text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
+              {qrisConversion}%
+            </div>
+            <div className={`mt-2 space-y-0.5 text-[11.5px] ${textMuted}`}>
+              <div className="text-purple-600 dark:text-purple-400 font-semibold font-mono whitespace-nowrap">
+                {formatNumber(qrisSettled)} / {formatNumber(qrisAttempts)} {t.settled}
+              </div>
+              <div className="text-[11px] font-mono whitespace-nowrap">
+                {t.avgSeconds} {qrisAvgSec} {t.secUnit}
+              </div>
+            </div>
           </div>
-          <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
-            {formatRp(inventoryMetrics.totalValuationWAC)}
-          </div>
-          <div className="mt-2 flex items-center gap-2 text-xs">
-            <span className={`font-semibold ${inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
-              {inventoryMetrics.lowStockCount} {t.lowStockCount}
-            </span>
-            <span className={textMuted}>•</span>
-            <span className={textMuted}>{formatNumber(inventoryMetrics.totalStockCount)} {dict.common.units}</span>
+        </div>
+
+        <div className={kpiCardClass}>
+          <ModularEcosystemPattern variant="kpi-micro" className="absolute -top-2 -right-2 w-24 h-24 z-0" />
+          <div className="relative z-10">
+            <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+              <span>{t.inventoryValue}</span>
+              <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </span>
+            </div>
+            <div className={`mt-2.5 text-xl xl:text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
+              {formatRp(inventoryMetrics.totalValuationWAC)}
+            </div>
+            <div className="mt-2 space-y-0.5 text-[11.5px]">
+              <div className={`font-semibold whitespace-nowrap ${inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
+                {inventoryMetrics.lowStockCount} {t.lowStockCount}
+              </div>
+              <div className={`${textMuted} font-mono text-[11px] whitespace-nowrap`}>
+                {formatNumber(inventoryMetrics.totalStockCount)} {dict.common.units}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Revenue by Branch & Category */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className={`lg:col-span-2 ${cardClass} p-5`}>
-          <div className="flex items-center justify-between mb-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className={`lg:col-span-2 ${cardClass} p-4 sm:p-5`}>
+          <div className="flex items-center justify-between mb-3.5">
             <div className="flex items-center gap-2">
               <h2 className={`text-base font-bold ${textTitle}`}>{t.revenueByBranch}</h2>
               <InfoTooltip text={t.revenueByBranchTip} />
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 rounded-lg border border-emerald-500/20">
+            <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 rounded-lg border border-emerald-500/20 whitespace-nowrap">
               {visibleStores.length} {t.branchesCount}
             </span>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full text-left text-xs" data-testid="overview-revenue-by-branch-table">
               <thead>
                 <tr className={tableHeaderClass}>
-                  <th className="py-2.5 px-3">{t.colBranch}</th>
-                  <th className="py-2.5 px-3">{t.colCity}</th>
-                  <th className="py-2.5 px-3">{t.colTransactions}</th>
-                  <th className="py-2.5 px-3">{t.colRevenue}</th>
-                  <th className="py-2.5 px-3">{t.colShare}</th>
-                  <th className="py-2.5 px-3 text-right">{t.colStatus}</th>
+                  <th className="py-2 px-2.5 whitespace-nowrap">{t.colBranch}</th>
+                  <th className="py-2 px-2.5 whitespace-nowrap">{t.colCity}</th>
+                  <th className="py-2 px-2.5 whitespace-nowrap text-right">{t.colTransactions}</th>
+                  <th className="py-2 px-2.5 whitespace-nowrap text-right">{t.colRevenue}</th>
+                  <th className="py-2 px-2.5 whitespace-nowrap">{t.colShare}</th>
+                  <th className="py-2 px-2.5 text-right whitespace-nowrap">{t.colStatus}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
                 {visibleStores.map((store) => (
                   <tr key={store.storeId} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-900/60">
-                    <td className={`py-3 px-3 font-semibold ${textTitle}`}>{store.storeName}</td>
-                    <td className="py-3 px-3 text-slate-600 dark:text-slate-300">{store.city}</td>
-                    <td className="py-3 px-3 text-slate-600 dark:text-slate-300 font-mono">{store.orderCount}</td>
-                    <td className="py-3 px-3 font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400">
+                    <td
+                      className={`py-2.5 px-2.5 font-semibold whitespace-nowrap max-w-[180px] truncate ${textTitle}`}
+                      title={store.storeName}
+                    >
+                      {store.storeName}
+                    </td>
+                    <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                      {store.city}
+                    </td>
+                    <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300 font-mono tabular-nums text-right whitespace-nowrap">
+                      {formatNumber(store.orderCount)}
+                    </td>
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums font-semibold text-[#0F4C3A] dark:text-emerald-400 text-right whitespace-nowrap">
                       {formatRp(store.omzet)}
                     </td>
-                    <td className="py-3 px-3">
+                    <td className="py-2.5 px-2.5 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <div className="w-16 bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                        <div className="w-14 bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden shrink-0">
                           <div
                             className="bg-[#0F4C3A] dark:bg-emerald-500 h-full rounded-full"
                             style={{ width: `${store.sharePercent}%` }}
                           />
                         </div>
-                        <span className={`text-[11px] ${textMuted} font-mono`}>{store.sharePercent}%</span>
+                        <span className={`text-[11px] ${textMuted} font-mono tabular-nums`}>{store.sharePercent}%</span>
                       </div>
                     </td>
-                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                         {t.statusOpen}

@@ -86,21 +86,22 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
 
   return (
     <div
-      className="w-full bg-emerald-50 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 border-b border-emerald-200/80 dark:border-emerald-800/50 transition-colors"
+      data-testid="executive-stock-ticker"
+      className="w-full bg-emerald-50/90 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 border-b border-emerald-200/80 dark:border-emerald-800/50 transition-colors"
       aria-label={t.ariaLabel}
     >
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1.5 text-xs">
-        <div className="flex items-center gap-3 flex-wrap">
-          <span className="inline-flex items-center gap-1.5 font-extrabold tracking-tight text-[#0F4C3A] dark:text-[#22C55E]">
-            <TrendingUp className="w-3.5 h-3.5" />
+      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-1.5 flex flex-nowrap items-center justify-between gap-3 text-[11.5px] whitespace-nowrap overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-2.5 flex-nowrap shrink-0">
+          <span className="inline-flex items-center gap-1 font-extrabold tracking-tight text-[#0F4C3A] dark:text-[#22C55E] shrink-0">
+            <TrendingUp className="w-3.5 h-3.5 shrink-0" />
             <span>{t.dailySummary}</span>
           </span>
 
-          <span className="text-emerald-400 dark:text-emerald-700" aria-hidden="true">
+          <span className="text-emerald-400/80 dark:text-emerald-700 shrink-0" aria-hidden="true">
             |
           </span>
 
-          <div className="inline-flex items-center gap-1.5">
+          <div className="inline-flex items-center gap-1.5 shrink-0">
             <span className="opacity-80 font-medium">{t.dailyTurnover}</span>
             <strong className="font-mono tabular-nums font-bold text-[#0F4C3A] dark:text-emerald-100">
               {formatRp(tickerMetrics.dailyTurnoverIDR)}{t.perDay}
@@ -112,11 +113,11 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 sm:gap-5 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-nowrap shrink-0">
           <button
             type="button"
             onClick={() => onNavigateTab('fefo')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold transition-all duration-200 ease-out hover:opacity-95 cursor-pointer ${wasteBadgeClass}`}
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-all duration-200 ease-out hover:opacity-95 cursor-pointer shrink-0 ${wasteBadgeClass}`}
             title={t.openFefoTitle}
           >
             <AlertTriangle className="w-3 h-3 shrink-0" />
@@ -132,7 +133,7 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
           <button
             type="button"
             onClick={() => onNavigateTab('inventory')}
-            className="inline-flex items-center gap-2 text-[11px] font-medium hover:underline transition-all duration-200 ease-out cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium hover:underline transition-all duration-200 ease-out cursor-pointer shrink-0"
             title={t.openInventoryTitle}
           >
             <Warehouse className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-[#22C55E] shrink-0" />
@@ -144,7 +145,7 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
             </span>
             <span className="opacity-60" aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-              <Boxes className="w-3 h-3 text-[#0F4C3A] dark:text-[#22C55E]" />
+              <Boxes className="w-3 h-3 text-[#0F4C3A] dark:text-[#22C55E] shrink-0" />
               {formatNumber(totalStockCount)} {dict.common.units} ({tickerMetrics.activeBatchesCount} {t.lots})
             </span>
             {lowStockCount > 0 && (

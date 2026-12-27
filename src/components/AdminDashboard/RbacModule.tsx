@@ -2,7 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { DivisionRoleCode, StaffShiftSession, StorageZoneType, SystemUserAccount, UserRole } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
-import { isOwnerRoleCode, MODULE_PERMISSION_META } from '../../utils/rbac';
+import {
+  DIVISION_ROLE_PRESETS,
+  MODULE_PERMISSION_META,
+  RBAC_DEPARTMENT_GROUPS,
+  isOwnerRoleCode,
+  isSuperAdminSession,
+  stripParenthesizedRoleSuffix,
+} from '../../utils/rbac';
+import { useTranslation } from '../../i18n/I18nContext';
 import { InfoTooltip } from '../InfoTooltip';
 import {
   Shield,
@@ -26,6 +34,8 @@ import {
   ChevronRight,
   UserCheck,
   X,
+  Edit3,
+  Save,
 } from 'lucide-react';
 
 interface RbacModuleProps {
@@ -40,10 +50,24 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
   activeStaffSession,
   onShowToast,
 }) => {
+  const { language } = useTranslation();
+  const isId = language === 'id';
+
   const [currentSession, setCurrentSession] = useState<StaffShiftSession | null>(activeStaffSession || null);
   const [availableProfiles, setAvailableProfiles] = useState<StaffShiftSession[]>([]);
   const [systemUsers, setSystemUsers] = useState<SystemUserAccount[]>([]);
+  const [branchOptions, setBranchOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  // Slide-Over Staff Profile Editor Drawer (Platform Owner / Client Owner ONLY)
+  const [editingUser, setEditingUser] = useState<SystemUserAccount | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editRoleCode, setEditRoleCode] = useState<DivisionRoleCode>('STORE_MANAGER');
+  const [editBranchId, setEditBranchId] = useState('ALL');
+  const [editIsActive, setEditIsActive] = useState(true);
+  const [isSavingUser, setIsSavingUser] = useState(false);
 
   // Live Zone Access Guard Tester
   const [testedZone, setTestedZone] = useState<StorageZoneType>('ambient');
@@ -61,6 +85,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
   const [isSubmittingHandover, setIsSubmittingHandover] = useState<boolean>(false);
 
   const isLight = theme === 'light';
+  const canEditStaffProfiles = isSuperAdminSession(currentSession || activeStaffSession);
 
   const loadRbacData = async () => {
     setIsLoading(true);
@@ -74,11 +99,63 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
       if (sysRes?.users) {
         setSystemUsers(sysRes.users);
       }
+      if (Array.isArray(sysRes?.branchOptions)) {
+        setBranchOptions(
+          sysRes.branchOptions.map((b) => ({
+            id: b.storeId,
+            name: b.storeName,
+          }))
+        );
+      }
     } catch (e) {
       console.error('Failed to load RBAC session:', e);
       onShowToast('Error', 'Failed to retrieve RBAC staff session');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const openEditDrawer = (user: SystemUserAccount) => {
+    setEditingUser(user);
+    setEditFullName(stripParenthesizedRoleSuffix(user.fullName));
+    setEditUsername(user.username || user.email.split('@')[0] || '');
+    setEditEmail(user.email || '');
+    setEditRoleCode(user.roleCode);
+    setEditBranchId(user.branchId || 'ALL');
+    setEditIsActive(user.isActive !== false);
+  };
+
+  const handleSaveStaffProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setIsSavingUser(true);
+    try {
+      const cleanName = stripParenthesizedRoleSuffix(editFullName);
+      const res = await apiClient.updateSystemUser(editingUser.id, {
+        fullName: cleanName,
+        username: editUsername.trim(),
+        email: editEmail.trim(),
+        roleCode: editRoleCode,
+        branchId: editBranchId,
+        isActive: editIsActive,
+      });
+      if (res?.user) {
+        setSystemUsers((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
+      } else {
+        await loadRbacData();
+      }
+      setEditingUser(null);
+      onShowToast(
+        isId ? 'Profil Staf Diperbarui' : 'Staff Profile Updated',
+        isId
+          ? `Perubahan akses untuk ${cleanName} berhasil disimpan.`
+          : `Profile & access changes for ${cleanName} have been saved.`
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onShowToast(isId ? 'Gagal Menyimpan' : 'Save Failed', msg);
+    } finally {
+      setIsSavingUser(false);
     }
   };
 
@@ -236,7 +313,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                   </div>
                   <div>
                     <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                      {currentSession.userName}
+                      {stripParenthesizedRoleSuffix(currentSession.userName)}
                     </h3>
                     <div className="flex items-center gap-1.5 mt-0.5">
                       <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${roleBadgeColor(currentSession.userRole)}`}>
@@ -302,15 +379,17 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
             <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
               <div>
                 <h3 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  Authorized Enterprise Personnel Roster (Read-Only)
+                  {isId ? 'Daftar Personel Perusahaan Terotorisasi' : 'Authorized Enterprise Personnel Roster'}
                 </h3>
                 <p className="text-xs text-gray-400 dark:text-slate-400">
-                  Synced live with Enterprise User Management ({systemUsers.length > 0 ? systemUsers.length : availableProfiles.length} active database users). Use Lock / Sign Out to switch accounts.
+                  {isId
+                    ? `Tersinkronisasi langsung dengan Manajemen Staf (${systemUsers.length > 0 ? systemUsers.length : availableProfiles.length} akun aktif). Gunakan Keluar untuk ganti operator.`
+                    : `Synced live with Enterprise User Management (${systemUsers.length > 0 ? systemUsers.length : availableProfiles.length} active database users). Use Lock / Sign Out to switch accounts.`}
                 </p>
               </div>
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25">
                 <Lock className="w-3 h-3" />
-                Session Locked • {systemUsers.length > 0 ? systemUsers.length : availableProfiles.length} Users
+                {isId ? 'Sesi Terkunci' : 'Session Locked'} • {systemUsers.length > 0 ? systemUsers.length : availableProfiles.length} {isId ? 'Staf' : 'Users'}
               </span>
             </div>
 
@@ -322,21 +401,26 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                     const activeModulesCount = MODULE_PERMISSION_META.filter(
                       (m) => user.modulePermissions?.[m.key]?.view === true
                     ).length;
+                    const cleanName = stripParenthesizedRoleSuffix(user.fullName);
                     return (
                       <div
                         key={user.id}
-                        className={`p-3 rounded-xl border text-left relative flex flex-col justify-between ${
+                        data-testid={`staff-card-${user.roleCode}`}
+                        className={`p-3 rounded-xl border text-left relative flex flex-col justify-between transition-colors ${
                           isActiveSession
                             ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 shadow-xs ring-1 ring-[#0F4C3A]'
                             : isLight
-                            ? 'border-gray-200 bg-gray-50/40'
-                            : 'border-slate-800/80 bg-[#090A0F]'
+                            ? 'border-gray-200 bg-gray-50/40 hover:border-emerald-300/70'
+                            : 'border-slate-800/80 bg-[#090A0F] hover:border-emerald-700/50'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-bold text-xs sm:text-sm text-gray-900 dark:text-slate-100 flex items-center gap-1.5 truncate">
-                              <span className="truncate">{user.fullName}</span>
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className="font-bold text-xs sm:text-sm text-gray-900 dark:text-slate-100 flex items-center gap-1.5"
+                              title={cleanName}
+                            >
+                              <span className="truncate">{cleanName}</span>
                               {isActiveSession && (
                                 <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                               )}
@@ -348,16 +432,33 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                               {user.branchName || user.branchId}
                             </div>
                           </div>
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 ${divisionBadgeColor(user.roleCode)}`}>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold border shrink-0 whitespace-nowrap ${divisionBadgeColor(user.roleCode)}`}>
                             {user.divisionLabel}
                           </span>
                         </div>
 
-                        <div className="mt-2.5 pt-2 border-t border-gray-100 dark:border-slate-800/80 flex items-center justify-between text-[10px] text-gray-400 dark:text-slate-400">
-                          <span className="font-mono">{user.roleCode}</span>
-                          <span className={`font-mono font-semibold ${user.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
-                            {user.isActive ? `${activeModulesCount} / ${MODULE_PERMISSION_META.length} Modul` : 'NONAKTIF'}
-                          </span>
+                        <div className="mt-2.5 pt-2 border-t border-gray-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[10px] text-gray-400 dark:text-slate-400">
+                          <span className="font-mono truncate">{user.roleCode}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className={`font-mono font-semibold whitespace-nowrap ${user.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
+                              {user.isActive
+                                ? `${activeModulesCount} / ${MODULE_PERMISSION_META.length} ${isId ? 'Modul' : 'Modules'}`
+                                : isId
+                                  ? 'NONAKTIF'
+                                  : 'INACTIVE'}
+                            </span>
+                            {canEditStaffProfiles && (
+                              <button
+                                type="button"
+                                data-testid={`edit-staff-btn-${user.id}`}
+                                onClick={() => openEditDrawer(user)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-[#0A4D3C] dark:text-emerald-300 hover:bg-emerald-500/20 font-semibold text-[10px] transition-colors cursor-pointer"
+                              >
+                                <Edit3 className="w-2.5 h-2.5" />
+                                <span>{isId ? 'Ubah' : 'Edit'}</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -738,6 +839,169 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 </button>
               </div>
             </div>
+          </div>
+        </div>,
+        document.body
+      )}
+      {/* Slide-Over Staff Profile & Access Editor Drawer (Owner Only) */}
+      {editingUser && typeof document !== 'undefined' && createPortal(
+        <div
+          data-testid="staff-profile-edit-drawer"
+          className="fixed inset-0 z-[100] flex justify-end bg-slate-950/60 backdrop-blur-xs"
+          onClick={() => !isSavingUser && setEditingUser(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-md h-full flex flex-col border-l shadow-2xl overflow-hidden ${
+              isLight
+                ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
+                : 'dark bg-[#0C1714] border-emerald-400/20 text-emerald-50'
+            }`}
+          >
+            <div className="px-5 py-4 border-b border-[#DCEBE3] dark:border-emerald-400/15 bg-[#F2F7F5] dark:bg-[#060D0B] flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#0F241D] dark:text-emerald-50">
+                  {isId ? 'Ubah Profil & Akses Staf' : 'Edit Staff Profile & Access'}
+                </h3>
+                <p className="text-[11px] font-mono text-[#4B635B] dark:text-emerald-100/60">
+                  ID: {editingUser.id}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                disabled={isSavingUser}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStaffProfile} className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[#0F241D] dark:text-emerald-100">
+                  {isId ? 'Nama Lengkap' : 'Full Name'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#0F241D] dark:text-emerald-100">
+                    Username
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editUsername}
+                    onChange={(e) => setEditUsername(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold mb-1 text-[#0F241D] dark:text-emerald-100">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[#0F241D] dark:text-emerald-100">
+                  {isId ? 'Peran / Divisi (15 Peran ERP)' : 'Assigned Role (15 ERP Roles)'}
+                </label>
+                <select
+                  value={editRoleCode}
+                  onChange={(e) => setEditRoleCode(e.target.value as DivisionRoleCode)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                >
+                  {RBAC_DEPARTMENT_GROUPS.map((grp) => (
+                    <optgroup key={grp.id} label={isId ? grp.labelId : grp.labelEn}>
+                      {grp.roles.map((rc) => (
+                        <option key={rc} value={rc}>
+                          {DIVISION_ROLE_PRESETS[rc].divisionLabel} ({rc})
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1 text-[#0F241D] dark:text-emerald-100">
+                  {isId ? 'Cabang / Cakupan Outlet' : 'Assigned Branch / Scope'}
+                </label>
+                <select
+                  value={editBranchId}
+                  onChange={(e) => setEditBranchId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                >
+                  <option value="ALL">
+                    {isId ? 'Semua Cabang (Consolidated / HQ)' : 'All Branches (Consolidated / HQ)'}
+                  </option>
+                  {branchOptions
+                    .filter((b) => b.id !== 'ALL')
+                    .map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between p-3 rounded-xl border border-[#DCEBE3] dark:border-emerald-400/15 bg-[#F7FAF8] dark:bg-[#060D0B]">
+                <div>
+                  <div className="text-xs font-bold text-[#0F241D] dark:text-emerald-50">
+                    {isId ? 'Status Akun Aktif' : 'Active Account Status'}
+                  </div>
+                  <div className="text-[11px] text-[#4B635B] dark:text-emerald-100/60">
+                    {isId
+                      ? 'Nonaktifkan untuk menangguhkan akses masuk staf ini.'
+                      : 'Disable to temporarily suspend sign-in access for this operator.'}
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={editIsActive}
+                  disabled={isOwnerRoleCode(editingUser.roleCode)}
+                  onChange={(e) => setEditIsActive(e.target.checked)}
+                  className="h-4 w-4 rounded border-[#C6DCD1] text-[#0A4D3C] focus:ring-[#0A4D3C] cursor-pointer disabled:opacity-50"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-[#DCEBE3] dark:border-emerald-400/15 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  disabled={isSavingUser}
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  {isId ? 'Batal' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingUser}
+                  data-testid="save-staff-profile-btn"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-[#0A4D3C] hover:bg-[#083B2E] text-white shadow-xs disabled:opacity-60 cursor-pointer"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{isSavingUser ? (isId ? 'Menyimpan...' : 'Saving...') : (isId ? 'Simpan Perubahan' : 'Save Changes')}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>,
         document.body

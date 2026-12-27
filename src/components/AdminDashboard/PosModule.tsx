@@ -39,6 +39,11 @@ import { BarcodeShelfLabelModal } from './BarcodeShelfLabelModal';
 import { PosRmaQuickModal, PosSafeDropModal, PosShiftModal } from './PosShiftAndReturnModals';
 import { usePrint } from '../../context/PrintContext';
 import {
+  FluidSilkWavePattern,
+  BauhausMosaicAccent,
+  ModularEcosystemPattern,
+} from '../BrandPatterns';
+import {
   Scan,
   ShoppingCart,
   Plus,
@@ -1845,26 +1850,47 @@ export const PosModule: React.FC<PosModuleProps> = ({
           };
 
           return (
-            <div className="py-2 sm:py-4">
+            <div className="relative overflow-hidden rounded-2xl py-4 sm:py-6 px-2 sm:px-4">
+              {/* Botanical Precision Outer Margin Framing (Strictly Behind Centered Shift Card) */}
+              <FluidSilkWavePattern variant="pos" className="absolute inset-0 z-0" />
+              <BauhausMosaicAccent
+                variant="margin"
+                className="hidden lg:block absolute bottom-0 left-2 w-40 h-52 z-0"
+              />
+              <BauhausMosaicAccent
+                variant="margin"
+                className="hidden lg:block absolute top-0 right-2 w-40 h-52 rotate-180 z-0"
+              />
+
               <div
-                className={`max-w-2xl mx-auto rounded-2xl border shadow-sm overflow-hidden ${
-                  isLight ? 'bg-white border-gray-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                className={`relative z-10 max-w-2xl mx-auto rounded-2xl border shadow-[0_12px_36px_-8px_rgba(10,77,60,0.12)] dark:shadow-[0_18px_48px_-8px_rgba(0,0,0,0.6)] overflow-hidden ${
+                  isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0C1714] border-emerald-400/20 text-emerald-50'
                 }`}
               >
+                {/* Crisp 3px Emerald-to-Teal Top Brand Accent Bar */}
+                <div
+                  aria-hidden="true"
+                  className="h-[3px] w-full bg-gradient-to-r from-[#0A4D3C] via-[#10B981] to-[#0D9488]"
+                />
+
                 {/* Gate Header */}
                 <div
-                  className={`p-5 sm:p-6 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                  className={`relative overflow-hidden p-5 sm:p-6 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                     isLight
-                      ? 'border-gray-200 bg-gradient-to-r from-emerald-50/70 via-white to-amber-50/40'
-                      : 'border-slate-800/80 bg-gradient-to-r from-[#12141C] via-[#12141C] to-emerald-950/30'
+                      ? 'border-[#DCEBE3] bg-gradient-to-r from-[#E6F4EE]/80 via-white to-[#F2F7F5]'
+                      : 'border-emerald-400/15 bg-gradient-to-r from-[#0C1714] via-[#0C1714] to-emerald-950/40'
                   }`}
                 >
-                  <div className="flex items-center gap-3.5">
-                    <div className="w-11 h-11 rounded-xl bg-[#0F4C3A] text-white flex items-center justify-center shadow-sm shrink-0">
+                  <ModularEcosystemPattern
+                    variant="header-watermark"
+                    className="absolute top-0 right-0 w-44 h-24 z-0"
+                  />
+                  <div className="relative z-10 flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#0A4D3C] to-[#117A5E] text-white flex items-center justify-center shadow-[0_4px_14px_-2px_rgba(10,77,60,0.35)] shrink-0">
                       <Lock className="w-5 h-5" />
                     </div>
                     <div>
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 block">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#0A4D3C] dark:text-emerald-400 block">
                         {tShift.badge}
                       </span>
                       <h2 className="text-lg sm:text-xl font-bold tracking-tight">

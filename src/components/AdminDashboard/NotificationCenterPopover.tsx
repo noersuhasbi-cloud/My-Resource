@@ -234,7 +234,10 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
       >
         <Bell className={`w-4 h-4 ${unreadCount > 0 ? (isLight ? 'text-[#0F4C3A]' : 'text-emerald-400') : ''}`} />
         {unreadCount > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-[#090A0F]">
+          <span
+            data-testid="notification-unread-badge"
+            className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-sm ring-2 ring-white dark:ring-[#0C1714] pointer-events-none"
+          >
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}

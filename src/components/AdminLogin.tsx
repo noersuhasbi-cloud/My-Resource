@@ -7,7 +7,12 @@ import React, { useState, useEffect } from 'react';
 import type { CompanyPublicBranding, StaffShiftSession } from '../types/index.ts';
 import { apiClient } from '../services/apiClient';
 import { useDarkMode } from '../context/DarkModeContext';
-import { getCompanyMonogram, isSafeLogoUrl } from '../utils/formatters';
+import { isSafeLogoUrl } from '../utils/formatters';
+import {
+  GroceBrandEmblem,
+  FluidSilkWavePattern,
+  ModularEcosystemPattern,
+} from './BrandPatterns';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -46,7 +51,6 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   const safeLogoUrl = isSafeLogoUrl(companyBranding?.logoUrl);
   const activeCompanyName = companyBranding?.companyName?.trim() || 'GroceMart ERP & POS Suite';
   const footerCompanyName = companyBranding?.companyName?.trim() || 'GroceMart ERP';
-  const companyMonogram = getCompanyMonogram(companyBranding?.companyName);
 
   useEffect(() => {
     setLogoLoadFailed(false);
@@ -112,30 +116,46 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   return (
     <div
       className={`${
-        theme === 'dark' ? 'dark bg-[#090A0F] text-slate-100' : 'bg-[#EEF2F0] text-[#18221D] gm-daylight-canvas'
-      } min-h-screen flex flex-col font-sans selection:bg-[#0F4C3A] selection:text-white relative overflow-x-clip gm-surface`}
+        theme === 'dark' ? 'dark bg-[#060D0B] text-emerald-50' : 'bg-[#F4F8F6] text-[#0F241D] gm-daylight-canvas'
+      } min-h-screen flex flex-col font-sans selection:bg-[#0A4D3C] selection:text-white relative overflow-hidden gm-surface`}
     >
+      {/* Botanical Precision Hero Showcase Background Motifs (Zero-Layout-Shift Inline SVG) */}
+      <FluidSilkWavePattern variant="hero" className="absolute inset-0 z-0" />
+      <ModularEcosystemPattern
+        variant="corner-cluster"
+        withAmberAccent
+        className="absolute -bottom-10 -left-10 w-64 sm:w-80 h-64 sm:h-80 z-0"
+      />
+      <ModularEcosystemPattern
+        variant="corner-cluster"
+        withAmberAccent
+        className="absolute top-14 -right-12 w-56 sm:w-72 h-56 sm:h-72 rotate-180 z-0"
+      />
+
       {/* Minimal Top Bar */}
-      <header className="h-16 border-b border-gray-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-[#12141C]/85 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-4 z-10 gm-chrome-surface">
+      <header className="relative h-16 border-b border-[#DCEBE3] dark:border-emerald-400/15 bg-white/90 dark:bg-[#0C1714]/90 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-4 z-10 gm-chrome-surface">
         {enableB2BAndStorefrontPortal ? (
           <button
             type="button"
             onClick={onReturnToStorefront}
-            className="inline-flex items-center gap-2 min-h-[40px] px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-gray-700 dark:text-slate-300 hover:text-gray-900 dark:hover:text-slate-100 hover:bg-gray-100/80 dark:hover:bg-slate-800/70 transition-colors cursor-pointer group whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 min-h-[40px] px-2.5 py-1.5 rounded-lg text-[13px] font-medium text-[#0F241D] dark:text-emerald-100/85 hover:text-[#0A4D3C] dark:hover:text-emerald-200 hover:bg-[#E6F4EE]/80 dark:hover:bg-emerald-950/60 transition-colors cursor-pointer group whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 group-hover:-translate-x-0.5 transition-transform" />
+            <ArrowLeft className="w-4 h-4 text-[#0A4D3C] dark:text-emerald-400 group-hover:-translate-x-0.5 transition-transform" />
             <span>Exit to Customer Storefront</span>
           </button>
         ) : (
-          <span className="text-[14px] font-semibold tracking-[-0.01em] text-gray-900 dark:text-slate-100 whitespace-nowrap truncate">
-            {footerCompanyName}
-          </span>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <GroceBrandEmblem size="xs" />
+            <span className="text-[14px] font-semibold tracking-[-0.01em] text-[#0F241D] dark:text-emerald-50 whitespace-nowrap truncate">
+              {footerCompanyName}
+            </span>
+          </div>
         )}
 
         <button
           type="button"
           onClick={toggleTheme}
-          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-gray-200 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-gray-700 dark:text-amber-400 hover:bg-gray-50 dark:hover:bg-slate-800/80 transition-colors cursor-pointer shrink-0"
+          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-[#0F241D] dark:text-amber-400 hover:bg-[#E6F4EE] dark:hover:bg-emerald-950/70 transition-colors cursor-pointer shrink-0"
           title={isLight ? 'Switch to Dark Mode' : 'Switch to Clean Light Mode'}
           aria-label="Toggle theme"
         >
@@ -144,13 +164,24 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
       </header>
 
       {/* Centered Enterprise Sign-In Container */}
-      <main className="flex-1 min-h-[calc(100vh-64px)] flex flex-col items-center justify-center px-4 sm:px-6 py-8 z-10">
+      <main className="relative flex-1 min-h-[calc(100vh-64px)] flex flex-col items-center justify-center px-4 sm:px-6 py-8 z-10">
         <div className="w-full max-w-[440px] mx-auto">
-          <div className="bg-white dark:bg-[#12141C] border border-gray-200/90 dark:border-slate-800/90 rounded-2xl shadow-[0_8px_28px_rgba(16,36,26,0.06)] dark:shadow-2xl p-6 sm:p-8 gm-surface-card">
+          <div className="relative overflow-hidden bg-white/95 dark:bg-[#0C1714]/95 backdrop-blur-md border border-[#D8E8E0] dark:border-emerald-400/15 rounded-2xl shadow-[0_12px_36px_-8px_rgba(10,77,60,0.12)] dark:shadow-[0_18px_48px_-8px_rgba(0,0,0,0.65)] p-6 sm:p-8 gm-surface-card">
+            {/* Crisp 3px Emerald-to-Teal Top Brand Accent Bar */}
+            <div
+              aria-hidden="true"
+              className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-[#0A4D3C] via-[#10B981] to-[#0D9488]"
+            />
+            {/* Delicate Geometric Corner Watermark inside Card Header */}
+            <ModularEcosystemPattern
+              variant="header-watermark"
+              className="absolute top-0 right-0 w-44 h-24 z-0"
+            />
+
             {/* Company Identity Header */}
-            <div className="flex items-center gap-3.5 pb-6 mb-6 border-b border-gray-200/80 dark:border-slate-800/80">
+            <div className="relative z-10 flex items-center gap-3.5 pb-6 mb-6 border-b border-[#DCEBE3] dark:border-emerald-400/15">
               {safeLogoUrl && !logoLoadFailed ? (
-                <div className="w-11 h-11 rounded-xl border border-gray-200/90 dark:border-slate-800 bg-white dark:bg-[#090A0F] p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                <div className="w-11 h-11 rounded-xl border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
                   <img
                     src={safeLogoUrl}
                     alt={activeCompanyName}
@@ -160,16 +191,14 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   />
                 </div>
               ) : (
-                <div className="w-11 h-11 rounded-xl bg-[#0F4C3A] text-white flex items-center justify-center font-bold text-[15px] tracking-tight shadow-sm shrink-0">
-                  {companyMonogram}
-                </div>
+                <GroceBrandEmblem size="lg" />
               )}
 
               <div className="min-w-0">
-                <h1 className="text-[18px] font-semibold leading-snug tracking-[-0.01em] text-gray-900 dark:text-slate-100 truncate">
+                <h1 className="text-[18px] font-semibold leading-snug tracking-[-0.01em] text-[#0F241D] dark:text-emerald-50 truncate">
                   {activeCompanyName}
                 </h1>
-                <p className="text-[13px] text-gray-500 dark:text-slate-400 mt-0.5 leading-snug">
+                <p className="text-[13px] text-[#4B635B] dark:text-emerald-100/65 mt-0.5 leading-snug">
                   Masuk ke ruang kerja operasional perusahaan
                 </p>
               </div>
@@ -200,11 +229,11 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             )}
 
             {/* Sign-In Form */}
-            <form onSubmit={handleExecuteLogin} className="space-y-4">
+            <form onSubmit={handleExecuteLogin} className="relative z-10 space-y-4">
               <div>
                 <label
                   htmlFor="admin-login-identifier"
-                  className="block text-[13px] font-semibold text-gray-700 dark:text-slate-200 mb-1.5"
+                  className="block text-[13px] font-semibold text-[#0F241D] dark:text-emerald-100 mb-1.5"
                 >
                   Email atau Username
                 </label>
@@ -216,14 +245,14 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   value={identifierInput}
                   onChange={(e) => setIdentifierInput(e.target.value)}
                   placeholder="Masukkan email atau username..."
-                  className="w-full h-11 rounded-lg bg-white dark:bg-[#090A0F] border border-gray-300 dark:border-slate-700/80 px-3.5 text-[14px] text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/35 focus:border-[#0F4C3A] transition-colors"
+                  className="w-full h-11 rounded-lg bg-white dark:bg-[#060D0B] border border-[#C9DDD3] dark:border-emerald-400/20 px-3.5 text-[14px] text-[#0F241D] dark:text-emerald-50 placeholder-[#5F776F] dark:placeholder-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/25 dark:focus:ring-emerald-400/30 focus:border-[#0A4D3C] dark:focus:border-emerald-400 transition-colors"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="admin-login-password"
-                  className="block text-[13px] font-semibold text-gray-700 dark:text-slate-200 mb-1.5"
+                  className="block text-[13px] font-semibold text-[#0F241D] dark:text-emerald-100 mb-1.5"
                 >
                   Password
                 </label>
@@ -236,12 +265,12 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
                     placeholder="Masukkan password..."
-                    className="w-full h-11 rounded-lg bg-white dark:bg-[#090A0F] border border-gray-300 dark:border-slate-700/80 pl-3.5 pr-11 text-[14px] text-gray-900 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]/35 focus:border-[#0F4C3A] transition-colors"
+                    className="w-full h-11 rounded-lg bg-white dark:bg-[#060D0B] border border-[#C9DDD3] dark:border-emerald-400/20 pl-3.5 pr-11 text-[14px] text-[#0F241D] dark:text-emerald-50 placeholder-[#5F776F] dark:placeholder-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/25 dark:focus:ring-emerald-400/30 focus:border-[#0A4D3C] dark:focus:border-emerald-400 transition-colors"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 dark:text-slate-400 dark:hover:text-slate-100 transition-colors cursor-pointer"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-md text-[#5F776F] hover:text-[#0F241D] dark:text-emerald-200/60 dark:hover:text-emerald-100 transition-colors cursor-pointer"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -252,7 +281,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               <button
                 type="submit"
                 disabled={isAuthenticating}
-                className="w-full h-11 mt-5 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] dark:hover:bg-[#136049] text-white text-[14px] font-semibold shadow-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full h-11 mt-5 rounded-lg bg-gradient-to-r from-[#0A4D3C] to-[#117A5E] hover:from-[#0D624C] hover:to-[#10B981] dark:from-[#0E7A5C] dark:to-[#10B981] dark:hover:from-[#108F6B] dark:hover:to-[#34D399] text-white text-[14px] font-semibold shadow-[0_6px_18px_-4px_rgba(10,77,60,0.4)] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isAuthenticating ? (
                   <>

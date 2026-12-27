@@ -28,6 +28,7 @@ import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { getBpjphExpiryInfo } from '../../utils/indonesianCompliance';
 import { useTranslation } from '../../i18n/I18nContext';
+import { ModularEcosystemPattern } from '../BrandPatterns';
 import {
   canSessionViewValuation,
   normalizeEnterpriseRole,
@@ -1353,10 +1354,14 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* ===================================================================== */}
       <div
         data-testid="inv-telemetry-strip"
-        className="bg-white dark:bg-[#12141C] border border-slate-200 dark:border-slate-800/80 rounded-xl shadow-2xs transition-colors"
+        className="relative overflow-hidden bg-white dark:bg-[#0C1714] border border-[#D8E8E0] dark:border-emerald-400/15 rounded-xl shadow-[0_4px_16px_-4px_rgba(10,77,60,0.06)] transition-colors"
       >
+        <ModularEcosystemPattern
+          variant="kpi-micro"
+          className="absolute -top-3 -right-2 w-20 h-20 z-0 opacity-[0.055] dark:opacity-[0.085]"
+        />
         {isTelemetryCollapsed ? (
-          <div className="px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
+          <div className="relative z-10 px-3 py-1.5 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-3 min-w-0 truncate text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
               <span className="font-sans font-semibold text-slate-700 dark:text-slate-200">
                 {inv.zoneAmbient} 24°C · {inv.zoneChilled} 4°C · {inv.zoneFreezer} -18°C
@@ -1382,7 +1387,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
             </button>
           </div>
         ) : (
-          <div className="px-3 py-1.5 flex items-center justify-between gap-2 flex-wrap xl:flex-nowrap">
+          <div className="relative z-10 px-3 py-1.5 flex items-center justify-between gap-2 flex-wrap xl:flex-nowrap">
             {/* Interactive Cold-Chain Storage Zone Filter Pills */}
             <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap shrink-0">
               <button

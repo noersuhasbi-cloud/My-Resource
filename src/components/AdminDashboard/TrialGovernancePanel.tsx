@@ -35,6 +35,7 @@ import {
   addDaysToYmd,
   formatWibTimestamp,
 } from '../../utils/trialGovernance';
+import { useTranslation } from '../../i18n/I18nContext';
 
 interface TrialGovernancePanelProps {
   isLight: boolean;
@@ -72,6 +73,8 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
   onGovernanceUpdated,
   externalDiagnosticRefreshKey = 0,
 }) => {
+  const { dict } = useTranslation();
+  const ec = dict.enterpriseConfig;
   const [snapshot, setSnapshot] = useState<TrialGovernanceStatusSnapshot | null>(null);
   const [draftConfig, setDraftConfig] = useState<TrialGovernanceConfig | null>(null);
   const [diagnostics, setDiagnostics] = useState<ImportExportDiagnosticReport[]>([]);
@@ -292,45 +295,53 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
 
   return (
     <div className={`${cardClass} p-5 sm:p-6 space-y-5 lg:col-span-2`}>
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-slate-800/80">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
+      {/* Sticky Header Bar — Always 1-Click Save Regardless of Scroll Depth */}
+      <div
+        data-testid="trial-governance-sticky-bar"
+        className={`sticky top-[54px] z-20 -mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3.5 rounded-t-2xl border-b backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          isLight
+            ? 'bg-white/92 border-[#DCEBE3]'
+            : 'bg-[#0C1714]/92 border-emerald-400/15'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 shrink-0">
             <Shield className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
-                Trial / Demo Access Governance, Granular Sub-Role Controls &amp; Import/Export Diagnostics
+                {ec.trialTitle}
               </h3>
               <span
-                className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border whitespace-nowrap ${
                   STATUS_BADGE_STYLES[snapshot.effectiveStatus] || STATUS_BADGE_STYLES.ACTIVE_TRIAL
                 }`}
               >
                 {snapshot.effectiveStatus.replace(/_/g, ' ')}
               </span>
             </div>
-            <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5">
-              Server-enforced trial expiration lock, granular Inventory/Purchasing/Accounting sub-role restrictions, anti-competitor guardrails, and structured import/export error diagnostics (zero mutation on existing data).
+            <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-0.5 line-clamp-1">
+              {ec.trialDesc}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           {!isSuperAdmin && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              <Lock className="w-3.5 h-3.5" /> Super Admin Only
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap">
+              <Lock className="w-3.5 h-3.5" /> {ec.trialSuperAdminOnly}
             </span>
           )}
           <button
             type="button"
+            data-testid="trial-governance-save-btn"
             disabled={!isSuperAdmin || isSaving}
             onClick={handleSavePolicy}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b3a2c] text-white disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition-all"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b3a2c] text-white disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap shadow-xs"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{isSaving ? 'Saving Policy...' : 'Save Governance Policy'}</span>
+            <span>{isSaving ? ec.trialSavingBtn : ec.trialSaveBtn}</span>
           </button>
         </div>
       </div>
@@ -380,7 +391,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
               <Clock className="w-3.5 h-3.5" />
-              <span>1. Trial Duration, Expiration &amp; Lock State</span>
+              <span>{ec.trialSection1Title}</span>
             </div>
             <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer">
               <input
@@ -390,13 +401,13 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                 onChange={(e) => updateField('enforceRestrictions', e.target.checked)}
                 className="rounded border-slate-300 text-[#0F4C3A] focus:ring-[#0F4C3A]"
               />
-              <span>Enforce Guards</span>
+              <span>{ec.trialEnforceGuards}</span>
             </label>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>License Mode</label>
+              <label className={labelClass}>{ec.trialLicenseMode}</label>
               <select
                 disabled={!isSuperAdmin}
                 value={activeLicenseMode}
@@ -409,7 +420,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             </div>
 
             <div>
-              <label className={labelClass}>Workspace Governance Mode</label>
+              <label className={labelClass}>{ec.trialGovernanceMode}</label>
               <select
                 disabled={!isSuperAdmin}
                 value={draftConfig.mode}
@@ -423,7 +434,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             </div>
 
             <div>
-              <label className={labelClass}>Manual Lock / Lifecycle State</label>
+              <label className={labelClass}>{ec.trialManualOverride}</label>
               <select
                 disabled={!isSuperAdmin}
                 value={draftConfig.manualStatusOverride}
@@ -440,7 +451,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             </div>
 
             <div>
-              <label className={labelClass}>Trial Start Date</label>
+              <label className={labelClass}>{ec.trialStartDate}</label>
               <input
                 type="date"
                 disabled={!isSuperAdmin}
@@ -451,7 +462,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             </div>
 
             <div>
-              <label className={labelClass}>Trial Duration (Days)</label>
+              <label className={labelClass}>{ec.trialDurationDays}</label>
               <input
                 type="number"
                 min={0}
@@ -464,7 +475,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             </div>
 
             <div>
-              <label className={labelClass}>Expiration Date (Authoritative UTC)</label>
+              <label className={labelClass}>{ec.trialExpirationDate}</label>
               <input
                 type="date"
                 disabled={!isSuperAdmin}
@@ -476,7 +487,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className={labelClass}>Warn Days</label>
+                <label className={labelClass}>{ec.trialWarnDays}</label>
                 <input
                   type="number"
                   min={0}
@@ -488,7 +499,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                 />
               </div>
               <div>
-                <label className={labelClass}>Grace Hours</label>
+                <label className={labelClass}>{ec.trialGraceHours}</label>
                 <input
                   type="number"
                   min={0}
@@ -511,7 +522,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
         <div className={`${subCardClass} space-y-3.5`}>
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <Lock className="w-3.5 h-3.5" />
-            <span>2. Demo Security, Session Isolation &amp; Export Guardrails</span>
+            <span>{ec.trialSection2Title}</span>
           </div>
 
           <div className="space-y-2 text-xs">
@@ -567,7 +578,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
 
           <div className="grid grid-cols-2 gap-3 pt-1">
             <div>
-              <label className={labelClass}>Max Trial Import Rows / Batch</label>
+              <label className={labelClass}>{ec.trialMaxImportRows}</label>
               <input
                 type="number"
                 min={1}
@@ -579,7 +590,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
               />
             </div>
             <div>
-              <label className={labelClass}>Session Timeout (Minutes)</label>
+              <label className={labelClass}>{ec.trialSessionTimeout}</label>
               <input
                 type="number"
                 min={5}
@@ -596,62 +607,77 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
         </div>
       </div>
 
-      {/* Block 3: Granular Sub-Role Access Matrix (Inventory, Purchasing, Accounting, Store/Frontline) */}
+      {/* Block 3: Granular Sub-Role Access Matrix (Balanced 2x2 Equal-Height Cards) */}
       <div className={`${subCardClass} space-y-4`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
             <Users className="w-3.5 h-3.5" />
-            <span>3. Granular Sub-Role &amp; Division Access Checkboxes (Runtime Overlay)</span>
+            <span>{ec.trialSection3Title}</span>
           </div>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            Unchecked sub-roles are blocked at login, UI navigation, and backend API middleware without modifying stored user accounts.
+            {ec.trialSection3Hint}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div
+          data-testid="trial-subrole-grid"
+          className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch"
+        >
           {SUB_ROLE_GOVERNANCE_GROUPS.map((group) => {
             const groupCodes = group.roles.map((r) => r.roleCode);
-            const allEnabled = groupCodes.every((code) => draftConfig.subRoleAccess?.[code] !== false);
+            const enabledCount = groupCodes.filter((code) => draftConfig.subRoleAccess?.[code] !== false).length;
+            const allEnabled = enabledCount === groupCodes.length;
             return (
               <div
                 key={group.groupId}
-                className={`p-3.5 rounded-xl border space-y-2.5 ${
-                  isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800/80'
+                className={`p-4 rounded-xl border flex flex-col h-full transition-colors ${
+                  allEnabled
+                    ? isLight
+                      ? 'bg-white border-emerald-200/80 shadow-2xs'
+                      : 'bg-[#0C1714] border-emerald-500/25'
+                    : isLight
+                    ? 'bg-white border-amber-200/80 shadow-2xs'
+                    : 'bg-[#0C1714] border-amber-500/25'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800/80">
-                  <div>
-                    <div className="text-xs font-bold text-gray-900 dark:text-slate-100">{group.title}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">{group.description}</div>
+                <div className="flex items-start justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-emerald-400/15">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-gray-900 dark:text-slate-100">{group.title}</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-[#0F4C3A] dark:bg-emerald-950/60 dark:text-emerald-300">
+                        {enabledCount}/{groupCodes.length}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{group.description}</div>
                   </div>
                   {isSuperAdmin && (
                     <button
                       type="button"
                       onClick={() => setGroupSubRoles(groupCodes, !allEnabled)}
-                      className="px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0 whitespace-nowrap"
                     >
-                      {allEnabled ? 'Restrict All' : 'Enable All'}
+                      {allEnabled ? ec.trialRestrictAll : ec.trialEnableAll}
                     </button>
                   )}
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 flex-1">
                   {group.roles.map((role) => {
                     const isChecked = draftConfig.subRoleAccess?.[role.roleCode] !== false;
                     return (
                       <label
                         key={role.roleCode}
-                        className="flex items-start justify-between gap-2 text-xs py-1 px-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-900/60 cursor-pointer"
+                        className="flex items-start justify-between gap-2 text-xs py-1 px-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-emerald-950/35 cursor-pointer"
                       >
-                        <div className="flex items-start gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
                           <input
                             type="checkbox"
                             disabled={!isSuperAdmin}
                             checked={isChecked}
                             onChange={(e) => toggleSubRole(role.roleCode, e.target.checked)}
-                            className="mt-0.5 rounded border-slate-300 text-[#0F4C3A] focus:ring-[#0F4C3A]"
+                            className="mt-0.5 rounded border-slate-300 text-[#0F4C3A] focus:ring-[#0F4C3A] shrink-0"
                           />
-                          <div className="leading-tight">
+                          <div className="leading-tight min-w-0">
                             <span className="font-semibold text-gray-900 dark:text-slate-100">{role.label}</span>
                             <span className="text-[10px] font-mono text-slate-400 ml-1.5">{role.roleCode}</span>
                             <span className="block text-[11px] text-slate-500 dark:text-slate-400">
@@ -660,13 +686,13 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                           </div>
                         </div>
                         <span
-                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 whitespace-nowrap ${
                             isChecked
                               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
                               : 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
                           }`}
                         >
-                          {isChecked ? 'Allowed' : 'Restricted'}
+                          {isChecked ? ec.trialAllowedBadge : ec.trialRestrictedBadge}
                         </span>
                       </label>
                     );
@@ -675,9 +701,9 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
 
                 {/* Accounting Sub-Area Checkboxes inside Accounting Group */}
                 {group.groupId === 'accounting' && (
-                  <div className="pt-2 mt-2 border-t border-slate-100 dark:border-slate-800/80">
+                  <div className="pt-2.5 mt-3 border-t border-slate-100 dark:border-emerald-400/15">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-                      Accounting Sub-Module Capability Gates
+                      {ec.trialAccountingSubTitle}
                     </div>
                     <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                       {(
@@ -690,7 +716,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                       ).map((sub) => (
                         <label
                           key={sub.key}
-                          className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 cursor-pointer"
+                          className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 dark:bg-[#060D0B] border border-slate-200 dark:border-emerald-400/15 cursor-pointer"
                         >
                           <input
                             type="checkbox"
@@ -710,24 +736,27 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
           })}
         </div>
 
-        {/* Module-Level Feature Toggles */}
+        {/* Module-Level Feature Toggles — Crisp 4-Column Grid with High-Contrast Lock/Unlock */}
         <div className="pt-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
-            <Layers className="w-3.5 h-3.5" />
-            <span>Module-Level Trial / Demo Visibility &amp; API Gates</span>
+          <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2.5">
+            <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>{ec.trialModuleGatesTitle}</span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+          <div
+            data-testid="trial-module-gates-grid"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5"
+          >
             {MODULE_GOVERNANCE_OPTIONS.map((mod) => {
               const isEnabled = draftConfig.moduleAccess?.[mod.key] !== false;
               return (
                 <label
                   key={mod.key}
-                  className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
                     isEnabled
                       ? isLight
-                        ? 'bg-white border-slate-200 text-slate-800'
-                        : 'bg-[#12141C] border-slate-800/80 text-slate-200'
-                      : 'bg-rose-50/60 border-rose-200 text-rose-800 dark:bg-rose-950/30 dark:border-rose-800/60 dark:text-rose-200'
+                        ? 'bg-white border-emerald-200/80 text-slate-800 hover:border-emerald-400/70'
+                        : 'bg-[#0C1714] border-emerald-500/25 text-emerald-50 hover:border-emerald-400/50'
+                      : 'bg-rose-50/70 border-rose-300 text-rose-900 dark:bg-rose-950/35 dark:border-rose-800/70 dark:text-rose-200'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
@@ -740,11 +769,15 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                     />
                     <span className="font-semibold truncate">{mod.label}</span>
                   </div>
-                  {isEnabled ? (
-                    <Unlock className="w-3 h-3 text-emerald-600 shrink-0" />
-                  ) : (
-                    <Lock className="w-3 h-3 text-rose-600 shrink-0" />
-                  )}
+                  <span
+                    className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                      isEnabled
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'bg-rose-500/15 text-rose-700 dark:bg-rose-500/25 dark:text-rose-300'
+                    }`}
+                  >
+                    {isEnabled ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                  </span>
                 </label>
               );
             })}
@@ -757,9 +790,9 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
             <FileWarning className="w-3.5 h-3.5" />
-            <span>4. Import &amp; Export Error Analysis &amp; Diagnostic Log</span>
+            <span>{ec.trialSection4Title}</span>
             <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-              {diagnostics.length} report(s)
+              {diagnostics.length} {ec.trialReportsCount}
             </span>
           </div>
           <button
@@ -769,12 +802,12 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshingDiag ? 'animate-spin' : ''}`} />
-            <span>Refresh Diagnostics</span>
+            <span>{ec.trialRefreshDiag}</span>
           </button>
         </div>
 
         <p className="text-[11px] text-slate-500 dark:text-slate-400">
-          Every failed or partially invalid Snapshot Restore, Bulk CSV/Excel Inventory Import, or Restricted Export generates a structured root-cause and remediation report below without altering existing buttons or healthy workflows.
+          {ec.trialSection4Desc}
         </p>
 
         {diagnostics.length === 0 ? (
@@ -786,7 +819,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             }`}
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>No import or export errors recorded in the current session. All operations are healthy.</span>
+            <span>{ec.trialNoDiagErrors}</span>
           </div>
         ) : (
           <div className="space-y-2 max-h-80 overflow-y-auto pr-1">

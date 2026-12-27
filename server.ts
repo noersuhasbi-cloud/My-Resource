@@ -58,6 +58,10 @@ import {
   getDefaultModulePermissions,
   divisionRoleToCanonicalRole,
   isOwnerRoleCode,
+  mergeRbac15RoleMatrix,
+  applyRbac15RowToModulePermissions,
+  countActiveModulePermissions,
+  normalizeApprovalRoleCode,
 } from './src/utils/rbac.ts';
 import {
   createDefaultTrialGovernanceConfig,
@@ -639,6 +643,7 @@ function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpCo
     src.coldStorageMode === 'iot_sensor' ? 'iot_sensor' : 'manual_log';
   const businessRules = mergeBusinessRules(src.businessRules);
   const rbacSixRoleMatrix = mergeRbacSixRoleMatrix(src.rbacSixRoleMatrix);
+  const rbac15RoleMatrix = mergeRbac15RoleMatrix(src.rbac15RoleMatrix);
   const language: 'id' | 'en' = src.language === 'en' ? 'en' : 'id';
   return {
     ...base,
@@ -653,6 +658,7 @@ function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpCo
     coldStorageMode,
     businessRules,
     rbacSixRoleMatrix,
+    rbac15RoleMatrix,
     ojolChannelRates: {
       grabMart: { ...base.ojolChannelRates.grabMart, ...(src.ojolChannelRates?.grabMart || {}) },
       goMart: { ...base.ojolChannelRates.goMart, ...(src.ojolChannelRates?.goMart || {}) },
@@ -3817,7 +3823,7 @@ let approvalRulesList: ApprovalTierRule[] = [
     tierName: 'Store Supervisor Clearance',
     minThresholdIDR: 0,
     maxThresholdIDR: 10000000,
-    requiredRole: 'store_manager',
+    requiredRole: 'STORE_MANAGER' as any,
     requiresPin: false,
     autoApproveBelowMin: false,
     slaHours: 24,
@@ -3827,27 +3833,27 @@ let approvalRulesList: ApprovalTierRule[] = [
     id: 'RULE-PO-02',
     module: 'procurement_po',
     tierLevel: 2,
-    tierName: 'Regional GM Capital PO',
+    tierName: 'Head Purchasing / Finance Capital PO',
     minThresholdIDR: 10000001,
     maxThresholdIDR: 50000000,
-    requiredRole: 'store_manager',
+    requiredRole: 'FINANCE_MANAGER' as any,
     requiresPin: true,
     autoApproveBelowMin: false,
     slaHours: 24,
-    description: 'Bulk fresh intakes between 10M and 50M IDR require managerial PIN confirmation',
+    description: 'Bulk fresh intakes between 10M and 50M IDR require Finance Manager or Head Purchasing PIN confirmation',
   },
   {
     id: 'RULE-PO-03',
     module: 'procurement_po',
     tierLevel: 3,
-    tierName: 'CFO & Executive Board PO',
+    tierName: 'Owner & Controller Executive PO',
     minThresholdIDR: 50000001,
     maxThresholdIDR: null,
-    requiredRole: 'executive',
+    requiredRole: 'CLIENT_OWNER' as any,
     requiresPin: true,
     autoApproveBelowMin: false,
     slaHours: 48,
-    description: 'Enterprise farm partnership contracts > 50M IDR require C-level executive sign-off',
+    description: 'Enterprise farm partnership contracts > 50M IDR require Client Owner / Head Accounting sign-off',
   },
   {
     id: 'RULE-WASTE-01',
@@ -3856,7 +3862,7 @@ let approvalRulesList: ApprovalTierRule[] = [
     tierName: 'Perishable Shrinkage Scrap Clearance',
     minThresholdIDR: 0,
     maxThresholdIDR: 15000000,
-    requiredRole: 'store_manager',
+    requiredRole: 'STORE_MANAGER' as any,
     requiresPin: false,
     autoApproveBelowMin: false,
     slaHours: 12,
@@ -3869,11 +3875,11 @@ let approvalRulesList: ApprovalTierRule[] = [
     tierName: 'Stocktake Variance Reconcile',
     minThresholdIDR: 0,
     maxThresholdIDR: 20000000,
-    requiredRole: 'store_manager',
+    requiredRole: 'WAREHOUSE_HEAD' as any,
     requiresPin: false,
     autoApproveBelowMin: false,
     slaHours: 12,
-    description: 'Stock opname variances require store manager approval before posting to GL',
+    description: 'Stock opname variances require Warehouse Head / Controller approval before posting to GL',
   },
 ];
 
@@ -22263,6 +22269,19 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   // --- 2. SYSTEM SETTINGS (SUPER ADMIN ONLY) & COA MAPPING ---
+  const hydrateRbac15MatrixWithLiveCounts = (raw?: any[]) => {
+    return mergeRbac15RoleMatrix(raw).map((row) => {
+      const sampleUser = systemUsers.find((u) => u.roleCode === row.roleCode);
+      const liveCount = sampleUser
+        ? countActiveModulePermissions(sampleUser.modulePermissions)
+        : row.activeModulesCount;
+      return {
+        ...row,
+        activeModulesCount: liveCount,
+      };
+    });
+  };
+
   app.get('/api/admin/system-settings', (req: Request, res: Response) => {
     const erp = getErpSettings();
     const isSuperAdmin = isCallerSuperAdminForUserMgmt(req);
@@ -22272,6 +22291,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       coldStorageMode: erp.coldStorageMode === 'iot_sensor' ? 'iot_sensor' : 'manual_log',
       businessRules: mergeBusinessRules(erp.businessRules),
       rbacMatrix: mergeRbacSixRoleMatrix(erp.rbacSixRoleMatrix),
+      rbac15RoleMatrix: hydrateRbac15MatrixWithLiveCounts(erp.rbac15RoleMatrix),
       coaMapping: isSuperAdmin
         ? {
             ...coaMappingConfig,
@@ -22325,6 +22345,26 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     const nextRbacMatrix = body.rbacMatrix
       ? mergeRbacSixRoleMatrix(body.rbacMatrix)
       : mergeRbacSixRoleMatrix(currentErp.rbacSixRoleMatrix);
+    const nextRbac15Matrix = Array.isArray(body.rbac15RoleMatrix)
+      ? mergeRbac15RoleMatrix(body.rbac15RoleMatrix)
+      : mergeRbac15RoleMatrix(currentErp.rbac15RoleMatrix);
+
+    // Synchronize 15-Role RBAC Matrix edits directly into live systemUsers accounts
+    if (Array.isArray(body.rbac15RoleMatrix) && body.rbac15RoleMatrix.length > 0) {
+      systemUsers = systemUsers.map((user) => {
+        if (isOwnerRoleCode(user.roleCode)) return user;
+        const row = nextRbac15Matrix.find((r) => r.roleCode === user.roleCode);
+        if (!row) return user;
+        const syncedPerms = applyRbac15RowToModulePermissions(user.modulePermissions, row);
+        return {
+          ...user,
+          modulePermissions: syncedPerms,
+          hideFinancialCost: row.hideFinancialCost,
+          viewCost: !row.hideFinancialCost,
+          updatedAt: new Date().toISOString(),
+        };
+      });
+    }
 
     const nowIso = new Date().toISOString();
     const operatorName = getEffectiveOperatorName(req);
@@ -22373,6 +22413,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
     }
 
     // Persist on enterpriseSettings.erpSettings
+    const hydratedRbac15 = hydrateRbac15MatrixWithLiveCounts(nextRbac15Matrix);
     const updatedErp: ErpConfigurationSettings = {
       ...currentErp,
       language: nextLanguage,
@@ -22380,6 +22421,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       coldStorageMode: nextColdStorageMode,
       businessRules: nextBusinessRules,
       rbacSixRoleMatrix: nextRbacMatrix,
+      rbac15RoleMatrix: hydratedRbac15,
       updatedAt: nowIso,
       updatedBy: operatorName,
     };
@@ -22404,6 +22446,7 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
       coldStorageMode: nextColdStorageMode,
       businessRules: nextBusinessRules,
       rbacMatrix: nextRbacMatrix,
+      rbac15RoleMatrix: hydratedRbac15,
       coaMapping: coaMappingConfig,
       weightTolerances: weightToleranceConfigs,
       updatedAt: nowIso,
@@ -25901,14 +25944,30 @@ app.use('/api', async (_req: Request, _res: Response, next) => {
   });
 
   // --- 9. APPROVAL WORKFLOW & MATRIX APIS ---
+  const normalizeApprovalRule = (rule: ApprovalTierRule): ApprovalTierRule => {
+    let nextRole = normalizeApprovalRoleCode(rule.requiredRole);
+    // Ensure Tier 2 PO never defaults to Store Manager when migrated from legacy seed
+    if (rule.id === 'RULE-PO-02' && String(rule.requiredRole).toLowerCase() === 'store_manager') {
+      nextRole = 'FINANCE_MANAGER';
+    }
+    return {
+      ...rule,
+      requiredRole: nextRole as any,
+    };
+  };
+
   app.get('/api/admin/approvals/rules', (_req: Request, res: Response) => {
+    approvalRulesList = approvalRulesList.map(normalizeApprovalRule);
     res.json(approvalRulesList);
   });
 
   app.put('/api/admin/approvals/rules', (req: Request, res: Response) => {
     const { rules } = req.body as { rules: ApprovalTierRule[] };
     if (Array.isArray(rules)) {
-      approvalRulesList = rules;
+      approvalRulesList = rules.map((r) => ({
+        ...r,
+        requiredRole: normalizeApprovalRoleCode(r.requiredRole) as any,
+      }));
     }
     securityAuditTrail.unshift({
       id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,

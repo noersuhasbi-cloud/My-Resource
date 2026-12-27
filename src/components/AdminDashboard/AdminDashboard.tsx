@@ -41,6 +41,7 @@ import type {
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
+import { FluidSilkWavePattern } from '../BrandPatterns';
 import {
   LayoutDashboard,
   Store,
@@ -188,13 +189,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState<boolean>(true);
   const [isTrialBannerDismissed, setIsTrialBannerDismissed] = useState<boolean>(false);
   const [settingsModulesFocusNonce, setSettingsModulesFocusNonce] = useState<number>(0);
+  const [isUserProfileOpen, setIsUserProfileOpen] = useState<boolean>(false);
+  const [userProfileCoords, setUserProfileCoords] = useState<{ top: number; right: number }>({ top: 56, right: 16 });
+  const userPillBtnRef = useRef<HTMLButtonElement | null>(null);
+  const userPopoverRef = useRef<HTMLDivElement | null>(null);
+  const preSettingsSidebarCollapsedRef = useRef<boolean | null>(null);
 
   const toggleSidebarCollapse = () => {
     setIsSidebarCollapsed((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem('grocemart_admin_sidebar_collapsed', String(next));
-      } catch {}
+      if (activeTab !== 'settings') {
+        try {
+          localStorage.setItem('grocemart_admin_sidebar_collapsed', String(next));
+        } catch {}
+      }
       return next;
     });
   };
@@ -205,6 +213,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
     return 'overview';
   });
+
+  // Smart Hybrid Single-Rail Auto-Collapse: automatically collapse main outer sidebar to 64px icon rail
+  // whenever entering Store Profile ('settings') which has its own left Settings Rail, and restore on exit.
+  useEffect(() => {
+    if (activeTab === 'settings') {
+      if (preSettingsSidebarCollapsedRef.current === null) {
+        preSettingsSidebarCollapsedRef.current = isSidebarCollapsed;
+      }
+      if (!isSidebarCollapsed) {
+        setIsSidebarCollapsed(true);
+      }
+    } else if (preSettingsSidebarCollapsedRef.current !== null) {
+      const prior = preSettingsSidebarCollapsedRef.current;
+      preSettingsSidebarCollapsedRef.current = null;
+      setIsSidebarCollapsed(prior);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
+  // Dismiss User Profile Popover on outside click or Escape
+  useEffect(() => {
+    if (!isUserProfileOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        !userPillBtnRef.current?.contains(target) &&
+        !userPopoverRef.current?.contains(target)
+      ) {
+        setIsUserProfileOpen(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsUserProfileOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [isUserProfileOpen]);
 
   // RBAC Staff Session State (Module 3)
   const [activeStaffSession, setActiveStaffSession] = useState<StaffShiftSession | null>(
@@ -1178,7 +1227,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     lockedBranchId;
 
   return (
-    <div className={`min-h-screen ${theme === 'dark' ? 'dark' : ''} gm-erp-shell gm-surface gm-daylight-canvas bg-slate-50 dark:bg-[#090A0F] text-slate-900 dark:text-slate-100 flex font-sans overflow-x-hidden`}>
+    <div className={`relative min-h-screen ${theme === 'dark' ? 'dark' : ''} gm-erp-shell gm-surface gm-daylight-canvas bg-[#F4F8F6] dark:bg-[#060D0B] text-[#0F241D] dark:text-emerald-50 flex font-sans overflow-x-hidden`}>
+      {/* Ultra-Subtle Workspace Ambient Aura along canvas edges (Print-Hidden & Pointer-None) */}
+      <FluidSilkWavePattern variant="workspace" className="fixed inset-0 z-0" />
+
       {/* 1. Left Vertical Sidebar Component */}
       <AdminSidebar
         theme={theme}
@@ -1212,18 +1264,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* 2. Main Content Wrapper with Dynamic Left Margin corresponding to Sidebar */}
       <div
-        className={`flex-1 flex flex-col min-w-0 gm-sidebar-main ${
-          isSidebarCollapsed ? 'lg:pl-[72px] print:pl-0' : 'lg:pl-[264px] print:pl-0'
+        className={`relative z-10 flex-1 flex flex-col min-w-0 gm-sidebar-main ${
+          isSidebarCollapsed ? 'lg:pl-[64px] print:pl-0' : 'lg:pl-[264px] print:pl-0'
         }`}
       >
-        {/* Top Utility Header Bar — Strictly Single-Row (54px), Zero Right-Edge Clipping at 1366px */}
+        {/* Top Utility Header Bar — Strictly Single-Row (54px), Zero Clipping at 1366px */}
         <header
           data-testid="erp-top-header"
-          className="print:hidden gm-chrome-surface bg-white/95 dark:bg-[#090A0F]/95 border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 h-[54px] px-3 sm:px-4 flex items-center overflow-x-clip"
+          className="print:hidden gm-chrome-surface bg-white/92 dark:bg-[#0C1714]/92 border-[#DCEBE3] dark:border-emerald-400/15 text-[#0F241D] dark:text-emerald-50 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 h-[54px] px-3 sm:px-4 flex items-center overflow-visible"
         >
           <div className="flex items-center justify-between gap-2 flex-nowrap w-full min-w-0">
-            {/* Left: Mobile Hamburger Toggle + Owner 9-Dot App Switcher + Current Module Breadcrumb */}
-            <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            {/* Left: Mobile Hamburger Toggle + 9-Dot App Switcher + Current Module Breadcrumb */}
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
                 onClick={() => setIsMobileSidebarOpen(true)}
                 className={`lg:hidden p-1.5 rounded-lg border text-xs transition-colors flex items-center justify-center shrink-0 cursor-pointer ${
@@ -1236,8 +1288,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <Menu className="w-4 h-4" />
               </button>
 
-              {/* Owner / Super Admin ONLY 9-Dot Modular App Switcher */}
-              <div className="shrink-0">
+              {/* Multi-Module 9-Dot Modular App Switcher (Owners & Department Heads/Managers) */}
+              <div className="shrink-0 overflow-visible">
                 <OwnerAppLauncherPopover
                   theme={theme}
                   activeTab={activeTab}
@@ -1263,27 +1315,138 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {/* Right: Active Staff Session + Branch Scope (RBAC-enforced) + Controls — Single Row */}
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-nowrap shrink-0">
+            <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
               {activeStaffSession && (() => {
                 const roleBadgeText =
                   activeStaffSession.divisionLabel || activeStaffSession.userRole.replace(/_/g, ' ');
                 const cleanUserName =
                   activeStaffSession.userName.replace(/\s*\([^)]+\)\s*$/, '').trim() ||
                   activeStaffSession.userName;
+                const canOpenRbac = isDashboardTabAllowed(
+                  activeStaffSession,
+                  'rbac',
+                  trialGovernance,
+                  Boolean(
+                    enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ?? propEnableB2BPortal
+                  ),
+                  activeModulesFlags
+                );
                 return (
-                  <div
-                    data-testid="header-user-pill"
-                    className={`flex items-center gap-1.5 h-9 px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 ${
-                      isLight ? 'bg-emerald-500/10 border-emerald-500/25 text-[#0F4C3A]' : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300'
-                    }`}
-                    title={`${cleanUserName} • ${roleBadgeText}`}
-                  >
-                    <span className="font-bold truncate max-w-[105px] lg:max-w-[135px] xl:max-w-[165px] 2xl:max-w-none">
-                      {cleanUserName}
-                    </span>
-                    <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] leading-none px-1.5 py-1 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono tracking-tight">
-                      {roleBadgeText}
-                    </span>
+                  <div className="relative shrink-0">
+                    <button
+                      ref={userPillBtnRef}
+                      type="button"
+                      data-testid="header-user-pill"
+                      aria-haspopup="menu"
+                      aria-expanded={isUserProfileOpen}
+                      onClick={() => {
+                        if (!isUserProfileOpen && userPillBtnRef.current) {
+                          const rect = userPillBtnRef.current.getBoundingClientRect();
+                          setUserProfileCoords({
+                            top: rect.bottom + 8,
+                            right: Math.max(12, window.innerWidth - rect.right),
+                          });
+                        }
+                        setIsUserProfileOpen((prev) => !prev);
+                      }}
+                      className={`flex items-center gap-1.5 h-9 px-2.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                        isLight
+                          ? 'bg-emerald-500/10 hover:bg-emerald-500/15 border-emerald-500/25 text-[#0F4C3A]'
+                          : 'bg-emerald-950/80 hover:bg-emerald-950 border-emerald-800/50 text-emerald-300'
+                      }`}
+                      title={`${cleanUserName} • ${roleBadgeText}`}
+                    >
+                      <span className="font-bold truncate max-w-[104px] lg:max-w-[132px] xl:max-w-[164px] 2xl:max-w-none">
+                        {cleanUserName}
+                      </span>
+                      <span className="inline-flex items-center whitespace-nowrap shrink-0 text-[10px] leading-none px-1.5 py-1 rounded bg-[#0F4C3A]/15 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 uppercase font-mono tracking-tight">
+                        {roleBadgeText}
+                      </span>
+                      <ChevronDown className={`w-3.5 h-3.5 opacity-70 transition-transform ${isUserProfileOpen ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {isUserProfileOpen &&
+                      typeof document !== 'undefined' &&
+                      createPortal(
+                        <div
+                          ref={userPopoverRef}
+                          role="menu"
+                          data-testid="header-user-profile-popover"
+                          style={{
+                            top: `${userProfileCoords.top}px`,
+                            right: `${userProfileCoords.right}px`,
+                          }}
+                          className={`fixed z-[85] w-64 rounded-xl border shadow-xl overflow-hidden ${
+                            isLight
+                              ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
+                              : 'dark bg-[#0C1714] border-emerald-400/20 text-emerald-50'
+                          }`}
+                        >
+                          <div
+                            className={`px-3.5 py-3 border-b ${
+                              isLight ? 'bg-[#F4F8F6] border-[#DCEBE3]' : 'bg-[#060D0B]/70 border-emerald-400/15'
+                            }`}
+                          >
+                            <div className="text-xs font-bold truncate">{cleanUserName}</div>
+                            <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+                              <span className="text-slate-500 dark:text-emerald-100/60">
+                                {dict.enterpriseConfig.profilePopoverRoleLabel}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-[#0F4C3A]/12 text-[#0F4C3A] dark:bg-emerald-900/60 dark:text-emerald-300 font-mono font-bold uppercase">
+                                {roleBadgeText}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="p-1.5 space-y-1">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              data-testid="profile-popover-switch-role-btn"
+                              onClick={() => {
+                                setIsUserProfileOpen(false);
+                                if (canOpenRbac) {
+                                  setActiveTab('rbac');
+                                } else {
+                                  onShowToast(
+                                    cleanUserName,
+                                    `${dict.enterpriseConfig.profilePopoverRoleLabel}: ${roleBadgeText}`
+                                  );
+                                }
+                              }}
+                              className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                isLight
+                                  ? 'text-slate-700 hover:bg-slate-100'
+                                  : 'text-emerald-100/85 hover:bg-emerald-950/60'
+                              }`}
+                            >
+                              <Users className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+                              <span>{dict.enterpriseConfig.profileSwitchViewRole}</span>
+                            </button>
+
+                            {onLogout && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                data-testid="profile-popover-signout-btn"
+                                onClick={() => {
+                                  setIsUserProfileOpen(false);
+                                  onLogout();
+                                }}
+                                className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                  isLight
+                                    ? 'text-red-700 hover:bg-red-50'
+                                    : 'text-red-300 hover:bg-red-950/50'
+                                }`}
+                              >
+                                <LogOut className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                                <span>{dict.enterpriseConfig.profileSignOutLock}</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>,
+                        document.body
+                      )}
                   </div>
                 );
               })()}
@@ -1306,7 +1469,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         val === 'CONSOLIDATED' ? dict.header.showingAllBranches : `${dict.header.filteredToBranch} ${val}`
                       );
                     }}
-                    className={`h-9 px-2.5 rounded-lg text-xs font-semibold border transition-all max-w-[140px] lg:max-w-[170px] xl:max-w-[195px] 2xl:max-w-[240px] truncate ${
+                    className={`h-9 px-2 rounded-lg text-xs font-semibold border transition-all max-w-[132px] lg:max-w-[155px] xl:max-w-[175px] 2xl:max-w-[230px] truncate ${
                       isLight
                         ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50 focus:border-[#0F4C3A]'
                         : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
@@ -1337,7 +1500,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ) : (
                 <div
                   data-testid="header-branch-pill"
-                  className={`inline-flex items-center gap-1.5 h-9 px-2.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-1.5 h-9 px-2 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 ${
                     isLight
                       ? 'bg-slate-100 border-slate-200 text-slate-700'
                       : 'bg-[#12141C] border-slate-800/80 text-slate-300'
@@ -1345,7 +1508,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   title={`${dict.header.lockedBranchTooltip} ${lockedBranchName}`}
                 >
                   <Lock className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                  <span className="truncate max-w-[125px] lg:max-w-[165px] xl:max-w-[205px] 2xl:max-w-none">
+                  <span className="truncate max-w-[120px] lg:max-w-[155px] xl:max-w-[185px] 2xl:max-w-none">
                     {lockedBranchName}
                   </span>
                 </div>
@@ -1416,8 +1579,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {isLight ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
               </button>
 
-              {/* Real-Time Enterprise Notification Center */}
-              <div className="shrink-0">
+              {/* Real-Time Enterprise Notification Center (overflow-visible so unread badge never clips) */}
+              <div className="shrink-0 overflow-visible">
                 <NotificationCenterPopover
                   theme={theme}
                   notifications={notifications}
@@ -1505,23 +1668,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
                 <span className="hidden 2xl:inline">{t('common.refresh')}</span>
               </button>
-
-              {/* Lock / Sign Out Button — compact h-9 strictly inside viewport at all desktop widths */}
-              {onLogout && (
-                <button
-                  onClick={onLogout}
-                  data-testid="header-signout-btn"
-                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-2.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                    isLight
-                      ? 'bg-red-50 hover:bg-red-100 border-red-200 text-red-700 shadow-2xs'
-                      : 'bg-red-950/40 hover:bg-red-900/50 border-red-800/40 text-red-300'
-                  }`}
-                  title={t('header.signOutTitle')}
-                >
-                  <LogOut className="w-3.5 h-3.5 text-red-500 shrink-0" />
-                  <span className="hidden lg:inline">{t('sidebar.signOut')}</span>
-                </button>
-              )}
             </div>
           </div>
         </header>
@@ -3083,6 +3229,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             systemSettings={systemSettings}
             chartOfAccounts={chartOfAccounts}
             focusModulesNonce={settingsModulesFocusNonce}
+            onOpenStoreProfile={() => setActiveTab('settings')}
             onSettingsUpdated={(updated, meta) => {
               setSystemSettings(updated);
               if (!meta?.languageOnly) {
@@ -3107,6 +3254,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             warehouseZones={warehouseZones}
             inventoryTiers={inventoryTiers}
             onRefreshData={handleRefreshData}
+            onOpenSystemSettings={() => setActiveTab('system_settings')}
             onOperatorAssignmentsUpdated={(res) => {
               setActiveStaffSession(res.currentSession);
               apiClient.setOperatorContext(res.currentSession);

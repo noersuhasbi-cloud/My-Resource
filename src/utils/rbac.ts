@@ -6,6 +6,8 @@ import type {
   ModulePermissionKey,
   ModulePermissionSet,
   ModulePermissionsMap,
+  RbacDepartmentGroup,
+  RbacFifteenRoleMatrixRow,
   StaffShiftSession,
   UserRole,
 } from '../types/index.ts';
@@ -1074,3 +1076,276 @@ export function getRoleDisplayLabel(role?: UserRole | string | null): string {
       return 'Super Admin';
   }
 }
+
+export function stripParenthesizedRoleSuffix(fullName?: string | null): string {
+  const raw = String(fullName || '').trim();
+  if (!raw) return '';
+  const stripped = raw.replace(/\s*\([^)]+\)\s*$/, '').trim();
+  return stripped || raw;
+}
+
+export const RBAC_DEPARTMENT_GROUPS: Array<{
+  id: RbacDepartmentGroup;
+  labelEn: string;
+  labelId: string;
+  roles: DivisionRoleCode[];
+}> = [
+  {
+    id: 'executive',
+    labelEn: 'Executive & Platform',
+    labelId: 'Eksekutif & Platform',
+    roles: ['PLATFORM_OWNER', 'CLIENT_OWNER'],
+  },
+  {
+    id: 'store_pos',
+    labelEn: 'Store & POS Operations',
+    labelId: 'Operasional Toko & Kasir POS',
+    roles: ['STORE_MANAGER', 'POS_CASHIER'],
+  },
+  {
+    id: 'warehouse_quality',
+    labelEn: 'Warehouse & Quality',
+    labelId: 'Gudang & Kontrol Kualitas (QC)',
+    roles: ['WAREHOUSE_HEAD', 'WAREHOUSE_ADMIN', 'WAREHOUSE_STAFF', 'QC_INSPECTOR'],
+  },
+  {
+    id: 'procurement',
+    labelEn: 'Procurement',
+    labelId: 'Pembelian & Pemasok',
+    roles: ['PURCHASING_HEAD', 'PURCHASING_STAFF'],
+  },
+  {
+    id: 'finance_tax',
+    labelEn: 'Finance, Accounting & Tax',
+    labelId: 'Keuangan, Akuntansi & Pajak',
+    roles: ['HEAD_ACCOUNTING', 'FINANCE_MANAGER', 'ACCOUNTING_TAX', 'AR_STAFF', 'AP_STAFF'],
+  },
+];
+
+export function getRoleDepartmentGroup(roleCode: DivisionRoleCode): RbacDepartmentGroup {
+  const found = RBAC_DEPARTMENT_GROUPS.find((g) => g.roles.includes(roleCode));
+  return found ? found.id : 'store_pos';
+}
+
+export function countActiveModulePermissions(perms?: ModulePermissionsMap | null): number {
+  if (!perms) return 0;
+  return MODULE_PERMISSION_KEYS.filter((k) => perms[k]?.view === true).length;
+}
+
+export function buildDefaultRbac15RoleMatrix(): RbacFifteenRoleMatrixRow[] {
+  const orderedRoles: DivisionRoleCode[] = RBAC_DEPARTMENT_GROUPS.flatMap((g) => g.roles);
+  return orderedRoles.map((roleCode) => {
+    const preset = DIVISION_ROLE_PRESETS[roleCode];
+    const p = preset.permissions;
+    const isMultiBranchDefault =
+      isOwnerRoleCode(roleCode) ||
+      roleCode === 'HEAD_ACCOUNTING' ||
+      roleCode === 'FINANCE_MANAGER' ||
+      roleCode === 'ACCOUNTING_TAX' ||
+      roleCode === 'AR_STAFF' ||
+      roleCode === 'AP_STAFF' ||
+      roleCode === 'WAREHOUSE_HEAD' ||
+      roleCode === 'PURCHASING_HEAD';
+    const isBlindOpnameRole = roleCode === 'WAREHOUSE_STAFF' || roleCode === 'WAREHOUSE_ADMIN';
+
+    return {
+      roleCode,
+      label: preset.divisionLabel,
+      department: getRoleDepartmentGroup(roleCode),
+      branchLocked: !isMultiBranchDefault,
+      canViewExecutiveTicker: isOwnerRoleCode(roleCode) || roleCode === 'HEAD_ACCOUNTING' || roleCode === 'FINANCE_MANAGER',
+      canSelectAllOutlets: isMultiBranchDefault,
+      blindOpnameOnly: isBlindOpnameRole,
+      hideFinancialCost: preset.hideFinancialCost,
+      modules: {
+        inventoryFefo: Boolean(p.inventory?.view || p.fefoBatches?.view),
+        wasteShrinkage: Boolean(p.wasteShrinkage?.view),
+        qualityControl: Boolean(p.qualityControl?.view),
+        purchasing: Boolean(p.procurement?.view),
+        posKasir: Boolean(p.pos?.view),
+        akuntansiCoa: Boolean(p.accounting?.view),
+        crm: Boolean(p.crm?.view),
+        fleetLogistik: Boolean(p.logistics?.view || p.fulfillment?.view || p.warehouseTransfers?.view),
+      },
+      activeModulesCount: countActiveModulePermissions(p),
+    };
+  });
+}
+
+export function mergeRbac15RoleMatrix(
+  raw?: RbacFifteenRoleMatrixRow[] | null
+): RbacFifteenRoleMatrixRow[] {
+  const defaults = buildDefaultRbac15RoleMatrix();
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return defaults;
+  }
+  return defaults.map((defRow) => {
+    const incoming = raw.find((r) => r && r.roleCode === defRow.roleCode);
+    if (!incoming) return defRow;
+    const isOwner = isOwnerRoleCode(defRow.roleCode);
+    if (isOwner) {
+      return {
+        ...defRow,
+        branchLocked: false,
+        canViewExecutiveTicker: true,
+        canSelectAllOutlets: true,
+        blindOpnameOnly: false,
+        hideFinancialCost: false,
+      };
+    }
+    const branchLocked = incoming.branchLocked !== undefined ? Boolean(incoming.branchLocked) : defRow.branchLocked;
+    return {
+      roleCode: defRow.roleCode,
+      label: defRow.label,
+      department: defRow.department,
+      branchLocked,
+      canSelectAllOutlets: !branchLocked,
+      canViewExecutiveTicker: !branchLocked && (incoming.canViewExecutiveTicker ?? defRow.canViewExecutiveTicker),
+      blindOpnameOnly:
+        incoming.blindOpnameOnly !== undefined ? Boolean(incoming.blindOpnameOnly) : defRow.blindOpnameOnly,
+      hideFinancialCost:
+        incoming.hideFinancialCost !== undefined ? Boolean(incoming.hideFinancialCost) : defRow.hideFinancialCost,
+      modules: {
+        inventoryFefo:
+          incoming.modules?.inventoryFefo !== undefined
+            ? Boolean(incoming.modules.inventoryFefo)
+            : defRow.modules.inventoryFefo,
+        wasteShrinkage:
+          incoming.modules?.wasteShrinkage !== undefined
+            ? Boolean(incoming.modules.wasteShrinkage)
+            : defRow.modules.wasteShrinkage,
+        qualityControl:
+          incoming.modules?.qualityControl !== undefined
+            ? Boolean(incoming.modules.qualityControl)
+            : defRow.modules.qualityControl,
+        purchasing:
+          incoming.modules?.purchasing !== undefined
+            ? Boolean(incoming.modules.purchasing)
+            : defRow.modules.purchasing,
+        posKasir:
+          incoming.modules?.posKasir !== undefined ? Boolean(incoming.modules.posKasir) : defRow.modules.posKasir,
+        akuntansiCoa:
+          incoming.modules?.akuntansiCoa !== undefined
+            ? Boolean(incoming.modules.akuntansiCoa)
+            : defRow.modules.akuntansiCoa,
+        crm: incoming.modules?.crm !== undefined ? Boolean(incoming.modules.crm) : defRow.modules.crm,
+        fleetLogistik:
+          incoming.modules?.fleetLogistik !== undefined
+            ? Boolean(incoming.modules.fleetLogistik)
+            : defRow.modules.fleetLogistik,
+      },
+      activeModulesCount: incoming.activeModulesCount ?? defRow.activeModulesCount,
+    };
+  });
+}
+
+export function applyRbac15RowToModulePermissions(
+  existing: ModulePermissionsMap | undefined,
+  row: RbacFifteenRoleMatrixRow
+): ModulePermissionsMap {
+  const base = existing
+    ? (JSON.parse(JSON.stringify(existing)) as ModulePermissionsMap)
+    : getDefaultModulePermissions(row.roleCode);
+  if (isOwnerRoleCode(row.roleCode)) return base;
+
+  const setKey = (key: ModulePermissionKey, enabled: boolean) => {
+    const cur = base[key] || { view: false, create: false, edit: false, approve: false, export: false };
+    if (enabled) {
+      base[key] = { ...cur, view: true, create: cur.create || true };
+    } else {
+      base[key] = { ...cur, view: false, create: false, edit: false, approve: false, export: false };
+    }
+  };
+
+  setKey('inventory', row.modules.inventoryFefo);
+  setKey('fefoBatches', row.modules.inventoryFefo);
+  setKey('wasteShrinkage', row.modules.wasteShrinkage);
+  setKey('qualityControl', row.modules.qualityControl);
+  setKey('procurement', row.modules.purchasing);
+  setKey('pos', row.modules.posKasir);
+  setKey('crm', row.modules.crm);
+  setKey('logistics', row.modules.fleetLogistik);
+
+  if (row.modules.akuntansiCoa) {
+    base.accounting = {
+      ...(base.accounting || {}),
+      view: true,
+      create: base.accounting?.create ?? true,
+      edit: base.accounting?.edit ?? false,
+      approve: base.accounting?.approve ?? false,
+      export: base.accounting?.export ?? false,
+    };
+  } else {
+    base.accounting = {
+      ...(base.accounting || {}),
+      view: false,
+      create: false,
+      edit: false,
+      approve: false,
+      export: false,
+      canAccessAR: false,
+      canAccessAP: false,
+      canAccessGLTax: false,
+      canApprovePayments: false,
+      canLockPeriod: false,
+    };
+  }
+
+  return base;
+}
+
+export function normalizeApprovalRoleCode(raw?: string | null): DivisionRoleCode {
+  const clean = String(raw || '').trim();
+  const upper = clean.toUpperCase() as DivisionRoleCode;
+  if (DIVISION_ROLE_PRESETS[upper]) {
+    return upper;
+  }
+  const lower = clean.toLowerCase();
+  switch (lower) {
+    case 'platform_owner':
+    case 'super_admin':
+      return 'PLATFORM_OWNER';
+    case 'client_owner':
+    case 'executive':
+    case 'coo':
+    case 'owner':
+      return 'CLIENT_OWNER';
+    case 'store_manager':
+    case 'kepala_cabang':
+      return 'STORE_MANAGER';
+    case 'purchasing_head':
+    case 'purchasing':
+    case 'admin':
+      return 'PURCHASING_HEAD';
+    case 'purchasing_staff':
+      return 'PURCHASING_STAFF';
+    case 'finance_manager':
+    case 'finance':
+      return 'FINANCE_MANAGER';
+    case 'head_accounting':
+    case 'auditor':
+    case 'controller':
+      return 'HEAD_ACCOUNTING';
+    case 'accounting_tax':
+      return 'ACCOUNTING_TAX';
+    case 'ar_staff':
+      return 'AR_STAFF';
+    case 'ap_staff':
+      return 'AP_STAFF';
+    case 'warehouse_head':
+    case 'warehouse':
+      return 'WAREHOUSE_HEAD';
+    case 'warehouse_admin':
+      return 'WAREHOUSE_ADMIN';
+    case 'warehouse_staff':
+      return 'WAREHOUSE_STAFF';
+    case 'qc_inspector':
+      return 'QC_INSPECTOR';
+    case 'pos_cashier':
+    case 'cashier':
+      return 'POS_CASHIER';
+    default:
+      return 'STORE_MANAGER';
+  }
+}
+
