@@ -4761,6 +4761,10 @@ export const apiClient = {
     expectedDeliveryDate?: string;
     paymentTerms?: 'Net 30' | 'COD' | 'Advance Payment';
     notes?: string;
+    isConsignment?: boolean;
+    consignmentSupplierId?: string;
+    consignmentSupplier?: string;
+    consignmentCommissionPercent?: number;
   }): Promise<{ success: boolean; purchaseOrder: PurchaseOrder; message?: string }> {
     const res = await fetchApi('/api/admin/procurement/orders', {
       method: 'POST',

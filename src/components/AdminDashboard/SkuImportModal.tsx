@@ -204,6 +204,17 @@ export const SkuImportModal: React.FC<SkuImportModalProps> = ({
         errors.push(`Expired date (${expiryDate} < ${todayStr})`);
       }
 
+      const rawCsg = (raw.is_consignment || '').trim().toLowerCase();
+      const isConsignment = ['true', '1', 'yes', 'y', 'consignment', 'titip_jual'].includes(rawCsg);
+      const csgSupplierId = (raw.consignment_supplier_id || '').trim() || undefined;
+      const csgSupplier = (raw.consignment_supplier || '').trim() || undefined;
+      const rawComm = Number(raw.consignment_commission_pct);
+      const csgCommissionPct = isConsignment
+        ? Number.isFinite(rawComm) && rawComm >= 0 && rawComm <= 100
+          ? rawComm
+          : 20
+        : undefined;
+
       const rotationStrategy: RemovalStrategyType = rawRot.includes('FIFO') ? 'FIFO' : 'FEFO';
       const parsed: SkuCsvImportRow | undefined =
         errors.length === 0
@@ -221,6 +232,14 @@ export const SkuImportModal: React.FC<SkuImportModalProps> = ({
               batch_lot_no: batchLotNo,
               expiry_date: expiryDate,
               initial_qty: initialQty,
+              ...(isConsignment
+                ? {
+                    is_consignment: true,
+                    consignment_supplier_id: csgSupplierId,
+                    consignment_supplier: csgSupplier,
+                    consignment_commission_pct: csgCommissionPct,
+                  }
+                : {}),
             }
           : undefined;
 
@@ -241,7 +260,11 @@ export const SkuImportModal: React.FC<SkuImportModalProps> = ({
   const errorCount = parsedPreview.length - validRows.length;
 
   const totalPreviewValueIDR = useMemo(
-    () => validRows.reduce((sum, r) => sum + Math.round(r.initial_qty * r.unit_cost_idr), 0),
+    () =>
+      validRows.reduce(
+        (sum, r) => sum + (r.is_consignment ? 0 : Math.round(r.initial_qty * r.unit_cost_idr)),
+        0
+      ),
     [validRows]
   );
 
@@ -252,10 +275,17 @@ export const SkuImportModal: React.FC<SkuImportModalProps> = ({
     const altOutlet = lockedBranchId || 'store-jkt-pik';
     const d45 = new Date(Date.now() + 45 * 86400000).toISOString().split('T')[0];
     const d180 = new Date(Date.now() + 180 * 86400000).toISOString().split('T')[0];
+    const headers = [
+      ...REQUIRED_HEADERS,
+      'is_consignment',
+      'consignment_supplier',
+      'consignment_commission_pct',
+    ];
     const sampleLines = [
-      REQUIRED_HEADERS.join(','),
-      `SKU-DAI-099,"Organic Meiji Hokkaido Milk 1L",dairy_eggs,bottle,42000,59000,BKP_DIBEBASKAN,FEFO,${defaultOutlet},SEN-CHL-R01-B02,LOT-MEIJI-26A,${d45},48`,
-      `SKU-PAN-088,"Barilla Artisanal Penne Rigate 500g",pantry_staples,pack,24500,38000,BKP_STANDARD,FIFO,${altOutlet},CDC-AMB-R05-B04,LOT-BAR-26B,${d180},120`,
+      headers.join(','),
+      `SKU-DAI-099,"Organic Meiji Hokkaido Milk 1L",dairy_eggs,bottle,42000,59000,BKP_DIBEBASKAN,FEFO,${defaultOutlet},SEN-CHL-R01-B02,LOT-MEIJI-26A,${d45},48,false,,`,
+      `SKU-PAN-088,"Barilla Artisanal Penne Rigate 500g",pantry_staples,pack,24500,38000,BKP_STANDARD,FIFO,${altOutlet},CDC-AMB-R05-B04,LOT-BAR-26B,${d180},120,false,,`,
+      `SKU-CSG-099,"Artisan Granola Honey Jar 250g",pantry_staples,jar,35000,52000,BKP_STANDARD,FEFO,${defaultOutlet},SEN-AMB-R02-B01,LOT-GRAN-26C,${d180},20,true,"UMKM Dapur Sehat Nusantara",20`,
     ];
     const blob = new Blob([sampleLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -452,7 +482,14 @@ export const SkuImportModal: React.FC<SkuImportModalProps> = ({
                             </span>
                           )}
                         </td>
-                        <td className="py-2 px-2.5 font-bold">{row.raw.sku || '-'}</td>
+                        <td className="py-2 px-2.5 font-bold">
+                          <div>{row.raw.sku || '-'}</div>
+                          {row.parsed?.is_consignment && (
+                            <span className="inline-flex items-center mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/30">
+                              Consignment · Rp 0 Val
+                            </span>
+                          )}
+                        </td>
                         <td className="py-2 px-2.5 max-w-[180px] truncate">{row.raw.product_name || '-'}</td>
                         <td className="py-2 px-2.5">{row.parsed?.outlet_code || row.raw.outlet_code || '-'}</td>
                         <td className="py-2 px-2.5 font-bold">{row.raw.rack_bin_code || '-'}</td>
@@ -464,7 +501,9 @@ export const SkuImportModal: React.FC<SkuImportModalProps> = ({
                         <td className="py-2 px-2.5 text-right font-bold">{row.raw.initial_qty || '-'}</td>
                         {canViewValuation && (
                           <td className="py-2 px-2.5 text-right">
-                            {Number.isFinite(Number(row.raw.unit_cost_idr))
+                            {row.parsed?.is_consignment
+                              ? 'Rp 0 (CSG)'
+                              : Number.isFinite(Number(row.raw.unit_cost_idr))
                               ? formatIDR(Number(row.raw.unit_cost_idr))
                               : '-'}
                           </td>

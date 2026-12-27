@@ -776,6 +776,11 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                                 {tp.badgeSubstituted}
                               </span>
                             )}
+                            {Boolean(item.isConsignment || inventory.find((inv) => inv.sku === item.sku)?.isConsignment) && (
+                              <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/25">
+                                Consignment
+                              </span>
+                            )}
                             {item.storageZone && (
                               <span
                                 className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold border ${

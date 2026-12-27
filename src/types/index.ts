@@ -286,6 +286,7 @@ export interface StoreInventoryStock {
     baseUnitLabel: string;
   };
   isConsignment?: boolean;
+  consignmentSupplierId?: string;
   consignmentSupplier?: string;
   consignmentCommissionPercent?: number;
   consignmentCostIDR?: number;
@@ -349,6 +350,7 @@ export interface InventoryItem {
     baseUnitLabel: string;
   };
   isConsignment?: boolean;
+  consignmentSupplierId?: string;
   consignmentSupplier?: string;
   consignmentCommissionPercent?: number;
   consignmentCostIDR?: number;
@@ -405,6 +407,7 @@ export interface PurchaseOrderItem {
   lineTotal?: number;
   handlingNotes?: string;
   isConsignment?: boolean;
+  consignmentSupplierId?: string;
   consignmentSupplier?: string;
   consignmentCommissionPercent?: number;
   bonusQty?: number;
@@ -456,6 +459,9 @@ export interface GoodsReceiptItem {
   qualityCondition: 'Passed - Grade A' | 'Minor Discrepancy' | 'Cold-Chain Verified';
   tempCheckCelsius?: number; // e.g. 3.8°C for cold produce
   isConsignment?: boolean;
+  consignmentSupplierId?: string;
+  consignmentSupplier?: string;
+  consignmentCommissionPercent?: number;
   bonusQty?: number;
   paidQuantityReceived?: number;
 }
@@ -758,6 +764,7 @@ export interface InventoryBatch {
   markedDownAt?: string;
   landedCostPerUnitDelta?: number;
   isConsignment?: boolean;
+  consignmentSupplierId?: string;
   consignmentSupplier?: string;
   consignmentCommissionPercent?: number;
   consignmentCostIDR?: number;
@@ -1022,6 +1029,7 @@ export interface PickerOrderItem {
   reservedAllocations?: FEFOAllocationTrace[];
   taxCategory?: IndonesianTaxCategory;
   taxRatePercent?: number;
+  isConsignment?: boolean;
 }
 
 export interface PickerOrder {
@@ -3522,6 +3530,10 @@ export interface SkuCsvImportRow {
   batch_lot_no: string;
   expiry_date: string;
   initial_qty: number;
+  is_consignment?: boolean;
+  consignment_supplier_id?: string;
+  consignment_supplier?: string;
+  consignment_commission_pct?: number;
 }
 
 export interface SkuCsvImportPayload {
@@ -3798,6 +3810,7 @@ export interface ConsignmentLedgerEntry {
   referenceId: string; // receiptNumber or B2B orderId
   sku: string;
   productName: string;
+  consignmentSupplierId?: string;
   supplierName: string;
   lotNumber?: string;
   quantitySold: number;

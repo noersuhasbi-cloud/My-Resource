@@ -12157,6 +12157,10 @@ async function startServer() {
       internalNotes,
       supplierRemarks,
       itemClassification,
+      isConsignment,
+      consignmentSupplierId,
+      consignmentSupplier,
+      consignmentCommissionPercent,
     } = req.body;
 
     if (safetyStockBuffer !== undefined) tier.safetyStockBuffer = Number(safetyStockBuffer);
@@ -12176,6 +12180,44 @@ async function startServer() {
       inventoryBatches.forEach((b) => {
         if (b.sku === tier.sku) b.itemClassification = normalizedCls;
       });
+    }
+    if (isConsignment !== undefined) {
+      const csgFlag = Boolean(isConsignment);
+      const cleanCsgSupId = typeof consignmentSupplierId === 'string' && consignmentSupplierId.trim()
+        ? consignmentSupplierId.trim()
+        : undefined;
+      const cleanCsgSupName = typeof consignmentSupplier === 'string' && consignmentSupplier.trim()
+        ? consignmentSupplier.trim()
+        : undefined;
+      const parsedComm = consignmentCommissionPercent !== undefined && Number.isFinite(Number(consignmentCommissionPercent))
+        ? Math.min(100, Math.max(0, Number(consignmentCommissionPercent)))
+        : 20;
+
+      const masterInv = inventoryList.find((i) => i.sku === tier.sku);
+      if (masterInv) {
+        masterInv.isConsignment = csgFlag;
+        masterInv.consignmentSupplierId = csgFlag ? cleanCsgSupId : undefined;
+        masterInv.consignmentSupplier = csgFlag ? (cleanCsgSupName || masterInv.consignmentSupplier || masterInv.supplierName) : undefined;
+        masterInv.consignmentCommissionPercent = csgFlag ? parsedComm : undefined;
+      }
+      storeInventoryTiers.forEach((t) => {
+        if (t.sku === tier.sku) {
+          t.isConsignment = csgFlag;
+          t.consignmentSupplierId = csgFlag ? cleanCsgSupId : undefined;
+          t.consignmentSupplier = csgFlag ? (cleanCsgSupName || t.consignmentSupplier || t.supplierName) : undefined;
+          t.consignmentCommissionPercent = csgFlag ? parsedComm : undefined;
+          t.totalValuation = csgFlag ? 0 : Math.round((t.physicalStock || 0) * (t.unitCost || 0));
+        }
+      });
+      inventoryBatches.forEach((b) => {
+        if (b.sku === tier.sku) {
+          b.isConsignment = csgFlag;
+          b.consignmentSupplierId = csgFlag ? cleanCsgSupId : undefined;
+          b.consignmentSupplier = csgFlag ? (cleanCsgSupName || b.consignmentSupplier || b.supplierName) : undefined;
+          b.consignmentCommissionPercent = csgFlag ? parsedComm : undefined;
+        }
+      });
+      scheduleStateSave();
     }
     tier.updatedAt = new Date().toISOString();
 
@@ -33088,6 +33130,10 @@ async function startServer() {
       daysUntilExpiry: number;
       initialQty: number;
       itemClassification: ItemClassification;
+      isConsignment: boolean;
+      consignmentSupplierId?: string;
+      consignmentSupplier?: string;
+      consignmentCommissionPercent?: number;
     }> = [];
 
     for (let idx = 0; idx < rows.length; idx++) {
@@ -33166,6 +33212,20 @@ async function startServer() {
           ? normalizeItemClassification(rawClass)
           : resolveSkuClassification(sku);
 
+      const rawCsg = (r as any).is_consignment ?? (r as any).isConsignment;
+      const isConsignment =
+        rawCsg === true ||
+        rawCsg === 1 ||
+        ['true', '1', 'yes', 'y', 'consignment', 'titip_jual'].includes(String(rawCsg ?? '').trim().toLowerCase());
+      const rawCsgSupId = String((r as any).consignment_supplier_id ?? (r as any).consignmentSupplierId ?? '').trim();
+      const rawCsgSup = String((r as any).consignment_supplier ?? (r as any).consignmentSupplier ?? '').trim();
+      const rawCsgComm = Number((r as any).consignment_commission_pct ?? (r as any).consignmentCommissionPercent);
+      const consignmentCommissionPercent = isConsignment
+        ? Number.isFinite(rawCsgComm) && rawCsgComm >= 0 && rawCsgComm <= 100
+          ? rawCsgComm
+          : 20
+        : undefined;
+
       validatedRows.push({
         sku,
         productName,
@@ -33182,6 +33242,10 @@ async function startServer() {
         daysUntilExpiry,
         initialQty,
         itemClassification,
+        isConsignment,
+        consignmentSupplierId: isConsignment && rawCsgSupId ? rawCsgSupId : undefined,
+        consignmentSupplier: isConsignment && rawCsgSup ? rawCsgSup : undefined,
+        consignmentCommissionPercent,
       });
     }
 
@@ -33233,18 +33297,28 @@ async function startServer() {
       if (inv) {
         const oldQty = Math.max(0, Number(inv.currentStock || 0));
         const oldCost = Math.round(Number(inv.unitCost || row.unitCost));
-        resolvedWac =
-          oldQty + row.initialQty > 0
+        resolvedWac = row.isConsignment
+          ? oldCost
+          : oldQty + row.initialQty > 0
             ? Math.round((oldQty * oldCost + row.initialQty * row.unitCost) / (oldQty + row.initialQty))
             : row.unitCost;
         inv.currentStock = Number((oldQty + row.initialQty).toFixed(2));
         inv.stockLevel = inv.currentStock;
-        inv.unitCost = resolvedWac;
-        inv.wacUnitCost = resolvedWac;
+        if (!row.isConsignment) {
+          inv.unitCost = resolvedWac;
+          inv.wacUnitCost = resolvedWac;
+        }
         if (row.sellingPrice > 0) inv.sellingPrice = row.sellingPrice;
         inv.removalStrategy = row.rotationStrategy;
         inv.binLocation = row.rackBinCode;
         inv.itemClassification = row.itemClassification;
+        if (row.isConsignment) {
+          inv.isConsignment = true;
+          inv.consignmentSupplierId = row.consignmentSupplierId || inv.consignmentSupplierId;
+          inv.consignmentSupplier = row.consignmentSupplier || inv.consignmentSupplier || inv.supplierName;
+          inv.consignmentCommissionPercent = row.consignmentCommissionPercent ?? inv.consignmentCommissionPercent ?? 20;
+          inv.consignmentCostIDR = row.unitCost;
+        }
         inv.lastRestockedAt = timestamp;
         updatedSkusCount += 1;
       } else {
@@ -33257,12 +33331,14 @@ async function startServer() {
           currentStock: row.initialQty,
           stockLevel: row.initialQty,
           minimumThreshold: Math.max(5, Math.round(row.initialQty * 0.2)),
-          unitCost: row.unitCost,
-          wacUnitCost: row.unitCost,
+          unitCost: row.isConsignment ? 0 : row.unitCost,
+          wacUnitCost: row.isConsignment ? 0 : row.unitCost,
           sellingPrice: row.sellingPrice,
           unit: row.uom,
-          supplierId: 'SUP-CSV-IMPORT',
-          supplierName: 'Opening Balance / CSV Master Import',
+          supplierId: row.consignmentSupplierId || 'SUP-CSV-IMPORT',
+          supplierName: row.isConsignment && row.consignmentSupplier
+            ? row.consignmentSupplier
+            : 'Opening Balance / CSV Master Import',
           lastRestockedAt: timestamp,
           incomingStock: 0,
           outgoingStock: 0,
@@ -33273,6 +33349,15 @@ async function startServer() {
           binLocation: row.rackBinCode,
           salesChannel: 'BOTH',
           itemClassification: row.itemClassification,
+          ...(row.isConsignment
+            ? {
+                isConsignment: true,
+                consignmentSupplierId: row.consignmentSupplierId,
+                consignmentSupplier: row.consignmentSupplier || 'Consignment UMKM Partner',
+                consignmentCommissionPercent: row.consignmentCommissionPercent ?? 20,
+                consignmentCostIDR: row.unitCost,
+              }
+            : {}),
         };
         inventoryList.push(inv);
         createdSkusCount += 1;
@@ -33316,9 +33401,18 @@ async function startServer() {
       if (tier) {
         tier.physicalStock = Number((tier.physicalStock + row.initialQty).toFixed(2));
         tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-        tier.unitCost = resolvedWac;
+        if (!row.isConsignment) {
+          tier.unitCost = resolvedWac;
+        }
         if (row.sellingPrice > 0) tier.sellingPrice = row.sellingPrice;
-        tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
+        tier.isConsignment = Boolean(tier.isConsignment || row.isConsignment);
+        if (row.isConsignment) {
+          tier.consignmentSupplierId = row.consignmentSupplierId || tier.consignmentSupplierId;
+          tier.consignmentSupplier = row.consignmentSupplier || tier.consignmentSupplier || tier.supplierName;
+          tier.consignmentCommissionPercent = row.consignmentCommissionPercent ?? tier.consignmentCommissionPercent ?? 20;
+          tier.consignmentCostIDR = row.unitCost;
+        }
+        tier.totalValuation = tier.isConsignment ? 0 : Math.round(tier.physicalStock * tier.unitCost);
         tier.rackBinCode = row.rackBinCode;
         tier.binLocation = row.rackBinCode;
         tier.lotNumber = row.batchLotNo;
@@ -33349,9 +33443,9 @@ async function startServer() {
           safetyStockBuffer: Math.max(2, Math.round(row.initialQty * 0.1)),
           maxCapacity: Math.max(200, Math.round(row.initialQty * 3)),
           reorderQuantity: inv.reorderQuantity,
-          unitCost: resolvedWac,
+          unitCost: row.isConsignment ? 0 : resolvedWac,
           sellingPrice: row.sellingPrice,
-          totalValuation: Math.round(row.initialQty * resolvedWac),
+          totalValuation: row.isConsignment ? 0 : Math.round(row.initialQty * resolvedWac),
           unit: row.uom,
           supplierId: inv.supplierId,
           supplierName: inv.supplierName,
@@ -33365,6 +33459,15 @@ async function startServer() {
           rotationStrategy: row.rotationStrategy,
           salesChannel: 'BOTH',
           itemClassification: row.itemClassification,
+          ...(row.isConsignment
+            ? {
+                isConsignment: true,
+                consignmentSupplierId: row.consignmentSupplierId,
+                consignmentSupplier: row.consignmentSupplier || inv.supplierName,
+                consignmentCommissionPercent: row.consignmentCommissionPercent ?? 20,
+                consignmentCostIDR: row.unitCost,
+              }
+            : {}),
         };
         storeInventoryTiers.push(tier);
       }
@@ -33382,22 +33485,35 @@ async function startServer() {
         lotNumber: row.batchLotNo,
         initialQuantity: row.initialQty,
         currentStock: row.initialQty,
-        unitCost: row.unitCost,
+        unitCost: row.isConsignment ? 0 : row.unitCost,
         sellingPrice: row.sellingPrice,
         receivedDate: timestamp,
         expiryDate: row.expiryDateIso,
         daysUntilExpiry: row.daysUntilExpiry,
         status: batchStatus,
         storageZone: storageType,
-        supplierName: 'CSV Opening Stock Import',
+        supplierName: row.isConsignment && row.consignmentSupplier
+          ? row.consignmentSupplier
+          : 'CSV Opening Stock Import',
         rackBinCode: row.rackBinCode,
         rotationStrategy: row.rotationStrategy,
         itemClassification: row.itemClassification,
-        notes: `Imported via Bulk SKU CSV into ${row.rackBinCode}`,
+        ...(row.isConsignment
+          ? {
+              isConsignment: true,
+              consignmentSupplierId: row.consignmentSupplierId,
+              consignmentSupplier: row.consignmentSupplier || inv.supplierName,
+              consignmentCommissionPercent: row.consignmentCommissionPercent ?? 20,
+              consignmentCostIDR: row.unitCost,
+            }
+          : {}),
+        notes: row.isConsignment
+          ? `Imported Consignment (Titip Jual · Rp 0 Owned Val) via CSV into ${row.rackBinCode}`
+          : `Imported via Bulk SKU CSV into ${row.rackBinCode}`,
       };
       inventoryBatches.push(newBatch);
 
-      const lineVal = Math.round(row.initialQty * row.unitCost);
+      const lineVal = row.isConsignment ? 0 : Math.round(row.initialQty * row.unitCost);
       totalImportedQty += row.initialQty;
       totalOpeningValuationIDR += lineVal;
       openingValByClass[row.itemClassification] += lineVal;
@@ -37119,6 +37235,10 @@ async function startServer() {
       expectedDeliveryDate,
       paymentTerms = 'Net 30',
       notes,
+      isConsignment,
+      consignmentSupplierId,
+      consignmentSupplier,
+      consignmentCommissionPercent,
     } = (req.body || {}) as {
       storeId?: string;
       supplierName?: string;
@@ -37128,6 +37248,10 @@ async function startServer() {
       expectedDeliveryDate?: string;
       paymentTerms?: 'Net 30' | 'COD' | 'Advance Payment';
       notes?: string;
+      isConsignment?: boolean;
+      consignmentSupplierId?: string;
+      consignmentSupplier?: string;
+      consignmentCommissionPercent?: number;
     };
 
     const cleanSupplier = String(supplierName || '').trim();
@@ -37146,7 +37270,18 @@ async function startServer() {
     };
     const inv = inventoryList.find((i) => i.sku === cleanSku);
     const tier = storeInventoryTiers.find((t) => t.sku === cleanSku && t.storeId === outlet.storeId);
-    const unitCost = Math.max(1000, roundIDR(inv?.unitCost || tier?.unitCost || 25000));
+    const lineIsConsignment = isConsignment !== undefined ? Boolean(isConsignment) : Boolean(inv?.isConsignment || tier?.isConsignment);
+    const lineConsignmentSupplierId = lineIsConsignment
+      ? String(consignmentSupplierId || inv?.consignmentSupplierId || '').trim() || undefined
+      : undefined;
+    const lineConsignmentSupplier = lineIsConsignment
+      ? String(consignmentSupplier || inv?.consignmentSupplier || cleanSupplier).trim()
+      : undefined;
+    const rawCommPct = Number(consignmentCommissionPercent ?? inv?.consignmentCommissionPercent ?? 20);
+    const lineConsignmentCommPct = lineIsConsignment
+      ? (Number.isFinite(rawCommPct) ? Math.min(100, Math.max(0, rawCommPct)) : 20)
+      : undefined;
+    const unitCost = Math.max(1000, roundIDR(inv?.unitCost || tier?.unitCost || inv?.consignmentCostIDR || 25000));
     const subtotalCost = roundIDR(unitCost * qty);
     const taxPercent = 11;
     const taxAmount = Math.round(subtotalCost * 0.11);
@@ -37178,6 +37313,14 @@ async function startServer() {
           unitCost,
           totalCost: subtotalCost,
           handlingNotes: inv?.handlingInstructions || 'Standard cold-chain delivery inspection required',
+          ...(lineIsConsignment
+            ? {
+                isConsignment: true,
+                consignmentSupplierId: lineConsignmentSupplierId,
+                consignmentSupplier: lineConsignmentSupplier,
+                consignmentCommissionPercent: lineConsignmentCommPct,
+              }
+            : {}),
         },
       ],
       subtotalCost,

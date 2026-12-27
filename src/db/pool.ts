@@ -495,6 +495,34 @@ ALTER TABLE stock_opnames ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFA
 ALTER TABLE pos_shifts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 ALTER TABLE pos_shifts ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE IF NOT EXISTS consignment_ledger (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL,
+  store_name TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('POS', 'B2B')),
+  reference_id TEXT NOT NULL,
+  sku TEXT NOT NULL,
+  product_name TEXT NOT NULL,
+  consignment_supplier_id TEXT,
+  supplier_name TEXT NOT NULL,
+  lot_number TEXT,
+  quantity_sold NUMERIC(14,3) NOT NULL DEFAULT 0,
+  selling_price_idr NUMERIC(14,2) NOT NULL DEFAULT 0,
+  gross_sales_idr NUMERIC(14,2) NOT NULL DEFAULT 0,
+  commission_percent NUMERIC(6,2) NOT NULL DEFAULT 20,
+  store_margin_idr NUMERIC(14,2) NOT NULL DEFAULT 0,
+  payable_to_vendor_idr NUMERIC(14,2) NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'UNSETTLED' CHECK (status IN ('UNSETTLED', 'SETTLED')),
+  vendor_bill_id TEXT,
+  settled_at TIMESTAMPTZ,
+  gl_voucher_ids_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_consignment_ledger_branch_status ON consignment_ledger(branch_id, status);
+CREATE INDEX IF NOT EXISTS idx_consignment_ledger_sku ON consignment_ledger(sku);
+CREATE INDEX IF NOT EXISTS idx_consignment_ledger_ref ON consignment_ledger(reference_id);
+CREATE INDEX IF NOT EXISTS idx_consignment_ledger_supplier ON consignment_ledger(supplier_name);
 `;
 
 function loadSchemaDdl(): string {
@@ -849,6 +877,29 @@ export async function persistErpStateToPostgres(
       actorRole?: string;
       summary: string;
     }>;
+    consignmentLedger?: Array<{
+      id: string;
+      storeId: string;
+      storeName: string;
+      channel: 'POS' | 'B2B';
+      referenceId: string;
+      sku: string;
+      productName: string;
+      consignmentSupplierId?: string;
+      supplierName: string;
+      lotNumber?: string;
+      quantitySold: number;
+      sellingPriceIDR: number;
+      grossSalesIDR: number;
+      commissionPercent: number;
+      storeMarginIDR: number;
+      payableToVendorIDR: number;
+      status: 'UNSETTLED' | 'SETTLED';
+      vendorBillId?: string;
+      settledAt?: string;
+      glVoucherIds?: string[];
+      timestamp?: string;
+    }>;
   }
 ): Promise<boolean> {
   if (getDbMode() !== 'cloud_sql') return false;
@@ -925,6 +976,51 @@ export async function persistErpStateToPostgres(
               al.actorName,
               al.actorRole || null,
               al.summary,
+            ]
+          );
+        }
+      }
+
+      if (relationalSync?.consignmentLedger?.length) {
+        for (const ce of relationalSync.consignmentLedger.slice(0, 100)) {
+          await client.query(
+            `INSERT INTO consignment_ledger (
+               id, branch_id, store_name, channel, reference_id, sku, product_name,
+               consignment_supplier_id, supplier_name, lot_number, quantity_sold,
+               selling_price_idr, gross_sales_idr, commission_percent, store_margin_idr,
+               payable_to_vendor_idr, status, vendor_bill_id, settled_at, gl_voucher_ids_json,
+               occurred_at, updated_at
+             )
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20::jsonb,COALESCE($21::timestamptz, NOW()),NOW())
+             ON CONFLICT (id)
+             DO UPDATE SET
+               status = EXCLUDED.status,
+               vendor_bill_id = EXCLUDED.vendor_bill_id,
+               settled_at = EXCLUDED.settled_at,
+               gl_voucher_ids_json = EXCLUDED.gl_voucher_ids_json,
+               updated_at = NOW()`,
+            [
+              ce.id,
+              ce.storeId,
+              ce.storeName,
+              ce.channel,
+              ce.referenceId,
+              ce.sku,
+              ce.productName,
+              ce.consignmentSupplierId || null,
+              ce.supplierName,
+              ce.lotNumber || null,
+              ce.quantitySold,
+              ce.sellingPriceIDR,
+              ce.grossSalesIDR,
+              ce.commissionPercent,
+              ce.storeMarginIDR,
+              ce.payableToVendorIDR,
+              ce.status,
+              ce.vendorBillId || null,
+              ce.settledAt || null,
+              JSON.stringify(ce.glVoucherIds || []),
+              ce.timestamp || null,
             ]
           );
         }

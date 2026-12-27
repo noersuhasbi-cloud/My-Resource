@@ -398,3 +398,34 @@ ALTER TABLE pos_shifts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL 
 ALTER TABLE pos_shifts ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 
+-- Normalized Consignment (Titip Jual) Sales & Settlement Ledger
+CREATE TABLE IF NOT EXISTS consignment_ledger (
+  id TEXT PRIMARY KEY,
+  branch_id TEXT NOT NULL,
+  store_name TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('POS', 'B2B')),
+  reference_id TEXT NOT NULL,
+  sku TEXT NOT NULL,
+  product_name TEXT NOT NULL,
+  consignment_supplier_id TEXT,
+  supplier_name TEXT NOT NULL,
+  lot_number TEXT,
+  quantity_sold NUMERIC(14,3) NOT NULL DEFAULT 0,
+  selling_price_idr NUMERIC(14,2) NOT NULL DEFAULT 0,
+  gross_sales_idr NUMERIC(14,2) NOT NULL DEFAULT 0,
+  commission_percent NUMERIC(6,2) NOT NULL DEFAULT 20,
+  store_margin_idr NUMERIC(14,2) NOT NULL DEFAULT 0,
+  payable_to_vendor_idr NUMERIC(14,2) NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'UNSETTLED' CHECK (status IN ('UNSETTLED', 'SETTLED')),
+  vendor_bill_id TEXT,
+  settled_at TIMESTAMPTZ,
+  gl_voucher_ids_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_consignment_ledger_branch_status ON consignment_ledger(branch_id, status);
+CREATE INDEX IF NOT EXISTS idx_consignment_ledger_sku ON consignment_ledger(sku);
+CREATE INDEX IF NOT EXISTS idx_consignment_ledger_ref ON consignment_ledger(reference_id);
+CREATE INDEX IF NOT EXISTS idx_consignment_ledger_supplier ON consignment_ledger(supplier_name);
+
+

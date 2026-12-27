@@ -301,6 +301,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   const [channelFilter, setChannelFilter] = useState<ChannelFilter>('ALL');
   const [strategyFilter, setStrategyFilter] = useState<'ALL' | RemovalStrategyType>('ALL');
   const [classificationFilter, setClassificationFilter] = useState<'ALL' | ItemClassification>('ALL');
+  const [ownershipFilter, setOwnershipFilter] = useState<'ALL' | 'OWNED' | 'CONSIGNMENT'>('ALL');
   const [includeB2BCatalogRows, setIncludeB2BCatalogRows] = useState<boolean>(true);
   const [showStrategyModal, setShowStrategyModal] = useState<boolean>(false);
   const [showBarcodeLabelModal, setShowBarcodeLabelModal] = useState<boolean>(false);
@@ -410,7 +411,11 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   // Aggregate summary metrics across retail tiers + B2B catalog (COA #1040 excludes Fixed Assets & Consumables)
   const summaryMetrics = useMemo(() => {
     const retailValuation = allTiers
-      .filter((t) => !t.itemClassification || t.itemClassification === 'MERCHANDISE')
+      .filter((t) => {
+        if (t.itemClassification && t.itemClassification !== 'MERCHANDISE') return false;
+        const invMeta = inventory.find((it) => it.sku === t.sku);
+        return !(t.isConsignment || invMeta?.isConsignment);
+      })
       .reduce((sum, t) => sum + (t.physicalStock || 0) * (t.unitCost || 0), 0);
     const b2bValuation = wholesaleProducts.reduce(
       (sum, p) => sum + (p.currentStockBaseUnits || 0) * Math.round((p.baseUnitPrice || 0) * 0.72),
@@ -434,7 +439,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       nearExpiryLots,
       quarantinedLots,
     };
-  }, [allTiers, wholesaleProducts, batches]);
+  }, [allTiers, wholesaleProducts, batches, inventory]);
 
   // Build B2B Wholesale virtual Stock Quant rows for unified B2B + B2C list view
   const wholesaleQuantRows = useMemo(() => {
@@ -540,8 +545,9 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         const safeAvailable = Math.max(0, Number((safePhysical - safeReserved).toFixed(2)));
         const uomBreakdown = formatMultiUomStock(safePhysical, profile.uomConversion, language);
         const availableUom = formatMultiUomStock(safeAvailable, profile.uomConversion, language);
-        const totalValuation = safePhysical * (row.unitCost || 0);
         const invMeta = inventory.find((it) => it.sku === row.sku);
+        const isConsignment = Boolean((!row.isWholesaleRow && row.isConsignment) || invMeta?.isConsignment);
+        const totalValuation = isConsignment ? 0 : safePhysical * (row.unitCost || 0);
         const itemClassification: ItemClassification =
           (!row.isWholesaleRow && row.itemClassification) ||
           invMeta?.itemClassification ||
@@ -589,6 +595,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           uomBreakdown,
           availableUom,
           totalValuation,
+          isConsignment,
           itemClassification,
           invMeta,
           urgentBatch,
@@ -627,6 +634,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         }
         if (strategyFilter !== 'ALL' && entry.strategy !== strategyFilter) return false;
         if (classificationFilter !== 'ALL' && entry.itemClassification !== classificationFilter) return false;
+        if (ownershipFilter === 'CONSIGNMENT' && !entry.isConsignment) return false;
+        if (ownershipFilter === 'OWNED' && entry.isConsignment) return false;
         return true;
       });
   }, [
@@ -646,6 +655,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     channelFilter,
     strategyFilter,
     classificationFilter,
+    ownershipFilter,
     language,
   ]);
 
@@ -793,6 +803,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     setChannelFilter('ALL');
     setStrategyFilter('ALL');
     setClassificationFilter('ALL');
+    setOwnershipFilter('ALL');
     setIncludeB2BCatalogRows(true);
     setGroupBy('none');
   };
@@ -860,6 +871,13 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         onRemove: () => setClassificationFilter('ALL'),
       });
     }
+    if (ownershipFilter !== 'ALL') {
+      chips.push({
+        id: 'ownership',
+        label: ownershipFilter === 'CONSIGNMENT' ? 'Consignment' : 'Owned',
+        onRemove: () => setOwnershipFilter('ALL'),
+      });
+    }
     if (!includeB2BCatalogRows) {
       chips.push({
         id: 'b2b_off',
@@ -892,6 +910,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     channelFilter,
     strategyFilter,
     classificationFilter,
+    ownershipFilter,
     includeB2BCatalogRows,
     groupBy,
     inv,
@@ -1961,8 +1980,38 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
             data-testid="inv-control-panel"
             className="sticky top-[54px] z-20 bg-white/95 dark:bg-[#12141C]/95 backdrop-blur-md border border-slate-200 dark:border-slate-800/80 rounded-xl px-3 py-2 shadow-xs flex items-center justify-between gap-2.5 flex-wrap xl:flex-nowrap"
           >
-            {/* LEFT: Contextual Primary Actions */}
+            {/* LEFT: Contextual Primary Actions + Ownership Filter Pill */}
             <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+              <div
+                data-testid="inv-ownership-filter"
+                className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-[#090A0F] p-0.5 text-[11px] font-semibold shrink-0"
+                role="group"
+                aria-label={language === 'en' ? 'Stock ownership filter' : 'Filter kepemilikan stok'}
+              >
+                {(
+                  [
+                    { id: 'ALL', label: language === 'en' ? 'All Stock' : 'Semua Stok' },
+                    { id: 'OWNED', label: language === 'en' ? 'Owned' : 'Milik Sendiri' },
+                    { id: 'CONSIGNMENT', label: language === 'en' ? 'Consignment' : 'Titip Jual' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`inv-ownership-pill-${opt.id.toLowerCase()}`}
+                    onClick={() => setOwnershipFilter(opt.id)}
+                    className={`px-2 py-1 rounded-md whitespace-nowrap transition-colors cursor-pointer ${
+                      ownershipFilter === opt.id
+                        ? opt.id === 'CONSIGNMENT'
+                          ? 'bg-teal-600 text-white shadow-2xs'
+                          : 'bg-white dark:bg-[#161922] text-slate-900 dark:text-slate-100 shadow-2xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
               {canOpenFefoRules && (
                 <button
                   type="button"
@@ -2435,6 +2484,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                             lotInfo,
                             uomBreakdown,
                             totalValuation,
+                            isConsignment,
                             itemClassification,
                             urgentBatch,
                             storageZoneKey,
@@ -2524,6 +2574,17 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                             {itemClassification === 'FIXED_ASSET'
                                               ? inv.classFixedAsset
                                               : inv.classConsumable}
+                                          </span>
+                                        </>
+                                      )}
+                                      {isConsignment && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span
+                                            data-testid={`inv-consignment-badge-${row.sku}`}
+                                            className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold whitespace-nowrap bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/25 shrink-0"
+                                          >
+                                            Consignment · Rp 0 Owned Val
                                           </span>
                                         </>
                                       )}
@@ -2633,7 +2694,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                 </div>
                                 {canViewValuation && (
                                   <div className="text-[10px] text-slate-400 dark:text-slate-500 truncate">
-                                    {formatIDR(totalValuation)}
+                                    {isConsignment ? 'Rp 0 Owned Val' : formatIDR(totalValuation)}
                                   </div>
                                 )}
                               </td>
@@ -3223,7 +3284,11 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                           </div>
                         </div>
                         <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                          {formatIDR(inspectedEntry.totalValuation)}
+                          {inspectedEntry.isConsignment ? (
+                            <span className="text-teal-700 dark:text-teal-300">Rp 0 (Consignment)</span>
+                          ) : (
+                            formatIDR(inspectedEntry.totalValuation)
+                          )}
                         </div>
                       </section>
                     )}

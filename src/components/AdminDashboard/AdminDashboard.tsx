@@ -2880,6 +2880,115 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
 
                   <div>
+                    <label className={`flex items-center gap-1.5 text-[13px] font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
+                      <span>Ownership Type / Kepemilikan</span>
+                    </label>
+                    <div className={`grid grid-cols-2 gap-1.5 p-1 rounded-xl border ${isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                      <button
+                        type="button"
+                        onClick={() => setEditingTier({ ...editingTier, isConsignment: false })}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          !editingTier.isConsignment
+                            ? 'bg-white dark:bg-[#161922] text-slate-900 dark:text-slate-100 shadow-2xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Owned Inventory
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingTier({
+                            ...editingTier,
+                            isConsignment: true,
+                            consignmentCommissionPercent: editingTier.consignmentCommissionPercent ?? 20,
+                            consignmentSupplier: editingTier.consignmentSupplier || editingTier.supplierName || '',
+                          })
+                        }
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          editingTier.isConsignment
+                            ? 'bg-teal-600 text-white shadow-2xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Consignment (Titip Jual)
+                      </button>
+                    </div>
+                    {editingTier.isConsignment && (
+                      <div className={`mt-2.5 p-3 rounded-xl border space-y-2.5 ${isLight ? 'bg-teal-50/60 border-teal-200' : 'bg-teal-950/25 border-teal-800/50'}`}>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div className="sm:col-span-2 space-y-1">
+                            <label className={`block text-[11px] font-semibold ${isLight ? 'text-teal-900' : 'text-teal-200'}`}>
+                              Consignment Supplier
+                            </label>
+                            <select
+                              value={editingTier.consignmentSupplier || ''}
+                              onChange={(e) =>
+                                setEditingTier({
+                                  ...editingTier,
+                                  consignmentSupplier: e.target.value,
+                                })
+                              }
+                              className={`w-full px-2.5 py-1.5 text-xs rounded-lg ${inputClass}`}
+                            >
+                              <option value="">-- Select or type below --</option>
+                              {Array.from(
+                                new Set(
+                                  [
+                                    ...purchaseOrders.map((p) => p.supplierName),
+                                    ...inventory.map((it) => it.consignmentSupplier || it.supplierName),
+                                    editingTier.supplierName,
+                                    editingTier.consignmentSupplier,
+                                  ].filter((s): s is string => Boolean(s && s.trim()))
+                                )
+                              )
+                                .sort()
+                                .map((sup) => (
+                                  <option key={sup} value={sup}>
+                                    {sup}
+                                  </option>
+                                ))}
+                            </select>
+                            <input
+                              type="text"
+                              value={editingTier.consignmentSupplier || ''}
+                              onChange={(e) =>
+                                setEditingTier({
+                                  ...editingTier,
+                                  consignmentSupplier: e.target.value,
+                                })
+                              }
+                              placeholder="Or type consignment partner name..."
+                              className={`w-full px-2.5 py-1.5 text-xs rounded-lg ${inputClass}`}
+                            />
+                          </div>
+                          <div>
+                            <label className={`block text-[11px] font-semibold mb-1 ${isLight ? 'text-teal-900' : 'text-teal-200'}`}>
+                              Store Commission (%)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={editingTier.consignmentCommissionPercent ?? 20}
+                              onChange={(e) =>
+                                setEditingTier({
+                                  ...editingTier,
+                                  consignmentCommissionPercent: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                                })
+                              }
+                              className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg ${inputClass}`}
+                            />
+                          </div>
+                        </div>
+                        <p className={`text-[11px] leading-snug ${isLight ? 'text-teal-800/90' : 'text-teal-300/90'}`}>
+                          Physical quantity and FEFO expiry batches remain fully tracked while Owned Inventory Valuation stays Rp 0. Vendor payable (#2015) accrues only when units sell.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
                     <label className={`block text-[13px] font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
                       Handling Instructions (Staff Directives)
                     </label>
@@ -2918,12 +3027,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </button>
                     <button
                       onClick={async () => {
+                        const matchedSupPo = editingTier.isConsignment
+                          ? purchaseOrders.find((p) => p.supplierName === editingTier.consignmentSupplier)
+                          : undefined;
                         await apiClient.updateStockTier(editingTier.id, {
                           safetyStockBuffer: editingTier.safetyStockBuffer,
                           maxCapacity: editingTier.maxCapacity,
                           handlingInstructions: editingTier.handlingInstructions,
                           internalNotes: editingTier.internalNotes,
                           itemClassification: editingTier.itemClassification || 'MERCHANDISE',
+                          isConsignment: Boolean(editingTier.isConsignment),
+                          consignmentSupplierId: editingTier.isConsignment
+                            ? editingTier.consignmentSupplierId || matchedSupPo?.supplierId
+                            : undefined,
+                          consignmentSupplier: editingTier.isConsignment
+                            ? (editingTier.consignmentSupplier || editingTier.supplierName || '').trim()
+                            : undefined,
+                          consignmentCommissionPercent: editingTier.isConsignment
+                            ? Math.min(100, Math.max(0, Number(editingTier.consignmentCommissionPercent ?? 20)))
+                            : undefined,
                         });
                         onShowToast('Metadata Saved', `Updated attributes for ${editingTier.productName}.`);
                         setEditingTier(null);

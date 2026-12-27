@@ -264,7 +264,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
               {data.salesLedger.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-6 text-center opacity-60">
-                    No Titip Jual sales logged yet. Sell SKU-CSG-001 or SKU-CSG-002 at POS or B2B to accrue #2015 payables.
+                    No unsettled consignment sales yet. Flag an SKU or PO line as Consignment (Titip Jual) to begin tracking vendor settlements.
                   </td>
                 </tr>
               ) : (

@@ -325,6 +325,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   );
   const [directPoPaymentTerms, setDirectPoPaymentTerms] = useState<'Net 30' | 'COD' | 'Advance Payment'>('Net 30');
   const [directPoNotes, setDirectPoNotes] = useState<string>('');
+  const [directPoIsConsignment, setDirectPoIsConsignment] = useState<boolean>(false);
+  const [directPoCommissionPct, setDirectPoCommissionPct] = useState<number>(20);
   const [isSubmittingDirectPO, setIsSubmittingDirectPO] = useState<boolean>(false);
   const [showGrScanner, setShowGrScanner] = useState<boolean>(false);
   const [showGrCameraScanner, setShowGrCameraScanner] = useState<boolean>(false);
@@ -694,8 +696,17 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         expectedDeliveryDate: directPoExpectedDate,
         paymentTerms: directPoPaymentTerms,
         notes: directPoNotes,
+        ...(directPoIsConsignment
+          ? {
+              isConsignment: true,
+              consignmentSupplier: directPoSupplier,
+              consignmentCommissionPercent: Math.min(100, Math.max(0, Number(directPoCommissionPct) || 0)),
+            }
+          : { isConsignment: false }),
       });
       setIsCreatingDirectPO(false);
+      setDirectPoIsConsignment(false);
+      setDirectPoCommissionPct(20);
       onShowToast('Direct Purchase Order Issued', res.message || `PO ${res.purchaseOrder.id} created.`);
       onRefreshData();
       await loadVendorScorecard();
@@ -4531,7 +4542,18 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </label>
               <select
                 value={directPoSku}
-                onChange={(e) => setDirectPoSku(e.target.value)}
+                onChange={(e) => {
+                  const nextSku = e.target.value;
+                  setDirectPoSku(nextSku);
+                  const matched = inventory.find((it) => it.sku === nextSku);
+                  if (matched?.isConsignment) {
+                    setDirectPoIsConsignment(true);
+                    setDirectPoCommissionPct(matched.consignmentCommissionPercent ?? 20);
+                  } else {
+                    setDirectPoIsConsignment(false);
+                    setDirectPoCommissionPct(20);
+                  }
+                }}
                 className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                   isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
                 }`}
@@ -4539,7 +4561,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <option value="">-- Choose Product SKU --</option>
                 {inventory.map((item, idx) => (
                   <option key={`${item.sku}-${idx}`} value={item.sku}>
-                    {item.productName} ({item.sku}){canViewValuation ? ` · ${formatIDR(item.unitCost || 25000)}` : ' · —'}
+                    {item.productName} ({item.sku}){item.isConsignment ? ' · Consignment' : ''}{canViewValuation ? ` · ${formatIDR(item.unitCost || item.consignmentCostIDR || 25000)}` : ' · —'}
                   </option>
                 ))}
               </select>
@@ -4680,6 +4702,55 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   <option value="Advance Payment">Advance Payment</option>
                 </select>
               </div>
+            </div>
+
+            {/* Consignment (Titip Jual) Ownership Option */}
+            <div
+              className={`rounded-xl border p-3 space-y-2 ${
+                directPoIsConsignment
+                  ? isLight
+                    ? 'bg-teal-50/60 border-teal-200'
+                    : 'bg-teal-950/25 border-teal-800/50'
+                  : isLight
+                  ? 'bg-slate-50/70 border-gray-200'
+                  : 'bg-[#090A0F] border-slate-800/80'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={directPoIsConsignment}
+                    onChange={(e) => setDirectPoIsConsignment(e.target.checked)}
+                    className="rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+                  />
+                  <span className={isLight ? 'text-gray-900' : 'text-slate-100'}>
+                    Consignment (Titip Jual)
+                  </span>
+                </label>
+                {directPoIsConsignment && (
+                  <div className="flex items-center gap-1.5">
+                    <label className={`text-[11px] font-medium ${isLight ? 'text-teal-800' : 'text-teal-300'}`}>
+                      Commission %
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={directPoCommissionPct}
+                      onChange={(e) => setDirectPoCommissionPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
+                      className={`w-20 px-2 py-1 text-xs font-mono rounded-lg border focus:outline-none focus:border-teal-600 ${
+                        isLight ? 'bg-white border-teal-300 text-gray-900' : 'bg-[#12141C] border-teal-800/70 text-slate-100'
+                      }`}
+                    />
+                  </div>
+                )}
+              </div>
+              {directPoIsConsignment && (
+                <p className={`text-[11px] leading-snug ${isLight ? 'text-teal-800/90' : 'text-teal-300/90'}`}>
+                  Goods Receipt will track physical qty &amp; FEFO batch with Rp 0 owned inventory valuation. Vendor payable (#2015) accrues only when sold.
+                </p>
+              )}
             </div>
 
             <div>
