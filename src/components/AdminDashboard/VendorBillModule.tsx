@@ -17,6 +17,7 @@ import { formatIDR } from '../../utils/formatters';
 import { apiClient } from '../../services/apiClient';
 import { isOwnerRoleCode, normalizeEnterpriseRole } from '../../utils/rbac';
 import { usePrint } from '../../context/PrintContext';
+import { useI18n } from '../../i18n/I18nContext';
 import {
   FileText,
   Search,
@@ -45,6 +46,7 @@ import {
   ExternalLink,
   RotateCcw,
   Ban,
+  HelpCircle,
 } from 'lucide-react';
 
 const FX_RATES: Record<SupportedCurrency, { symbol: string; rate: number; label: string }> = {
@@ -105,6 +107,8 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
             activeStaffSession.modulePermissions.accounting?.approve)
       )
     : ['admin', 'coo', 'super_admin'].includes(canonicalRole);
+
+  const { t } = useI18n();
 
   // State Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -611,39 +615,61 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. Header & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className={`text-xl font-bold tracking-tight ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-              Vendor Bills &amp; Accounts Payable
-            </h2>
-            <span
-              className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border ${
-                isLight
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  : 'bg-emerald-950/80 text-emerald-300 border-emerald-800/50'
+    <div className="space-y-3.5">
+      {/* 1. Slim Single-Row Header (~42px) */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl border ${
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className={`text-sm sm:text-base font-bold tracking-tight truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+            {t('compactModules.vendorBills.title')}
+          </h2>
+          <span
+            className={`hidden sm:inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold rounded-md border whitespace-nowrap shrink-0 ${
+              isLight
+                ? 'bg-[#EFF4F1] text-[#0F4C3A] border-[#C4D2CB]'
+                : 'bg-emerald-950/80 text-emerald-300 border-emerald-800/50'
+            }`}
+          >
+            {t('compactModules.vendorBills.badge3Way')}
+          </span>
+          <div className="relative group shrink-0">
+            <button
+              type="button"
+              aria-label={t('compactModules.vendorBills.infoAria')}
+              title={t('compactModules.vendorBills.infoTooltip')}
+              className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
+                isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
               }`}
             >
-              3-Way Match Verified
-            </span>
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+            <div
+              role="tooltip"
+              className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
+                isLight
+                  ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
+                  : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+              }`}
+            >
+              {t('compactModules.vendorBills.infoTooltip')}
+            </div>
           </div>
-          <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-1`}>
-            Reconcile supplier invoices with Purchase Orders &amp; Goods Receipts (GR), automate Indonesian PPN (11%) &amp; multi-currency accounting.
-          </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onRefreshData}
-            className={`p-2 rounded-lg border text-xs flex items-center gap-1.5 transition-colors ${
+            className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               isLight
-                ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
+                : 'bg-[#091210] border-emerald-950/90 text-slate-300 hover:bg-[#10211C]'
             }`}
-            title="Refresh Vendor Bills"
+            title={t('compactModules.vendorBills.refreshTooltip')}
+            aria-label={t('compactModules.vendorBills.refreshTooltip')}
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
@@ -652,129 +678,125 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
             <button
               type="button"
               onClick={() => setIsCreateModalOpen(true)}
-              className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0c3d2e] text-white shadow-sm transition-all"
+              className="h-8 px-3 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0c3d2e] text-white inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
             >
-              <Plus className="w-4 h-4" />
-              <span>New Vendor Bill (3-Way Match)</span>
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('compactModules.vendorBills.newBillBtn')}</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* 2. Enterprise SaaS KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 2. Compact 1-Row 4-Column KPI Strip (~58px) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div
-          className={`p-4 rounded-xl border transition-all ${
-            isLight ? 'bg-white border-gray-200/90 shadow-sm' : 'bg-[#12141C] border-slate-800/80'
+          className={`py-2.5 px-3.5 rounded-xl border ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Total Accounts Payable
+          <div className="flex items-center justify-between gap-1.5">
+            <span className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+              {t('compactModules.vendorBills.kpiTotalAp')}
             </span>
-            <Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           </div>
-          <div className={`text-xl font-bold font-mono mt-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+          <div className={`text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
             {formatIDR(stats.totalApIDR)}
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1">
-            <span>{stats.unpaidCount} bills due for settlement</span>
-            <span aria-hidden="true">·</span>
-            <span>COA #2010</span>
+          <div className={`text-[11px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+            {stats.unpaidCount} {t('compactModules.vendorBills.kpiTotalApSub')} · COA #2010
           </div>
         </div>
 
         <div
-          className={`p-4 rounded-xl border transition-all ${
-            isLight ? 'bg-white border-gray-200/90 shadow-sm' : 'bg-[#12141C] border-slate-800/80'
+          className={`py-2.5 px-3.5 rounded-xl border ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              3-Way Match Compliance
+          <div className="flex items-center justify-between gap-1.5">
+            <span className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+              {t('compactModules.vendorBills.col3WayMatch')}
             </span>
-            <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <ShieldCheck className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
           </div>
-          <div className={`text-xl font-bold font-mono mt-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+          <div className={`text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
             {stats.activeBillCount > 0
               ? `${Math.max(0, Math.round(((stats.activeBillCount - stats.varianceCount) / stats.activeBillCount) * 100))}%`
               : '100%'}
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1">
-            <span>PO + GR + Bill alignment</span>
-            <span aria-hidden="true">·</span>
-            <span>Zero variance</span>
+          <div className={`text-[11px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+            PO ↔ GR ↔ Bill
           </div>
         </div>
 
         <div
-          className={`p-4 rounded-xl border transition-all ${
-            isLight ? 'bg-white border-gray-200/90 shadow-sm' : 'bg-[#12141C] border-slate-800/80'
+          className={`py-2.5 px-3.5 rounded-xl border ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Variance Flagged
+          <div className="flex items-center justify-between gap-1.5">
+            <span className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+              {t('compactModules.vendorBills.kpiVariance')}
             </span>
-            <AlertTriangle className="w-4 h-4 text-amber-500" />
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           </div>
-          <div className={`text-xl font-bold font-mono mt-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+          <div className={`text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
             {stats.varianceCount}
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1">
-            <span>Price or quantity discrepancies</span>
-            <span aria-hidden="true">·</span>
-            <span>Requires sign-off</span>
+          <div className={`text-[11px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+            {t('compactModules.vendorBills.kpiVarianceSub')}
           </div>
         </div>
 
         <div
-          className={`p-4 rounded-xl border transition-all ${
-            isLight ? 'bg-white border-gray-200/90 shadow-sm' : 'bg-[#12141C] border-slate-800/80'
+          className={`py-2.5 px-3.5 rounded-xl border ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className={`text-xs font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Disbursed (Settled)
+          <div className="flex items-center justify-between gap-1.5">
+            <span className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+              {t('compactModules.vendorBills.kpiSettled')}
             </span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           </div>
-          <div className={`text-xl font-bold font-mono mt-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+          <div className={`text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
             {formatIDR(stats.paidTotalIDR)}
           </div>
-          <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-1">
-            <span>BCA Clearing &amp; Cash float</span>
-            <span aria-hidden="true">·</span>
-            <span>COA #1020</span>
+          <div className={`text-[11px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+            {t('compactModules.vendorBills.kpiSettledSub')} · COA #1020
           </div>
         </div>
       </div>
 
-      {/* 3. Filter Controls & Search */}
+      {/* 3. Compact Single-Row Filter & Search Toolbar */}
       <div
-        className={`p-4 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-          isLight ? 'bg-white border-gray-200/90 shadow-sm' : 'bg-[#12141C] border-slate-800/80'
+        className={`px-3 py-2 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-2 ${
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
         }`}
       >
-        <div className="flex items-center gap-1.5 overflow-x-auto p-1 bg-slate-100 dark:bg-[#090A0F] rounded-lg">
+        <div
+          className={`flex items-center gap-1 overflow-x-auto p-0.5 rounded-lg border ${
+            isLight ? 'bg-[#EFF4F1] border-[#D1DCD6]' : 'bg-[#091210] border-emerald-950/90'
+          }`}
+        >
           {[
-            { id: 'ALL', label: 'All Bills' },
-            { id: 'UNPAID', label: 'Due / Unpaid' },
-            { id: 'APPROVED', label: 'Approved' },
-            { id: 'PAID', label: 'Paid' },
-            { id: 'VARIANCE', label: 'Discrepancies' },
+            { id: 'ALL', label: t('compactModules.vendorBills.filterAll') },
+            { id: 'UNPAID', label: t('compactModules.vendorBills.filterUnpaid') },
+            { id: 'APPROVED', label: t('compactModules.vendorBills.filterApproved') },
+            { id: 'PAID', label: t('compactModules.vendorBills.filterPaid') },
+            { id: 'VARIANCE', label: t('compactModules.vendorBills.filterVariance') },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id as any)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap ${
+              className={`h-7 px-2.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 statusFilter === tab.id
                   ? isLight
-                    ? 'bg-white text-gray-900 shadow-sm'
-                    : 'bg-slate-900/90 text-slate-100 shadow-sm'
+                    ? 'bg-[#0F4C3A] text-white'
+                    : 'bg-emerald-700/90 text-white'
                   : isLight
-                  ? 'text-gray-600 hover:text-gray-900'
+                  ? 'text-[#4F635B] hover:text-[#1A2822]'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
@@ -783,70 +805,70 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {/* Currency Switcher */}
-          <div className="flex items-center gap-1 text-xs">
-            <span className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>Currency:</span>
-            <select
-              value={displayCurrency}
-              onChange={(e) => setDisplayCurrency(e.target.value as any)}
-              className={`py-1.5 px-2.5 rounded-lg border text-xs font-mono font-semibold transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
-                isLight ? 'bg-white border-gray-200 text-gray-800' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
-              }`}
-            >
-              <option value="ALL">All (IDR)</option>
-              <option value="IDR">IDR (Rp)</option>
-            </select>
-          </div>
+          <select
+            value={displayCurrency}
+            onChange={(e) => setDisplayCurrency(e.target.value as any)}
+            aria-label={t('compactModules.vendorBills.allCurrencies')}
+            className={`h-8 px-2.5 rounded-lg border text-xs font-mono font-semibold transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+              isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]' : 'bg-[#091210] border-emerald-950/90 text-slate-200'
+            }`}
+          >
+            <option value="ALL">{t('compactModules.vendorBills.allCurrencies')} (IDR)</option>
+            <option value="IDR">IDR (Rp)</option>
+          </select>
 
           {/* Search Box */}
-          <div className="relative w-full sm:w-64">
-            <Search className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 ${isLight ? 'text-gray-400' : 'text-slate-400'}`} />
+          <div className="relative w-full sm:w-60">
+            <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`} />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search Bill #, PO, GR, Vendor..."
-              className={`w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+              placeholder={t('compactModules.vendorBills.searchPlaceholder')}
+              className={`w-full h-8 pl-8 pr-2.5 text-xs rounded-lg border transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                 isLight
-                  ? 'bg-white border-gray-200 text-gray-900 placeholder-gray-400'
-                  : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                  ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]'
+                  : 'bg-[#091210] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
               }`}
             />
           </div>
         </div>
       </div>
 
-      {/* 4. Modern Vendor Bills Table */}
+      {/* 4. Compact Vendor Bills Table */}
       <div
         className={`rounded-xl border overflow-hidden ${
-          isLight ? 'bg-white border-gray-200/90 shadow-sm' : 'bg-[#12141C] border-slate-800/80'
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
         }`}
       >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[850px] text-left text-xs">
+        <div className="w-full overflow-x-auto">
+          <table className="gm-compact-table w-full min-w-[820px] text-left text-xs">
             <thead>
               <tr
-                className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                  isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                className={`border-b text-[10.5px] uppercase font-semibold tracking-wider ${
+                  isLight
+                    ? 'border-[#D1DCD6] bg-[#EFF4F1] text-[#4F635B]'
+                    : 'border-emerald-950/80 bg-[#091210] text-slate-400'
                 }`}
               >
-                <th className="py-3 px-4">Bill &amp; Invoice #</th>
-                <th className="py-3 px-4">Vendor &amp; Destination</th>
-                <th className="py-3 px-4">PO &amp; GR Links</th>
-                <th className="py-3 px-4">Due Date &amp; Terms</th>
-                <th className="py-3 px-4 text-right">Invoice Amount</th>
-                <th className="py-3 px-4 text-center">3-Way Match</th>
-                <th className="py-3 px-4 text-center">Payment Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.vendorBills.colBillInvoice')}</th>
+                <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.vendorBills.colVendorBranch')}</th>
+                <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.vendorBills.colLinkedPoGr')}</th>
+                <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.vendorBills.colDueDate')}</th>
+                <th className="py-2 px-3 text-right whitespace-nowrap">{t('compactModules.vendorBills.colAmount')}</th>
+                <th className="py-2 px-3 text-center whitespace-nowrap">{t('compactModules.vendorBills.col3WayMatch')}</th>
+                <th className="py-2 px-3 text-center whitespace-nowrap">{t('compactModules.vendorBills.colStatus')}</th>
+                <th className="py-2 px-3 text-right whitespace-nowrap">{t('compactModules.vendorBills.colActions')}</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-[#D4DFD9]' : 'divide-emerald-950/70'}`}>
               {filteredBills.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className={`py-12 text-center text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                    <FileText className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    No vendor bills match the current filters.
+                  <td colSpan={8} className={`py-8 text-center text-xs ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+                    <FileText className="w-6 h-6 mx-auto mb-1.5 opacity-40" />
+                    {t('compactModules.vendorBills.emptyRecords')}
                   </td>
                 </tr>
               ) : (
@@ -874,43 +896,40 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                             ? 'bg-emerald-50/90 ring-1 ring-inset ring-emerald-500/60'
                             : 'bg-emerald-950/35 ring-1 ring-inset ring-emerald-500/60'
                           : bill.status === 'VOID'
-                          ? 'opacity-60 bg-gray-50/40 dark:bg-[#090A0F]/60'
+                          ? 'opacity-60 bg-[#EFF4F1]/60 dark:bg-[#091210]/60'
                           : isLight
-                          ? 'hover:bg-gray-50/80'
-                          : 'hover:bg-slate-900/60'
+                          ? 'hover:bg-[#EFF4F1]/80'
+                          : 'hover:bg-[#10211C]/70'
                       }`}
                     >
                       {/* Bill ID & Official Invoice Number */}
-                      <td className="py-3.5 px-4">
-                        <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 leading-tight">
                           {bill.id}
                         </div>
-                        <div className={`text-[11px] font-mono ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                          {bill.billNumber}
-                        </div>
-                        <div className={`text-[10px] ${isLight ? 'text-gray-400' : 'text-slate-400'}`}>
-                          Issued: {bill.billDate}
+                        <div className={`text-[10.5px] font-mono leading-tight ${isLight ? 'text-[#2F443C]' : 'text-slate-300'}`}>
+                          {bill.billNumber} · {bill.billDate}
                         </div>
                       </td>
 
                       {/* Vendor & Store */}
-                      <td className="py-3.5 px-4">
-                        <div className={`font-semibold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                      <td className="py-2 px-3 max-w-[190px]">
+                        <div className={`font-semibold truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                           {bill.supplierName}
                         </div>
-                        <div className={`text-[10px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                        <div className={`text-[10.5px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                           {bill.storeName}
                         </div>
                       </td>
 
                       {/* PO & GR Links */}
-                      <td className="py-3.5 px-4 font-mono text-[11px]">
+                      <td className="py-2 px-3 font-mono text-[10.5px]">
                         <div className="flex flex-wrap items-center gap-1">
                           {onNavigateToProcurementDoc && purchaseOrders.some((p) => p.id === bill.poId) ? (
                             <button
                               type="button"
                               onClick={() => onNavigateToProcurementDoc('po', bill.poId)}
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition-colors cursor-pointer ${
+                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                                 isLight
                                   ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
                                   : 'bg-sky-950/40 border-sky-800/60 text-sky-300 hover:bg-sky-900/60'
@@ -921,7 +940,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                               <ExternalLink className="w-2.5 h-2.5" />
                             </button>
                           ) : (
-                            <span className="text-blue-600 dark:text-blue-400 font-semibold">{bill.poId}</span>
+                            <span className="text-sky-600 dark:text-sky-400 font-semibold whitespace-nowrap">{bill.poId}</span>
                           )}
                           <span className="text-slate-400">→</span>
                           {linkedGrs.map((grId) => {
@@ -932,7 +951,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                                   key={grId}
                                   type="button"
                                   onClick={() => onNavigateToProcurementDoc('gr', grId)}
-                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition-colors cursor-pointer ${
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                                     isLight
                                       ? 'bg-emerald-50 border-emerald-200 text-[#0F4C3A] hover:bg-emerald-100'
                                       : 'bg-emerald-950/40 border-emerald-800/60 text-emerald-300 hover:bg-emerald-900/60'
@@ -945,75 +964,76 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                               );
                             }
                             return (
-                              <span key={grId} className="text-slate-400 text-[10px]">
+                              <span key={grId} className="text-slate-400 text-[10px] whitespace-nowrap">
                                 {grId}
                               </span>
                             );
                           })}
                         </div>
                         {bill.deliveryNoteNumber && (
-                          <div className={`text-[10px] ${isLight ? 'text-gray-400' : 'text-slate-400'} mt-0.5`}>
+                          <div className={`text-[10px] truncate max-w-[175px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                             SJ: {bill.deliveryNoteNumber}
                           </div>
                         )}
                       </td>
 
                       {/* Due Date & Terms */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-1.5">
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1">
                           <span
-                            className={`font-mono text-xs font-medium ${
-                              isOverdue ? 'text-rose-600 font-bold dark:text-rose-400' : isLight ? 'text-gray-900' : 'text-slate-100'
+                            className={`font-mono text-xs font-medium tabular-nums ${
+                              isOverdue ? 'text-rose-600 font-bold dark:text-rose-400' : isLight ? 'text-[#1A2822]' : 'text-slate-100'
                             }`}
                           >
                             {bill.dueDate}
                           </span>
                           {isOverdue && (
-                            <span className="text-[10px] font-bold text-rose-500 uppercase tracking-wider">
+                            <span className="text-[9.5px] font-bold text-rose-500 uppercase">
                               Overdue
                             </span>
                           )}
                         </div>
-                        <div className={`text-[10px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                          Terms: {bill.paymentTerms}
+                        <div className={`text-[10px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+                          {bill.paymentTerms}
                         </div>
                       </td>
 
                       {/* Invoice Amount (Multi-currency & Statutory IDR) */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className={`font-mono font-bold text-xs ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <div className={`font-mono font-bold text-xs tabular-nums ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                           {formatAmount(bill.grandTotal, bill.currency)}
                         </div>
-                        {bill.currency !== 'IDR' && (
-                          <div className="text-[10px] font-mono text-slate-400">
+                        {bill.currency !== 'IDR' ? (
+                          <div className="text-[10px] font-mono text-slate-400 tabular-nums">
                             ≈ {formatIDR(bill.grandTotalIDR)}
                           </div>
+                        ) : (
+                          <div className={`text-[10px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+                            {bill.taxPercent > 0 ? `Incl. ${bill.taxPercent}% PPN` : '0% Tax'}
+                          </div>
                         )}
-                        <div className={`text-[10px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                          {bill.taxPercent > 0 ? `Incl. ${bill.taxPercent}% PPN` : 'Tax Exempt (0%)'}
-                        </div>
                       </td>
 
                       {/* 3-Way Match Status */}
-                      <td className="py-3.5 px-4 text-center">
+                      <td className="py-2 px-3 text-center whitespace-nowrap">
                         {bill.status === 'VOID' ? (
                           <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
-                            <Ban className="w-3.5 h-3.5" />
+                            <Ban className="w-3 h-3" />
                             <span>Voided</span>
                           </div>
                         ) : bill.status === 'MATCHED' || bill.status === 'APPROVED' || bill.status === 'PAID' ? (
                           <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                            <CheckCircle2 className="w-3 h-3 text-emerald-500" />
                             <span>Matched</span>
                           </div>
                         ) : bill.status === 'QTY_VARIANCE' ? (
                           <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                            <AlertTriangle className="w-3 h-3 text-amber-500" />
                             <span>Qty Variance</span>
                           </div>
                         ) : bill.status === 'PRICE_VARIANCE' ? (
                           <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                            <AlertTriangle className="w-3 h-3 text-amber-500" />
                             <span>Price Variance</span>
                           </div>
                         ) : (
@@ -1024,58 +1044,58 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                       </td>
 
                       {/* Payment Status */}
-                      <td className="py-3.5 px-4 text-center">
+                      <td className="py-2 px-3 text-center whitespace-nowrap">
                         {bill.status === 'VOID' ? (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30">
                             Cancelled
                           </span>
                         ) : (
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
                               bill.paymentStatus === 'PAID'
                                 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
                                 : bill.paymentStatus === 'PARTIALLY_PAID'
-                                ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30'
+                                ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30'
                                 : isOverdue
                                 ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/30'
                                 : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
                             }`}
                           >
                             {bill.paymentStatus === 'PAID'
-                              ? 'Paid in Full'
+                              ? 'Paid'
                               : bill.paymentStatus === 'PARTIALLY_PAID'
-                              ? 'Partially Paid'
+                              ? 'Partial'
                               : isOverdue
                               ? 'Past Due'
-                              : 'Unpaid (Due)'}
+                              : 'Unpaid'}
                           </span>
                         )}
                         {bill.status !== 'VOID' && bill.paymentStatus === 'PARTIALLY_PAID' && (
-                          <div className="text-[10px] font-mono text-slate-400 mt-0.5">
+                          <div className="text-[10px] font-mono text-slate-400 tabular-nums mt-0.5">
                             Due: {formatAmount(bill.remainingDue, bill.currency)}
                           </div>
                         )}
                       </td>
 
                       {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1">
                           {canApprovePayVoidBill && bill.status !== 'APPROVED' && bill.status !== 'PAID' && bill.status !== 'VOID' && (
                             <button
                               type="button"
                               disabled={approvingBillId === bill.id}
                               onClick={() => handleApproveBill(bill.id)}
-                              className="px-2.5 py-1 rounded text-[11px] font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors"
+                              className="h-7 px-2 rounded-md text-[11px] font-semibold bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
                               title={isVarianceBlocked ? 'Override Variance & Approve 3-Way Match' : 'Approve 3-Way Match & Post to GL'}
                             >
-                              {approvingBillId === bill.id ? 'Approving...' : 'Approve'}
+                              {approvingBillId === bill.id ? '...' : t('compactModules.vendorBills.btnApprove')}
                             </button>
                           )}
 
                           {canApprovePayVoidBill && bill.paymentStatus !== 'PAID' && bill.status !== 'VOID' && (
                             isVarianceBlocked ? (
                               <span
-                                className="px-2 py-1 rounded text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 cursor-not-allowed"
+                                className="h-7 px-2 rounded-md inline-flex items-center text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 cursor-not-allowed whitespace-nowrap"
                                 title="3-Way Match variance detected. Approve or resolve discrepancy before disbursement."
                               >
                                 Pay Locked
@@ -1084,9 +1104,9 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleOpenPayment(bill)}
-                                className="px-2.5 py-1 rounded text-[11px] font-semibold bg-[#0F4C3A] text-white hover:bg-[#0c3d2e] transition-colors"
+                                className="h-7 px-2 rounded-md text-[11px] font-semibold bg-[#0F4C3A] text-white hover:bg-[#0c3d2e] transition-colors cursor-pointer whitespace-nowrap"
                               >
-                                Pay Bill
+                                {t('compactModules.vendorBills.btnPay')}
                               </button>
                             )
                           )}
@@ -1098,10 +1118,10 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                                 setBillToVoid(bill);
                                 setVoidReasonInput('Cancelled / Duplicate supplier invoice');
                               }}
-                              className={`p-1.5 rounded transition-colors ${
+                              className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer ${
                                 isLight ? 'hover:bg-rose-50 text-rose-600' : 'hover:bg-rose-950/50 text-rose-400'
                               }`}
-                              title="Void Bill & Post GL Reversal"
+                              title={t('compactModules.vendorBills.btnVoid')}
                             >
                               <Ban className="w-3.5 h-3.5" />
                             </button>
@@ -1110,10 +1130,10 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                           <button
                             type="button"
                             onClick={() => setSelectedBillForDetail(bill)}
-                            className={`p-1.5 rounded transition-colors ${
-                              isLight ? 'hover:bg-gray-100 text-gray-600' : 'hover:bg-slate-800 text-slate-300'
+                            className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer ${
+                              isLight ? 'hover:bg-[#E6ECE9] text-[#4F635B]' : 'hover:bg-[#10211C] text-slate-300'
                             }`}
-                            title="View Full Bill & GL Audit"
+                            title={t('compactModules.vendorBills.btnView')}
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>

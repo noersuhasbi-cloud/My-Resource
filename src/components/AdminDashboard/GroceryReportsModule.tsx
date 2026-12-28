@@ -9,6 +9,7 @@ import type {
 import { formatIDR } from '../../utils/formatters';
 import { apiClient } from '../../services/apiClient';
 import { usePrint } from '../../context/PrintContext';
+import { useI18n } from '../../i18n/I18nContext';
 import {
   TrendingUp,
   Clock,
@@ -41,6 +42,7 @@ import {
   MapPin,
   X,
   ExternalLink,
+  HelpCircle,
 } from 'lucide-react';
 
 interface GroceryReportsModuleProps {
@@ -56,6 +58,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
 }) => {
   const isLight = theme === 'light';
   const { triggerPrint } = usePrint();
+  const { t } = useI18n();
 
   // Sub-tabs: 'all' | 'fifo' | 'waste' | 'fulfillment' | 'recall'
   const [activeTab, setActiveTab] = useState<'all' | 'fifo' | 'waste' | 'fulfillment' | 'recall'>('all');
@@ -176,204 +179,241 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
     });
   };
 
-  const cardClass = `rounded-2xl border transition-all ${
+  const cardClass = `rounded-xl border transition-colors ${
     isLight
-      ? 'bg-white border-gray-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.03)]'
-      : 'bg-[#12141C] border-slate-800/80 shadow-[0_4px_16px_rgba(0,0,0,0.2)]'
+      ? 'bg-[#F8FAF9] border-[#CFDAD4]'
+      : 'bg-[#0C1714] border-emerald-950/90'
   }`;
 
   return (
-    <div className="space-y-4 animate-fadeIn">
-      {/* Header */}
-      <div className={`${cardClass} gm-hero-banner p-4 space-y-4`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#0F4C3A] text-white flex items-center justify-center shadow-xs shrink-0">
-              <BarChart3 className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                  Grocery Intelligence &amp; Analytics
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-800 dark:text-emerald-300">
-                  Real-Time ERP Sync
-                </span>
+    <div className="space-y-3.5 animate-fadeIn">
+      {/* Compact 2-Row Module Header & Tabs (Matches Financial Statements & GL) */}
+      <div className={`${cardClass} overflow-visible`}>
+        {/* Row 1: Slim Title + Status Tag + (?) Tooltip + Icon Refresh + Print (~42px) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <BarChart3 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+            <h1 className={`text-sm sm:text-base font-bold tracking-tight truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+              {t('compactModules.reports.title')}
+            </h1>
+            <span
+              className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border whitespace-nowrap shrink-0 ${
+                isLight
+                  ? 'bg-[#EFF4F1] text-[#0F4C3A] border-[#C4D2CB]'
+                  : 'bg-emerald-950/80 text-emerald-300 border-emerald-800/50'
+              }`}
+            >
+              {t('compactModules.reports.syncBadge')}
+            </span>
+            <div className="relative group shrink-0">
+              <button
+                type="button"
+                aria-label={t('compactModules.reports.infoAria')}
+                title={t('compactModules.reports.infoTooltip')}
+                className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
+                  isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                }`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+              </button>
+              <div
+                role="tooltip"
+                className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
+                  isLight
+                    ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
+                    : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                }`}
+              >
+                {t('compactModules.reports.infoTooltip')}
               </div>
-              <h1 className={`text-xl font-bold mt-1 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                Perishables, Waste &amp; Fulfillment Intelligence Reports
-              </h1>
-              <p className={`text-xs mt-0.5 max-w-2xl ${isLight ? 'text-gray-600' : 'text-slate-400'}`}>
-                Deep grocery analytics tracking FEFO batch aging, natural moisture evaporation vs preparation loss, and store-level picker fulfillment SLAs.
-              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
+              type="button"
               onClick={fetchMetrics}
               disabled={isLoading}
-              className={`p-2 rounded-xl border text-xs transition-all ${
-                isLight ? 'hover:bg-gray-100 border-gray-300' : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800/80 text-slate-200'
+              title={t('compactModules.reports.refreshTooltip')}
+              aria-label={t('compactModules.reports.refreshTooltip')}
+              className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0 ${
+                isLight
+                  ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
+                  : 'bg-[#091210] border-emerald-950/90 text-slate-300 hover:bg-[#10211C]'
               }`}
             >
-              <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
 
             <button
+              type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border bg-white dark:bg-slate-900/90 border-gray-300 dark:border-slate-800/80 dark:text-slate-100 shadow-2xs hover:bg-gray-50 dark:hover:bg-slate-800 cursor-pointer"
+              className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                isLight
+                  ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]'
+                  : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+              }`}
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Print Report</span>
+              <Printer className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('compactModules.reports.printBtn')}</span>
             </button>
           </div>
         </div>
 
-        {/* Tab Filters */}
-        <div className="flex items-center gap-2 pt-2 border-t border-gray-100 dark:border-slate-800/80 overflow-x-auto pb-1">
+        {/* Row 2: Slim Underline Tab Bar */}
+        <div
+          role="tablist"
+          className={`px-3.5 flex items-center gap-4 border-t overflow-x-auto no-scrollbar flex-nowrap rounded-b-xl ${
+            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/60' : 'border-emerald-950/80 bg-[#091210]/70'
+          }`}
+        >
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'all'}
             onClick={() => setActiveTab('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer ${
               activeTab === 'all'
-                ? 'bg-[#0F4C3A] text-white shadow-xs'
+                ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
                 : isLight
-                ? 'text-gray-600 hover:bg-gray-100'
-                : 'text-slate-400 hover:bg-slate-900/60 hover:text-slate-100'
+                ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
+                : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
             }`}
           >
-            Consolidated Executive Summary
+            {t('compactModules.reports.tabExecutive')}
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'fifo'}
             onClick={() => setActiveTab('fifo')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === 'fifo'
-                ? 'bg-[#0F4C3A] text-white shadow-xs'
+                ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
                 : isLight
-                ? 'text-gray-600 hover:bg-gray-100'
-                : 'text-slate-400 hover:bg-slate-900/60 hover:text-slate-100'
+                ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
+                : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
             }`}
           >
-            <Clock className="w-3.5 h-3.5" />
-            <span>FIFO &amp; Batch Expiry</span>
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('compactModules.reports.tabFifo')}</span>
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'waste'}
             onClick={() => setActiveTab('waste')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === 'waste'
-                ? 'bg-[#0F4C3A] text-white shadow-xs'
+                ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
                 : isLight
-                ? 'text-gray-600 hover:bg-gray-100'
-                : 'text-slate-400 hover:bg-slate-900/60 hover:text-slate-100'
+                ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
+                : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
             }`}
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Waste &amp; Shrinkage Decomposition</span>
+            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('compactModules.reports.tabWaste')}</span>
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'fulfillment'}
             onClick={() => setActiveTab('fulfillment')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === 'fulfillment'
-                ? 'bg-[#0F4C3A] text-white shadow-xs'
+                ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
                 : isLight
-                ? 'text-gray-600 hover:bg-gray-100'
-                : 'text-slate-400 hover:bg-slate-900/60 hover:text-slate-100'
+                ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
+                : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
             }`}
           >
-            <Scan className="w-3.5 h-3.5" />
-            <span>Picker &amp; Fulfillment SLA</span>
+            <Scan className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('compactModules.reports.tabSla')}</span>
           </button>
           <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'recall'}
             onClick={() => {
               setActiveTab('recall');
               if (!recallTraceResult) handleTraceBatch('BAT-2601-PRD');
             }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === 'recall'
-                ? 'bg-rose-700 text-white shadow-xs'
+                ? 'border-rose-600 dark:border-rose-400 text-rose-700 dark:text-rose-300 font-semibold'
                 : isLight
-                ? 'text-rose-700 hover:bg-rose-50'
-                : 'text-rose-400 hover:bg-slate-900/60'
+                ? 'border-transparent text-rose-700/80 hover:text-rose-800 font-medium'
+                : 'border-transparent text-rose-400/80 hover:text-rose-300 font-medium'
             }`}
           >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>FDA / EU Recall &amp; Traceability</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[9px] bg-rose-500/20 dark:bg-rose-500/30 font-mono font-bold">
-              Global
-            </span>
+            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('compactModules.reports.tabRecall')}</span>
           </button>
         </div>
       </div>
 
       {reportData && (
-        <div className="space-y-6">
+        <div className="space-y-3.5">
           {/* SECTION 1: FIFO & BATCH EXPIRY INTELLIGENCE */}
           {(activeTab === 'all' || activeTab === 'fifo') && (
-            <div className={`${cardClass} p-5 sm:p-6 space-y-5`}>
-              <div className="flex items-center justify-between border-b pb-3 border-gray-100 dark:border-slate-800/80">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                  <div>
-                    <h3 className="font-bold text-base">FIFO Expiry Risk &amp; Batch Aging Distribution</h3>
-                    <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                      Active perishables aging profile with VIVO (Near-Expiry Markdown) revenue recovery
-                    </p>
-                  </div>
+            <div className={`${cardClass} p-3.5 sm:p-4 space-y-3.5`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+                <div className="flex items-center gap-2 min-w-0">
+                  <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+                    FIFO Expiry Risk &amp; Batch Aging Distribution
+                  </h3>
                 </div>
 
-                <div className="text-right">
-                  <span className="text-[11px] text-gray-400 dark:text-slate-400 block">At-Risk Value (&lt;7 Days):</span>
-                  <span className="font-mono font-bold text-rose-600 dark:text-rose-400 text-sm">
+                <div className="flex items-center gap-1.5 text-xs whitespace-nowrap">
+                  <span className={isLight ? 'text-[#5C7269]' : 'text-slate-400'}>At-Risk (&lt;7d):</span>
+                  <span className="font-mono font-bold tabular-nums text-rose-600 dark:text-rose-400">
                     {formatIDR(reportData.fifoExpiryMetrics.atRiskInventoryValueIDR)}
                   </span>
                 </div>
               </div>
 
-              {/* Aging Buckets Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* Compact 4-Column Aging Buckets Strip */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {reportData.fifoExpiryMetrics.agingBuckets.map((b, idx) => (
                   <div
                     key={idx}
-                    className={`p-4 rounded-xl border space-y-1.5 ${
+                    className={`py-2.5 px-3.5 rounded-xl border ${
                       idx === 0
                         ? 'bg-rose-500/10 border-rose-500/30 text-rose-900 dark:text-rose-200'
                         : idx === 1
                         ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
                         : isLight
-                        ? 'bg-gray-50/80 border-gray-200 text-gray-900'
-                        : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822]'
+                        : 'bg-[#091210] border-emerald-950/90 text-slate-100'
                     }`}
                   >
-                    <span className="text-[10px] font-bold uppercase tracking-wider block opacity-75">
+                    <span className="text-[10.5px] font-semibold uppercase tracking-wide block opacity-75 truncate">
                       {b.bucket}
                     </span>
-                    <div className="text-xl font-mono font-bold">
-                      {b.units} <span className="text-xs font-normal">units</span>
+                    <div className="text-base sm:text-lg font-mono font-bold tabular-nums whitespace-nowrap mt-0.5">
+                      {b.units} <span className="text-[11px] font-normal opacity-80">units</span>
                     </div>
-                    <div className="text-xs font-mono font-semibold opacity-90">
+                    <div className="text-[11px] font-mono font-semibold tabular-nums opacity-85 truncate">
                       {formatIDR(b.valueIDR)}
                     </div>
                   </div>
                 ))}
               </div>
 
-              {/* VIVO Recovery Banner */}
-              <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-5 h-5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                  <div>
-                    <span className="font-bold text-emerald-900 dark:text-emerald-300">
-                      VIVO Near-Expiry Clearance Recovery Active:
-                    </span>
-                    <p className="text-emerald-800 dark:text-emerald-200 text-[11px] mt-0.5">
-                      {reportData.fifoExpiryMetrics.vivoDiscountSoldUnits} units liquidated via 25% near-expiry automated discount, recovering{' '}
-                      <strong>{formatIDR(reportData.fifoExpiryMetrics.vivoRevenueRecoveredIDR)}</strong> in margin that would otherwise be dumped to waste.
-                    </p>
-                  </div>
+              {/* Compact VIVO Recovery Strip */}
+              <div className="px-3.5 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <p className="text-emerald-900 dark:text-emerald-200 text-[11.5px] leading-snug">
+                    <strong className="text-emerald-950 dark:text-emerald-300">VIVO Clearance Recovery:</strong>{' '}
+                    {reportData.fifoExpiryMetrics.vivoDiscountSoldUnits} units liquidated at 25% near-expiry discount, recovering{' '}
+                    <strong className="font-mono tabular-nums">{formatIDR(reportData.fifoExpiryMetrics.vivoRevenueRecoveredIDR)}</strong>.
+                  </p>
                 </div>
 
-                <div className="font-mono text-xs font-bold text-emerald-800 dark:text-emerald-300 self-start sm:self-auto whitespace-nowrap">
-                  Turnover: {reportData.fifoExpiryMetrics.batchTurnoverRateDays} Days
+                <div className="font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-300 whitespace-nowrap shrink-0">
+                  Turnover: {reportData.fifoExpiryMetrics.batchTurnoverRateDays}d
                 </div>
               </div>
             </div>
@@ -381,72 +421,86 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
 
           {/* SECTION 2: WASTE & SHRINKAGE DECOMPOSITION */}
           {(activeTab === 'all' || activeTab === 'waste') && (
-            <div className={`${cardClass} p-5 sm:p-6 space-y-5`}>
-              <div className="flex items-center justify-between border-b pb-3 border-gray-100 dark:border-slate-800/80">
-                <div className="flex items-center gap-2">
-                  <Trash2 className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-                  <div>
-                    <h3 className="font-bold text-base">Grocery Shrinkage &amp; Moisture Loss Decomposition</h3>
-                    <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                      Segregating natural cellular transpiration evaporation vs handling &amp; spoilage scrap
-                    </p>
-                  </div>
+            <div className={`${cardClass} p-3.5 sm:p-4 space-y-3.5`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+                <div className="flex items-center gap-2 min-w-0">
+                  <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+                    Grocery Shrinkage &amp; Moisture Loss Decomposition
+                  </h3>
                 </div>
 
-                <div className="text-right">
-                  <span className="text-[11px] text-gray-400 dark:text-slate-400 block">Shrink-to-Sales Ratio:</span>
-                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm">
-                    {reportData.wasteShrinkageMetrics.shrinkToSalesRatioPercent}% (Target &lt; 2.5%)
+                <div className="flex items-center gap-1.5 text-xs whitespace-nowrap">
+                  <span className={isLight ? 'text-[#5C7269]' : 'text-slate-400'}>Shrink-to-Sales:</span>
+                  <span className="font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                    {reportData.wasteShrinkageMetrics.shrinkToSalesRatioPercent}% (&lt;2.5% target)
                   </span>
                 </div>
               </div>
 
-              {/* Cause Breakdown Bars */}
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs font-sans">
-                <div className="p-3.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/50 dark:bg-[#090A0F]">
-                  <span className="text-[10px] text-gray-400 dark:text-slate-400 font-bold block uppercase">Natural Moisture Loss</span>
-                  <span className="font-mono font-bold text-base text-gray-900 dark:text-slate-100">
+              {/* Compact 4-Column Cause Breakdown */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                  <span className={`text-[10.5px] font-semibold block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+                    Natural Moisture Loss
+                  </span>
+                  <span className={`font-mono font-bold text-base sm:text-lg tabular-nums whitespace-nowrap block mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                     {formatIDR(reportData.wasteShrinkageMetrics.naturalMoistureLossIDR)}
                   </span>
-                  <span className="text-[10px] text-gray-500 dark:text-slate-400 block mt-0.5">Produce weight loss audit</span>
+                  <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Produce weight audit</span>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/50 dark:bg-[#090A0F]">
-                  <span className="text-[10px] text-gray-400 dark:text-slate-400 font-bold block uppercase">Trim, Wash &amp; Prep</span>
-                  <span className="font-mono font-bold text-base text-gray-900 dark:text-slate-100">
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                  <span className={`text-[10.5px] font-semibold block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+                    Trim, Wash &amp; Prep
+                  </span>
+                  <span className={`font-mono font-bold text-base sm:text-lg tabular-nums whitespace-nowrap block mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                     {formatIDR(reportData.wasteShrinkageMetrics.prepAndWashLossIDR)}
                   </span>
-                  <span className="text-[10px] text-gray-500 dark:text-slate-400 block mt-0.5">Culinary prep &amp; outer leaves</span>
+                  <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Prep &amp; outer leaves</span>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/50 dark:bg-[#090A0F]">
-                  <span className="text-[10px] text-gray-400 dark:text-slate-400 font-bold block uppercase">In-Store Handling Damage</span>
-                  <span className="font-mono font-bold text-base text-gray-900 dark:text-slate-100">
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                  <span className={`text-[10.5px] font-semibold block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+                    Handling Damage
+                  </span>
+                  <span className={`font-mono font-bold text-base sm:text-lg tabular-nums whitespace-nowrap block mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                     {formatIDR(reportData.wasteShrinkageMetrics.handlingDamageLossIDR)}
                   </span>
-                  <span className="text-[10px] text-gray-500 dark:text-slate-400 block mt-0.5">Customer dropped / bruised</span>
+                  <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Dropped / bruised</span>
                 </div>
 
-                <div className="p-3.5 rounded-xl border border-rose-300 dark:border-rose-900/60 bg-rose-50/40 dark:bg-rose-950/20">
-                  <span className="text-[10px] text-rose-500 font-bold block uppercase">Expired / Spoilage Scrap</span>
-                  <span className="font-mono font-bold text-base text-rose-600 dark:text-rose-400">
+                <div className="py-2.5 px-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10">
+                  <span className="text-[10.5px] text-rose-600 dark:text-rose-400 font-semibold block truncate">
+                    Expired / Spoilage Scrap
+                  </span>
+                  <span className="font-mono font-bold text-base sm:text-lg tabular-nums whitespace-nowrap text-rose-700 dark:text-rose-300 block mt-0.5">
                     {formatIDR(reportData.wasteShrinkageMetrics.expiredSpoilageLossIDR)}
                   </span>
-                  <span className="text-[10px] text-rose-700 dark:text-rose-300 block mt-0.5">Non-recoverable scrap</span>
+                  <span className="text-[10.5px] text-rose-700/80 dark:text-rose-300/80 block truncate">Non-recoverable scrap</span>
                 </div>
               </div>
 
               {/* Department Breakdown */}
-              <div className="space-y-2 pt-2">
-                <span className="text-xs font-bold">Shrinkage Allocation by Grocery Department:</span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <span className={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+                  Shrinkage Allocation by Department
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {reportData.wasteShrinkageMetrics.departmentBreakdown.map((dept, idx) => (
-                    <div key={idx} className="p-3 rounded-lg border border-gray-200 dark:border-slate-800/80 dark:bg-[#090A0F] text-xs space-y-1">
-                      <div className="flex justify-between">
-                        <span className="font-semibold">{dept.department}</span>
-                        <span className="font-mono font-bold">{formatIDR(dept.lossIDR)} ({dept.percentage}%)</span>
+                    <div
+                      key={idx}
+                      className={`px-3 py-2 rounded-lg border text-xs space-y-1 ${
+                        isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/70' : 'border-emerald-950/90 bg-[#091210]'
+                      }`}
+                    >
+                      <div className="flex justify-between gap-2">
+                        <span className={`font-semibold truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-200'}`}>{dept.department}</span>
+                        <span className="font-mono font-bold tabular-nums whitespace-nowrap">
+                          {formatIDR(dept.lossIDR)} ({dept.percentage}%)
+                        </span>
                       </div>
-                      <div className="w-full bg-gray-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                      <div className={`w-full h-1.5 rounded-full overflow-hidden ${isLight ? 'bg-[#D1DCD6]' : 'bg-emerald-950'}`}>
                         <div
                           className="h-full bg-rose-500 rounded-full"
                           style={{ width: `${dept.percentage}%` }}
@@ -461,54 +515,51 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
 
           {/* SECTION 3: FULFILLMENT & PICKER SLA METRICS */}
           {(activeTab === 'all' || activeTab === 'fulfillment') && (
-            <div className={`${cardClass} p-5 sm:p-6 space-y-5`}>
-              <div className="flex items-center justify-between border-b pb-3 border-gray-100 dark:border-slate-800/80">
-                <div className="flex items-center gap-2">
-                  <Scan className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-                  <div>
-                    <h3 className="font-bold text-base">Storefront Fulfillment &amp; Picker SLA Benchmarks</h3>
-                    <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                      Catch-weight balance accuracy, substitution acceptance, and pick speed
-                    </p>
-                  </div>
+            <div className={`${cardClass} p-3.5 sm:p-4 space-y-3.5`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+                <div className="flex items-center gap-2 min-w-0">
+                  <Scan className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+                    Storefront Fulfillment &amp; Picker SLA Benchmarks
+                  </h3>
                 </div>
 
-                <span className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 font-mono">
+                <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 font-mono">
                   SLA Grade A+
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
-                <div className="p-4 rounded-xl border border-gray-200 dark:border-slate-800/80 dark:bg-[#090A0F]">
-                  <span className="text-[11px] text-gray-500 dark:text-slate-400 block">Average Pick Time</span>
-                  <div className="text-2xl font-bold font-mono mt-1 text-emerald-600 dark:text-emerald-400">
-                    {reportData.fulfillmentMetrics.averagePickTimeMinutes} <span className="text-xs">mins</span>
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                  <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>Average Pick Time</span>
+                  <div className="text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 text-emerald-700 dark:text-emerald-400">
+                    {reportData.fulfillmentMetrics.averagePickTimeMinutes} <span className="text-xs font-normal">mins</span>
                   </div>
-                  <span className="text-[10px] text-gray-400 dark:text-slate-400 mt-0.5 block">Target &lt; 6.0 mins</span>
+                  <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Target &lt; 6.0 mins</span>
                 </div>
 
-                <div className="p-4 rounded-xl border border-gray-200 dark:border-slate-800/80 dark:bg-[#090A0F]">
-                  <span className="text-[11px] text-gray-500 dark:text-slate-400 block">Catch-Weight Accuracy</span>
-                  <div className="text-2xl font-bold font-mono mt-1 text-blue-600 dark:text-blue-400">
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                  <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>Catch-Weight Accuracy</span>
+                  <div className="text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 text-sky-700 dark:text-sky-400">
                     {reportData.fulfillmentMetrics.catchWeightAccuracyPercent}%
                   </div>
-                  <span className="text-[10px] text-gray-400 dark:text-slate-400 mt-0.5 block">Within ±5% target tolerance</span>
+                  <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Within ±5% tolerance</span>
                 </div>
 
-                <div className="p-4 rounded-xl border border-gray-200 dark:border-slate-800/80 dark:bg-[#090A0F]">
-                  <span className="text-[11px] text-gray-500 dark:text-slate-400 block">Substitutions Accepted</span>
-                  <div className="text-2xl font-bold font-mono mt-1 text-indigo-600 dark:text-indigo-400">
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                  <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>Substitutions Accepted</span>
+                  <div className="text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 text-indigo-700 dark:text-indigo-400">
                     {reportData.fulfillmentMetrics.substitutionsAcceptedPercent}%
                   </div>
-                  <span className="text-[10px] text-gray-400 dark:text-slate-400 mt-0.5 block">Customer WhatsApp approval</span>
+                  <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>WhatsApp approval</span>
                 </div>
 
-                <div className="p-4 rounded-xl border border-gray-200 dark:border-slate-800/80 dark:bg-[#090A0F]">
-                  <span className="text-[11px] text-gray-500 dark:text-slate-400 block">Click &amp; Collect Rate</span>
-                  <div className="text-2xl font-bold font-mono mt-1 text-teal-600 dark:text-teal-400">
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                  <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>Click &amp; Collect Rate</span>
+                  <div className="text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 text-teal-700 dark:text-teal-400">
                     {reportData.fulfillmentMetrics.clickAndCollectFulfillmentRatePercent}%
                   </div>
-                  <span className="text-[10px] text-gray-400 dark:text-slate-400 mt-0.5 block">Ready within 15 min window</span>
+                  <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Ready within 15 min</span>
                 </div>
               </div>
             </div>
@@ -516,37 +567,50 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
 
           {/* SECTION 4: GLOBAL COMPLIANCE - FDA FSMA 204 / EU RASFF FOOD SAFETY RECALL & BATCH TRACEABILITY */}
           {(activeTab === 'all' || activeTab === 'recall') && (
-            <div className={`${cardClass} p-5 sm:p-6 space-y-6 border-rose-500/30 dark:border-rose-500/30`}>
-              {/* Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-4 border-gray-100 dark:border-slate-800/80">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                    <ShieldAlert className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-base text-gray-900 dark:text-slate-100">
-                        FDA FSMA 204 &amp; EU RASFF Food Safety Recall &amp; Lot Traceability
-                      </h3>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 font-mono">
-                        US • EU • AUS Compliance
-                      </span>
+            <div className={`${cardClass} p-3.5 sm:p-4 space-y-3.5 border-rose-500/30 dark:border-rose-500/30`}>
+              {/* Slim Recall Header */}
+              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+                    {t('compactModules.reports.recallTitle')}
+                  </h3>
+                  <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 font-mono whitespace-nowrap">
+                    FSMA 204 · RASFF
+                  </span>
+                  <div className="relative group shrink-0">
+                    <button
+                      type="button"
+                      aria-label={t('compactModules.reports.recallTitle')}
+                      title={t('compactModules.reports.recallTooltip')}
+                      className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
+                        isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                      }`}
+                    >
+                      <HelpCircle className="w-3.5 h-3.5" />
+                    </button>
+                    <div
+                      role="tooltip"
+                      className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
+                        isLight
+                          ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
+                          : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                      }`}
+                    >
+                      {t('compactModules.reports.recallTooltip')}
                     </div>
-                    <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                      End-to-end tracking linking supplier purchase orders, cold-chain storage bins, POS registers, and customer online deliveries.
-                    </p>
                   </div>
                 </div>
 
                 {recallTraceResult && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {recallTraceResult.recallStatus === 'quarantined' ? (
                       <button
                         type="button"
                         onClick={handleReleaseBatch}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                        className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <Unlock className="w-3.5 h-3.5" />
+                        <Unlock className="w-3.5 h-3.5 shrink-0" />
                         <span>Release Quarantine</span>
                       </button>
                     ) : (
@@ -554,40 +618,40 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                         type="button"
                         onClick={handleQuarantineBatch}
                         disabled={isQuarantining}
-                        className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs disabled:opacity-50"
+                        className="h-8 px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                       >
-                        <Lock className="w-3.5 h-3.5" />
-                        <span>{isQuarantining ? 'Quarantining...' : 'Quarantine Lot Across All Warehouses'}</span>
+                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                        <span>{isQuarantining ? 'Quarantining...' : 'Quarantine Lot'}</span>
                       </button>
                     )}
 
                     <button
                       type="button"
                       onClick={() => setIsNotifyModalOpen(true)}
-                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                      className="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Notify Customers ({recallTraceResult.onlineOrders.length})</span>
+                      <Send className="w-3.5 h-3.5 shrink-0" />
+                      <span>Notify ({recallTraceResult.onlineOrders.length})</span>
                     </button>
                   </div>
                 )}
               </div>
 
               {/* Search Bar & Quick Chips */}
-              <div className="space-y-3">
+              <div className="space-y-2">
                 <div className="flex flex-col sm:flex-row gap-2">
                   <div className="relative flex-1">
-                    <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#5C7269] dark:text-slate-400" />
                     <input
                       type="text"
                       value={recallSearchQuery}
                       onChange={(e) => setRecallSearchQuery(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleTraceBatch()}
                       placeholder="Search Batch ID (e.g. BAT-2601-PRD), Lot # (LOT-2601-A1), or SKU..."
-                      className={`w-full pl-9 pr-4 py-2 rounded-xl text-xs font-mono font-medium border ${
+                      className={`w-full h-8 pl-8 pr-3 rounded-lg text-xs font-mono font-medium border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                         isLight
-                          ? 'bg-white border-gray-200 text-gray-900 focus:border-[#0F4C3A]'
-                          : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
+                          ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]'
+                          : 'bg-[#091210] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
                       }`}
                     />
                   </div>
@@ -595,16 +659,16 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                     type="button"
                     onClick={() => handleTraceBatch()}
                     disabled={isTracing}
-                    className="px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
+                    className="h-8 px-3.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isTracing ? 'animate-spin' : ''}`} />
-                    <span>{isTracing ? 'Tracing...' : 'Trace End-to-End Lot'}</span>
+                    <span>{isTracing ? 'Tracing...' : 'Trace Lot'}</span>
                   </button>
                 </div>
 
                 <div className="flex items-center gap-1.5 flex-wrap text-xs">
-                  <span className={`text-[11px] font-semibold ${isLight ? 'text-gray-400' : 'text-slate-400'}`}>
-                    Sample Grocery Lots:
+                  <span className={`text-[11px] font-semibold ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+                    Sample Lots:
                   </span>
                   {[
                     { label: 'Organic Fuji Apples (BAT-2601)', query: 'BAT-2601-PRD' },
@@ -620,12 +684,12 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                         setRecallSearchQuery(chip.query);
                         handleTraceBatch(chip.query);
                       }}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-medium border transition-all cursor-pointer ${
+                      className={`h-6 px-2 rounded-md text-[10.5px] font-mono font-medium border transition-colors cursor-pointer ${
                         recallSearchQuery === chip.query
                           ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                           : isLight
-                          ? 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-700'
-                          : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800/80 text-slate-300'
+                          ? 'bg-[#EFF4F1] hover:bg-[#E6ECE9] border-[#CFDAD4] text-[#2F443C]'
+                          : 'bg-[#091210] hover:bg-[#10211C] border-emerald-950/90 text-slate-300'
                       }`}
                     >
                       {chip.label}
@@ -636,10 +700,10 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
 
               {/* Batch Overview & Trace Results */}
               {recallTraceResult ? (
-                <div className="space-y-6 animate-fadeIn">
+                <div className="space-y-3.5 animate-fadeIn">
                   {/* Summary Card */}
                   <div
-                    className={`p-4 rounded-xl border flex flex-col md:flex-row items-start md:items-center justify-between gap-4 ${
+                    className={`p-3.5 rounded-xl border flex flex-col md:flex-row items-start md:items-center justify-between gap-3 ${
                       recallTraceResult.recallStatus === 'quarantined'
                         ? 'bg-rose-500/10 border-rose-500/40 text-rose-900 dark:text-rose-200'
                         : isLight
@@ -648,49 +712,49 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                     }`}
                   >
                     <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm font-mono">{recallTraceResult.batchId}</span>
-                        <span className="text-xs">•</span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-xs font-mono">{recallTraceResult.batchId}</span>
+                        <span className="text-xs">·</span>
                         <span className="font-semibold text-xs">Lot #{recallTraceResult.lotNumber}</span>
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
+                          className={`px-1.5 py-0.5 rounded text-[9.5px] font-extrabold uppercase ${
                             recallTraceResult.recallStatus === 'quarantined'
                               ? 'bg-rose-600 text-white animate-pulse'
                               : 'bg-emerald-600 text-white'
                           }`}
                         >
                           {recallTraceResult.recallStatus === 'quarantined'
-                            ? 'LOCKDOWN / QUARANTINED'
-                            : 'ACTIVE / REGISTER UNLOCKED'}
+                            ? 'QUARANTINED'
+                            : 'ACTIVE'}
                         </span>
                       </div>
-                      <h4 className="font-bold text-base mt-1">{recallTraceResult.productName}</h4>
-                      <p className="text-xs opacity-80 mt-0.5">
-                        SKU: <code className="font-mono">{recallTraceResult.sku}</code> • Supplier:{' '}
-                        <strong>{recallTraceResult.supplierName}</strong> • Received: {recallTraceResult.receivedDate} • Expiry: {recallTraceResult.expiryDate}
+                      <h4 className="font-bold text-sm mt-0.5">{recallTraceResult.productName}</h4>
+                      <p className="text-[11px] opacity-80">
+                        SKU: <code className="font-mono">{recallTraceResult.sku}</code> · Supplier:{' '}
+                        <strong>{recallTraceResult.supplierName}</strong> · Recv: {recallTraceResult.receivedDate} · Exp: {recallTraceResult.expiryDate}
                       </p>
                       {recallTraceResult.quarantineReason && (
-                        <p className="text-xs font-semibold text-rose-700 dark:text-rose-300 mt-1">
-                          Notice: {recallTraceResult.quarantineReason} (Quarantined at {recallTraceResult.quarantinedAt ? new Date(recallTraceResult.quarantinedAt).toLocaleString() : 'Now'})
+                        <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 mt-0.5">
+                          Notice: {recallTraceResult.quarantineReason} ({recallTraceResult.quarantinedAt ? new Date(recallTraceResult.quarantinedAt).toLocaleString() : 'Now'})
                         </p>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-center p-2.5 rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
-                        <span className="text-[10px] block opacity-70">On-Hand Stock</span>
-                        <span className="text-base font-bold font-mono">{recallTraceResult.currentWarehouseStock} units</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-center px-2.5 py-1.5 rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
+                        <span className="text-[10px] block opacity-70">On-Hand</span>
+                        <span className="text-sm font-bold font-mono tabular-nums">{recallTraceResult.currentWarehouseStock} u</span>
                       </div>
-                      <div className="text-center p-2.5 rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
-                        <span className="text-[10px] block opacity-70">Quarantined Frozen</span>
-                        <span className="text-base font-bold font-mono text-rose-600 dark:text-rose-400">
-                          {recallTraceResult.quarantinedStock} units
+                      <div className="text-center px-2.5 py-1.5 rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
+                        <span className="text-[10px] block opacity-70">Quarantined</span>
+                        <span className="text-sm font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                          {recallTraceResult.quarantinedStock} u
                         </span>
                       </div>
-                      <div className="text-center p-2.5 rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
-                        <span className="text-[10px] block opacity-70">Affected Online Orders</span>
-                        <span className="text-base font-bold font-mono text-indigo-600 dark:text-indigo-400">
-                          {recallTraceResult.onlineOrders.length} orders
+                      <div className="text-center px-2.5 py-1.5 rounded-lg bg-black/5 dark:bg-white/5 border border-black/10 dark:border-white/10">
+                        <span className="text-[10px] block opacity-70">Online Orders</span>
+                        <span className="text-sm font-bold font-mono tabular-nums text-indigo-600 dark:text-indigo-400">
+                          {recallTraceResult.onlineOrders.length}
                         </span>
                       </div>
                     </div>

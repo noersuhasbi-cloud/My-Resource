@@ -1,23 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import type { SecurityAuditTrailRecord } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
+import { useI18n } from '../../i18n/I18nContext';
 import {
-  ShieldAlert,
   ShieldCheck,
   Search,
-  Filter,
   RefreshCw,
-  FileText,
   Clock,
-  User,
-  Building2,
-  Calendar,
-  Lock,
-  Layers,
-  ArrowUpRight,
   CheckCircle2,
   AlertTriangle,
-  FileCheck2,
+  HelpCircle,
 } from 'lucide-react';
 
 interface SecurityAuditModuleProps {
@@ -38,6 +30,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
 
   const isLight = theme === 'light';
+  const { t } = useI18n();
 
   const loadAuditLogs = async () => {
     setIsLoading(true);
@@ -73,7 +66,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
   const getActionBadge = (action: string) => {
     switch (action) {
       case 'GOODS_RECEIPT_APPROVAL':
-        return 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30';
+        return 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30';
       case 'PURCHASE_ORDER_APPROVAL':
         return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
       case 'PRICE_OVERRIDE':
@@ -87,139 +80,141 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
       case 'ZONE_CONFIG_UPDATE':
         return 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30';
       default:
-        return 'bg-gray-500/15 text-gray-700 dark:text-gray-300 border-gray-500/30';
+        return 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30';
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Banner */}
-      <div
-        className={`p-5 sm:p-6 rounded-2xl border transition-colors ${
-          isLight
-            ? 'bg-gradient-to-r from-slate-50 via-white to-gray-50 border-gray-200/90 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-            : 'bg-[#12141C] border-slate-800/80'
-        }`}
-      >
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1.5">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#0F4C3A] text-white tracking-wide uppercase">
-                Digital Governance Trail
-              </span>
-              <span className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                WORM-Compliant Security Audit Log
-              </span>
-            </div>
-            <h2 className={`text-xl sm:text-2xl font-bold tracking-tight ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-              Security &amp; Administrative Audit Trail
-            </h2>
-            <p className={`text-xs sm:text-sm mt-1 max-w-3xl ${isLight ? 'text-slate-600' : 'text-slate-400'}`}>
-              Every sensitive action across GroceMart ERP (PO Approval, Goods Receipt Certification, Shrinkage Write-Off,
-              Customer Substitution Dispatches, and Physical Zone Access Attempts) is cryptographically stamped with
-              the operator's User ID, active Shift ID, and Outlet ID.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={loadAuditLogs}
-              disabled={isLoading}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                isLight
-                  ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm'
-                  : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
-              }`}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-              Refresh Trail
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+    <div className="space-y-3.5">
+      {/* Compact 1-Row 4-Column KPI Strip (~58px) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div
-          className={`p-4 rounded-xl border ${
-            isLight ? 'bg-white border-gray-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+          className={`py-2.5 px-3.5 rounded-xl border ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Total Logged Events</span>
-          <div className="text-xl sm:text-2xl font-bold mt-1 text-gray-900 dark:text-slate-100">
-            {auditLogs.length} Records
+          <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+            {t('compactModules.auditLog.secKpiTotalEvents')}
+          </span>
+          <div className={`text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+            {auditLogs.length}
           </div>
-          <span className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1">
-            <CheckCircle2 className="w-3 h-3" /> Immutable Append-Only
+          <span className="text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1 truncate">
+            <CheckCircle2 className="w-3 h-3 shrink-0" /> WORM Append-Only
           </span>
         </div>
 
         <div
-          className={`p-4 rounded-xl border ${
-            isLight ? 'bg-white border-gray-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+          className={`py-2.5 px-3.5 rounded-xl border ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Authorized Executions</span>
-          <div className="text-xl sm:text-2xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">
+          <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+            {t('compactModules.auditLog.secKpiAuthorized')}
+          </span>
+          <div className="text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 text-emerald-700 dark:text-emerald-400">
             {auditLogs.filter((l) => l.status === 'AUTHORIZED_EXECUTED').length}
           </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block font-medium">Validated by RBAC rules</span>
+          <span className={`text-[11px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+            RBAC validated
+          </span>
         </div>
 
         <div
-          className={`p-4 rounded-xl border ${
-            isLight ? 'bg-white border-gray-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+          className={`py-2.5 px-3.5 rounded-xl border ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Permission Denied / Intercepts</span>
-          <div className="text-xl sm:text-2xl font-bold mt-1 text-rose-500">
+          <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+            {t('compactModules.auditLog.secKpiDenied')}
+          </span>
+          <div className="text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 text-rose-600 dark:text-rose-400">
             {auditLogs.filter((l) => l.status === 'PERMISSION_DENIED').length}
           </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block font-medium">Attempted unauthorized actions</span>
+          <span className={`text-[11px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+            Intercepted attempts
+          </span>
         </div>
 
         <div
-          className={`p-4 rounded-xl border ${
-            isLight ? 'bg-white border-gray-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+          className={`py-2.5 px-3.5 rounded-xl border ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <span className="text-xs font-semibold text-slate-600 dark:text-slate-400">Active Governance Scope</span>
-          <div className="text-xl sm:text-2xl font-bold mt-1 text-indigo-600 dark:text-indigo-400 truncate">
+          <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+            Active Scope
+          </span>
+          <div className="text-base sm:text-lg font-bold font-mono mt-0.5 text-indigo-700 dark:text-indigo-400 truncate">
             {selectedStore === 'CONSOLIDATED' ? 'All Outlets' : selectedStore}
           </div>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 block font-medium">Multi-Warehouse ERP</span>
+          <span className={`text-[11px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+            Multi-Warehouse ERP
+          </span>
         </div>
       </div>
 
-      {/* Audit Log Table Card */}
+      {/* Audit Log Table Card with Slim Integrated Header & Filter Bar */}
       <div
-        className={`rounded-2xl border overflow-hidden transition-all ${
-          isLight ? 'bg-white border-gray-200/90 shadow-[0_4px_20px_rgba(0,0,0,0.03)]' : 'bg-[#12141C] border-slate-800/80'
+        className={`rounded-xl border overflow-visible ${
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
         }`}
       >
-        {/* Table Filters Header */}
-        <div className="p-4 sm:p-5 border-b border-gray-200 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-              Chronological Security Trail
+        {/* Slim Header + Filters (~42px) */}
+        <div
+          className={`px-3.5 py-2 border-b rounded-t-xl flex flex-wrap items-center justify-between gap-2 ${
+            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-emerald-950/80 bg-[#091210]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldCheck className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+            <h3 className={`text-sm font-bold truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+              {t('compactModules.auditLog.securityTitle')}
             </h3>
-            <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-              Tamper-evident log with linked staff identity, shift identifier, and serialized metadata
-            </p>
+            <span
+              className={`hidden md:inline-flex px-2 py-0.5 rounded-md text-[10px] font-semibold border whitespace-nowrap ${
+                isLight
+                  ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#0F4C3A]'
+                  : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300'
+              }`}
+            >
+              {t('compactModules.auditLog.securityBadge')}
+            </span>
+            <div className="relative group shrink-0">
+              <button
+                type="button"
+                aria-label={t('compactModules.auditLog.securityInfoAria')}
+                title={t('compactModules.auditLog.securityInfoTooltip')}
+                className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
+                  isLight ? 'text-[#5C7269] hover:bg-[#E6ECE9] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                }`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+              </button>
+              <div
+                role="tooltip"
+                className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
+                  isLight
+                    ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
+                    : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                }`}
+              >
+                {t('compactModules.auditLog.securityInfoTooltip')}
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-slate-400" />
+              <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`} />
               <input
                 type="text"
-                placeholder="Search audit ID, operator, action..."
+                placeholder={t('compactModules.auditLog.searchSecurityPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className={`pl-8 pr-3 py-1.5 rounded-xl text-xs border transition-colors ${
+                className={`h-8 w-44 sm:w-52 pl-8 pr-2.5 rounded-lg text-xs border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                   isLight
-                    ? 'bg-gray-50 border-gray-200 text-gray-900 focus:bg-white'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                    ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]'
+                    : 'bg-[#0C1714] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
                 }`}
               />
             </div>
@@ -227,11 +222,11 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
             <select
               value={actionFilter}
               onChange={(e) => setActionFilter(e.target.value)}
-              className={`px-3 py-1.5 rounded-xl text-xs border transition-colors ${
-                isLight ? 'bg-gray-50 border-gray-200 text-gray-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+              className={`h-8 px-2.5 rounded-lg text-xs border cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]' : 'bg-[#0C1714] border-emerald-950/90 text-slate-100'
               }`}
             >
-              <option value="ALL">All Action Types</option>
+              <option value="ALL">{t('compactModules.auditLog.allActions')}</option>
               <option value="GOODS_RECEIPT_APPROVAL">Goods Receipt Approval</option>
               <option value="PURCHASE_ORDER_APPROVAL">Purchase Order Approval</option>
               <option value="PRICE_OVERRIDE">Price Override</option>
@@ -244,39 +239,54 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className={`px-3 py-1.5 rounded-xl text-xs border transition-colors ${
-                isLight ? 'bg-gray-50 border-gray-200 text-gray-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+              className={`h-8 px-2.5 rounded-lg text-xs border cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]' : 'bg-[#0C1714] border-emerald-950/90 text-slate-100'
               }`}
             >
-              <option value="ALL">All Outcomes</option>
-              <option value="AUTHORIZED_EXECUTED">Authorized Executed</option>
-              <option value="PERMISSION_DENIED">Permission Denied</option>
+              <option value="ALL">{t('compactModules.auditLog.allOutcomes')}</option>
+              <option value="AUTHORIZED_EXECUTED">{t('compactModules.auditLog.outcomeAuthorized')}</option>
+              <option value="PERMISSION_DENIED">{t('compactModules.auditLog.outcomeDenied')}</option>
             </select>
+
+            <button
+              type="button"
+              onClick={loadAuditLogs}
+              disabled={isLoading}
+              title={t('compactModules.auditLog.refreshTooltip')}
+              aria-label={t('compactModules.auditLog.refreshTooltip')}
+              className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0 ${
+                isLight
+                  ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
+                  : 'bg-[#0C1714] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+              }`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
           </div>
         </div>
 
-        {/* Responsive Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[700px]">
+        {/* Compact Responsive Table */}
+        <div className="w-full overflow-x-auto rounded-b-xl">
+          <table className="gm-compact-table w-full text-left text-xs min-w-[780px]">
             <thead
-              className={`border-b ${
-                isLight ? 'bg-gray-50/70 border-gray-200 text-gray-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+              className={`border-b text-[10.5px] uppercase font-semibold tracking-wider ${
+                isLight ? 'bg-[#EFF4F1] border-[#D1DCD6] text-[#4F635B]' : 'bg-[#091210] border-emerald-950/80 text-slate-400'
               }`}
             >
               <tr>
-                <th className="py-3 px-4 font-semibold">Audit Record ID</th>
-                <th className="py-3 px-4 font-semibold">Timestamp &amp; Shift</th>
-                <th className="py-3 px-4 font-semibold">Operator / Role</th>
-                <th className="py-3 px-4 font-semibold">Action Classification</th>
-                <th className="py-3 px-4 font-semibold">Resource ID</th>
-                <th className="py-3 px-4 font-semibold">Authorization Outcome</th>
-                <th className="py-3 px-4 font-semibold">Metadata &amp; Context</th>
+                <th className="py-2 px-3 whitespace-nowrap">Audit ID</th>
+                <th className="py-2 px-3 whitespace-nowrap">Timestamp &amp; Shift</th>
+                <th className="py-2 px-3 whitespace-nowrap">Operator / Role</th>
+                <th className="py-2 px-3 whitespace-nowrap">Action</th>
+                <th className="py-2 px-3 whitespace-nowrap">Resource ID</th>
+                <th className="py-2 px-3 whitespace-nowrap">Outcome</th>
+                <th className="py-2 px-3">Context</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80">
+            <tbody className={`divide-y ${isLight ? 'divide-[#D4DFD9]' : 'divide-emerald-950/70'}`}>
               {filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-gray-400 dark:text-slate-400">
+                  <td colSpan={7} className={`py-8 text-center ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                     No security audit logs match the selected filter.
                   </td>
                 </tr>
@@ -285,55 +295,55 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
                   <tr
                     key={log.id}
                     className={`transition-colors ${
-                      isLight ? 'hover:bg-gray-50/80' : 'hover:bg-slate-900/60'
+                      isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#10211C]/70'
                     }`}
                   >
-                    <td className="py-3 px-4 font-mono font-bold text-gray-900 dark:text-slate-100">
+                    <td className={`py-2 px-3 font-mono font-bold whitespace-nowrap ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                       {log.id}
                     </td>
 
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-gray-900 dark:text-slate-200">
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      <div className={`font-medium font-mono tabular-nums leading-tight ${isLight ? 'text-[#1A2822]' : 'text-slate-200'}`}>
                         {new Date(log.timestamp).toLocaleDateString('id-ID')}
                       </div>
-                      <div className="text-[10px] text-gray-400 dark:text-slate-400 flex items-center gap-1 mt-0.5">
-                        <Clock className="w-3 h-3" />
-                        {new Date(log.timestamp).toLocaleTimeString('id-ID')} • {log.shiftId}
+                      <div className={`text-[10px] font-mono tabular-nums flex items-center gap-1 ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+                        <Clock className="w-2.5 h-2.5" />
+                        {new Date(log.timestamp).toLocaleTimeString('id-ID')} · {log.shiftId}
                       </div>
                     </td>
 
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-gray-900 dark:text-slate-100">
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      <div className={`font-semibold leading-tight ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                         {log.userName}
                       </div>
-                      <div className="text-[10px] text-gray-400 dark:text-slate-400 font-mono">
+                      <div className={`text-[10px] font-mono ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                         {log.userRole.replace(/_/g, ' ')} ({log.userId})
                       </div>
                     </td>
 
-                    <td className="py-3 px-4">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${getActionBadge(log.actionType)}`}>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${getActionBadge(log.actionType)}`}>
                         {log.actionType.replace(/_/g, ' ')}
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 font-mono text-gray-600 dark:text-slate-300">
+                    <td className={`py-2 px-3 font-mono whitespace-nowrap ${isLight ? 'text-[#4F635B]' : 'text-slate-300'}`}>
                       {log.resourceId}
                     </td>
 
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="py-2 px-3 whitespace-nowrap">
                       {log.status === 'AUTHORIZED_EXECUTED' ? (
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                          <CheckCircle2 className="w-3 h-3" /> Authorized
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                          <CheckCircle2 className="w-3 h-3" /> {t('compactModules.auditLog.outcomeAuthorized')}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
-                          <AlertTriangle className="w-3 h-3" /> Denied
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30">
+                          <AlertTriangle className="w-3 h-3" /> {t('compactModules.auditLog.outcomeDenied')}
                         </span>
                       )}
                     </td>
 
-                    <td className="py-3 px-4 text-[11px] text-gray-500 dark:text-slate-300 max-w-xs truncate">
+                    <td className={`py-2 px-3 text-[11px] max-w-xs truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-300'}`}>
                       {log.metadata ? (
                         <span title={JSON.stringify(log.metadata, null, 2)}>
                           {Object.entries(log.metadata)
@@ -342,7 +352,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
                             .join(' | ')}
                         </span>
                       ) : (
-                        '-'
+                        '—'
                       )}
                     </td>
                   </tr>

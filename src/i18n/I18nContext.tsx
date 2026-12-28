@@ -395,3 +395,6 @@ export function useTranslation(): I18nContextValue {
     getRoleLabel: (roleKey) => idDictionary.roles[mapRbacSixKeyToCanonical(roleKey)],
   };
 }
+
+export const useI18n = useTranslation;
+

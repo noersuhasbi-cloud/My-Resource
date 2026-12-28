@@ -1257,7 +1257,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* Top Utility Header Bar — Strictly Single-Row (52px), Zero Right-Edge Clipping at 1280px–1440px */}
         <header
           data-testid="erp-top-header"
-          className="print:hidden gm-chrome-surface bg-white/95 dark:bg-[#090A0F]/95 border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 shadow-xs backdrop-blur-md border-b sticky top-0 z-30 h-[52px] px-2.5 sm:px-3.5 flex items-center overflow-x-clip"
+          className="print:hidden gm-chrome-surface bg-[#F8FAF9]/95 dark:bg-[#091210]/95 border-[#CFDAD4] dark:border-emerald-950/90 text-[#1A2822] dark:text-slate-100 shadow-2xs backdrop-blur-md border-b sticky top-0 z-30 h-[50px] px-2.5 sm:px-3.5 flex items-center overflow-x-clip"
         >
           <div className="flex items-center justify-between gap-1.5 flex-nowrap w-full min-w-0">
             {/* Left: Mobile Hamburger Toggle + Current Module Breadcrumb */}
@@ -1266,8 +1266,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={() => setIsMobileSidebarOpen(true)}
                 className={`lg:hidden p-1.5 rounded-lg border text-xs transition-colors flex items-center justify-center shrink-0 cursor-pointer ${
                   isLight
-                    ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
-                    : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-200'
+                    ? 'bg-[#EFF4F1] hover:bg-[#E6ECE9] border-[#CFDAD4] text-[#1A2822]'
+                    : 'bg-[#0C1714] hover:bg-[#10211C] border-emerald-950/90 text-slate-200'
                 }`}
                 aria-label={dict.sidebar.openNavMenu}
               >
@@ -1275,11 +1275,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
 
               <div className="flex items-center gap-1.5 min-w-0 flex-nowrap overflow-hidden">
-                <span className={`text-xs font-medium whitespace-nowrap shrink-0 hidden xl:inline ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                <span className={`text-xs font-medium whitespace-nowrap shrink-0 hidden 2xl:inline ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                   GroceMart ERP
                 </span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0 hidden xl:inline" />
-                <h1 className={`text-[13.5px] sm:text-[14.5px] font-semibold tracking-[-0.01em] whitespace-nowrap truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                <ChevronRight className="w-3.5 h-3.5 text-[#5C7269] dark:text-slate-500 shrink-0 hidden 2xl:inline" />
+                <h1 className={`text-[13.5px] sm:text-[14.5px] font-semibold tracking-[-0.01em] whitespace-nowrap truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                   {currentModuleTitle}
                 </h1>
               </div>
@@ -1336,10 +1336,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         val === 'CONSOLIDATED' ? dict.header.showingAllBranches : `${dict.header.filteredToBranch} ${val}`
                       );
                     }}
-                    className={`h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition-all max-w-[125px] xl:max-w-[160px] 2xl:max-w-[215px] truncate ${
+                    className={`h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition-all max-w-[118px] xl:max-w-[148px] 2xl:max-w-[205px] truncate ${
                       isLight
-                        ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50 focus:border-[#0F4C3A]'
-                        : 'bg-[#12141C] border-slate-800/80 text-slate-100 hover:bg-slate-800/80'
+                        ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9] focus:border-[#0F4C3A]'
+                        : 'bg-[#0C1714] border-emerald-950/90 text-slate-100 hover:bg-[#10211C]'
                     }`}
                   >
                     <option value="CONSOLIDATED">{dict.common.allBranches}</option>
@@ -1369,13 +1369,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   data-testid="header-branch-pill"
                   className={`inline-flex items-center gap-1 h-8 px-2 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 ${
                     isLight
-                      ? 'bg-slate-100 border-slate-200 text-slate-700'
-                      : 'bg-[#12141C] border-slate-800/80 text-slate-300'
+                      ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822]'
+                      : 'bg-[#0C1714] border-emerald-950/90 text-slate-300'
                   }`}
                   title={`${dict.header.lockedBranchTooltip} ${lockedBranchName}`}
                 >
                   <Lock className="w-3 h-3 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                  <span className="truncate max-w-[100px] xl:max-w-[145px] 2xl:max-w-none">
+                  <span className="truncate max-w-[96px] xl:max-w-[136px] 2xl:max-w-none">
                     {lockedBranchName}
                   </span>
                 </div>
@@ -1387,10 +1387,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 data-testid="header-lang-switcher"
                 aria-label={dict.header.switchLanguageTooltip}
                 title={dict.header.switchLanguageTooltip}
-                className={`relative inline-grid grid-cols-2 w-[66px] h-8 p-0.5 rounded-lg border select-none shrink-0 ${
+                className={`relative inline-grid grid-cols-2 w-[64px] h-8 p-0.5 rounded-lg border select-none shrink-0 ${
                   isLight
-                    ? 'bg-white border-gray-200 shadow-2xs'
-                    : 'bg-[#12141C] border-slate-800/80'
+                    ? 'bg-[#EFF4F1] border-[#CFDAD4]'
+                    : 'bg-[#0C1714] border-emerald-950/90'
                 }`}
               >
                 <span
@@ -1409,7 +1409,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     language === 'id'
                       ? 'text-white'
                       : isLight
-                        ? 'text-slate-600 hover:text-[#0F4C3A]'
+                        ? 'text-[#4F635B] hover:text-[#0F4C3A]'
                         : 'text-slate-300 hover:text-emerald-300'
                   }`}
                 >
@@ -1424,7 +1424,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     language === 'en'
                       ? 'text-white'
                       : isLight
-                        ? 'text-slate-600 hover:text-[#0F4C3A]'
+                        ? 'text-[#4F635B] hover:text-[#0F4C3A]'
                         : 'text-slate-300 hover:text-emerald-300'
                   }`}
                 >
@@ -1437,8 +1437,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={toggleTheme}
                 className={`w-8 h-8 rounded-lg border text-xs font-medium transition-all flex items-center justify-center shrink-0 cursor-pointer ${
                   isLight
-                    ? 'bg-white hover:bg-gray-100 border-gray-200 text-gray-700 shadow-2xs'
-                    : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-amber-400'
+                    ? 'bg-[#EFF4F1] hover:bg-[#E6ECE9] border-[#CFDAD4] text-[#1A2822]'
+                    : 'bg-[#0C1714] hover:bg-[#10211C] border-emerald-950/90 text-amber-400'
                 }`}
                 title={isLight ? t('header.switchToDark') : t('header.switchToLight')}
                 aria-label={t('header.toggleThemeAria')}
@@ -1519,31 +1519,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
               )}
 
-              {/* Refresh Sync Button — compact 32x32px square at <=1440px, labeled at >=2xl */}
+              {/* Refresh Sync Button — strictly icon-only 32x32px square so Sign Out never clips */}
               <button
                 onClick={() => refreshAllData()}
                 disabled={isLoading}
                 data-testid="header-refresh-btn"
-                className={`inline-flex items-center justify-center gap-1 h-8 w-8 2xl:w-auto 2xl:px-2.5 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center justify-center h-8 w-8 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer shrink-0 ${
                   isLight
-                    ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700 shadow-2xs'
-                    : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-300'
+                    ? 'bg-[#EFF4F1] hover:bg-[#E6ECE9] border-[#CFDAD4] text-[#1A2822]'
+                    : 'bg-[#0C1714] hover:bg-[#10211C] border-emerald-950/90 text-slate-300'
                 }`}
                 title={t('header.refreshTitle')}
                 aria-label={t('common.refresh')}
               >
                 <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
-                <span className="hidden 2xl:inline">{t('common.refresh')}</span>
               </button>
 
-              {/* Lock / Sign Out Button — compact h-8 strictly inside viewport at 1366x768 */}
+              {/* Lock / Sign Out Button — compact h-8 strictly inside viewport at 1280px–1366px */}
               {onLogout && (
                 <button
                   onClick={onLogout}
                   data-testid="header-signout-btn"
                   className={`inline-flex items-center justify-center gap-1 h-8 px-2 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     isLight
-                      ? 'bg-red-50 hover:bg-red-100 border-red-200 text-red-700 shadow-2xs'
+                      ? 'bg-red-50/90 hover:bg-red-100 border-red-200/90 text-red-700'
                       : 'bg-red-950/40 hover:bg-red-900/50 border-red-800/40 text-red-300'
                   }`}
                   title={t('header.signOutTitle')}
@@ -3429,32 +3428,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="space-y-3.5">
               <div
                 className={`rounded-xl border overflow-hidden ${
-                  isLight ? 'bg-white border-slate-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+                  isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0C1714] border-emerald-950/90'
                 }`}
               >
-                <div className="px-4 py-2.5 flex items-center justify-between gap-3 min-h-[46px]">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-7 h-7 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+                <div className="px-3.5 py-2 flex items-center justify-between gap-2.5 min-h-[42px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-6 h-6 rounded-md bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
                       <ShieldCheck className="w-3.5 h-3.5" />
                     </span>
-                    <h1 className="text-[14px] sm:text-[15px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100 truncate">
+                    <h1 className={`text-[13.5px] sm:text-[14.5px] font-semibold tracking-[-0.01em] truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                       {dict.sidebar.settingsAuditLogKpis}
                     </h1>
                   </div>
                   <span
-                    className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 ${
-                      isLight ? 'bg-slate-50 border-slate-200 text-slate-600' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
+                    className={`hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10.5px] font-medium whitespace-nowrap shrink-0 ${
+                      isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#4F635B]' : 'bg-[#091210] border-emerald-950/90 text-slate-300'
                     }`}
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <span>{language === 'id' ? 'Jejak Audit Imutabel Aktif' : 'Immutable Audit Trail Active'}</span>
                   </span>
                 </div>
                 {canViewKpis && (
                   <div
                     role="tablist"
-                    className={`px-4 flex items-center gap-5 border-t overflow-x-auto no-scrollbar flex-nowrap ${
-                      isLight ? 'border-slate-100 bg-slate-50/50' : 'border-slate-800/70 bg-[#0D0F16]/60'
+                    className={`px-3.5 flex items-center gap-5 border-t overflow-x-auto no-scrollbar flex-nowrap ${
+                      isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/60' : 'border-emerald-950/80 bg-[#091210]/70'
                     }`}
                   >
                     <button
@@ -3466,7 +3465,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         effectiveAuditView === 'audit_log'
                           ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
                           : isLight
-                          ? 'border-transparent text-slate-600 hover:text-slate-900 font-medium'
+                          ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
                           : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
                       }`}
                     >
@@ -3481,7 +3480,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         effectiveAuditView === 'audit_kpis'
                           ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
                           : isLight
-                          ? 'border-transparent text-slate-600 hover:text-slate-900 font-medium'
+                          ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
                           : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
                       }`}
                     >

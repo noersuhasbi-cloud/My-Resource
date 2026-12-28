@@ -6,6 +6,7 @@ import type {
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
+import { useI18n } from '../../i18n/I18nContext';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -18,6 +19,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Flame,
+  HelpCircle,
 } from 'lucide-react';
 
 interface AuditTrailKpiTabProps {
@@ -37,6 +39,7 @@ const MODULE_OPTIONS: Array<{ value: 'ALL' | AuditTrailModuleType; label: string
 
 export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onShowToast }) => {
   const isLight = theme === 'light';
+  const { t } = useI18n();
   const [activeSubView, setActiveSubView] = useState<'AUDIT' | 'FRAUD_RADAR'>('AUDIT');
   const [overview, setOverview] = useState<AuditTrailOverviewResponse | null>(null);
   const [fraudRadar, setFraudRadar] = useState<FraudRadarResponse | null>(null);
@@ -194,27 +197,27 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
   const kpis = overview?.operatorKpis;
 
   return (
-    <div className="space-y-6 animate-fadeIn">
+    <div className="space-y-3.5 animate-fadeIn">
       {/* SUB-VIEW TOGGLE: AUDIT TRAIL VS FRAUD & LOSS PREVENTION RADAR */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div
-          className={`inline-flex items-center gap-1 p-1 rounded-xl border ${
-            isLight ? 'bg-gray-100 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+          className={`inline-flex items-center gap-1 p-0.5 rounded-lg border ${
+            isLight ? 'bg-[#EFF4F1] border-[#CFDAD4]' : 'bg-[#091210] border-emerald-950/90'
           }`}
         >
           <button
             type="button"
             onClick={() => setActiveSubView('AUDIT')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
               activeSubView === 'AUDIT'
-                ? 'bg-[#0F4C3A] text-white shadow-xs'
+                ? 'bg-[#0F4C3A] text-white'
                 : isLight
-                ? 'text-gray-600 hover:text-gray-900'
+                ? 'text-[#4F635B] hover:text-[#1A2822]'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Audit Trail &amp; Operator KPIs</span>
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('compactModules.auditLog.tabAuditTrail')}</span>
           </button>
           <button
             type="button"
@@ -222,18 +225,18 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
               setActiveSubView('FRAUD_RADAR');
               loadFraudRadar();
             }}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
               activeSubView === 'FRAUD_RADAR'
-                ? 'bg-rose-600 text-white shadow-xs'
+                ? 'bg-rose-600 text-white'
                 : isLight
-                ? 'text-gray-600 hover:text-gray-900'
+                ? 'text-[#4F635B] hover:text-[#1A2822]'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <ShieldAlert className="w-3.5 h-3.5" />
-            <span>Fraud &amp; Loss Prevention Radar</span>
+            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('compactModules.auditLog.tabFraudRadar')}</span>
             {fraudRadar && fraudRadar.activeCount > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-amber-400 text-slate-950 font-black">
+              <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-400 text-slate-950 font-black">
                 {fraudRadar.activeCount}
               </span>
             )}
@@ -243,46 +246,54 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
 
       <div key={activeSubView} className="gm-tab-enter">
       {activeSubView === 'FRAUD_RADAR' ? (
-        <div className="space-y-5">
-          {/* RADAR SUMMARY CARDS */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="space-y-3.5">
+          {/* COMPACT 4-COL RADAR KPI STRIP (~58px) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div
-              className={`p-4 rounded-2xl border ${
-                isLight ? 'bg-white border-gray-200/90' : 'bg-[#12141C] border-slate-800/80'
+              className={`py-2.5 px-3.5 rounded-xl border ${
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
               }`}
             >
-              <div className="text-[11px] font-semibold text-gray-500 dark:text-slate-400">Active Anomalies</div>
-              <div className="text-2xl font-black font-mono mt-1 text-rose-600 dark:text-rose-400">
+              <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+                {t('compactModules.auditLog.fraudKpiTotalFlags')}
+              </div>
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 text-rose-600 dark:text-rose-400">
                 {fraudRadar?.activeCount ?? 0}
               </div>
             </div>
             <div
-              className={`p-4 rounded-2xl border ${
-                isLight ? 'bg-white border-gray-200/90' : 'bg-[#12141C] border-slate-800/80'
+              className={`py-2.5 px-3.5 rounded-xl border ${
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
               }`}
             >
-              <div className="text-[11px] font-semibold text-gray-500 dark:text-slate-400">Critical Loss SKUs</div>
-              <div className="text-2xl font-black font-mono mt-1 text-red-600 dark:text-red-400">
+              <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+                Critical Loss SKUs
+              </div>
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 text-red-600 dark:text-red-400">
                 {fraudRadar?.criticalCount ?? 0}
               </div>
             </div>
             <div
-              className={`p-4 rounded-2xl border ${
-                isLight ? 'bg-white border-gray-200/90' : 'bg-[#12141C] border-slate-800/80'
+              className={`py-2.5 px-3.5 rounded-xl border ${
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
               }`}
             >
-              <div className="text-[11px] font-semibold text-gray-500 dark:text-slate-400">High-Risk POS Alerts</div>
-              <div className="text-2xl font-black font-mono mt-1 text-amber-600 dark:text-amber-400">
+              <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+                {t('compactModules.auditLog.fraudKpiHighSeverity')}
+              </div>
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 text-amber-600 dark:text-amber-400">
                 {fraudRadar?.highRiskCount ?? 0}
               </div>
             </div>
             <div
-              className={`p-4 rounded-2xl border ${
-                isLight ? 'bg-white border-gray-200/90' : 'bg-[#12141C] border-slate-800/80'
+              className={`py-2.5 px-3.5 rounded-xl border ${
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
               }`}
             >
-              <div className="text-[11px] font-semibold text-gray-500 dark:text-slate-400">Resolved Cases</div>
-              <div className="text-2xl font-black font-mono mt-1 text-emerald-600 dark:text-emerald-400">
+              <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+                Resolved Cases
+              </div>
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums mt-0.5 text-emerald-700 dark:text-emerald-400">
                 {fraudRadar?.resolvedCount ?? 0}
               </div>
             </div>
@@ -290,47 +301,67 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
 
           {/* ANOMALY ALERT CARDS */}
           <div
-            className={`rounded-2xl border overflow-hidden ${
-              isLight ? 'bg-white border-gray-200/90' : 'bg-[#12141C] border-slate-800/80'
+            className={`rounded-xl border overflow-visible ${
+              isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
             }`}
           >
             <div
-              className={`p-5 border-b flex flex-wrap items-center justify-between gap-3 ${
-                isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'
+              className={`px-3.5 py-2 border-b rounded-t-xl flex flex-wrap items-center justify-between gap-2 ${
+                isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-emerald-950/80 bg-[#091210]'
               }`}
             >
-              <div>
-                <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  <Flame className="w-4 h-4 text-rose-500" />
-                  Real-Time Shrinkage &amp; Cashier Fraud Radar
+              <div className="flex items-center gap-2 min-w-0">
+                <Flame className="w-4 h-4 text-rose-500 shrink-0" />
+                <h3 className={`text-sm font-bold truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+                  {t('compactModules.auditLog.fraudTitle')}
                 </h3>
-                <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Flags ≥3 POS cart voids/shift, Exchange/Paid-Out &gt; Rp 500.000, high-value SKU shrinkage (≥ Rp 50k), and supervisor margin overrides.
-                </p>
+                <div className="relative group shrink-0">
+                  <button
+                    type="button"
+                    aria-label={t('compactModules.auditLog.fraudInfoAria')}
+                    title={t('compactModules.auditLog.fraudInfoTooltip')}
+                    className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
+                      isLight ? 'text-[#5C7269] hover:bg-[#E6ECE9] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                    }`}
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  </button>
+                  <div
+                    role="tooltip"
+                    className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
+                      isLight
+                        ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
+                        : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                    }`}
+                  >
+                    {t('compactModules.auditLog.fraudInfoTooltip')}
+                  </div>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={loadFraudRadar}
                 disabled={isLoadingRadar}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                title={t('compactModules.auditLog.refreshTooltip')}
+                aria-label={t('compactModules.auditLog.refreshTooltip')}
+                className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0 ${
                   isLight
-                    ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                    : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                    ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
+                    : 'bg-[#0C1714] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
                 }`}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoadingRadar ? 'animate-spin' : ''}`} />
-                Refresh Radar
               </button>
             </div>
 
-            <div className="p-5 space-y-3">
+            <div className="p-3.5 space-y-2.5">
               {!fraudRadar || fraudRadar.alerts.length === 0 ? (
-                <div className="py-10 text-center space-y-1.5">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto" />
-                  <p className={`text-sm font-bold ${isLight ? 'text-gray-800' : 'text-slate-200'}`}>
+                <div className="py-6 text-center space-y-1">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto" />
+                  <p className={`text-xs font-bold ${isLight ? 'text-[#1A2822]' : 'text-slate-200'}`}>
                     All Clear — Zero Active Fraud or Critical Shrinkage Anomalies
                   </p>
-                  <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                  <p className={`text-[11px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                     POS line voids, RMA/paid-outs, margin overrides, and stocktake variances are within policy thresholds.
                   </p>
                 </div>
@@ -347,26 +378,26 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                   return (
                     <div
                       key={alert.id}
-                      className={`p-4 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                      className={`p-3 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
                         isResolved
                           ? isLight
-                            ? 'bg-gray-50/70 border-gray-200 opacity-75'
-                            : 'bg-[#090A0F]/60 border-slate-800/60 opacity-75'
+                            ? 'bg-[#EFF4F1]/70 border-[#D1DCD6] opacity-75'
+                            : 'bg-[#091210]/60 border-emerald-950/60 opacity-75'
                           : isLight
-                          ? 'bg-white border-gray-200'
-                          : 'bg-[#090A0F] border-slate-800/80'
+                          ? 'bg-[#EFF4F1]/40 border-[#CFDAD4]'
+                          : 'bg-[#091210] border-emerald-950/90'
                       }`}
                     >
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeStyle}`}>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${badgeStyle}`}>
                             {alert.severity}
                           </span>
-                          <span className="text-[11px] font-mono text-gray-500 dark:text-slate-400">
+                          <span className={`text-[11px] font-mono ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                             {alert.ruleCode} · {alert.storeId}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
                               isResolved
                                 ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                                 : 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
@@ -375,10 +406,10 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                             {alert.status}
                           </span>
                         </div>
-                        <h4 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                        <h4 className={`text-xs font-bold ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                           {alert.title}
                         </h4>
-                        <p className={`text-xs ${isLight ? 'text-gray-600' : 'text-slate-300'}`}>
+                        <p className={`text-[11.5px] ${isLight ? 'text-[#4F635B]' : 'text-slate-300'}`}>
                           {alert.description}
                         </p>
                         {isResolved && alert.resolvedBy && (
@@ -396,11 +427,11 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                             type="button"
                             disabled={resolvingAlertId === alert.id}
                             onClick={() => handleResolveFraudAlert(alert.id)}
-                            className="px-3.5 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                            className="h-8 px-3 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
                           >
                             {resolvingAlertId === alert.id
                               ? 'Resolving...'
-                              : 'Mark Investigated / Resolve Alert'}
+                              : 'Mark Investigated / Resolve'}
                           </button>
                         )}
                       </div>
@@ -414,30 +445,30 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
           {/* RECENT TELEMETRY STREAM */}
           {fraudRadar && fraudRadar.recentEvents.length > 0 && (
             <div
-              className={`rounded-2xl border overflow-hidden ${
-                isLight ? 'bg-white border-gray-200/90' : 'bg-[#12141C] border-slate-800/80'
+              className={`rounded-xl border overflow-hidden ${
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
               }`}
             >
-              <div className={`px-5 py-3.5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
-                <h4 className={`text-xs font-bold uppercase tracking-wider ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+              <div className={`px-3.5 py-2 border-b ${isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-emerald-950/80 bg-[#091210]'}`}>
+                <h4 className={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-[#4F635B]' : 'text-slate-300'}`}>
                   Recent Cashier Security Telemetry ({fraudRadar.recentEvents.length})
                 </h4>
               </div>
-              <div className="divide-y divide-gray-200 dark:divide-slate-800/80 max-h-64 overflow-y-auto">
+              <div className={`divide-y max-h-56 overflow-y-auto ${isLight ? 'divide-[#D4DFD9]' : 'divide-emerald-950/70'}`}>
                 {fraudRadar.recentEvents.slice(0, 20).map((evt) => (
-                  <div key={evt.id} className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div key={evt.id} className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-slate-500/15 text-slate-700 dark:text-slate-300">
+                      <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-slate-500/15 text-slate-700 dark:text-slate-300">
                         {evt.eventType}
                       </span>
                       <span className="font-semibold">{evt.operatorName}</span>
-                      {evt.sku && <span className="font-mono text-[11px] text-gray-500 dark:text-slate-400">({evt.sku})</span>}
+                      {evt.sku && <span className={`font-mono text-[11px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>({evt.sku})</span>}
                     </div>
-                    <div className="flex items-center gap-3 font-mono text-[11px]">
+                    <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
                       {typeof evt.amountIDR === 'number' && evt.amountIDR > 0 && (
                         <span className="font-bold text-amber-600 dark:text-amber-400">{formatIDR(evt.amountIDR)}</span>
                       )}
-                      <span className="text-gray-400 dark:text-slate-500">
+                      <span className={isLight ? 'text-[#5C7269]' : 'text-slate-500'}>
                         {new Date(evt.timestamp).toLocaleTimeString('id-ID')}
                       </span>
                     </div>
@@ -448,34 +479,29 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
           )}
         </div>
       ) : (
-        <>
-      {/* OPERATOR PRODUCTIVITY & COMPLIANCE KPI CARDS */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="space-y-3.5">
+      {/* COMPACT OPERATOR PRODUCTIVITY & COMPLIANCE KPI CARDS */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
         {/* Card 1: Frontline Cashiers */}
         <div
-          className={`p-5 rounded-2xl border ${
+          className={`p-3.5 rounded-xl border ${
             isLight
-              ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              ? 'bg-[#F8FAF9] border-[#CFDAD4]'
+              : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                <ShoppingCart className="w-4 h-4" />
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <ShoppingCart className="w-3.5 h-3.5" />
               </div>
-              <div>
-                <h4 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  Frontline Cashiers
-                </h4>
-                <p className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Checkout Throughput &amp; Register Integrity
-                </p>
-              </div>
+              <h4 className={`text-xs font-bold truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+                Frontline Cashiers
+              </h4>
             </div>
             {kpis && (
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap shrink-0 ${
                   kpis.cashiers.totalCashVarianceIDR === 0
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
                     : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
@@ -483,39 +509,39 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
               >
                 {kpis.cashiers.totalCashVarianceIDR === 0 ? (
                   <>
-                    <CheckCircle2 className="w-3 h-3" /> 0 Cash Short
+                    <CheckCircle2 className="w-3 h-3" /> 0 Short
                   </>
                 ) : (
                   <>
-                    <AlertTriangle className="w-3 h-3" /> Variance Logged
+                    <AlertTriangle className="w-3 h-3" /> Variance
                   </>
                 )}
               </span>
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-gray-200/70 dark:border-slate-800/80">
+          <div className={`grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>POS Receipts</div>
-              <div className={`text-base font-bold font-mono tabular-nums ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>POS Receipts</div>
+              <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                 {kpis ? kpis.cashiers.totalReceiptsProcessed : '—'}
               </div>
             </div>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>Net POS Sales</div>
-              <div className="text-base font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400">
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Net POS Sales</div>
+              <div className="text-sm font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400 truncate">
                 {kpis ? formatIDR(kpis.cashiers.totalNetSalesIDR) : '—'}
               </div>
             </div>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>Avg Basket Size</div>
-              <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-gray-800' : 'text-slate-200'}`}>
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Avg Basket</div>
+              <div className={`text-xs font-bold font-mono tabular-nums ${isLight ? 'text-[#2F443C]' : 'text-slate-200'}`}>
                 {kpis ? formatIDR(kpis.cashiers.avgBasketSizeIDR) : '—'}
               </div>
             </div>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>Z-Report Accuracy</div>
-              <div className="text-sm font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Z-Report Accuracy</div>
+              <div className="text-xs font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                 {kpis ? `${kpis.cashiers.shiftVarianceAccuracyPct.toFixed(1)}%` : '—'}
               </div>
             </div>
@@ -524,50 +550,43 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
 
         {/* Card 2: Warehouse & QC Team */}
         <div
-          className={`p-5 rounded-2xl border ${
+          className={`p-3.5 rounded-xl border ${
             isLight
-              ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              ? 'bg-[#F8FAF9] border-[#CFDAD4]'
+              : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                <Warehouse className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  Warehouse &amp; QC Team
-                </h4>
-                <p className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Receiving, Cold-Chain QC &amp; Cycle Accuracy
-                </p>
-              </div>
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-400 flex items-center justify-center shrink-0">
+              <Warehouse className="w-3.5 h-3.5" />
             </div>
+            <h4 className={`text-xs font-bold truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+              Warehouse &amp; QC Team
+            </h4>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-gray-200/70 dark:border-slate-800/80">
+          <div className={`grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>GRs / QC Checks</div>
-              <div className={`text-base font-bold font-mono tabular-nums ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>GRs / QC Checks</div>
+              <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                 {kpis ? `${kpis.warehouseQc.totalGoodsReceiptsProcessed} / ${kpis.warehouseQc.totalQcInspectionsProcessed}` : '—'}
               </div>
             </div>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>Stocktake Accuracy</div>
-              <div className="text-base font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Stocktake Accuracy</div>
+              <div className="text-sm font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                 {kpis ? `${kpis.warehouseQc.stocktakeCountAccuracyPct.toFixed(1)}%` : '—'}
               </div>
             </div>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>QC Cold-Chain Pass</div>
-              <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-gray-800' : 'text-slate-200'}`}>
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Cold-Chain Pass</div>
+              <div className={`text-xs font-bold font-mono tabular-nums ${isLight ? 'text-[#2F443C]' : 'text-slate-200'}`}>
                 {kpis ? `${kpis.warehouseQc.qcPassRatePct.toFixed(1)}%` : '—'}
               </div>
             </div>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>Cross-Dock / Transfers</div>
-              <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-gray-800' : 'text-slate-200'}`}>
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Cross-Dock / Transfers</div>
+              <div className={`text-xs font-bold font-mono tabular-nums ${isLight ? 'text-[#2F443C]' : 'text-slate-200'}`}>
                 {kpis ? `${kpis.warehouseQc.crossDockDispatchesCount} / ${kpis.warehouseQc.totalTransfersCount}` : '—'}
               </div>
             </div>
@@ -576,50 +595,43 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
 
         {/* Card 3: Procurement & Finance */}
         <div
-          className={`p-5 rounded-2xl border ${
+          className={`p-3.5 rounded-xl border ${
             isLight
-              ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              ? 'bg-[#F8FAF9] border-[#CFDAD4]'
+              : 'bg-[#0C1714] border-emerald-950/90'
           }`}
         >
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                <FileCheck2 className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  Procurement &amp; Finance
-                </h4>
-                <p className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  PO Velocity, 3-Way Match &amp; Matrix Approvals
-                </p>
-              </div>
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-7 h-7 rounded-lg bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shrink-0">
+              <FileCheck2 className="w-3.5 h-3.5" />
             </div>
+            <h4 className={`text-xs font-bold truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+              Procurement &amp; Finance
+            </h4>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-gray-200/70 dark:border-slate-800/80">
+          <div className={`grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>POs Issued</div>
-              <div className={`text-base font-bold font-mono tabular-nums ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>POs Issued</div>
+              <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                 {kpis ? kpis.procurementFinance.totalPOsIssued : '—'}
               </div>
             </div>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>3-Way Auto-Match</div>
-              <div className="text-base font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>3-Way Auto-Match</div>
+              <div className="text-sm font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                 {kpis ? `${kpis.procurementFinance.threeWayMatchAutoApprovalRatePct.toFixed(1)}%` : '—'}
               </div>
             </div>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>Matrix Turnaround</div>
-              <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-gray-800' : 'text-slate-200'}`}>
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Matrix Turnaround</div>
+              <div className={`text-xs font-bold font-mono tabular-nums ${isLight ? 'text-[#2F443C]' : 'text-slate-200'}`}>
                 {kpis ? `${kpis.procurementFinance.approvalMatrixTurnaroundCount} Decided` : '—'}
               </div>
             </div>
             <div>
-              <div className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>Pending Queue</div>
-              <div className="text-sm font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
+              <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Pending Queue</div>
+              <div className="text-xs font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
                 {kpis ? `${kpis.procurementFinance.approvalMatrixPendingCount} Pending` : '—'}
               </div>
             </div>
@@ -629,109 +641,131 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
 
       {/* IMMUTABLE AUDIT TRAIL EXPLORER */}
       <div
-        className={`rounded-2xl border overflow-hidden ${
+        className={`rounded-xl border overflow-visible ${
           isLight
-            ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-            : 'bg-[#12141C] border-slate-800/80'
+            ? 'bg-[#F8FAF9] border-[#CFDAD4]'
+            : 'bg-[#0C1714] border-emerald-950/90'
         }`}
       >
-        <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-            <div>
-              <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                <ShieldCheck className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-                Immutable Financial &amp; Operational Audit Trail
-              </h3>
-              <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                Append-only log persisted in ERP snapshot across Approvals, Vendor Bills, Giro Clearing, Stocktakes, Recalls, Safe Drops &amp; RBAC.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-gray-400 dark:text-slate-400 absolute left-3 top-2" />
-                <input
-                  type="text"
-                  placeholder="Search Actor / Doc Ref #..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none ${
-                    isLight
-                      ? 'bg-white border-gray-200 text-gray-900 focus:border-[#0F4C3A]'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
-                  }`}
-                />
+        <div
+          className={`px-3.5 py-2 border-b rounded-t-xl flex flex-wrap items-center justify-between gap-2 ${
+            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-emerald-950/80 bg-[#091210]'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldCheck className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+            <h3 className={`text-sm font-bold truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+              {t('compactModules.auditLog.trailTableTitle')}
+            </h3>
+            <div className="relative group shrink-0">
+              <button
+                type="button"
+                aria-label={t('compactModules.auditLog.trailInfoAria')}
+                title={t('compactModules.auditLog.trailInfoTooltip')}
+                className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
+                  isLight ? 'text-[#5C7269] hover:bg-[#E6ECE9] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                }`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+              </button>
+              <div
+                role="tooltip"
+                className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
+                  isLight
+                    ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
+                    : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                }`}
+              >
+                {t('compactModules.auditLog.trailInfoTooltip')}
               </div>
-
-              <select
-                value={moduleFilter}
-                onChange={(e) => setModuleFilter(e.target.value as 'ALL' | AuditTrailModuleType)}
-                className={`px-3 py-1.5 text-xs rounded-xl border font-semibold cursor-pointer focus:outline-none ${
-                  isLight
-                    ? 'bg-white border-gray-200 text-gray-700 focus:border-[#0F4C3A]'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100 focus:border-emerald-500'
-                }`}
-              >
-                {MODULE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-
-              <button
-                type="button"
-                onClick={loadAuditOverview}
-                disabled={isLoading}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                  isLight
-                    ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                    : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
-                }`}
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                Refresh
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white transition-all shadow-xs cursor-pointer whitespace-nowrap"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Export Audit Log (.CSV)
-              </button>
             </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="relative">
+              <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`} />
+              <input
+                type="text"
+                placeholder={t('compactModules.auditLog.searchTrailPlaceholder')}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className={`h-8 w-44 sm:w-52 pl-8 pr-2.5 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                  isLight
+                    ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]'
+                    : 'bg-[#0C1714] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
+                }`}
+              />
+            </div>
+
+            <select
+              value={moduleFilter}
+              onChange={(e) => setModuleFilter(e.target.value as 'ALL' | AuditTrailModuleType)}
+              className={`h-8 px-2.5 text-xs rounded-lg border font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                isLight
+                  ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]'
+                  : 'bg-[#0C1714] border-emerald-950/90 text-slate-100'
+              }`}
+            >
+              {MODULE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.value === 'ALL' ? t('compactModules.auditLog.allModules') : opt.label}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={loadAuditOverview}
+              disabled={isLoading}
+              title={t('compactModules.auditLog.refreshTooltip')}
+              aria-label={t('compactModules.auditLog.refreshTooltip')}
+              className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0 ${
+                isLight
+                  ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
+                  : 'bg-[#0C1714] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+              }`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="h-8 px-3 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('compactModules.auditLog.exportCsvBtn')}</span>
+            </button>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[920px] text-left text-xs">
+        <div className="w-full overflow-x-auto rounded-b-xl">
+          <table className="gm-compact-table w-full min-w-[840px] text-left text-xs">
             <thead>
               <tr
-                className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                  isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                className={`border-b text-[10.5px] uppercase font-semibold tracking-wider ${
+                  isLight ? 'border-[#D1DCD6] bg-[#EFF4F1] text-[#4F635B]' : 'border-emerald-950/80 bg-[#091210] text-slate-400'
                 }`}
               >
-                <th className="py-3 px-4">Timestamp</th>
-                <th className="py-3 px-3">Actor &amp; Role</th>
-                <th className="py-3 px-3">Branch Scope</th>
-                <th className="py-3 px-3">Module</th>
-                <th className="py-3 px-3">Action</th>
-                <th className="py-3 px-3">Reference ID</th>
-                <th className="py-3 px-4">Summary</th>
+                <th className="py-2 px-3 whitespace-nowrap">Timestamp</th>
+                <th className="py-2 px-3 whitespace-nowrap">Actor &amp; Role</th>
+                <th className="py-2 px-3 whitespace-nowrap">Branch</th>
+                <th className="py-2 px-3 whitespace-nowrap">Module</th>
+                <th className="py-2 px-3 whitespace-nowrap">Action</th>
+                <th className="py-2 px-3 whitespace-nowrap">Ref ID</th>
+                <th className="py-2 px-3">Summary</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-[#D4DFD9]' : 'divide-emerald-950/70'}`}>
               {isLoading && !overview ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={7} className="py-8 text-center text-slate-400">
                     Loading immutable governance audit trail...
                   </td>
                 </tr>
               ) : filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className={`py-10 text-center ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                  <td colSpan={7} className={`py-8 text-center ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                     No audit records match the current filter.
                   </td>
                 </tr>
@@ -739,9 +773,9 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                 filteredLogs.map((log) => (
                   <tr
                     key={log.id}
-                    className={`transition-colors ${isLight ? 'hover:bg-gray-50/80' : 'hover:bg-slate-900/60'}`}
+                    className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#10211C]/70'}`}
                   >
-                    <td className="py-3 px-4 whitespace-nowrap font-mono tabular-nums text-[11px] text-gray-500 dark:text-slate-400">
+                    <td className={`py-2 px-3 whitespace-nowrap font-mono tabular-nums text-[11px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                       {new Date(log.timestamp).toLocaleString('id-ID', {
                         year: 'numeric',
                         month: 'short',
@@ -750,33 +784,33 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                         minute: '2-digit',
                       })}
                     </td>
-                    <td className="py-3 px-3">
-                      <div className={`font-semibold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      <div className={`font-semibold leading-tight ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                         {log.actorName}
                       </div>
-                      <div className="text-[10px] uppercase tracking-wide text-gray-500 dark:text-slate-400">
+                      <div className={`text-[10px] uppercase tracking-wide ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                         {log.actorRole.replace(/_/g, ' ')}
                       </div>
                     </td>
-                    <td className="py-3 px-3 font-mono text-[11px] text-gray-600 dark:text-slate-300">
+                    <td className={`py-2 px-3 font-mono text-[11px] whitespace-nowrap ${isLight ? 'text-[#4F635B]' : 'text-slate-300'}`}>
                       {log.branchScope}
                     </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
+                    <td className="py-2 px-3 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${getModuleBadgeClass(
+                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${getModuleBadgeClass(
                           log.module
                         )}`}
                       >
                         {log.module}
                       </span>
                     </td>
-                    <td className="py-3 px-3 font-mono text-[11px] font-semibold text-gray-800 dark:text-slate-200 whitespace-nowrap">
+                    <td className={`py-2 px-3 font-mono text-[11px] font-semibold whitespace-nowrap ${isLight ? 'text-[#1A2822]' : 'text-slate-200'}`}>
                       {log.action}
                     </td>
-                    <td className="py-3 px-3 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 whitespace-nowrap">
+                    <td className="py-2 px-3 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 whitespace-nowrap">
                       {log.referenceId}
                     </td>
-                    <td className={`py-3 px-4 max-w-md ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                    <td className={`py-2 px-3 max-w-sm ${isLight ? 'text-[#2F443C]' : 'text-slate-300'}`}>
                       {log.summary}
                     </td>
                   </tr>
@@ -786,7 +820,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
           </table>
         </div>
       </div>
-        </>
+        </div>
       )}
       </div>
     </div>
