@@ -9,17 +9,18 @@ export interface AuthJwtPayload {
   jti: string;
 }
 
-const DEFAULT_FALLBACK_SEED = 'grocematrix-erp-wave1-auth-secret-fallback-v1';
-let warnedMissingSecret = false;
+const DEV_FALLBACK_SEED = 'grocematrix-erp-wave1-auth-secret-fallback-v1';
 
-function getJwtSecret(): string {
+export function getJwtSecret(): string {
   const envSecret = typeof process.env.AUTH_SECRET === 'string' ? process.env.AUTH_SECRET.trim() : '';
-  if (envSecret.length >= 16) return envSecret;
-  if (!warnedMissingSecret && process.env.NODE_ENV === 'production') {
-    warnedMissingSecret = true;
-    console.warn('[GroceMatrix Auth] AUTH_SECRET is not set or too short; using deterministic fallback secret.');
+  if (process.env.NODE_ENV === 'production') {
+    if (envSecret.length < 32) {
+      throw new Error('FATAL: AUTH_SECRET (>= 32 chars) must be set in production');
+    }
+    return envSecret;
   }
-  return crypto.createHash('sha256').update(DEFAULT_FALLBACK_SEED).digest('hex');
+  if (envSecret.length >= 16) return envSecret;
+  return crypto.createHash('sha256').update(DEV_FALLBACK_SEED).digest('hex');
 }
 
 function base64UrlEncode(input: string | Buffer): string {

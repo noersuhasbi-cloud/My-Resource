@@ -1061,7 +1061,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
                 required
                 value={supervisorPin}
                 onChange={(e) => setSupervisorPin(e.target.value)}
-                placeholder="Manager PIN (e.g. 1234)"
+                placeholder="Enter Manager PIN"
                 className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
                   isLight ? 'bg-white border-rose-300' : 'bg-[#090A0F] border-rose-800/70 text-slate-100'
                 }`}

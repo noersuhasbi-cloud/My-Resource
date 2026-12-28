@@ -343,7 +343,6 @@ export const DIVISION_ROLE_PRESETS: Record<DivisionRoleCode, DivisionRolePreset>
     defaultLandingTab: 'dashboard',
     hideFinancialCost: false,
     defaultViewCost: true,
-    defaultSupervisorPin: '1234',
     description: 'Platform Principal with unrestricted governance across all 19 ERP modules, SaaS quotas & user matrix.',
     permissions: buildModuleMap({
       dashboard: ALL_PERM(),
@@ -375,7 +374,6 @@ export const DIVISION_ROLE_PRESETS: Record<DivisionRoleCode, DivisionRolePreset>
     defaultLandingTab: 'dashboard',
     hideFinancialCost: false,
     defaultViewCost: true,
-    defaultSupervisorPin: '1234',
     description: 'Enterprise Owner / Super Admin with full operational, financial, and user administration authority.',
     permissions: buildModuleMap({
       dashboard: ALL_PERM(),
@@ -407,7 +405,6 @@ export const DIVISION_ROLE_PRESETS: Record<DivisionRoleCode, DivisionRolePreset>
     defaultLandingTab: 'dashboard',
     hideFinancialCost: false,
     defaultViewCost: true,
-    defaultSupervisorPin: '1234',
     description: 'Full unrestricted access across all 19 ERP modules, user management & system governance.',
     permissions: buildModuleMap({
       dashboard: ALL_PERM(),
@@ -558,8 +555,7 @@ export const DIVISION_ROLE_PRESETS: Record<DivisionRoleCode, DivisionRolePreset>
     defaultLandingTab: 'dashboard',
     hideFinancialCost: false,
     defaultViewCost: true,
-    defaultSupervisorPin: '1234',
-    description: 'Branch Executive Dashboard, POS + PIN 1234 overrides, Storefront, CRM, Quotations, Outlets, Stock & Approvals; no Accounting/Settings.',
+    description: 'Branch Executive Dashboard, POS + supervisor PIN overrides, Storefront, CRM, Quotations, Outlets, Stock & Approvals; no Accounting/Settings.',
     permissions: buildModuleMap({
       dashboard: makePerm({ view: true, export: true }),
       pos: ALL_PERM(),

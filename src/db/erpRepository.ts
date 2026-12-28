@@ -217,12 +217,16 @@ export async function appendBalancedGeneralLedgerBatchTx(
   entries: GeneralLedgerInsertInput[]
 ): Promise<void> {
   if (!entries.length) return;
-  const totalDebit = Math.round(entries.reduce((sum, e) => sum + Math.max(0, Number(e.debitIdr) || 0), 0));
-  const totalCredit = Math.round(entries.reduce((sum, e) => sum + Math.max(0, Number(e.creditIdr) || 0), 0));
+  const totalDebit = Number(
+    entries.reduce((sum, e) => sum + Math.max(0, Number(e.debitIdr) || 0), 0).toFixed(2)
+  );
+  const totalCredit = Number(
+    entries.reduce((sum, e) => sum + Math.max(0, Number(e.creditIdr) || 0), 0).toFixed(2)
+  );
 
-  if (totalDebit !== totalCredit) {
+  if (Math.abs(totalDebit - totalCredit) >= 0.005) {
     const err = new Error(
-      `UNBALANCED_GL_BATCH: Voucher ${voucherNumber} debit (${totalDebit}) != credit (${totalCredit}).`
+      `UNBALANCED_GL_BATCH: Voucher ${voucherNumber} debit (${totalDebit.toFixed(2)}) != credit (${totalCredit.toFixed(2)}).`
     ) as Error & { code?: string; status?: number };
     err.code = 'UNBALANCED_GL_BATCH';
     err.status = 422;
@@ -230,8 +234,8 @@ export async function appendBalancedGeneralLedgerBatchTx(
   }
 
   for (const e of entries) {
-    const dr = Math.max(0, Number(e.debitIdr) || 0);
-    const cr = Math.max(0, Number(e.creditIdr) || 0);
+    const dr = Number(Math.max(0, Number(e.debitIdr) || 0).toFixed(2));
+    const cr = Number(Math.max(0, Number(e.creditIdr) || 0).toFixed(2));
     if (dr === 0 && cr === 0) continue;
     await client.query(
       `INSERT INTO general_ledger (
@@ -668,6 +672,166 @@ export async function upsertReturnableContainerTx(
       rec.status,
     ]
   );
+}
+
+export async function upsertStockTransferTx(
+  client: PoolClient,
+  transfer: {
+    id: string;
+    sourceBranchId: string;
+    destinationBranchId: string;
+    sku: string;
+    productName: string;
+    quantity: number;
+    unitCostIdr: number;
+    status: string;
+    requestedBy?: string | null;
+    approvedBy?: string | null;
+    notes?: string | null;
+  }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO stock_transfers (
+       id, source_branch_id, destination_branch_id, sku, product_name,
+       quantity, unit_cost_idr, status, requested_by, approved_by, notes
+     )
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+     ON CONFLICT (id) DO UPDATE SET
+       quantity = EXCLUDED.quantity,
+       unit_cost_idr = EXCLUDED.unit_cost_idr,
+       status = EXCLUDED.status,
+       approved_by = COALESCE(EXCLUDED.approved_by, stock_transfers.approved_by),
+       notes = COALESCE(EXCLUDED.notes, stock_transfers.notes),
+       version = stock_transfers.version + 1,
+       updated_at = NOW()`,
+    [
+      transfer.id,
+      transfer.sourceBranchId,
+      transfer.destinationBranchId,
+      transfer.sku,
+      transfer.productName,
+      Number(transfer.quantity || 0),
+      Number(transfer.unitCostIdr || 0),
+      transfer.status,
+      transfer.requestedBy || null,
+      transfer.approvedBy || null,
+      transfer.notes || null,
+    ]
+  );
+}
+
+export async function upsertDestinationTransferStockTx(
+  client: PoolClient,
+  params: {
+    destinationBranchId: string;
+    sku: string;
+    productName: string;
+    quantityAdded: number;
+    unitCostIdr: number;
+    sellingPriceIdr: number;
+    isConsignment?: boolean;
+    batches: Array<{
+      batchId: string;
+      lotNumber: string;
+      storageZone: string;
+      receivedDate: string;
+      expiryDate: string;
+      quantity: number;
+      unitCost: number;
+      sellingPrice: number;
+      status: string;
+    }>;
+  }
+): Promise<void> {
+  for (const b of params.batches) {
+    await client.query(
+      `INSERT INTO batches (
+         batch_id, branch_id, sku, product_name, lot_number, storage_zone,
+         rotation_strategy, received_date, expiry_date, initial_quantity,
+         current_stock, unit_cost, selling_price, is_consignment, status
+       )
+       VALUES ($1,$2,$3,$4,$5,$6,'FEFO',$7::timestamptz,$8::timestamptz,$9,$10,$11,$12,$13,$14)
+       ON CONFLICT (batch_id) DO UPDATE SET
+         current_stock = EXCLUDED.current_stock,
+         status = EXCLUDED.status,
+         version = batches.version + 1,
+         updated_at = NOW()`,
+      [
+        b.batchId,
+        params.destinationBranchId,
+        params.sku,
+        params.productName,
+        b.lotNumber,
+        b.storageZone || 'cold_chilled',
+        b.receivedDate,
+        b.expiryDate,
+        Number(b.quantity || 0),
+        Number(b.quantity || 0),
+        Number(b.unitCost || 0),
+        Number(b.sellingPrice || 0),
+        Boolean(params.isConsignment),
+        b.status || 'fresh',
+      ]
+    );
+  }
+
+  const lockedDest = await client.query<{
+    id: string;
+    physical_stock: string;
+    reserved_stock: string;
+    unit_cost: string;
+  }>(
+    `SELECT id, physical_stock, reserved_stock, unit_cost
+     FROM stock_quants
+     WHERE branch_id = $1 AND sku = $2
+     FOR UPDATE`,
+    [params.destinationBranchId, params.sku]
+  );
+
+  if (lockedDest.rows.length > 0) {
+    const row = lockedDest.rows[0];
+    const oldPhys = Math.max(0, Number(row.physical_stock) || 0);
+    const reserved = Math.max(0, Number(row.reserved_stock) || 0);
+    const oldCost = Number(row.unit_cost) || params.unitCostIdr;
+    const nextPhys = Number((oldPhys + params.quantityAdded).toFixed(3));
+    const nextAvail = Math.max(0, Number((nextPhys - reserved).toFixed(3)));
+    const nextWac =
+      nextPhys > 0
+        ? Number((((oldPhys * oldCost) + (params.quantityAdded * params.unitCostIdr)) / nextPhys).toFixed(2))
+        : params.unitCostIdr;
+
+    await client.query(
+      `UPDATE stock_quants
+       SET physical_stock = $1,
+           available_stock = $2,
+           unit_cost = $3,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = $4`,
+      [nextPhys, nextAvail, nextWac, row.id]
+    );
+  } else {
+    const quantId = `SQ-${params.destinationBranchId}-${params.sku}`;
+    await client.query(
+      `INSERT INTO stock_quants (
+         id, branch_id, sku, physical_stock, reserved_stock, available_stock, unit_cost, selling_price
+       )
+       VALUES ($1,$2,$3,$4,0,$4,$5,$6)
+       ON CONFLICT (branch_id, sku) DO UPDATE SET
+         physical_stock = stock_quants.physical_stock + EXCLUDED.physical_stock,
+         available_stock = GREATEST(0, (stock_quants.physical_stock + EXCLUDED.physical_stock) - stock_quants.reserved_stock),
+         version = stock_quants.version + 1,
+         updated_at = NOW()`,
+      [
+        quantId,
+        params.destinationBranchId,
+        params.sku,
+        Number(params.quantityAdded || 0),
+        Number(params.unitCostIdr || 0),
+        Number(params.sellingPriceIdr || 0),
+      ]
+    );
+  }
 }
 
 export async function loadRelationalSnapshotCounts(): Promise<Record<string, number> | null> {

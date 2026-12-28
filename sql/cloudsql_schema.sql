@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS system_settings (
   cold_storage_mode TEXT NOT NULL DEFAULT 'manual_log',
   active_modules JSONB NOT NULL DEFAULT '{}'::jsonb,
   rbac_matrix JSONB NOT NULL DEFAULT '[]'::jsonb,
-  allow_warehouse_stock_opname BOOLEAN NOT NULL DEFAULT TRUE,
+  allow_warehouse_stock_opname BOOLEAN NOT NULL DEFAULT FALSE,
   coa_mapping JSONB NOT NULL DEFAULT '{}'::jsonb,
   business_rules JSONB NOT NULL DEFAULT '{}'::jsonb,
   weight_tolerances JSONB NOT NULL DEFAULT '[]'::jsonb,

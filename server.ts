@@ -1,6 +1,5 @@
 import express from 'express';
 import type { Request, Response } from 'express';
-import { createServer as createViteServer } from 'vite';
 import fs from 'fs';
 import fsPromises from 'fs/promises';
 import path from 'path';
@@ -295,14 +294,20 @@ import {
   deductBatchesFefoForUpdate,
   syncFullErpStateRelational,
   upsertApprovalQueueItemTx,
+  upsertDestinationTransferStockTx,
   upsertPosShiftTx,
   upsertPosTransactionTx,
   upsertReturnableContainerTx,
+  upsertStockTransferTx,
   withErpTransaction,
 } from './src/db/erpRepository.ts';
 import { signAuthToken, verifyAuthToken } from './server/jwtAuth.ts';
 import { createSyncBatchHandler } from './server/syncBatchHandler.ts';
-import { createCustomerPortalRouter } from './server/customerPortalRoutes.ts';
+import {
+  createCustomerPortalRouter,
+  createSeedCustomerAccounts,
+  type StoredCustomerAccount,
+} from './server/customerPortalRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -442,6 +447,7 @@ let wasteRecords: WasteRecord[] = [
 ];
 let pickerOrders: PickerOrder[] = JSON.parse(JSON.stringify(INITIAL_PICKER_ORDERS));
 let customerOrders: Order[] = JSON.parse(JSON.stringify(INITIAL_ORDERS));
+let customerAccounts: StoredCustomerAccount[] = createSeedCustomerAccounts();
 let enterpriseSettings: EnterpriseSettingsConfig = JSON.parse(JSON.stringify(INITIAL_ENTERPRISE_SETTINGS));
 
 function createInitialCompaniesList(): CompanyProfile[] {
@@ -3086,7 +3092,7 @@ function syncBatchExpiryStatus(batch: InventoryBatch, nowMs: number = Date.now()
   ) {
     if (msLeft <= 48 * 3600 * 1000) {
       batch.status = 'critical';
-    } else if (batch.daysUntilExpiry <= 7 && batch.status === 'fresh') {
+    } else if (batch.daysUntilExpiry <= 5 && batch.status === 'fresh') {
       batch.status = 'near_expiry';
     }
   }
@@ -3270,7 +3276,7 @@ function syncBatchesForStockVariance(
       }
       activeMatch.currentStock = newStock;
       if (activeMatch.status === 'depleted') {
-        activeMatch.status = activeMatch.daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh';
+        activeMatch.status = activeMatch.daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh';
       }
     } else {
       inventoryBatches.unshift({
@@ -3887,7 +3893,8 @@ type CoaMappingRoleKey =
   | 'pb1_payable'
   | 'b2b_ar'
   | 'giro_pdc'
-  | 'b2b_revenue';
+  | 'b2b_revenue'
+  | 'promo_expense';
 
 function resolveMappedCoaAccount(
   roleKey: CoaMappingRoleKey,
@@ -3969,6 +3976,10 @@ function resolveMappedCoaAccount(
     case 'b2b_revenue':
       rawCode = cfg.b2bRevenueAccountCode;
       rawName = cfg.b2bRevenueAccountName;
+      break;
+    case 'promo_expense':
+      rawCode = (cfg as any).promoExpenseAccountCode || (cfg as any).marketingExpenseAccountCode || cfg.shrinkageExpenseAccountCode;
+      rawName = (cfg as any).promoExpenseAccountName || (cfg as any).marketingExpenseAccountName;
       break;
   }
   const accountCode = String(rawCode || fallbackCode).trim() || fallbackCode;
@@ -9142,6 +9153,7 @@ function captureServerState(options?: { includeAuthTokens?: boolean }) {
     wasteRecords,
     pickerOrders,
     customerOrders,
+    customerAccounts,
     enterpriseSettings,
     landedCostsList,
     warehouseBins,
@@ -9247,6 +9259,7 @@ function applyServerState(snap: any) {
   if (Array.isArray(snap.wasteRecords)) wasteRecords = snap.wasteRecords;
   if (Array.isArray(snap.pickerOrders)) pickerOrders = snap.pickerOrders;
   if (Array.isArray(snap.customerOrders)) customerOrders = snap.customerOrders;
+  if (Array.isArray(snap.customerAccounts)) customerAccounts = snap.customerAccounts;
   if (snap.enterpriseSettings) {
     enterpriseSettings = {
       ...INITIAL_ENTERPRISE_SETTINGS,
@@ -9733,7 +9746,7 @@ function buildErpSeedSource() {
           coldStorageMode: erpCfg.coldStorageMode || 'manual_log',
           activeModules: (erpCfg.activeModules || {}) as unknown as Record<string, unknown>,
           rbacMatrix: Array.isArray(erpCfg.rbacSixRoleMatrix) ? erpCfg.rbacSixRoleMatrix : [],
-          allowWarehouseStockOpname: Boolean(erpCfg.allowWarehouseStockOpname ?? true),
+          allowWarehouseStockOpname: Boolean(erpCfg.allowWarehouseStockOpname ?? false),
           coaMapping: (coaMappingConfig || {}) as unknown as Record<string, unknown>,
           businessRules: (erpCfg.businessRules || {}) as unknown as Record<string, unknown>,
           weightTolerances: Array.isArray(weightToleranceConfigs) ? weightToleranceConfigs : [],
@@ -9803,6 +9816,32 @@ function flushSnapshotAtomic(force: boolean = false): Promise<void> {
                     modulePermissions: u.modulePermissions || {},
                   })),
                   consignmentLedger: consignmentLedger as unknown as Array<Record<string, unknown>>,
+                  ledgerEntries: stockLedger.map((le) => ({
+                    entryId: le.id,
+                    branchId: le.storeId || 'store-jkt-senopati',
+                    sku: le.sku,
+                    batchId: le.batchId || null,
+                    lotNumber: le.lotNumber || null,
+                    movementType: le.movementType,
+                    deltaBaseQty: Number(le.quantityBaseDelta || 0),
+                    balanceAfterQty: Number(le.balanceAfterBase || 0),
+                    unitCostIdr: Number(le.unitCostIDR || 0),
+                    referenceDoc: le.referenceId || le.id,
+                    operatorName: le.actorName || 'System',
+                    notes: le.notes || null,
+                  })),
+                  generalLedgerEntries: mapGlEntriesToRepoInputs(generalLedger, 'System'),
+                  auditLogs: auditTrailLogs.map((al) => ({
+                    id: al.id,
+                    branchId: al.branchScope || 'ALL',
+                    module: al.module,
+                    action: al.action,
+                    referenceId: al.referenceId || null,
+                    actorId: null,
+                    actorName: al.actorName || 'System',
+                    actorRole: al.actorRole || null,
+                    summary: al.summary || '',
+                  })),
                 }
               );
             } catch (err) {
@@ -9851,6 +9890,12 @@ function flushSnapshotAtomic(force: boolean = false): Promise<void> {
 function scheduleStateSave() {
   if (isResettingState) return;
   if (shouldSkipLocalDiskSnapshot() && getDbMode() !== 'cloud_sql') return;
+  // On Vercel Serverless with Cloud SQL, never rely on fire-and-forget setTimeout(250):
+  // kick off flushSnapshotAtomic() immediately so the response middleware awaits completion.
+  if (Boolean(process.env.VERCEL) && isDatabaseConfigured()) {
+    void flushSnapshotAtomic();
+    return;
+  }
   if (snapshotSaveTimer) clearTimeout(snapshotSaveTimer);
   snapshotSaveTimer = setTimeout(() => {
     snapshotSaveTimer = null;
@@ -10289,7 +10334,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         customReason ||
         `RBAC Access Denied (403): Role '${effectiveRole}' is not authorized for ${method} ${urlPath}. Required role(s): [${requiredRoles.join(', ')}].`;
       securityAuditTrail.unshift({
-        id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+        id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
         timestamp: new Date().toISOString(),
         actionType: 'ZONE_CONFIG_UPDATE',
         resourceId: `${method} ${urlPath}`,
@@ -10387,7 +10432,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const authCheck = validateSessionTokenAndHeaders(req);
       if (!authCheck.ok || !authCheck.user) {
         securityAuditTrail.unshift({
-          id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+          id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
           timestamp: new Date().toISOString(),
           actionType: 'ZONE_CONFIG_UPDATE',
           resourceId: `${method} ${urlPath}`,
@@ -10415,7 +10460,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         const govResult = evaluateRouteGovernancePolicy(resolvedSystemUser, urlPath, method);
         if (!govResult.allowed) {
           securityAuditTrail.unshift({
-            id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+            id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
             timestamp: new Date().toISOString(),
             actionType: 'ZONE_CONFIG_UPDATE',
             resourceId: `${method} ${urlPath}`,
@@ -10449,7 +10494,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
             permResult.reason ||
             `Akses Ditolak: Peran Anda (${resolvedSystemUser.divisionLabel}) tidak memiliki izin pada modul ini.`;
           securityAuditTrail.unshift({
-            id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+            id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
             timestamp: new Date().toISOString(),
             actionType: 'ZONE_CONFIG_UPDATE',
             resourceId: `${method} ${urlPath}`,
@@ -10885,20 +10930,42 @@ async function initializeServerRoutes(): Promise<express.Express> {
     next();
   });
 
-  // Debounced atomic snapshot persistence on every successful mutating API request
+  // Atomic persistence on every successful mutating API request:
+  // - On Vercel Serverless + Cloud SQL: await flushSnapshotAtomic() BEFORE sending the final JSON response
+  //   so Vercel's post-response CPU freeze can never drop committed writes.
+  // - In local dev: use debounced scheduleStateSave() after finish.
   app.use('/api', (req: Request, res: Response, next) => {
-    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-      res.on('finish', () => {
-        if (
-          res.statusCode < 400 &&
-          !isResettingState &&
-          !req.originalUrl.includes('reset-demo-data') &&
-          !req.originalUrl.includes('init-production') &&
-          !req.originalUrl.includes('/admin/system/restore')
-        ) {
-          scheduleStateSave();
-        }
-      });
+    const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+    const skipAutoPersist =
+      req.originalUrl.includes('reset-demo-data') ||
+      req.originalUrl.includes('init-production') ||
+      req.originalUrl.includes('/admin/system/restore');
+
+    if (isMutating && !skipAutoPersist) {
+      if (Boolean(process.env.VERCEL) && isDatabaseConfigured()) {
+        const originalJson = res.json.bind(res);
+        (res as any).json = (body: any) => {
+          if (res.statusCode < 400 && !isResettingState && getDbMode() === 'cloud_sql') {
+            flushSnapshotAtomic()
+              .catch((err) => {
+                console.warn('[CloudSQL] Awaited Vercel flush notice:', err instanceof Error ? err.message : err);
+              })
+              .finally(() => {
+                if (!res.headersSent) {
+                  originalJson(body);
+                }
+              });
+            return res;
+          }
+          return originalJson(body);
+        };
+      } else {
+        res.on('finish', () => {
+          if (res.statusCode < 400 && !isResettingState) {
+            scheduleStateSave();
+          }
+        });
+      }
     }
     next();
   });
@@ -10916,12 +10983,67 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  // Mount strictly isolated B2C Customer Portal Router (separate JWT secret/audience)
+  // Mount strictly isolated B2C Customer Portal Router (separate JWT secret/audience + scrypt auth + server pricing)
   app.use(
     '/api/customer',
     createCustomerPortalRouter({
       getOrders: () => customerOrders,
+      getCustomerAccounts: () => customerAccounts,
+      resolveProductCatalogItem: (skuOrId: string) => {
+        const clean = String(skuOrId || '').trim();
+        if (!clean) return null;
+        const low = clean.toLowerCase();
+        const invMatch = inventoryList.find(
+          (i) => i.sku.toLowerCase() === low || String(i.productId || '').toLowerCase() === low
+        );
+        const prodMatch = PRODUCTS.find(
+          (p) =>
+            String(p.id || '').toLowerCase() === low ||
+            String((p as any).sku || '').toLowerCase() === low ||
+            (invMatch && String(p.id) === String(invMatch.productId))
+        );
+        if (prodMatch) {
+          return {
+            id: String(prodMatch.id),
+            sku: String(invMatch?.sku || (prodMatch as any).sku || prodMatch.id),
+            name: prodMatch.name || invMatch?.productName || clean,
+            price: Number(prodMatch.price || invMatch?.sellingPrice || 0),
+            category: prodMatch.category || invMatch?.category,
+            unit: prodMatch.unit || invMatch?.unit,
+            image: prodMatch.image,
+          };
+        }
+        if (invMatch) {
+          return {
+            id: String(invMatch.productId || invMatch.sku),
+            sku: invMatch.sku,
+            name: invMatch.productName,
+            price: Number(invMatch.sellingPrice || Math.round((invMatch.unitCost || 0) * 1.35)),
+            category: invMatch.category,
+            unit: invMatch.unit,
+          };
+        }
+        return null;
+      },
+      computeTaxForLine: (lineSubtotal: number, sku: string, category?: string, name?: string) => {
+        const rule = skuTaxRulesList.find((r) => r.sku === sku);
+        const taxCat: IndonesianTaxCategory =
+          rule?.taxCategory || inferDefaultTaxCategory(category || '', name || '');
+        const stdRate = rule?.taxRatePercent ?? posCheckoutConfig.ppnTaxPercent ?? 11;
+        const calc = computeIndonesianTax(lineSubtotal, taxCat, false, stdRate);
+        return {
+          ppnIDR: roundIDR(calc.ppnIDR),
+          pb1IDR: roundIDR(calc.pb1IDR),
+        };
+      },
       scheduleStateSave,
+      persistStateNow: async () => {
+        if (Boolean(process.env.VERCEL) && isDatabaseConfigured()) {
+          await flushSnapshotAtomic();
+        } else {
+          scheduleStateSave();
+        }
+      },
       defaultBranchId: storeSchedules[0]?.storeId || 'store-jkt-senopati',
     })
   );
@@ -11782,6 +11904,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
         // 2. Automated Double-Entry General Ledger (GL) Recording
         const timestamp = new Date().toISOString();
+        const resolvedQrisStoreName = resolveBranchNameById(resolvedStoreId);
+        const qrisSettleCoa = resolveMappedCoaAccount('qris', '1030', 'QRIS Settlement Receivable (ASPI Clearing)');
+        const qrisRevCoa = resolveMappedCoaAccount('sales_revenue', '4010', 'Grocery Sales Revenue');
+        const qrisPpnCoa = resolveMappedCoaAccount('output_vat', '2025', 'PPN Keluaran (VAT Output Payable 11%/12%)');
+        const qrisPb1Coa = resolveMappedCoaAccount('pb1_payable', '2027', 'Pajak Daerah PB1 (10% Ready-to-Eat Deli)');
+        const qrisCogsCoa = resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)');
+        const qrisInvCoa = resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset');
         const gleId1 = generateUniqueGlEntryId();
         const gleId2 = generateUniqueGlEntryId();
         const gleId3 = generateUniqueGlEntryId();
@@ -11792,8 +11921,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gleId1,
             timestamp,
-            accountCode: '1030',
-            accountName: 'QRIS Settlement Receivable (ASPI Clearing)',
+            storeId: resolvedStoreId,
+            storeName: resolvedQrisStoreName,
+            accountCode: qrisSettleCoa.accountCode,
+            accountName: qrisSettleCoa.accountName,
             category: 'Asset',
             debit: tx.amount,
             credit: 0,
@@ -11804,10 +11935,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gleId2,
             timestamp,
-            accountCode: preReservedFulfillment ? '2020' : '4010',
+            storeId: resolvedStoreId,
+            storeName: resolvedQrisStoreName,
+            accountCode: preReservedFulfillment ? '2020' : qrisRevCoa.accountCode,
             accountName: preReservedFulfillment
               ? 'Customer Omnichannel Deposit Liability'
-              : 'Grocery Sales Revenue',
+              : qrisRevCoa.accountName,
             category: preReservedFulfillment ? 'Liability' : 'Revenue',
             debit: 0,
             credit: qrisRevenueIDR,
@@ -11825,8 +11958,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           qrisRevenueGlBatch.push({
             id: gleTaxPpn,
             timestamp,
-            accountCode: '2025',
-            accountName: 'PPN Keluaran (VAT Output Payable 11%/12%)',
+            storeId: resolvedStoreId,
+            storeName: resolvedQrisStoreName,
+            accountCode: qrisPpnCoa.accountCode,
+            accountName: qrisPpnCoa.accountName,
             category: 'Liability',
             debit: 0,
             credit: qrisPpnIDR,
@@ -11841,8 +11976,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           qrisRevenueGlBatch.push({
             id: gleTaxPb1,
             timestamp,
-            accountCode: '2027',
-            accountName: 'Pajak Daerah PB1 (10% Ready-to-Eat Deli)',
+            storeId: resolvedStoreId,
+            storeName: resolvedQrisStoreName,
+            accountCode: qrisPb1Coa.accountCode,
+            accountName: qrisPb1Coa.accountName,
             category: 'Liability',
             debit: 0,
             credit: qrisPb1IDR,
@@ -11860,8 +11997,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
               {
                 id: gleId3,
                 timestamp,
-                accountCode: resolveMappedCoaAccount('cogs', '5010', 'Cost of Goods Sold (COGS)').accountCode,
-                accountName: 'Cost of Goods Sold (COGS)',
+                storeId: resolvedStoreId,
+                storeName: resolvedQrisStoreName,
+                accountCode: qrisCogsCoa.accountCode,
+                accountName: qrisCogsCoa.accountName,
                 category: 'Expense',
                 debit: totalCogs,
                 credit: 0,
@@ -11872,8 +12011,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
               {
                 id: gleId4,
                 timestamp,
-                accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
-                accountName: 'Merchandise Inventory Asset',
+                storeId: resolvedStoreId,
+                storeName: resolvedQrisStoreName,
+                accountCode: qrisInvCoa.accountCode,
+                accountName: qrisInvCoa.accountName,
                 category: 'Asset',
                 debit: 0,
                 credit: totalCogs,
@@ -13458,7 +13599,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const shrinkagePercent = basisStockQty > 0 ? Number(((qty / basisStockQty) * 100).toFixed(2)) : 100;
     const exceedsTolerance = shrinkagePercent > categoryTolerancePercent;
 
-    const wasteId = `WST-2026-${(wasteRecords.length + 1).toString().padStart(3, '0')}`;
+    const wasteId = `WST-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
     const timestamp = new Date().toISOString();
     const actorName = reportedBy || getEffectiveOperatorName(req);
     const actorRole = getEffectiveRequestRole(req);
@@ -13951,8 +14092,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
         entryId: ledgerEntry.id,
         branchId: targetStore,
         sku: wasteRec.sku,
-        batchId: wasteRec.batchId || null,
-        lotNumber: wasteRec.lotNumber || null,
+        batchId: primaryDeducted?.batchId ?? wasteRec.batchId ?? null,
+        lotNumber: primaryDeducted?.lotNumber ?? wasteRec.lotNumber ?? null,
         movementType: 'WASTE_WRITE_OFF',
         deltaBaseQty: -Math.abs(qty),
         balanceAfterQty: Number(ledgerEntry.balanceAfterBase ?? 0),
@@ -15575,6 +15716,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
             ? Math.max(0, roundIDR(priorQrisTx?.amount ?? grandTotalIDR))
             : 0;
         const revBatch: GeneralLedgerEntry[] = [];
+        const fulQrisCoa = resolveMappedCoaAccount('qris', '1030', 'QRIS Settlement Receivable (ASPI Clearing)');
+        const fulArCoa = resolveMappedCoaAccount('b2b_ar', '1200', 'Accounts Receivable - B2B Wholesale');
+        const fulRetailRevCoa = resolveMappedCoaAccount('sales_revenue', '4010', 'Grocery Sales Revenue - Retail Storefront');
+        const fulB2bRevCoa = resolveMappedCoaAccount('b2b_revenue', '4020', 'B2B Wholesale Grocery Revenue');
+        const fulPpnCoa = resolveMappedCoaAccount('output_vat', '2025', 'PPN Keluaran (VAT Output Payable 11%/12%)');
+        const fulPb1Coa = resolveMappedCoaAccount('pb1_payable', '2027', 'Pajak Daerah PB1 (10% Ready-to-Eat Deli)');
 
         if (order.paymentStatus === 'paid' && paidDepositIDR > 0) {
           revBatch.push({
@@ -15597,10 +15744,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
               timestamp: nowIso,
               storeId: order.storeId,
               storeName: order.storeName,
-              accountCode: order.crmAccountId ? '1200' : '1030',
-              accountName: order.crmAccountId
-                ? 'Accounts Receivable - B2B Wholesale'
-                : 'QRIS Settlement Receivable (ASPI Clearing)',
+              accountCode: order.crmAccountId ? fulArCoa.accountCode : fulQrisCoa.accountCode,
+              accountName: order.crmAccountId ? fulArCoa.accountName : fulQrisCoa.accountName,
               category: 'Asset',
               debit: grandTotalIDR - paidDepositIDR,
               credit: 0,
@@ -15614,8 +15759,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
               timestamp: nowIso,
               storeId: order.storeId,
               storeName: order.storeName,
-              accountCode: '1030',
-              accountName: 'QRIS Settlement Receivable (ASPI Clearing)',
+              accountCode: fulQrisCoa.accountCode,
+              accountName: fulQrisCoa.accountName,
               category: 'Asset',
               debit: 0,
               credit: paidDepositIDR - grandTotalIDR,
@@ -15630,10 +15775,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
             timestamp: nowIso,
             storeId: order.storeId,
             storeName: order.storeName,
-            accountCode: isB2bOrAccount ? '1200' : '1030',
-            accountName: isB2bOrAccount
-              ? 'Accounts Receivable - B2B Wholesale'
-              : 'QRIS Settlement Receivable (ASPI Clearing)',
+            accountCode: isB2bOrAccount ? fulArCoa.accountCode : fulQrisCoa.accountCode,
+            accountName: isB2bOrAccount ? fulArCoa.accountName : fulQrisCoa.accountName,
             category: 'Asset',
             debit: grandTotalIDR,
             credit: 0,
@@ -15648,10 +15791,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           timestamp: nowIso,
           storeId: order.storeId,
           storeName: order.storeName,
-          accountCode: isB2bOrAccount ? '4020' : '4010',
-          accountName: isB2bOrAccount
-            ? 'B2B Wholesale Grocery Revenue'
-            : 'Grocery Sales Revenue - Retail Storefront',
+          accountCode: isB2bOrAccount ? fulB2bRevCoa.accountCode : fulRetailRevCoa.accountCode,
+          accountName: isB2bOrAccount ? fulB2bRevCoa.accountName : fulRetailRevCoa.accountName,
           category: 'Revenue',
           debit: 0,
           credit: netSalesRevenueIDR,
@@ -15666,8 +15807,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
             timestamp: nowIso,
             storeId: order.storeId,
             storeName: order.storeName,
-            accountCode: '2025',
-            accountName: 'PPN Keluaran (VAT Output Payable 11%/12%)',
+            accountCode: fulPpnCoa.accountCode,
+            accountName: fulPpnCoa.accountName,
             category: 'Liability',
             debit: 0,
             credit: totalPpnIDR,
@@ -15682,8 +15823,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
             timestamp: nowIso,
             storeId: order.storeId,
             storeName: order.storeName,
-            accountCode: '2027',
-            accountName: 'Pajak Daerah PB1 (10% Ready-to-Eat Deli)',
+            accountCode: fulPb1Coa.accountCode,
+            accountName: fulPb1Coa.accountName,
             category: 'Liability',
             debit: 0,
             credit: totalPb1IDR,
@@ -16358,7 +16499,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     );
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp,
       actionType: 'PURCHASE_ORDER_APPROVAL',
       resourceId: po.id,
@@ -16810,7 +16951,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           ? 'quarantined'
           : daysUntilExpiry <= 2
           ? 'critical'
-          : daysUntilExpiry <= 7
+          : daysUntilExpiry <= 5
           ? 'near_expiry'
           : 'fresh',
         storageZone: tier?.storageType || 'cold_chilled',
@@ -16894,7 +17035,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
       ensureRegulatoryCoaAccounts();
       const grGlIso = new Date().toISOString();
       const grBatchLines: GeneralLedgerEntry[] = [];
-      let glSeq = generalLedger.length + 1;
       const classOrder: ItemClassification[] = ['MERCHANDISE', 'FIXED_ASSET', 'CONSUMABLE'];
       let totalDebited = 0;
       classOrder.forEach((cls) => {
@@ -18334,7 +18474,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     // Record in Security & Operational Audit Log
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp,
       actionType: 'SHRINKAGE_WRITE_OFF',
       resourceId: evapId,
@@ -18658,7 +18798,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     // Security & Operational Audit Log
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
       actionType: 'SUBSTITUTION_DISPATCH',
       resourceId: prompt.id,
@@ -18903,7 +19043,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       scheduleStateSave();
 
       securityAuditTrail.unshift({
-        id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+        id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
         timestamp: new Date(nowMs).toISOString(),
         actionType: 'USER_AUTHENTICATION',
         resourceId: `SESSION-${matchedSystemUser.id}`,
@@ -19028,7 +19168,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     };
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date(nowMs).toISOString(),
       actionType: 'USER_AUTHENTICATION',
       resourceId: `SESSION-${target.userId}`,
@@ -19105,7 +19245,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         }
       : AVAILABLE_STAFF_USERS.find((u) => u.userId === callerId) || currentActiveStaffSession;
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
       actionType: 'USER_LOGOUT',
       resourceId: `LOGOUT-${callerProfile.userId}`,
@@ -19227,7 +19367,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     if (!allowed) {
       securityAuditTrail.unshift({
-        id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+        id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
         timestamp: new Date().toISOString(),
         actionType: 'ZONE_CONFIG_UPDATE',
         resourceId: zoneType,
@@ -19255,7 +19395,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const callerProfile = AVAILABLE_STAFF_USERS.find((u) => u.userId === callerId) || currentActiveStaffSession;
     const { nextShift = 'Afternoon Shift', notes = '', outgoingUserId, outgoingUserName } = req.body || {};
     const record: SecurityAuditTrailRecord = {
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
       actionType: 'SHIFT_HANDOVER' as any,
       resourceId: callerProfile.activeShiftId,
@@ -20163,6 +20303,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     // 1. Real-time Inventory & FEFO Batch Deduction
     let totalCogsCost = 0;
     let totalOwnedCogsCost = 0;
+    let totalPromoGimmickOwnedCostIDR = 0;
+    let totalPromoGimmickConsignmentCostIDR = 0;
     let totalConsignmentPayableIDR = 0;
     const pendingConsignmentEntries: ConsignmentLedgerEntry[] = [];
     let inventoryDeductedCount = 0;
@@ -20267,11 +20409,18 @@ async function initializeServerRoutes(): Promise<express.Express> {
           timestamp,
         });
       }
-      const cogsLine = line.isPromoGimmick
-        ? 0
-        : batchDeduction.allocatedQty > 0
-        ? roundIDR(batchDeduction.totalCogs)
-        : roundIDR(unitCost * qty);
+      const rawBatchLineCost =
+        batchDeduction.allocatedQty > 0
+          ? roundIDR(batchDeduction.totalCogs)
+          : roundIDR(unitCost * qty);
+      const cogsLine = line.isPromoGimmick ? 0 : rawBatchLineCost;
+      if (line.isPromoGimmick && rawBatchLineCost > 0) {
+        if (isConsignmentLine) {
+          totalPromoGimmickConsignmentCostIDR = roundIDR(totalPromoGimmickConsignmentCostIDR + rawBatchLineCost);
+        } else {
+          totalPromoGimmickOwnedCostIDR = roundIDR(totalPromoGimmickOwnedCostIDR + rawBatchLineCost);
+        }
+      }
       totalCogsCost = roundIDR(totalCogsCost + cogsLine);
 
       const primaryLot =
@@ -20334,8 +20483,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const resolvedSubtotal = preSubtotal;
     const appliedPromos = promoEval.appliedPromos;
-    let totalPromoGimmickOwnedCostIDR = 0;
-    let totalPromoGimmickConsignmentCostIDR = 0;
     if (Array.isArray(promoEval.freeGimmickItems) && promoEval.freeGimmickItems.length > 0) {
       promoEval.freeGimmickItems.forEach((gItem) => {
         const gQty = Math.max(1, Number(gItem.quantity) || 1);
@@ -20402,19 +20549,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
         }
       });
     }
+    const promoGlEntryIds: string[] = [];
     if (totalPromoGimmickOwnedCostIDR > 0 || totalPromoGimmickConsignmentCostIDR > 0) {
       ensureRegulatoryCoaAccounts();
-      const promoTag = `${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 90 + 10)}`;
+      const promoExpenseCoa = resolveMappedCoaAccount('promo_expense', '6030', 'Promo & Marketing Expense');
+      const promoInvCoa = resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset');
+      const promoCsgCoa = resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM');
       const promoGlLines: GeneralLedgerEntry[] = [];
       const totalPromoCost = roundIDR(totalPromoGimmickOwnedCostIDR + totalPromoGimmickConsignmentCostIDR);
-      const promoExpId = `GLE-PRM-${promoTag}-DR`;
+      const promoExpId = generateUniqueGlEntryId('PRM');
       promoGlLines.push({
         id: promoExpId,
         timestamp,
         storeId,
         storeName,
-        accountCode: '6010',
-        accountName: 'Promo & Marketing Gimmick Expense',
+        accountCode: promoExpenseCoa.accountCode,
+        accountName: promoExpenseCoa.accountName,
         category: 'Expense',
         debit: totalPromoCost,
         credit: 0,
@@ -20424,12 +20574,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
       if (totalPromoGimmickOwnedCostIDR > 0) {
         promoGlLines.push({
-          id: `GLE-PRM-${promoTag}-CR-INV`,
+          id: generateUniqueGlEntryId('PRM-INV'),
           timestamp,
           storeId,
           storeName,
-          accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
-          accountName: 'Merchandise Inventory Asset',
+          accountCode: promoInvCoa.accountCode,
+          accountName: promoInvCoa.accountName,
           category: 'Asset',
           debit: 0,
           credit: roundIDR(totalPromoGimmickOwnedCostIDR),
@@ -20440,12 +20590,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
       if (totalPromoGimmickConsignmentCostIDR > 0) {
         promoGlLines.push({
-          id: `GLE-PRM-${promoTag}-CR-CSG`,
+          id: generateUniqueGlEntryId('PRM-CSG'),
           timestamp,
           storeId,
           storeName,
-          accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
-          accountName: 'Consignment Payable — Titip Jual UMKM',
+          accountCode: promoCsgCoa.accountCode,
+          accountName: promoCsgCoa.accountName,
           category: 'Liability',
           debit: 0,
           credit: roundIDR(totalPromoGimmickConsignmentCostIDR),
@@ -20455,6 +20605,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         });
       }
       commitBalancedGlBatch(promoGlLines, true);
+      promoGlLines.forEach((lineEntry) => promoGlEntryIds.push(lineEntry.id));
     }
     if (appliedPromos.length > 0) {
       appliedPromos.forEach((ap) => {
@@ -20480,7 +20631,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const gleId2 = generateUniqueGlEntryId();
     const gleId3 = generateUniqueGlEntryId();
     const gleId4 = generateUniqueGlEntryId();
-    const journalEntryIds: string[] = [];
+    const journalEntryIds: string[] = [...promoGlEntryIds];
 
     const posCashCoa = resolveMappedCoaAccount('cash', '1010', 'Cash on Hand & Store Registers');
     const posQrisCoa = resolveMappedCoaAccount('qris', '1030', 'QRIS Settlement Receivable (ASPI Clearing)');
@@ -20696,7 +20847,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp,
       actionType: 'PRICE_OVERRIDE' as any,
       resourceId: receiptNumber,
@@ -20895,8 +21046,53 @@ async function initializeServerRoutes(): Promise<express.Express> {
       journalEntryIds.length > 0
         ? generalLedger.filter((g) => journalEntryIds.includes(g.id))
         : [];
+    const posStockLedgerEntries = stockLedger.filter((sl) => sl.referenceId === receiptNumber);
+    const posSkuTotalsForLock = new Map<string, number>();
+    normalizedItems.forEach((ni) => {
+      const targetSku = String(ni.sku || '').trim();
+      if (!targetSku || Number(ni.quantity) <= 0) return;
+      posSkuTotalsForLock.set(
+        targetSku,
+        Number(((posSkuTotalsForLock.get(targetSku) || 0) + Number(ni.quantity)).toFixed(3))
+      );
+    });
+    if (Array.isArray(promoEval.freeGimmickItems)) {
+      promoEval.freeGimmickItems.forEach((gItem) => {
+        const targetSku = String(gItem.sku || '').trim();
+        const gQty = Math.max(0, Number(gItem.quantity) || 0);
+        if (!targetSku || gQty <= 0) return;
+        posSkuTotalsForLock.set(
+          targetSku,
+          Number(((posSkuTotalsForLock.get(targetSku) || 0) + gQty).toFixed(3))
+        );
+      });
+    }
     await withErpTransaction(async (client) => {
       if (!client) return;
+      for (const [lockSku, lockQty] of posSkuTotalsForLock.entries()) {
+        await deductBatchesFefoForUpdate(client, {
+          branchId: storeId,
+          sku: lockSku,
+          quantity: lockQty,
+          allowNegativeStock: Boolean(activeBusinessRules.allow_negative_stock),
+        });
+      }
+      for (const sl of posStockLedgerEntries) {
+        await appendStockLedgerRowTx(client, {
+          entryId: sl.id,
+          branchId: sl.storeId || storeId,
+          sku: sl.sku,
+          batchId: sl.batchId || null,
+          lotNumber: sl.lotNumber || null,
+          movementType: sl.movementType,
+          deltaBaseQty: Number(sl.quantityBaseDelta ?? sl.quantityDisplayDelta ?? 0),
+          balanceAfterQty: Number(sl.balanceAfterBase ?? 0),
+          unitCostIdr: Number(sl.unitCostIDR || 0),
+          referenceDoc: sl.referenceId || receiptNumber,
+          operatorName: sl.actorName || cashierName,
+          notes: sl.notes || null,
+        });
+      }
       await upsertPosTransactionTx(client, {
         id: transactionId,
         receiptNumber,
@@ -21238,7 +21434,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     };
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
       actionType: 'POLICY_UPDATE',
       resourceId: 'ENTERPRISE_SETTINGS',
@@ -22082,7 +22278,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           receivedDate: timestamp,
           expiryDate: lot.expiryDate,
           daysUntilExpiry,
-          status: isExpiredLot ? 'expired' : daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh',
+          status: isExpiredLot ? 'expired' : daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh',
           storageZone: lot.storageZone,
           supplierName: lot.supplierName,
           notes: `Arrival confirmed via Multi-Branch Monitor (${record.id})`,
@@ -22381,7 +22577,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     syncAssignmentsOntoProfiles();
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: updatedAt,
       actionType: 'POLICY_UPDATE',
       resourceId: `OP_ASSIGNMENT_${userId}`,
@@ -23259,6 +23455,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
       };
     });
 
+    const linkedPoForLc = poId ? purchaseOrders.find((p) => p.id === poId) : undefined;
+    const lcScope = resolveRequestBranchScope(req);
+    const rawLcBranch = String(
+      (req.body as { storeId?: string; branchId?: string } | undefined)?.storeId ||
+        (req.body as { branchId?: string } | undefined)?.branchId ||
+        linkedPoForLc?.storeId ||
+        (lcScope.isBranchScoped ? lcScope.storeId : '') ||
+        storeSchedules[0]?.storeId ||
+        'store-jkt-senopati'
+    ).trim();
+    const resolvedLcStoreId =
+      rawLcBranch && rawLcBranch !== 'CONSOLIDATED' && rawLcBranch !== 'ALL'
+        ? rawLcBranch
+        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+    const resolvedLcStoreName = resolveBranchNameById(resolvedLcStoreId);
+
     const glEntryIds: string[] = [];
     const gleId1 = generateUniqueGlEntryId();
     glEntryIds.push(gleId1);
@@ -23267,8 +23479,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       {
         id: gleId1,
         timestamp,
-        storeId: 'CONSOLIDATED',
-        storeName: 'Consolidated Company-Wide',
+        storeId: resolvedLcStoreId,
+        storeName: resolvedLcStoreName,
         accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
         accountName: 'Merchandise Inventory Asset',
         category: 'Asset',
@@ -23288,8 +23500,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       lcGlBatch.push({
         id: gleId2,
         timestamp,
-        storeId: 'CONSOLIDATED',
-        storeName: 'Consolidated Company-Wide',
+        storeId: resolvedLcStoreId,
+        storeName: resolvedLcStoreName,
         accountCode: (enterpriseSettings.landedCosts.clearingAccountCode as AccountCode) || '2040',
         accountName: enterpriseSettings.landedCosts.clearingAccountName || 'Landed Cost Accrual / Clearing',
         category: 'Liability',
@@ -23307,8 +23519,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       lcGlBatch.push({
         id: gleId3,
         timestamp,
-        storeId: 'CONSOLIDATED',
-        storeName: 'Consolidated Company-Wide',
+        storeId: resolvedLcStoreId,
+        storeName: resolvedLcStoreName,
         accountCode: '1015',
         accountName: 'Petty Cash & Informal Labor Fund (Kas Kecil)',
         category: 'Asset',
@@ -23402,7 +23614,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   // B2B Wholesale Checkout Endpoint
-  app.post('/api/b2b/checkout', (req: Request, res: Response) => {
+  app.post('/api/b2b/checkout', async (req: Request, res: Response) => {
     const {
       customerId,
       items = [],
@@ -23708,7 +23920,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       requiresApproval = true;
       orderStatus = 'PENDING_FINANCE';
       paymentStatus = paymentMethod === 'transfer_verification' ? 'PENDING_VERIFICATION' : 'AWAITING_APPROVAL';
-      approvalRequestId = `APR-2026-${(approvalQueueList.length + 1).toString().padStart(3, '0')}`;
+      approvalRequestId = `APR-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
 
       approvalQueueList.unshift({
         id: approvalRequestId,
@@ -23736,7 +23948,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     if (paymentMethod === 'bilyet_giro') {
       paymentStatus = 'GIRO_PENDING';
-      const giroId = `GIRO-2026-${(giroRecordsList.length + 1).toString().padStart(3, '0')}`;
+      const giroId = `GIRO-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
       const dueDays = 14;
       const dueDate = giroDetails?.clearingDueDate || new Date(Date.now() + 86400000 * dueDays).toISOString();
 
@@ -23986,7 +24198,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     // Event 2, 4, 6 triggers on B2B checkout
     checkAndNotifyLowStockForSkus(
       Array.from(b2bReqBySku.keys()),
-      'store-jkt-senopati'
+      resolvedB2bStoreId
     );
     if (requiresApproval && approvalRequestId) {
       emitEnterpriseNotification({
@@ -24007,6 +24219,66 @@ async function initializeServerRoutes(): Promise<express.Express> {
       message: `${customer.companyName} ordered ${totalBaseUnits} base units across ${items.length} lines.`,
       metadataLabel: `${orderId} • ${totalBaseUnits} units`,
       targetTab: 'picker',
+    });
+
+    const b2bGlEntries =
+      journalEntryIds.length > 0
+        ? generalLedger.filter((g) => journalEntryIds.includes(g.id))
+        : [];
+    const b2bStockLedgerEntries = stockLedger.filter((sl) => sl.referenceId === orderId);
+    const createdApproval = approvalRequestId
+      ? approvalQueueList.find((a) => a.id === approvalRequestId)
+      : undefined;
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      const b2bRules = getBusinessRules();
+      for (const [targetSku, totalUnits] of b2bReqBySku.entries()) {
+        await deductBatchesFefoForUpdate(client, {
+          branchId: resolvedB2bStoreId,
+          sku: targetSku,
+          quantity: totalUnits,
+          allowNegativeStock: Boolean(b2bRules.allow_negative_stock),
+        });
+      }
+      for (const sl of b2bStockLedgerEntries) {
+        await appendStockLedgerRowTx(client, {
+          entryId: sl.id,
+          branchId: sl.storeId || resolvedB2bStoreId,
+          sku: sl.sku,
+          batchId: sl.batchId || null,
+          lotNumber: sl.lotNumber || null,
+          movementType: sl.movementType,
+          deltaBaseQty: Number(sl.quantityBaseDelta ?? sl.quantityDisplayDelta ?? 0),
+          balanceAfterQty: Number(sl.balanceAfterBase ?? 0),
+          unitCostIdr: Number(sl.unitCostIDR || 0),
+          referenceDoc: sl.referenceId || orderId,
+          operatorName: sl.actorName || getEffectiveOperatorName(req),
+          notes: sl.notes || null,
+        });
+      }
+      if (b2bGlEntries.length > 0) {
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          orderId,
+          mapGlEntriesToRepoInputs(b2bGlEntries, getEffectiveOperatorName(req))
+        );
+      }
+      if (createdApproval) {
+        await upsertApprovalQueueItemTx(client, {
+          id: createdApproval.id,
+          module: createdApproval.module,
+          documentId: createdApproval.documentId,
+          documentTitle: createdApproval.documentTitle,
+          branchId: createdApproval.storeId || resolvedB2bStoreId,
+          requestedBy: createdApproval.requestedBy,
+          amountIdr: createdApproval.amountIDR,
+          currentTierLevel: createdApproval.currentTierLevel,
+          requiredTierLevel: createdApproval.requiredTierLevel,
+          status: createdApproval.status,
+          payloadSummary: (createdApproval.payloadSummary || {}) as Record<string, unknown>,
+          history: createdApproval.history || [],
+        });
+      }
     });
 
     res.json({
@@ -24053,12 +24325,37 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     ensureRegulatoryCoaAccounts();
     const timestamp = new Date().toISOString();
-    const giroId = `GIRO-2026-${(giroRecordsList.length + 1).toString().padStart(3, '0')}`;
+    const giroId = `GIRO-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
     const dueIso = clearingDueDate || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
     const gle1 = generateUniqueGlEntryId();
     const gle2 = generateUniqueGlEntryId();
     const isOutgoing = direction === 'OUTGOING';
     const settlementCoaCode = isOutgoing ? '2030' : '1030';
+
+    const matchedCust = b2bCustomersList.find(
+      (c) => c.companyName.toLowerCase() === cleanCounterparty.toLowerCase()
+    );
+    const matchedBill = isOutgoing && orderOrBillRef
+      ? vendorBillsList.find((b) => b.id === orderOrBillRef || b.billNumber === orderOrBillRef)
+      : undefined;
+    const matchedOrderForGiro = !isOutgoing && orderOrBillRef
+      ? b2bOrdersList.find((o) => o.id === orderOrBillRef)
+      : undefined;
+    const giroScope = resolveRequestBranchScope(req);
+    const rawGiroBranch = String(
+      (req.body as { storeId?: string; branchId?: string } | undefined)?.storeId ||
+        (req.body as { branchId?: string } | undefined)?.branchId ||
+        (matchedBill as unknown as { storeId?: string } | undefined)?.storeId ||
+        (matchedOrderForGiro as unknown as { storeId?: string } | undefined)?.storeId ||
+        (giroScope.isBranchScoped ? giroScope.storeId : '') ||
+        storeSchedules[0]?.storeId ||
+        'store-jkt-senopati'
+    ).trim();
+    const resolvedGiroStoreId =
+      rawGiroBranch && rawGiroBranch !== 'CONSOLIDATED' && rawGiroBranch !== 'ALL'
+        ? rawGiroBranch
+        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+    const resolvedGiroStoreName = resolveBranchNameById(resolvedGiroStoreId);
 
     if (isOutgoing) {
       commitBalancedGlBatch(
@@ -24066,8 +24363,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle1,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedGiroStoreId,
+            storeName: resolvedGiroStoreName,
             accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
             accountName: 'Trade Accounts Payable (Vendors)',
             category: 'Liability',
@@ -24080,8 +24377,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle2,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedGiroStoreId,
+            storeName: resolvedGiroStoreName,
             accountCode: '2030',
             accountName: 'Outgoing Post-Dated Bilyet Giro Payable',
             category: 'Liability',
@@ -24100,8 +24397,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle1,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedGiroStoreId,
+            storeName: resolvedGiroStoreName,
             accountCode: '1030',
             accountName: 'QRIS Settlement & PDC Giro Receivable',
             category: 'Asset',
@@ -24114,8 +24411,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle2,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedGiroStoreId,
+            storeName: resolvedGiroStoreName,
             accountCode: '1200',
             accountName: 'Accounts Receivable - B2B Wholesale',
             category: 'Asset',
@@ -24129,13 +24426,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
         true
       );
     }
-
-    const matchedCust = b2bCustomersList.find(
-      (c) => c.companyName.toLowerCase() === cleanCounterparty.toLowerCase()
-    );
-    const matchedBill = isOutgoing && orderOrBillRef
-      ? vendorBillsList.find((b) => b.id === orderOrBillRef || b.billNumber === orderOrBillRef)
-      : undefined;
 
     const newGiro: GiroPaymentRecord = {
       id: giroId,
@@ -24153,6 +24443,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       settlementCoaCode,
       journalEntryIds: [gle1, gle2],
     };
+    (newGiro as unknown as { storeId?: string; storeName?: string }).storeId = resolvedGiroStoreId;
+    (newGiro as unknown as { storeId?: string; storeName?: string }).storeName = resolvedGiroStoreName;
 
     giroRecordsList.unshift(newGiro);
     appendAuditTrailLog({
@@ -24204,14 +24496,34 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ? 'Cash on Hand & Store Registers'
         : 'Bank BCA Operational Clearing';
 
+    const linkedOrder = b2bOrdersList.find((o) => o.id === giro.orderId);
+    const linkedBillForClear = giro.vendorBillId
+      ? vendorBillsList.find((vb) => vb.id === giro.vendorBillId)
+      : undefined;
+    const clearScope = resolveRequestBranchScope(req);
+    const rawClearBranch = String(
+      (req.body as { storeId?: string; branchId?: string } | undefined)?.storeId ||
+        (giro as unknown as { storeId?: string }).storeId ||
+        (linkedOrder as unknown as { storeId?: string } | undefined)?.storeId ||
+        (linkedBillForClear as unknown as { storeId?: string } | undefined)?.storeId ||
+        (clearScope.isBranchScoped ? clearScope.storeId : '') ||
+        storeSchedules[0]?.storeId ||
+        'store-jkt-senopati'
+    ).trim();
+    const resolvedClearStoreId =
+      rawClearBranch && rawClearBranch !== 'CONSOLIDATED' && rawClearBranch !== 'ALL'
+        ? rawClearBranch
+        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+    const resolvedClearStoreName = resolveBranchNameById(resolvedClearStoreId);
+
     if (isOutgoing) {
       commitBalancedGlBatch(
         [
           {
             id: gle1,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedClearStoreId,
+            storeName: resolvedClearStoreName,
             accountCode: '2030',
             accountName: 'Outgoing Post-Dated Bilyet Giro Payable',
             category: 'Liability',
@@ -24224,8 +24536,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle2,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedClearStoreId,
+            storeName: resolvedClearStoreName,
             accountCode: requestedDest,
             accountName: destName,
             category: 'Asset',
@@ -24244,8 +24556,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle1,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedClearStoreId,
+            storeName: resolvedClearStoreName,
             accountCode: requestedDest,
             accountName: destName,
             category: 'Asset',
@@ -24258,8 +24570,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle2,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedClearStoreId,
+            storeName: resolvedClearStoreName,
             accountCode: clearingCoa,
             accountName:
               clearingCoa === '1030'
@@ -24277,7 +24589,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
       );
     }
 
-    const linkedOrder = b2bOrdersList.find((o) => o.id === giro.orderId);
     if (linkedOrder) {
       linkedOrder.paymentStatus = 'SETTLED';
       if (linkedOrder.status === 'PENDING_FINANCE') linkedOrder.status = 'CONFIRMED';
@@ -24350,6 +24661,27 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const journalEntryIds: string[] = [gle1, gle2];
 
     let customer: B2BCustomer | undefined;
+    const linkedBillForBounce = giro.vendorBillId
+      ? vendorBillsList.find((vb) => vb.id === giro.vendorBillId)
+      : undefined;
+    const linkedOrderForBounce =
+      b2bOrdersList.find((o) => o.id === giro.orderId) ||
+      b2bOrdersList.find((o) => o.giroDetails?.giroNumber === giro.giroNumber);
+    const bounceScope = resolveRequestBranchScope(req);
+    const rawBounceBranch = String(
+      (req.body as { storeId?: string; branchId?: string } | undefined)?.storeId ||
+        (giro as unknown as { storeId?: string }).storeId ||
+        (linkedBillForBounce as unknown as { storeId?: string } | undefined)?.storeId ||
+        (linkedOrderForBounce as unknown as { storeId?: string } | undefined)?.storeId ||
+        (bounceScope.isBranchScoped ? bounceScope.storeId : '') ||
+        storeSchedules[0]?.storeId ||
+        'store-jkt-senopati'
+    ).trim();
+    const resolvedBounceStoreId =
+      rawBounceBranch && rawBounceBranch !== 'CONSOLIDATED' && rawBounceBranch !== 'ALL'
+        ? rawBounceBranch
+        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+    const resolvedBounceStoreName = resolveBranchNameById(resolvedBounceStoreId);
 
     if (isOutgoing) {
       commitBalancedGlBatch(
@@ -24357,8 +24689,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle1,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedBounceStoreId,
+            storeName: resolvedBounceStoreName,
             accountCode: '2030',
             accountName: 'Outgoing Post-Dated Bilyet Giro Payable',
             category: 'Liability',
@@ -24371,8 +24703,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle2,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedBounceStoreId,
+            storeName: resolvedBounceStoreName,
             accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
             accountName: 'Trade Accounts Payable (Vendors)',
             category: 'Liability',
@@ -24386,7 +24718,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         true
       );
       if (giro.vendorBillId) {
-        const linkedBill = vendorBillsList.find((vb) => vb.id === giro.vendorBillId);
+        const linkedBill = linkedBillForBounce;
         if (linkedBill) {
           const exRate = Math.max(1, Number(linkedBill.exchangeRate) || 1);
           const billPaidDelta = roundIDR(giro.amountIDR / exRate);
@@ -24417,9 +24749,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         targetSubTab: 'b2b_ar',
       });
 
-      const linkedOrder =
-        b2bOrdersList.find((o) => o.id === giro.orderId) ||
-        b2bOrdersList.find((o) => o.giroDetails?.giroNumber === giro.giroNumber);
+      const linkedOrder = linkedOrderForBounce;
       if (linkedOrder) {
         linkedOrder.paymentStatus = 'BOUNCED';
         (linkedOrder as any).invoiceStatus = 'UNPAID';
@@ -24432,8 +24762,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle1,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedBounceStoreId,
+            storeName: resolvedBounceStoreName,
             accountCode: '1200',
             accountName: 'Accounts Receivable - B2B Wholesale',
             category: 'Asset',
@@ -24446,8 +24776,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle2,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedBounceStoreId,
+            storeName: resolvedBounceStoreName,
             accountCode: clearingCoa,
             accountName:
               clearingCoa === '1030'
@@ -24471,8 +24801,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle3,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedBounceStoreId,
+            storeName: resolvedBounceStoreName,
             accountCode: '1200',
             accountName: 'Accounts Receivable - B2B Wholesale',
             category: 'Asset',
@@ -24485,8 +24815,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle4,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedBounceStoreId,
+            storeName: resolvedBounceStoreName,
             accountCode: '4090',
             accountName: 'Giro Bounced Penalty & Admin Surcharge Income',
             category: 'Revenue',
@@ -26760,7 +27090,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           receivedDate: timestamp,
           expiryDate: lot.expiryDate,
           daysUntilExpiry,
-          status: daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh',
+          status: daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh',
           storageZone: lot.storageZone,
           supplierName: lot.supplierName,
           notes: `Transferred from ${sourceStoreName} (${recordId})`,
@@ -27014,7 +27344,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         receivedDate: timestamp,
         expiryDate: lot.expiryDate,
         daysUntilExpiry,
-        status: isExpiredLot ? 'expired' : daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh',
+        status: isExpiredLot ? 'expired' : daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh',
         storageZone: lot.storageZone,
         supplierName: lot.supplierName,
         isConsignment: isConsignmentTransfer || undefined,
@@ -27068,7 +27398,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     return { ok: true };
   }
 
-  app.post('/api/admin/inventory/transfer/:id/approve', (req: Request, res: Response) => {
+  app.post('/api/admin/inventory/transfer/:id/approve', async (req: Request, res: Response) => {
     if (isWarehouseStaffRoleForRequest(req)) {
       return res.status(403).json({
         success: false,
@@ -27095,6 +27425,78 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     syncApprovalQueueForDocument([record.id], 'APPROVED', actorName, actorRole, 'Approved in Transfer module', getEffectiveOperatorId(req));
+
+    const destTierForTx = storeInventoryTiers.find(
+      (t) => t.sku === record.sku && t.storeId === record.destinationStoreId
+    );
+    const createdTransferBatches = inventoryBatches.filter(
+      (b) =>
+        b.storeId === record.destinationStoreId &&
+        b.sku === record.sku &&
+        typeof b.notes === 'string' &&
+        b.notes.includes(`(${record.id})`)
+    );
+    const transferLedgerEntries = stockLedger.filter(
+      (sl) => sl.referenceId === record.id && sl.referenceType === 'STOCK_TRANSFER'
+    );
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      await deductBatchesFefoForUpdate(client, {
+        branchId: record.sourceStoreId,
+        sku: record.sku,
+        quantity: Number(record.quantity || 0),
+        allowNegativeStock: Boolean(getBusinessRules().allow_negative_stock),
+      });
+      await upsertDestinationTransferStockTx(client, {
+        destinationBranchId: record.destinationStoreId,
+        sku: record.sku,
+        productName: record.productName,
+        quantityAdded: Number(record.quantity || 0),
+        unitCostIdr: Number(record.unitCost || destTierForTx?.unitCost || 0),
+        sellingPriceIdr: Number(destTierForTx?.sellingPrice || 0),
+        isConsignment: Boolean(destTierForTx?.isConsignment),
+        batches: createdTransferBatches.map((b) => ({
+          batchId: b.batchId,
+          lotNumber: b.lotNumber,
+          storageZone: b.storageZone || 'cold_chilled',
+          receivedDate: b.receivedDate,
+          expiryDate: b.expiryDate,
+          quantity: Number(b.currentStock || 0),
+          unitCost: Number(b.unitCost || 0),
+          sellingPrice: Number(b.sellingPrice || 0),
+          status: b.status || 'fresh',
+        })),
+      });
+      await upsertStockTransferTx(client, {
+        id: record.id,
+        sourceBranchId: record.sourceStoreId,
+        destinationBranchId: record.destinationStoreId,
+        sku: record.sku,
+        productName: record.productName,
+        quantity: Number(record.quantity || 0),
+        unitCostIdr: Number(record.unitCost || 0),
+        status: record.status,
+        requestedBy: record.requestedBy || null,
+        approvedBy: record.approvedBy || actorName,
+        notes: record.notes || null,
+      });
+      for (const sl of transferLedgerEntries) {
+        await appendStockLedgerRowTx(client, {
+          entryId: sl.id,
+          branchId: sl.storeId,
+          sku: sl.sku,
+          batchId: sl.batchId || null,
+          lotNumber: sl.lotNumber || null,
+          movementType: sl.movementType,
+          deltaBaseQty: Number(sl.quantityBaseDelta ?? sl.quantityDisplayDelta ?? 0),
+          balanceAfterQty: Number(sl.balanceAfterBase ?? 0),
+          unitCostIdr: Number(sl.unitCostIDR || 0),
+          referenceDoc: record.id,
+          operatorName: sl.actorName || actorName,
+          notes: sl.notes || null,
+        });
+      }
+    });
     scheduleStateSave();
 
     res.json({
@@ -27217,7 +27619,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         receivedDate: timestamp,
         expiryDate: lot.expiryDate,
         daysUntilExpiry,
-        status: isExpiredLot ? 'expired' : daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh',
+        status: isExpiredLot ? 'expired' : daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh',
         storageZone: lot.storageZone,
         supplierName: lot.supplierName,
         isConsignment: isConsignmentTransfer || undefined,
@@ -27230,12 +27632,54 @@ async function initializeServerRoutes(): Promise<express.Express> {
     markEnterpriseNotificationReadByDedupeKey(`TRANSFER_IN_TRANSIT:${id}`);
     scheduleStateSave();
     const trfRecvPayload = { success: true, record, message: `Transfer #${id} received at ${record.destinationStoreName}.` };
+    const receivedTransferBatches = inventoryBatches.filter(
+      (b) =>
+        b.storeId === record.destinationStoreId &&
+        b.sku === record.sku &&
+        typeof b.notes === 'string' &&
+        b.notes.includes(`(${record.id})`)
+    );
     await withErpTransaction(async (client) => {
       if (!client) return;
+      await upsertDestinationTransferStockTx(client, {
+        destinationBranchId: record.destinationStoreId,
+        sku: record.sku,
+        productName: record.productName,
+        quantityAdded: Number(record.quantity || 0),
+        unitCostIdr: Number(record.unitCost || destTier?.unitCost || 0),
+        sellingPriceIdr: Number(destTier?.sellingPrice || 0),
+        isConsignment: isConsignmentTransfer,
+        batches: receivedTransferBatches.map((b) => ({
+          batchId: b.batchId,
+          lotNumber: b.lotNumber,
+          storageZone: b.storageZone || 'cold_chilled',
+          receivedDate: b.receivedDate,
+          expiryDate: b.expiryDate,
+          quantity: Number(b.currentStock || 0),
+          unitCost: Number(b.unitCost || 0),
+          sellingPrice: Number(b.sellingPrice || 0),
+          status: b.status || 'fresh',
+        })),
+      });
+      await upsertStockTransferTx(client, {
+        id: record.id,
+        sourceBranchId: record.sourceStoreId,
+        destinationBranchId: record.destinationStoreId,
+        sku: record.sku,
+        productName: record.productName,
+        quantity: Number(record.quantity || 0),
+        unitCostIdr: Number(record.unitCost || 0),
+        status: record.status,
+        requestedBy: record.requestedBy || null,
+        approvedBy: record.approvedBy || getEffectiveOperatorName(req),
+        notes: record.notes || null,
+      });
       await appendStockLedgerRowTx(client, {
-        entryId: `SL-TRF-RCV-${id}-${Date.now().toString().slice(-5)}`,
+        entryId: `SL-TRF-RCV-${id}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
         branchId: record.destinationStoreId,
         sku: record.sku,
+        batchId: receivedTransferBatches[0]?.batchId || null,
+        lotNumber: receivedTransferBatches[0]?.lotNumber || null,
         movementType: 'TRANSFER_IN',
         deltaBaseQty: Number(record.quantity || 0),
         balanceAfterQty: Number(destTier?.availableStock ?? destTier?.physicalStock ?? record.quantity ?? 0),
@@ -27325,7 +27769,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       approvalRulesList = rules;
     }
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
       actionType: 'APPROVAL_MATRIX_UPDATE',
       resourceId: 'APPROVAL_RULES',
@@ -27972,7 +28416,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp,
       actionType: reqItem.module === 'procurement_po' ? 'PURCHASE_ORDER_APPROVAL' : 'GOODS_RECEIPT_APPROVAL',
       resourceId: reqItem.documentId,
@@ -28092,7 +28536,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     suratJalanList.unshift(newDoc);
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
       actionType: 'LOGISTICS_DOCUMENT_ISSUED',
       resourceId: newDoc.documentNumber,
@@ -28835,7 +29279,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
               const damageCostIDR = roundIDR(retQty * unitCostIDR);
               totalDamagedLossIDR += damageCostIDR;
               wasteRecords.unshift({
-                id: `WST-EPOD-${(wasteRecords.length + 1).toString().padStart(3, '0')}`,
+                id: `WST-EPOD-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
                 sku: ret.sku,
                 productName: sjItem.productName,
                 storeId: sj.senderStoreId,
@@ -29382,7 +29826,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     } else if (newQc.disposition === 'PASSED') {
       if (matchingBatch && matchingBatch.status === 'quarantined') {
-        matchingBatch.status = matchingBatch.daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh';
+        matchingBatch.status = matchingBatch.daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh';
         if (matchingTier) {
           const releaseQty = qcQty > 0 ? Math.min(qcQty, matchingBatch.currentStock) : matchingBatch.currentStock;
           matchingTier.reservedStock = Math.max(0, matchingTier.reservedStock - releaseQty);
@@ -29437,7 +29881,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
       actionType: 'QC_INSPECTION_LOGGED',
       resourceId: newQc.id,
@@ -29481,7 +29925,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     chartOfAccounts.push(newAcct);
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
       actionType: 'COA_MAPPING_UPDATE',
       resourceId: newAcct.accountCode,
@@ -35575,7 +36019,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
       // 5. Create InventoryBatch tagged with rackBinCode, rotationStrategy & itemClassification
       const batchStatus =
-        row.daysUntilExpiry <= 1 ? 'critical' : row.daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh';
+        row.daysUntilExpiry <= 2 ? 'critical' : row.daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh';
       const newBatch: InventoryBatch = {
         batchId: `BAT-CSV-${Date.now().toString().slice(-5)}-${idx + 1}-${inventoryBatches.length + 1}`,
         sku: row.sku,
@@ -36268,7 +36712,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
       // 4. Create active FEFO/FIFO InventoryBatch with Rack, Lot, Classification & Serial Numbers (SN)
       const batchStatus =
-        daysUntilExpiry <= 1 ? 'critical' : daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh';
+        daysUntilExpiry <= 2 ? 'critical' : daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh';
       const newBatch: InventoryBatch = {
         batchId: `BAT-DRF-${Date.now().toString().slice(-5)}-${idx + 1}-${inventoryBatches.length + 1}`,
         sku: row.sku,
@@ -37467,7 +37911,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         receivedDate: timestamp,
         expiryDate: expiryIso,
         daysUntilExpiry,
-        status: daysUntilExpiry <= 2 ? 'critical' : daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh',
+        status: daysUntilExpiry <= 2 ? 'critical' : daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh',
         storageZone,
         supplierName: `Repacked from ${sourceSku} (Lot ${parentBatch?.lotNumber || 'N/A'})`,
         rackBinCode: targetRack,
@@ -37794,7 +38238,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       receivedDate: timestamp,
       expiryDate: earliestExpiryIso,
       daysUntilExpiry,
-      status: daysUntilExpiry <= 2 ? 'critical' : daysUntilExpiry <= 7 ? 'near_expiry' : 'fresh',
+      status: daysUntilExpiry <= 2 ? 'critical' : daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh',
       storageZone,
       supplierName: `Bundled: ${components.map((c) => `${c.qtyPerBundle}x ${c.sku}`).join(' + ')}`,
       rackBinCode: bundleRack,
@@ -38159,7 +38603,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
 
     securityAuditTrail.unshift({
-      id: `AUD-SEC-2026-${(securityAuditTrail.length + 1).toString().padStart(4, '0')}`,
+      id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp,
       actionType: 'QC_INSPECTION_LOGGED',
       resourceId: primary.lotNumber,
@@ -38317,15 +38761,29 @@ async function initializeServerRoutes(): Promise<express.Express> {
       totalCost: roundIDR(it.total),
     }));
 
-    const gle1 = `GLE-CSG-STL-${Date.now().toString().slice(-6)}-1`;
-    const gle2 = `GLE-CSG-STL-${Date.now().toString().slice(-6)}-2`;
+    const csgSettleScope = resolveRequestBranchScope(req);
+    const rawCsgBranch = String(
+      targets[0]?.storeId ||
+        (req.body as { storeId?: string } | undefined)?.storeId ||
+        (csgSettleScope.isBranchScoped ? csgSettleScope.storeId : '') ||
+        storeSchedules[0]?.storeId ||
+        'store-jkt-senopati'
+    ).trim();
+    const resolvedCsgStoreId =
+      rawCsgBranch && rawCsgBranch !== 'CONSOLIDATED' && rawCsgBranch !== 'ALL'
+        ? rawCsgBranch
+        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+    const resolvedCsgStoreName = targets[0]?.storeName || resolveBranchNameById(resolvedCsgStoreId);
+
+    const gle1 = generateUniqueGlEntryId('CSG-STL');
+    const gle2 = generateUniqueGlEntryId('CSG-STL');
     commitBalancedGlBatch(
       [
         {
           id: gle1,
           timestamp,
-          storeId: 'CONSOLIDATED',
-          storeName: 'Consolidated Company-Wide',
+          storeId: resolvedCsgStoreId,
+          storeName: resolvedCsgStoreName,
           accountCode: resolveMappedCoaAccount('consignment_payable', '2015', 'Consignment Payable — Titip Jual UMKM').accountCode,
           accountName: 'Consignment Payable — Titip Jual UMKM',
           category: 'Liability',
@@ -38338,8 +38796,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
         {
           id: gle2,
           timestamp,
-          storeId: 'CONSOLIDATED',
-          storeName: 'Consolidated Company-Wide',
+          storeId: resolvedCsgStoreId,
+          storeName: resolvedCsgStoreName,
           accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
           accountName: 'Trade Accounts Payable (Vendors)',
           category: 'Liability',
@@ -40239,15 +40697,29 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
 
       const glAmt = effectivePaid;
-      const gle1 = `GLE-KSB-${Date.now().toString().slice(-6)}-1`;
-      const gle2 = `GLE-KSB-${Date.now().toString().slice(-6)}-2`;
+      const kasbonScope = resolveRequestBranchScope(req);
+      const rawKasbonBranch = String(
+        (req.body as { storeId?: string } | undefined)?.storeId ||
+          (acc as unknown as { storeId?: string }).storeId ||
+          (route as unknown as { storeId?: string } | undefined)?.storeId ||
+          (kasbonScope.isBranchScoped ? kasbonScope.storeId : '') ||
+          storeSchedules[0]?.storeId ||
+          'store-jkt-senopati'
+      ).trim();
+      const resolvedKasbonStoreId =
+        rawKasbonBranch && rawKasbonBranch !== 'CONSOLIDATED' && rawKasbonBranch !== 'ALL'
+          ? rawKasbonBranch
+          : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+      const resolvedKasbonStoreName = resolveBranchNameById(resolvedKasbonStoreId);
+      const gle1 = generateUniqueGlEntryId('KSB');
+      const gle2 = generateUniqueGlEntryId('KSB');
       commitBalancedGlBatch(
         [
           {
             id: gle1,
             timestamp: nowIso,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedKasbonStoreId,
+            storeName: resolvedKasbonStoreName,
             accountCode: '1010',
             accountName: 'Cash on Hand & Store Registers',
             category: 'Asset',
@@ -40260,8 +40732,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle2,
             timestamp: nowIso,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedKasbonStoreId,
+            storeName: resolvedKasbonStoreName,
             accountCode: '1200',
             accountName: 'Accounts Receivable - B2B Wholesale',
             category: 'Asset',
@@ -40978,14 +41450,30 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const gle1 = `GLE-PPH-${Date.now().toString().slice(-6)}-1`;
     const gle2 = `GLE-PPH-${Date.now().toString().slice(-6)}-2`;
 
+    const linkedB2bOrderForPph = b2bOrdersList.find((o) => o.id === cleanInv);
+    const pphScope = resolveRequestBranchScope(req);
+    const rawPphBranch = String(
+      (req.body as { storeId?: string; branchId?: string } | undefined)?.storeId ||
+        (req.body as { branchId?: string } | undefined)?.branchId ||
+        (linkedB2bOrderForPph as unknown as { storeId?: string } | undefined)?.storeId ||
+        (pphScope.isBranchScoped ? pphScope.storeId : '') ||
+        storeSchedules[0]?.storeId ||
+        'store-jkt-senopati'
+    ).trim();
+    const resolvedPphStoreId =
+      rawPphBranch && rawPphBranch !== 'CONSOLIDATED' && rawPphBranch !== 'ALL'
+        ? rawPphBranch
+        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+    const resolvedPphStoreName = resolveBranchNameById(resolvedPphStoreId);
+
     ensureRegulatoryCoaAccounts();
     commitBalancedGlBatch(
       [
         {
           id: gle1,
           timestamp: nowIso,
-          storeId: 'CONSOLIDATED',
-          storeName: 'Consolidated Company-Wide',
+          storeId: resolvedPphStoreId,
+          storeName: resolvedPphStoreName,
           accountCode: '1160',
           accountName: 'Prepaid Tax PPh Pasal 22/23 (PPh Dipungut/Dipotong)',
           category: 'Asset',
@@ -40998,8 +41486,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
         {
           id: gle2,
           timestamp: nowIso,
-          storeId: 'CONSOLIDATED',
-          storeName: 'Consolidated Company-Wide',
+          storeId: resolvedPphStoreId,
+          storeName: resolvedPphStoreName,
           accountCode: '1200',
           accountName: 'Accounts Receivable - B2B Wholesale',
           category: 'Asset',
@@ -42355,6 +42843,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
         }
       }
 
+      const bankMutScope = resolveRequestBranchScope(req);
+      const rawBankMutBranch = String(
+        (matchedOrder as unknown as { storeId?: string }).storeId ||
+          (req.body as { storeId?: string } | undefined)?.storeId ||
+          (bankMutScope.isBranchScoped ? bankMutScope.storeId : '') ||
+          storeSchedules[0]?.storeId ||
+          'store-jkt-senopati'
+      ).trim();
+      const resolvedBankMutStoreId =
+        rawBankMutBranch && rawBankMutBranch !== 'CONSOLIDATED' && rawBankMutBranch !== 'ALL'
+          ? rawBankMutBranch
+          : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+      const resolvedBankMutStoreName = resolveBranchNameById(resolvedBankMutStoreId);
+
       const gle1 = generateUniqueGlEntryId();
       const gle2 = generateUniqueGlEntryId();
       commitBalancedGlBatch(
@@ -42362,8 +42864,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle1,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedBankMutStoreId,
+            storeName: resolvedBankMutStoreName,
             accountCode: resolvedBankCode,
             accountName: bankCoaName,
             category: 'Asset',
@@ -42376,8 +42878,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           {
             id: gle2,
             timestamp,
-            storeId: 'CONSOLIDATED',
-            storeName: 'Consolidated Company-Wide',
+            storeId: resolvedBankMutStoreId,
+            storeName: resolvedBankMutStoreName,
             accountCode: creditAccountCode,
             accountName: creditAccountName,
             category: 'Asset',
@@ -42604,6 +43106,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
       });
     } else {
+      const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: {
           middlewareMode: true,

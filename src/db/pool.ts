@@ -17,7 +17,11 @@ declare global {
   var __pgDbMode: DbMode | undefined;
   // eslint-disable-next-line no-var
   var __pgLastError: string | undefined;
+  // eslint-disable-next-line no-var
+  var __pgLastBootstrapFailedAt: number | undefined;
 }
+
+const PG_BOOTSTRAP_RETRY_BACKOFF_MS = 12_000;
 
 const __poolDirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_SQL_PATH = path.resolve(__poolDirname, '../../sql/cloudsql_schema.sql');
@@ -272,6 +276,12 @@ export async function ensureSchemaAndSeed(source: ErpSeedSource): Promise<boolea
   if (globalThis.__pgBootstrapCompleted) {
     return globalThis.__pgDbMode === 'cloud_sql';
   }
+  if (
+    globalThis.__pgLastBootstrapFailedAt &&
+    Date.now() - globalThis.__pgLastBootstrapFailedAt < PG_BOOTSTRAP_RETRY_BACKOFF_MS
+  ) {
+    return false;
+  }
   if (globalThis.__pgBootstrapPromise) {
     return globalThis.__pgBootstrapPromise;
   }
@@ -280,7 +290,6 @@ export async function ensureSchemaAndSeed(source: ErpSeedSource): Promise<boolea
     const pool = getPgPool();
     if (!pool) {
       globalThis.__pgDbMode = 'fallback_memory';
-      globalThis.__pgBootstrapCompleted = true;
       return false;
     }
 
@@ -475,15 +484,22 @@ export async function ensureSchemaAndSeed(source: ErpSeedSource): Promise<boolea
 
       globalThis.__pgDbMode = 'cloud_sql';
       globalThis.__pgLastError = undefined;
+      globalThis.__pgLastBootstrapFailedAt = undefined;
       globalThis.__pgBootstrapCompleted = true;
       console.log('[CloudSQL] Canonical PostgreSQL schema verified and state synchronized.');
       return true;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.warn('[CloudSQL] PostgreSQL unavailable, using seeded fallback memory mode:', msg);
+      console.warn(
+        `[CloudSQL] PostgreSQL unavailable, using seeded fallback memory mode (auto-retry in ${Math.round(
+          PG_BOOTSTRAP_RETRY_BACKOFF_MS / 1000
+        )}s):`,
+        msg
+      );
       globalThis.__pgLastError = msg;
       globalThis.__pgDbMode = 'fallback_memory';
-      globalThis.__pgBootstrapCompleted = true;
+      globalThis.__pgBootstrapCompleted = false;
+      globalThis.__pgLastBootstrapFailedAt = Date.now();
       return false;
     } finally {
       globalThis.__pgBootstrapPromise = undefined;

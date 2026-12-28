@@ -426,7 +426,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       wholesaleProducts.reduce((s, p) => s + (p.currentStockBaseUnits || 0), 0);
     const totalReserved = allTiers.reduce((s, t) => s + (t.reservedStock || 0), 0);
     const nearExpiryLots = batches.filter(
-      (b) => b.currentStock > 0 && (b.status === 'near_expiry' || b.status === 'critical' || (b.daysUntilExpiry ?? 99) <= 7)
+      (b) => b.currentStock > 0 && (b.status === 'near_expiry' || b.status === 'critical' || (b.daysUntilExpiry ?? 99) <= 5)
     ).length;
     const quarantinedLots = batches.filter(
       (b) => b.status === 'quarantined' || b.status === 'recalled' || b.status === 'expired'
@@ -560,7 +560,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               (b.storeId === row.storeId || row.storeId === 'CONSOLIDATED') &&
               b.currentStock > 0 &&
               b.daysUntilExpiry > 0 &&
-              b.daysUntilExpiry <= 7 &&
+              b.daysUntilExpiry <= 5 &&
               b.status !== 'expired' &&
               b.status !== 'recalled' &&
               b.status !== 'quarantined' &&
@@ -714,7 +714,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       }
       return language === 'id' ? 'Karantina · Terkunci' : 'Quarantined · Locked';
     }
-    if (lotInfo.daysUntilExpiry !== null && lotInfo.daysUntilExpiry <= 7) {
+    if (lotInfo.daysUntilExpiry !== null && lotInfo.daysUntilExpiry <= 5) {
       return language === 'id'
         ? `ED ${lotInfo.daysUntilExpiry}h · Diskon`
         : `${lotInfo.daysUntilExpiry}d left · Markdown`;
@@ -1391,7 +1391,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         (b) =>
           b.currentStock > 0 &&
           b.daysUntilExpiry > 0 &&
-          b.daysUntilExpiry <= 7 &&
+          b.daysUntilExpiry <= 5 &&
           b.status !== 'expired' &&
           b.status !== 'recalled' &&
           b.status !== 'quarantined' &&

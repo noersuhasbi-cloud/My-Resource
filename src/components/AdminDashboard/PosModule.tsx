@@ -1191,7 +1191,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
     e.preventDefault();
     if (!marginOverridePrompt) return;
     if (!supervisorPinInput.trim()) {
-      setSupervisorPinError('Masukkan PIN Supervisor (mis. 1234) untuk otorisasi.');
+      setSupervisorPinError('Masukkan PIN Supervisor yang terdaftar untuk otorisasi.');
       return;
     }
     setIsAuthorizingOverride(true);
@@ -3648,7 +3648,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">Supervisor PIN (Default Store Manager PIN: 1234)</label>
+                  <label className="block font-semibold mb-1">Supervisor PIN</label>
                   <input
                     type="password"
                     value={supervisorPinInput}

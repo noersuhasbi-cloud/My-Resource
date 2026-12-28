@@ -4903,7 +4903,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         type="text"
                         value={userFormSupervisorPin}
                         onChange={(e) => setUserFormSupervisorPin(e.target.value)}
-                        placeholder="e.g. 1234 (4-12 digit)"
+                        placeholder="4-12 digit PIN"
                         maxLength={12}
                         className={`w-full font-mono ${inputClass} border`}
                       />

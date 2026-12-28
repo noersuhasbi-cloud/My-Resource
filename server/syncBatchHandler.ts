@@ -173,6 +173,9 @@ async function dispatchInProcessExpress(
     const finish = (parsedBody?: any) => {
       if (settled) return;
       settled = true;
+      fakeRes.writableEnded = true;
+      fakeRes.emit('finish');
+      fakeRes.emit('close');
       if (parsedBody !== undefined) {
         resolve({ statusCode, body: parsedBody });
         return;
@@ -226,7 +229,6 @@ async function dispatchInProcessExpress(
       finish();
       return fakeRes;
     };
-    fakeRes.emit('close');
 
     try {
       (app as any).handle(fakeReq, fakeRes, (err?: any) => {
