@@ -754,7 +754,11 @@ function resolveFeatureFlagForApiPath(urlPath: string): ActiveModuleFlagKey | nu
   ) {
     return 'wasteShrinkage';
   }
+  if (urlPath.startsWith('/admin/procurement/vendor-bills')) {
+    return 'akuntansiCoa';
+  }
   if (
+    urlPath.startsWith('/admin/procurement') ||
     urlPath.startsWith('/admin/purchase-requests') ||
     urlPath.startsWith('/admin/purchase-orders') ||
     urlPath.startsWith('/admin/goods-receipts') ||
@@ -791,7 +795,8 @@ function resolveFeatureFlagForApiPath(urlPath: string): ActiveModuleFlagKey | nu
     urlPath.startsWith('/admin/stock-ledger') ||
     urlPath.startsWith('/admin/picker') ||
     urlPath.startsWith('/admin/qc') ||
-    urlPath.startsWith('/admin/stock-transfers')
+    urlPath.startsWith('/admin/stock-transfers') ||
+    urlPath.startsWith('/admin/inventory/transfer')
   ) {
     return 'inventoryFefo';
   }
@@ -6861,7 +6866,11 @@ function evaluateSystemUserModulePermission(
     return { allowed: true };
   }
   if (urlPath === '/admin/settings/import-export-diagnostics') {
-    if (isRead) return { allowed: true };
+    if (isRead) {
+      return isOwnerRoleCode(user.roleCode) || mp.settings.view === true || mp.settings.approve === true
+        ? { allowed: true }
+        : deny('settings', 'view');
+    }
     return mp.settings.view === true || mp.inventory.create === true || mp.accounting.view === true
       ? { allowed: true }
       : deny('settings', 'view');
@@ -6888,7 +6897,15 @@ function evaluateSystemUserModulePermission(
 
   // 3. Period Lock & ERP Config Update
   if (urlPath === '/admin/settings/config') {
-    if (isRead) return { allowed: true };
+    if (isRead) {
+      return isOwnerRoleCode(user.roleCode) ||
+        mp.settings.view === true ||
+        mp.settings.approve === true ||
+        mp.accounting.view === true ||
+        mp.fraudRadar.view === true
+        ? { allowed: true }
+        : deny('settings', 'view');
+    }
     if (body && (body.maxAllowedOutlets !== undefined || body?.erpSettings?.maxAllowedOutlets !== undefined)) {
       return deny(
         'settings',
@@ -6917,9 +6934,21 @@ function evaluateSystemUserModulePermission(
     if (mp.fraudRadar.view === true || mp.settings.view === true) return { allowed: true };
     return deny('fraudRadar', 'view');
   }
+  if (urlPath === '/admin/settings/pos-config') {
+    if (isRead) {
+      return isOwnerRoleCode(user.roleCode) ||
+        mp.pos.view === true ||
+        mp.pos.create === true ||
+        mp.settings.view === true ||
+        mp.settings.edit === true ||
+        mp.settings.approve === true
+        ? { allowed: true }
+        : deny('settings', 'view');
+    }
+    return mp.settings.edit === true ? { allowed: true } : deny('settings', 'edit');
+  }
   if (
     urlPath === '/admin/settings/enterprise' ||
-    urlPath === '/admin/settings/pos-config' ||
     urlPath === '/admin/settings/communication-gateway' ||
     urlPath === '/admin/communications/test-email' ||
     urlPath === '/admin/communications/test-whatsapp'
@@ -7902,13 +7931,13 @@ function appendAuditTrailLog(params: {
     params.actorRole ||
     (verifiedUser
       ? divisionRoleToCanonicalRole(verifiedUser.roleCode)
-      : normalizeServerRole(currentActiveStaffSession.userRole));
-  const resolvedActor = params.actorName || verifiedUser?.fullName || currentActiveStaffSession.userName;
+      : 'system');
+  const resolvedActor = params.actorName || verifiedUser?.fullName || 'System';
   const resolvedBranch =
     params.branchScope ||
     (verifiedUser?.branchId && verifiedUser.branchId !== 'ALL'
       ? verifiedUser.branchId
-      : currentActiveStaffSession.storeId || 'CONSOLIDATED');
+      : 'CONSOLIDATED');
 
   const seq = (auditTrailLogs.length + 1).toString().padStart(4, '0');
   const entry: AuditTrailLogEntry = {
@@ -7956,11 +7985,11 @@ function recordFraudTelemetryEvent(params: {
     params.operatorRole ||
     (verifiedUser
       ? divisionRoleToCanonicalRole(verifiedUser.roleCode)
-      : normalizeServerRole(currentActiveStaffSession.userRole));
+      : 'system');
   const resolvedOperatorId =
-    params.operatorId || verifiedUser?.id || matchedOp?.userId || currentActiveStaffSession.userId;
+    params.operatorId || verifiedUser?.id || matchedOp?.userId || 'SYSTEM';
   const resolvedOperatorName =
-    params.operatorName || verifiedUser?.fullName || matchedOp?.userName || currentActiveStaffSession.userName;
+    params.operatorName || verifiedUser?.fullName || matchedOp?.userName || 'System';
   const resolvedStoreId =
     params.storeId ||
     (verifiedUser?.branchId && verifiedUser.branchId !== 'ALL' && verifiedUser.branchId !== 'CONSOLIDATED'
@@ -7975,7 +8004,10 @@ function recordFraudTelemetryEvent(params: {
     timestamp: params.timestamp || new Date().toISOString(),
     eventType: params.eventType,
     storeId: resolvedStoreId,
-    shiftId: params.shiftId || currentActiveStaffSession.activeShiftId || 'SHIFT-DEFAULT',
+    shiftId:
+      params.shiftId ||
+      posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === resolvedStoreId)?.id ||
+      'SHIFT-UNASSIGNED',
     operatorId: resolvedOperatorId,
     operatorName: resolvedOperatorName,
     operatorRole: resolvedRole,
@@ -10291,7 +10323,7 @@ async function initializeCleanProductionStore(
 
     const nowIso = new Date().toISOString();
     const operatorName = req
-      ? resolveSystemUserForRequest(req)?.fullName || currentActiveStaffSession.userName
+      ? resolveSystemUserForRequest(req)?.fullName || 'System'
       : 'Clean Production Initializer';
 
     if (blankWorkspace) {
@@ -10560,7 +10592,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
         userName: verifiedSysUser?.fullName || 'Unauthenticated Caller',
         userRole: effectiveRole,
         storeId: effectiveBranch,
-        shiftId: currentActiveStaffSession.activeShiftId,
+        shiftId:
+          posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === effectiveBranch)?.id || 'SHIFT-NONE',
         status: 'PERMISSION_DENIED',
         metadata: { requiredRoles, reason },
       });
@@ -10686,7 +10719,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
             userName: resolvedSystemUser.fullName,
             userRole: divisionRoleToCanonicalRole(resolvedSystemUser.roleCode),
             storeId: resolvedSystemUser.branchId || 'ALL',
-            shiftId: currentActiveStaffSession.activeShiftId,
+            shiftId:
+              posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === resolvedSystemUser.branchId)?.id ||
+              'SHIFT-NONE',
             status: 'PERMISSION_DENIED',
             metadata: {
               governanceCode: govResult.code,
@@ -10720,7 +10755,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
             userName: resolvedSystemUser.fullName,
             userRole: divisionRoleToCanonicalRole(resolvedSystemUser.roleCode),
             storeId: resolvedSystemUser.branchId || 'ALL',
-            shiftId: currentActiveStaffSession.activeShiftId,
+            shiftId:
+              posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === resolvedSystemUser.branchId)?.id ||
+              'SHIFT-NONE',
             status: 'PERMISSION_DENIED',
             metadata: {
               roleCode: resolvedSystemUser.roleCode,
@@ -16531,8 +16568,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // -------------------------------------------------------------
   // PROCUREMENT: PR, PO, & PARTIAL GOODS RECEIPT (GR) ENDPOINTS
   // -------------------------------------------------------------
-  app.get('/api/admin/procurement/requests', (_req: Request, res: Response) => {
-    res.json(purchaseRequests);
+  app.get('/api/admin/procurement/requests', (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    const requestedStoreId = typeof req.query?.storeId === 'string' ? req.query.storeId.trim() : '';
+    let list = purchaseRequests;
+    if (scope.isBranchScoped && scope.storeId && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED') {
+      list = purchaseRequests.filter((pr) => pr.storeId === scope.storeId);
+    } else if (requestedStoreId && requestedStoreId !== 'ALL' && requestedStoreId !== 'CONSOLIDATED') {
+      list = purchaseRequests.filter((pr) => pr.storeId === requestedStoreId);
+    }
+    res.json(list);
   });
 
   app.post('/api/admin/procurement/requests', (req: Request, res: Response) => {
@@ -16834,7 +16879,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: actorName,
       userRole: effectiveRole,
       storeId: po.storeId,
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId:
+        posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === po.storeId)?.id || 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
         poId: po.id,
@@ -17763,9 +17809,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.get('/api/admin/accounting/general-ledger', (req: Request, res: Response) => {
     syncAllBatchesExpiryStatus(Date.now());
-    const { storeId } = req.query;
-    if (storeId && storeId !== 'CONSOLIDATED') {
-      return res.json(generalLedger.filter((g) => g.storeId === storeId));
+    const scope = resolveRequestBranchScope(req);
+    const rawStoreId = typeof req.query?.storeId === 'string' ? req.query.storeId.trim() : '';
+    if (scope.isBranchScoped && scope.storeId && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED') {
+      return res.json(generalLedger.filter((g) => g.storeId === scope.storeId));
+    }
+    if (rawStoreId && rawStoreId !== 'CONSOLIDATED' && rawStoreId !== 'ALL') {
+      return res.json(generalLedger.filter((g) => g.storeId === rawStoreId));
     }
     res.json(generalLedger);
   });
@@ -18922,7 +18972,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       glEntryId: gleId1,
       auditorId: getEffectiveOperatorId(req),
       auditorName: getEffectiveOperatorName(req),
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId:
+        posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === storeId)?.id || 'SHIFT-NONE',
       notes: auditorNotes || `Weight reduction of ${weightLossGrams}g (${weightLossPercent}%) confirmed during shift stocktake.`,
     };
 
@@ -18938,7 +18989,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: getEffectiveOperatorName(req),
       userRole: getEffectiveRequestRole(req),
       storeId,
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId:
+        posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === storeId)?.id || 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
         sku,
@@ -19262,7 +19314,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: getEffectiveOperatorName(req),
       userRole: getEffectiveRequestRole(req),
       storeId: prompt.storeId,
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId:
+        posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === prompt.storeId)?.id || 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
         orderId: prompt.orderId,
@@ -19689,15 +19742,24 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const callerId = loggingOutSysUser?.id || getEffectiveOperatorId(req);
+    const callerBranch = loggingOutSysUser?.branchId || 'ALL';
+    const callerShiftId =
+      posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === callerBranch)?.id || 'SHIFT-NONE';
     const callerProfile = loggingOutSysUser
       ? {
           userId: loggingOutSysUser.id,
           userName: loggingOutSysUser.fullName,
           userRole: divisionRoleToCanonicalRole(loggingOutSysUser.roleCode),
-          storeId: loggingOutSysUser.branchId || 'ALL',
-          activeShiftId: currentActiveStaffSession.activeShiftId,
+          storeId: callerBranch,
+          activeShiftId: callerShiftId,
         }
-      : AVAILABLE_STAFF_USERS.find((u) => u.userId === callerId) || currentActiveStaffSession;
+      : AVAILABLE_STAFF_USERS.find((u) => u.userId === callerId) || {
+          userId: callerId || 'UNAUTHENTICATED',
+          userName: 'Unknown Caller',
+          userRole: 'cashier' as CanonicalServerRole,
+          storeId: 'NONE',
+          activeShiftId: 'SHIFT-NONE',
+        };
     securityAuditTrail.unshift({
       id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
@@ -19722,7 +19784,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.get('/api/admin/rbac/current-session', (req: Request, res: Response) => {
     syncAssignmentsOntoProfiles();
     const verifiedUser = resolveSystemUserForRequest(req);
-    const activeSession = verifiedUser ? buildSessionFromSystemUser(verifiedUser) : currentActiveStaffSession;
+    if (!verifiedUser) {
+      return res.status(401).json({
+        success: false,
+        code: 'AUTH_REQUIRED',
+        error: 'Autentikasi diperlukan untuk membaca sesi aktif.',
+      });
+    }
+    const activeSession = buildSessionFromSystemUser(verifiedUser);
     const isOwner = verifiedUser ? isOwnerRoleCode(verifiedUser.roleCode) : false;
     res.json({
       currentSession: activeSession,
@@ -19816,7 +19885,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
     syncAssignmentsOntoProfiles();
     const { zoneType } = req.body; // 'ambient' | 'cold_chilled' | 'freezer'
     const callerId = getEffectiveOperatorId(req);
-    const callerProfile = AVAILABLE_STAFF_USERS.find((u) => u.userId === callerId) || currentActiveStaffSession;
+    const callerSysUser = resolveSystemUserForRequest(req);
+    const callerProfile =
+      AVAILABLE_STAFF_USERS.find((u) => u.userId === callerId) ||
+      (callerSysUser ? buildSessionFromSystemUser(callerSysUser) : null);
+    if (!callerProfile) {
+      return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', error: 'Autentikasi diperlukan.' });
+    }
     const allowed = callerProfile.permissions.canPickZone(zoneType);
 
     if (!allowed) {
@@ -19846,7 +19921,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.post('/api/admin/rbac/handover', (req: Request, res: Response) => {
     const callerId = getEffectiveOperatorId(req);
-    const callerProfile = AVAILABLE_STAFF_USERS.find((u) => u.userId === callerId) || currentActiveStaffSession;
+    const callerSysUser = resolveSystemUserForRequest(req);
+    const callerProfile =
+      AVAILABLE_STAFF_USERS.find((u) => u.userId === callerId) ||
+      (callerSysUser ? buildSessionFromSystemUser(callerSysUser) : null);
+    if (!callerProfile) {
+      return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', error: 'Autentikasi diperlukan.' });
+    }
     const { nextShift = 'Afternoon Shift', notes = '', outgoingUserId, outgoingUserName } = req.body || {};
     const record: SecurityAuditTrailRecord = {
       id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
@@ -20233,7 +20314,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       storeName: rawPosStoreName,
       cashierId = effectiveOperatorId,
       cashierName = effectiveOperatorName,
-      shiftId = currentActiveStaffSession.activeShiftId,
+      shiftId = posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === rawPosStoreId)?.id || 'SHIFT-NONE',
       items = [],
       discount = 0,
       currency = 'IDR',
@@ -20490,16 +20571,31 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ? Math.round(catalogBasePrice * (1 - nearestBatch.markdownDiscountPercent / 100))
         : 0;
 
-      const rawUnitPrice = Number(item.unitPrice ?? item.price ?? inv?.sellingPrice ?? catalogBasePrice) || 0;
-      let effectiveUnitPrice = dynBatch && markdownUnitPrice > 0 ? markdownUnitPrice : rawUnitPrice;
+      const clientSuppliedPriceRaw = item.unitPrice ?? item.price;
+      const hasClientUnitPrice =
+        clientSuppliedPriceRaw !== undefined &&
+        clientSuppliedPriceRaw !== null &&
+        Number.isFinite(Number(clientSuppliedPriceRaw)) &&
+        Number(clientSuppliedPriceRaw) > 0;
+      const clientRequestedPrice = hasClientUnitPrice ? roundIDR(Number(clientSuppliedPriceRaw)) : 0;
+      const authoritativeBasePrice = roundIDR(
+        Number(catalogBasePrice || inv?.sellingPrice || prod?.price || 0)
+      );
+      // Server-authoritative baseline price (fallback to client price only if SKU has no catalog price)
+      let serverAuthorizedUnitPrice =
+        dynBatch && markdownUnitPrice > 0
+          ? markdownUnitPrice
+          : authoritativeBasePrice > 0
+          ? authoritativeBasePrice
+          : clientRequestedPrice;
       let appliedWholesaleTierLabel: string | undefined;
 
       const isScaleWeightedLine = Boolean(item.netWeightGrams || (item.isWeighted && item.unit === 'kg'));
       if (!dynBatch && !isScaleWeightedLine && !item.isManualPriceOverride && inv?.wholesaleTiers?.length) {
-        const tierBasePrice = Math.max(inv.sellingPrice || 0, rawUnitPrice, catalogBasePrice);
+        const tierBasePrice = Math.max(inv.sellingPrice || 0, authoritativeBasePrice);
         const tierRes = resolveWholesaleTierPrice(inv.wholesaleTiers, qty, tierBasePrice);
-        if (tierRes.appliedTier && tierRes.unitPriceIDR <= effectiveUnitPrice) {
-          effectiveUnitPrice = tierRes.unitPriceIDR;
+        if (tierRes.appliedTier && tierRes.unitPriceIDR <= serverAuthorizedUnitPrice) {
+          serverAuthorizedUnitPrice = tierRes.unitPriceIDR;
           appliedWholesaleTierLabel = tierRes.appliedTier.label;
         }
       }
@@ -20511,38 +20607,52 @@ async function initializeServerRoutes(): Promise<express.Express> {
         !item.isManualPriceOverride &&
         !(Number(item.discount) > 0) &&
         markdownUnitPrice > 0 &&
-        markdownUnitPrice < effectiveUnitPrice &&
-        rawUnitPrice >= catalogBasePrice - 1
+        markdownUnitPrice < serverAuthorizedUnitPrice
       ) {
-        effectiveUnitPrice = markdownUnitPrice;
+        serverAuthorizedUnitPrice = markdownUnitPrice;
         appliedWholesaleTierLabel = undefined;
         autoAppliedMdCandidate = true;
       }
 
-      const isGimmickLine = Boolean(item.isPromoGimmick || inv?.isPromoGimmick);
+      // Strictly trust server-side catalog/promo truth; NEVER accept client item.isPromoGimmick spoofing
+      const isGimmickLine = Boolean(inv?.isPromoGimmick);
+      let effectiveUnitPrice = serverAuthorizedUnitPrice;
+      let manualPriceDiscountIDR = 0;
+
       if (isGimmickLine) {
         effectiveUnitPrice = 0;
+        appliedWholesaleTierLabel = undefined;
+      } else if (
+        !dynBatch &&
+        authoritativeBasePrice > 0 &&
+        hasClientUnitPrice &&
+        clientRequestedPrice < serverAuthorizedUnitPrice
+      ) {
+        // Treat client price reduction below server-authorized price as a manual cashier discount subject to maxCashierDiscountPercent & margin floor
+        effectiveUnitPrice = clientRequestedPrice;
+        manualPriceDiscountIDR = roundIDR((serverAuthorizedUnitPrice - clientRequestedPrice) * qty);
         appliedWholesaleTierLabel = undefined;
       }
 
       const unitCost = isGimmickLine
         ? 0
         : roundIDR(
-            Number(dynBatch?.unitCost ?? inv?.wacUnitCost ?? inv?.unitCost ?? nearestBatch?.unitCost ?? item.unitCost) || Math.round(effectiveUnitPrice * 0.62)
+            Number(dynBatch?.unitCost ?? inv?.wacUnitCost ?? inv?.unitCost ?? nearestBatch?.unitCost) ||
+              Math.round(effectiveUnitPrice * 0.62)
           );
-      const lineTotal = isGimmickLine
-        ? 0
-        : effectiveUnitPrice !== rawUnitPrice || !item.lineTotal
-        ? Math.round(effectiveUnitPrice * qty)
-        : Math.round(Number(item.lineTotal));
+      // Always compute lineTotal server-side (never trust client-supplied lineTotal)
+      const lineTotal = isGimmickLine ? 0 : Math.round(effectiveUnitPrice * qty);
       // Only server-verified marked-down clearance lots or system auto-applied FEFO markdown qualify for below-cost exemption (never client-supplied flags or manual cuts)
       const isClearanceMarkdown = Boolean(
         dynBatch ||
           autoAppliedMdCandidate ||
-          (mdCandidate && effectiveUnitPrice >= mdCandidate.markdownPrice && !(Number(item.discount) > 0) && !item.isManualPriceOverride) ||
-          nearestBatch?.markdownStatus === 'Marked Down' ||
-          (nearestBatch?.markdownDiscountPercent || 0) > 0
+          (mdCandidate && effectiveUnitPrice >= mdCandidate.markdownPrice && !(Number(item.discount) > 0) && !item.isManualPriceOverride && manualPriceDiscountIDR === 0) ||
+          (nearestBatch?.markdownStatus === 'Marked Down' && manualPriceDiscountIDR === 0) ||
+          ((nearestBatch?.markdownDiscountPercent || 0) > 0 && manualPriceDiscountIDR === 0)
       );
+
+      (item as any).__serverAuthorizedLineTotal = isGimmickLine ? 0 : Math.round(serverAuthorizedUnitPrice * qty);
+      (item as any).__manualPriceDiscountIDR = manualPriceDiscountIDR;
 
       return {
         rawItem: item,
@@ -20660,9 +20770,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     let marginComplianceStatus: 'NORMAL' | 'SUPERVISOR_OVERRIDE' | 'CLEARANCE_BELOW_COST' = 'NORMAL';
     let marginOverrideSupervisor: { supervisorId?: string; supervisorName?: string; supervisorRole?: string } | null = null;
+    const verifiedSupPinCheck =
+      supervisorPin !== undefined && supervisorPin !== null && String(supervisorPin).trim().length > 0
+        ? verifyAuthorizedSupervisorPin(supervisorPin)
+        : null;
+
     if (supervisorMarginOverride) {
-      const supCheck = verifyAuthorizedSupervisorPin(supervisorPin);
-      if (!supCheck.valid) {
+      if (!verifiedSupPinCheck?.valid) {
         return res.status(403).json({
           success: false,
           code: 'INVALID_SUPERVISOR_PIN',
@@ -20670,10 +20784,59 @@ async function initializeServerRoutes(): Promise<express.Express> {
           error: 'PIN Supervisor tidak valid. Otorisasi override margin ditolak.',
         });
       }
-      marginOverrideSupervisor = supCheck;
+      marginOverrideSupervisor = verifiedSupPinCheck;
     }
+
+    // Enforce maxCashierDiscountPercent against server-authorized catalog prices (covers manual unitPrice cuts + cart manual discount)
+    const maxCashierDiscountPercent = Math.max(
+      0,
+      Math.min(100, Number(posCheckoutConfig.maxCashierDiscountPercent ?? 15))
+    );
+    const serverAuthorizedGrossTotal = prePricedLines.reduce(
+      (s, l) => s + Number((l.rawItem as any).__serverAuthorizedLineTotal || 0),
+      0
+    );
+    const manualPriceCutsTotal = prePricedLines.reduce(
+      (s, l) => s + Number((l.rawItem as any).__manualPriceDiscountIDR || 0),
+      0
+    );
+    const totalManualDiscountIDR = roundIDR(manualPriceCutsTotal + baseDiscountAmount);
+    const effectiveCashierDiscountPct =
+      serverAuthorizedGrossTotal > 0
+        ? Number(((totalManualDiscountIDR / serverAuthorizedGrossTotal) * 100).toFixed(2))
+        : 0;
+    const exceedsCashierDiscountCap =
+      totalManualDiscountIDR > 0 && effectiveCashierDiscountPct > maxCashierDiscountPercent + 0.001;
+
+    if (exceedsCashierDiscountCap) {
+      if (!verifiedSupPinCheck?.valid) {
+        return res.status(403).json({
+          success: false,
+          code: 'SUPERVISOR_PIN_REQUIRED',
+          requiresSupervisorPin: true,
+          maxCashierDiscountPercent,
+          effectiveDiscountPercent: effectiveCashierDiscountPct,
+          manualDiscountIDR: totalManualDiscountIDR,
+          catalogGrossIDR: serverAuthorizedGrossTotal,
+          error: `Diskon manual (${effectiveCashierDiscountPct}%) melebihi batas kasir maksimal (${maxCashierDiscountPercent}%). Masukkan PIN Supervisor yang valid untuk melanjutkan.`,
+        });
+      }
+      marginOverrideSupervisor = verifiedSupPinCheck;
+      marginComplianceStatus = 'SUPERVISOR_OVERRIDE';
+      appendAuditTrailLog({
+        req,
+        actorName: verifiedSupPinCheck.supervisorName || supervisorName || effectiveOperatorName,
+        actorRole: verifiedSupPinCheck.supervisorRole || 'STORE_MANAGER',
+        branchScope: storeId,
+        module: 'POS',
+        action: 'POS_DISCOUNT_LIMIT_OVERRIDE',
+        referenceId: String(req.body?.offlineReceiptNumber || req.body?.idempotencyKey || `POS-DISC-${Date.now()}`),
+        summary: `Manual discount override (${effectiveCashierDiscountPct}% > cap ${maxCashierDiscountPercent}%) authorized by ${verifiedSupPinCheck.supervisorName} (${verifiedSupPinCheck.supervisorId}).`,
+      });
+    }
+
     if (marginViolations.length > 0) {
-      if (!supervisorMarginOverride) {
+      if (!supervisorMarginOverride && !verifiedSupPinCheck?.valid) {
         return res.status(403).json({
           success: false,
           code: 'MARGIN_FLOOR_VIOLATION',
@@ -20683,6 +20846,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           error: `Proteksi Margin Aktif: Harga jual bersih di bawah batas minimum HPP + ${minMarginFloorPct}%. Masukkan PIN Supervisor untuk melanjutkan.`,
         });
       }
+      marginOverrideSupervisor = marginOverrideSupervisor || verifiedSupPinCheck;
       marginComplianceStatus = 'SUPERVISOR_OVERRIDE';
       appendAuditTrailLog({
         req,
@@ -21318,7 +21482,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: cashierName,
       userRole: effectiveRole,
       storeId,
-      shiftId: shiftId || currentActiveStaffSession.activeShiftId,
+      shiftId: shiftId || posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === storeId)?.id || 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
         receiptNumber,
@@ -21803,6 +21967,51 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(400).json({ error: 'minMarginFloorPct must be between 0% and 50%.' });
     }
     mergedErp.minMarginFloorPct = Number(normalizedMarginFloor.toFixed(2));
+    if (
+      !Number.isFinite(mergedErp.pph22RatePct) ||
+      mergedErp.pph22RatePct < 0 ||
+      mergedErp.pph22RatePct > 20
+    ) {
+      return res.status(400).json({ error: 'pph22RatePct must be between 0% and 20%.' });
+    }
+    if (
+      !Number.isFinite(mergedErp.pph23RatePct) ||
+      mergedErp.pph23RatePct < 0 ||
+      mergedErp.pph23RatePct > 20
+    ) {
+      return res.status(400).json({ error: 'pph23RatePct must be between 0% and 20%.' });
+    }
+    if (
+      !Number.isFinite(mergedErp.qrisMdrPct) ||
+      mergedErp.qrisMdrPct < 0 ||
+      mergedErp.qrisMdrPct > 10
+    ) {
+      return res.status(400).json({ error: 'qrisMdrPct must be between 0% and 10%.' });
+    }
+    if (
+      mergedErp.edcCardMdrPct !== undefined &&
+      (!Number.isFinite(mergedErp.edcCardMdrPct) ||
+        mergedErp.edcCardMdrPct < 0 ||
+        mergedErp.edcCardMdrPct > 10)
+    ) {
+      return res.status(400).json({ error: 'edcCardMdrPct must be between 0% and 10%.' });
+    }
+    for (const [channelKey, rateCfg] of Object.entries(mergedErp.ojolChannelRates || {})) {
+      const markupPct = Number((rateCfg as any)?.markupPct);
+      const commissionPct = Number((rateCfg as any)?.commissionPct);
+      if (
+        !Number.isFinite(markupPct) ||
+        markupPct < 0 ||
+        markupPct > 50 ||
+        !Number.isFinite(commissionPct) ||
+        commissionPct < 0 ||
+        commissionPct > 50
+      ) {
+        return res.status(400).json({
+          error: `ojolChannelRates.${channelKey} markupPct and commissionPct must be between 0% and 50%.`,
+        });
+      }
+    }
     const resolvedPortalFlag =
       patch.enableB2BFeatures !== undefined
         ? Boolean(patch.enableB2BFeatures)
@@ -21921,7 +22130,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: getEffectiveOperatorName(req),
       userRole: getEffectiveRequestRole(req),
       storeId: 'ALL',
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId: 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: { updatedBy: getEffectiveOperatorName(req) },
     });
@@ -23023,7 +23232,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const nextIsActive = isActive !== undefined ? Boolean(isActive) : existingEntry.isActive !== false;
-    const callerOpId = rawHeaderOpId || currentActiveStaffSession.userId;
+    const callerSysForAssign = resolveSystemUserForRequest(req);
+    const callerOpId = callerSysForAssign?.id || rawHeaderOpId || getEffectiveOperatorId(req);
     if (userId === callerOpId && (nextIsActive === false || nextRole !== 'super_admin')) {
       return res.status(400).json({
         error: 'Governance Guard: You cannot deactivate or demote your own active Super Admin session.',
@@ -23040,8 +23250,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const updatedAt = new Date().toISOString();
-    const actorProfile = rawHeaderOpId ? AVAILABLE_STAFF_USERS.find((u) => u.userId === rawHeaderOpId) : undefined;
-    const actorName = actorProfile?.userName || currentActiveStaffSession.userName;
+    const actorProfile = callerOpId ? AVAILABLE_STAFF_USERS.find((u) => u.userId === callerOpId) : undefined;
+    const actorName = callerSysForAssign?.fullName || actorProfile?.userName || 'System';
 
     operatorBranchAssignments[userId] = {
       userRole: nextRole,
@@ -23064,7 +23274,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: actorName,
       userRole: 'super_admin',
       storeId: option.storeId,
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId:
+        posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === option.storeId)?.id || 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
         targetUserId: userId,
@@ -23638,8 +23849,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const nowIso = new Date().toISOString();
     const operatorName = getEffectiveOperatorName(req);
 
-    // Update COA Mapping if provided
+    // Update COA Mapping if provided (strictly validate every mapped accountCode exists in chartOfAccounts)
     if (body.coaMapping && typeof body.coaMapping === 'object') {
+      const coaEntries = Object.entries(body.coaMapping as unknown as Record<string, unknown>).filter(
+        ([key, val]) => key.endsWith('AccountCode') && val !== undefined && val !== null && String(val).trim() !== ''
+      );
+      const invalidCodes: string[] = [];
+      for (const [key, val] of coaEntries) {
+        const cleanCode = String(val).trim();
+        if (!chartOfAccounts.some((c) => c.accountCode === cleanCode)) {
+          invalidCodes.push(`${key}=${cleanCode}`);
+        }
+      }
+      if (invalidCodes.length > 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_COA_ACCOUNT',
+          invalidCodes,
+          error: `Kode akun COA tidak ditemukan di Chart of Accounts: ${invalidCodes.join(', ')}.`,
+        });
+      }
       const resolveCoaName = (code?: string, fallback?: string) => {
         const clean = String(code || '').trim();
         const found = chartOfAccounts.find((c) => c.accountCode === clean);
@@ -23803,14 +24032,107 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json({ success: true, config: coaMappingConfig, message: 'Pemetaan akun COA berhasil disimpan.' });
   });
 
-  app.get('/api/admin/settings/pos-config', (_req: Request, res: Response) => {
+  app.get('/api/admin/settings/pos-config', (req: Request, res: Response) => {
+    const caller = resolveSystemUserForRequest(req);
+    const isManagement = Boolean(
+      caller &&
+        (isOwnerRoleCode(caller.roleCode) ||
+          caller.modulePermissions?.settings?.view === true ||
+          caller.modulePermissions?.settings?.edit === true ||
+          caller.modulePermissions?.settings?.approve === true ||
+          ['STORE_MANAGER', 'ADMIN', 'COO', 'SUPER_ADMIN', 'FINANCE_MANAGER', 'HEAD_ACCOUNTING'].includes(
+            String(caller.roleCode || '').toUpperCase()
+          ))
+    );
+    if (!isManagement) {
+      return res.json({
+        roundingRule: posCheckoutConfig.roundingRule,
+        ppnTaxPercent: posCheckoutConfig.ppnTaxPercent,
+        isTaxInclusive: posCheckoutConfig.isTaxInclusive,
+        enableVivoNearExpiryDiscount: posCheckoutConfig.enableVivoNearExpiryDiscount,
+        vivoNearExpiryDiscountPercent: posCheckoutConfig.vivoNearExpiryDiscountPercent,
+        loyaltyPointsPer1000IDR: posCheckoutConfig.loyaltyPointsPer1000IDR,
+        requireManagerPinForVoid: posCheckoutConfig.requireManagerPinForVoid,
+        storeReceiptFooterText: posCheckoutConfig.storeReceiptFooterText,
+        updatedAt: posCheckoutConfig.updatedAt,
+      });
+    }
     res.json(posCheckoutConfig);
   });
 
   app.put('/api/admin/settings/pos-config', (req: Request, res: Response) => {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return res.status(400).json({ success: false, code: 'INVALID_PAYLOAD', error: 'Payload pos-config harus berupa objek JSON.' });
+    }
+    const ALLOWED_ROUNDING_RULES = new Set(['none', 'nearest_100', 'nearest_500', 'nearest_1000', 'ceil_1000']);
+    const ALLOWED_KEYS = new Set([
+      'roundingRule',
+      'ppnTaxPercent',
+      'isTaxInclusive',
+      'maxCashierDiscountPercent',
+      'enableVivoNearExpiryDiscount',
+      'vivoNearExpiryDiscountPercent',
+      'cashDrawerFloatIDR',
+      'loyaltyPointsPer1000IDR',
+      'requireManagerPinForVoid',
+      'storeReceiptFooterText',
+      'updatedAt',
+      'updatedBy',
+    ]);
+    const incoming = req.body as Record<string, unknown>;
+    const unknownKeys = Object.keys(incoming).filter((k) => !ALLOWED_KEYS.has(k));
+    if (unknownKeys.length > 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_POS_CONFIG_KEY',
+        unknownKeys,
+        error: `Field tidak diizinkan pada pos-config: ${unknownKeys.join(', ')}.`,
+      });
+    }
+
+    const nextPatch: Partial<PosCheckoutConfig> = {};
+    if (incoming.roundingRule !== undefined) {
+      if (typeof incoming.roundingRule !== 'string' || !ALLOWED_ROUNDING_RULES.has(incoming.roundingRule)) {
+        return res.status(400).json({ success: false, error: 'roundingRule tidak valid.' });
+      }
+      nextPatch.roundingRule = incoming.roundingRule as PosCheckoutConfig['roundingRule'];
+    }
+    for (const pctKey of ['ppnTaxPercent', 'maxCashierDiscountPercent', 'vivoNearExpiryDiscountPercent'] as const) {
+      if (incoming[pctKey] !== undefined) {
+        const num = Number(incoming[pctKey]);
+        if (!Number.isFinite(num) || num < 0 || num > 100) {
+          return res.status(400).json({ success: false, error: `${pctKey} harus berada di antara 0 dan 100.` });
+        }
+        nextPatch[pctKey] = num;
+      }
+    }
+    for (const nonNegKey of ['cashDrawerFloatIDR', 'loyaltyPointsPer1000IDR'] as const) {
+      if (incoming[nonNegKey] !== undefined) {
+        const num = Number(incoming[nonNegKey]);
+        if (!Number.isFinite(num) || num < 0) {
+          return res.status(400).json({ success: false, error: `${nonNegKey} tidak boleh negatif.` });
+        }
+        nextPatch[nonNegKey] = num;
+      }
+    }
+    for (const boolKey of ['isTaxInclusive', 'enableVivoNearExpiryDiscount', 'requireManagerPinForVoid'] as const) {
+      if (incoming[boolKey] !== undefined) {
+        if (typeof incoming[boolKey] !== 'boolean') {
+          return res.status(400).json({ success: false, error: `${boolKey} harus bernilai boolean.` });
+        }
+        nextPatch[boolKey] = incoming[boolKey];
+      }
+    }
+    if (incoming.storeReceiptFooterText !== undefined) {
+      if (typeof incoming.storeReceiptFooterText !== 'string' || incoming.storeReceiptFooterText.length > 300) {
+        return res.status(400).json({ success: false, error: 'storeReceiptFooterText harus berupa string maksimal 300 karakter.' });
+      }
+      nextPatch.storeReceiptFooterText = incoming.storeReceiptFooterText;
+    }
+
     posCheckoutConfig = {
       ...posCheckoutConfig,
-      ...req.body,
+      ...nextPatch,
       updatedAt: new Date().toISOString(),
       updatedBy: getEffectiveOperatorName(req),
     };
@@ -23863,6 +24185,39 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const timestamp = new Date().toISOString();
+    const linkedPoForLc = poId ? purchaseOrders.find((p) => p.id === poId) : undefined;
+    const lcScope = resolveRequestBranchScope(req);
+    const rawLcBranch = String(
+      (req.body as { storeId?: string; branchId?: string } | undefined)?.storeId ||
+        (req.body as { branchId?: string } | undefined)?.branchId ||
+        linkedPoForLc?.storeId ||
+        (lcScope.isBranchScoped ? lcScope.storeId : '') ||
+        storeSchedules[0]?.storeId ||
+        'store-jkt-senopati'
+    ).trim();
+    const resolvedLcStoreId =
+      rawLcBranch && rawLcBranch !== 'CONSOLIDATED' && rawLcBranch !== 'ALL'
+        ? rawLcBranch
+        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+    const resolvedLcStoreName = resolveBranchNameById(resolvedLcStoreId);
+
+    // Enforce branch isolation & accounting period lock before mutating inventory/valuation or posting GL
+    const lcBranchViolation = checkBranchIsolationViolation(req, resolvedLcStoreId);
+    if (lcBranchViolation) {
+      return res.status(403).json({ success: false, code: 'BRANCH_SCOPE_FORBIDDEN', error: lcBranchViolation });
+    }
+    const lcPeriodLock = checkAccountingPeriodLock(
+      (req.body as { transactionDate?: string } | undefined)?.transactionDate || timestamp
+    );
+    if (lcPeriodLock.locked) {
+      return res.status(400).json({
+        success: false,
+        code: 'ACCOUNTING_PERIOD_LOCKED',
+        lockDate: lcPeriodLock.lockDate,
+        error: lcPeriodLock.message,
+      });
+    }
+
     const id = `LC-2026-${(landedCostsList.length + 1).toString().padStart(3, '0')}`;
 
     // Calculate allocation across BY_QUANTITY, BY_VALUE, BY_WEIGHT, or EQUAL without over-valuing prior stock
@@ -23881,8 +24236,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let allocatedSum = 0;
     const allocatedItems = items.map((it: any, idx: number) => {
       const inv = inventoryList.find((i) => i.sku === it.sku);
+      const branchTier = storeInventoryTiers.find(
+        (t) => t.sku === it.sku && t.storeId === resolvedLcStoreId
+      );
       const productName = inv?.productName || `Product ${it.sku}`;
-      const baseCost = inv?.wacUnitCost || inv?.unitCost || 15000;
+      const baseCost = branchTier?.unitCost || inv?.wacUnitCost || inv?.unitCost || 15000;
       const qty = Math.max(1, Number(it.quantity) || 1);
       const weightKg = Number(it.weightKg) || (inv?.unit?.toLowerCase().includes('kg') ? 1 : 0.5);
 
@@ -23900,23 +24258,30 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
       allocatedSum += lineLandedShare;
 
-      // Absorb lineLandedShare into Moving Average Unit Cost across on-hand stock (or receipt qty if stock is lower)
-      const stockPool = inv && inv.currentStock > 0 ? Math.max(qty, inv.currentStock) : qty;
-      const allocatedPerUnit = Math.round(lineLandedShare / stockPool);
+      // Absorb lineLandedShare into Moving Average Unit Cost scoped strictly to resolvedLcStoreId
+      const branchStockPool =
+        branchTier && branchTier.physicalStock > 0
+          ? Math.max(qty, branchTier.physicalStock)
+          : inv && inv.currentStock > 0
+          ? Math.max(qty, inv.currentStock)
+          : qty;
+      const allocatedPerUnit = Math.round(lineLandedShare / branchStockPool);
       const newUnitCost = baseCost + allocatedPerUnit;
 
-      if (inv) {
+      if (branchTier) {
+        branchTier.unitCost = newUnitCost;
+        branchTier.totalValuation = Math.round(branchTier.physicalStock * newUnitCost);
+      } else if (inv) {
         inv.unitCost = newUnitCost;
         inv.wacUnitCost = newUnitCost;
       }
-      storeInventoryTiers.forEach((tier) => {
-        if (tier.sku === it.sku) {
-          tier.unitCost = newUnitCost;
-          tier.totalValuation = Math.round(tier.physicalStock * newUnitCost);
-        }
-      });
       const latestBatch = inventoryBatches.find(
-        (b) => b.sku === it.sku && b.currentStock > 0 && b.status !== 'depleted' && (!poId || b.sourcePoNumber === poId)
+        (b) =>
+          b.sku === it.sku &&
+          b.storeId === resolvedLcStoreId &&
+          b.currentStock > 0 &&
+          b.status !== 'depleted' &&
+          (!poId || b.sourcePoNumber === poId)
       );
       if (latestBatch) {
         const batchDivisor = Math.max(qty, latestBatch.currentStock);
@@ -23933,22 +24298,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
         totalLineLandedCost: lineLandedShare,
       };
     });
-
-    const linkedPoForLc = poId ? purchaseOrders.find((p) => p.id === poId) : undefined;
-    const lcScope = resolveRequestBranchScope(req);
-    const rawLcBranch = String(
-      (req.body as { storeId?: string; branchId?: string } | undefined)?.storeId ||
-        (req.body as { branchId?: string } | undefined)?.branchId ||
-        linkedPoForLc?.storeId ||
-        (lcScope.isBranchScoped ? lcScope.storeId : '') ||
-        storeSchedules[0]?.storeId ||
-        'store-jkt-senopati'
-    ).trim();
-    const resolvedLcStoreId =
-      rawLcBranch && rawLcBranch !== 'CONSOLIDATED' && rawLcBranch !== 'ALL'
-        ? rawLcBranch
-        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
-    const resolvedLcStoreName = resolveBranchNameById(resolvedLcStoreId);
 
     const glEntryIds: string[] = [];
     const gleId1 = generateUniqueGlEntryId();
@@ -28727,7 +29076,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: getEffectiveOperatorName(req),
       userRole: getEffectiveRequestRole(req),
       storeId: 'ALL',
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId: 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: { ruleCount: approvalRulesList.length },
     });
@@ -29662,7 +30011,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: actorName,
       userRole: effectiveRole,
       storeId: reqItem.storeId,
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId: posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === reqItem.storeId)?.id || 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
         requestId,
@@ -29783,7 +30132,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: getEffectiveOperatorName(req),
       userRole: getEffectiveRequestRole(req),
       storeId: newDoc.senderStoreId,
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId: posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === newDoc.senderStoreId)?.id || 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: { vehiclePlate: newDoc.vehiclePlateNumber, itemsCount: newDoc.items.length },
     });
@@ -31137,7 +31486,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: getEffectiveOperatorName(req),
       userRole: getEffectiveRequestRole(req),
       storeId: newQc.storeId,
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId: posShiftsList.find((s) => s.status === 'OPEN' && s.storeId === newQc.storeId)?.id || 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
         sku: newQc.sku,
@@ -31181,7 +31530,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: getEffectiveOperatorName(req),
       userRole: getEffectiveRequestRole(req),
       storeId: 'ALL',
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId: 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: { action: 'CREATE', accountCode: newAcct.accountCode, accountName: newAcct.accountName },
     });
@@ -33539,7 +33888,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         req,
         eventType: 'HIGH_VALUE_EXCHANGE',
         storeId,
-        shiftId: activeShiftForStore?.id || currentActiveStaffSession.activeShiftId || 'SHIFT-DEFAULT',
+        shiftId: activeShiftForStore?.id || 'SHIFT-NONE',
         sku: processedItems[0]?.sku,
         productName: processedItems[0]?.productName,
         amountIDR: totalCreditNoteIDR,
@@ -36264,22 +36613,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return { isBranchScoped: false, storeId: sysBranch };
     }
 
-    // Strictly ignore unverified x-operator-branch / x-operator-id headers
-    const role = getEffectiveRequestRole(req);
-    const effectiveBranch =
-      currentActiveStaffSession.assignedBranchId ||
-      currentActiveStaffSession.storeId ||
-      'ALL';
-    const isSpecificBranch =
-      effectiveBranch !== 'ALL' &&
-      effectiveBranch !== 'CONSOLIDATED' &&
-      effectiveBranch !== 'WH-CDC-01';
-    const isBranchScoped =
-      role !== 'super_admin' &&
-      (isSpecificBranch || role === 'cashier' || role === 'warehouse' || role === 'store_manager');
+    // Strictly fail closed if no verified SystemUser is bound to the request (never fall back to global mutable session)
     return {
-      isBranchScoped,
-      storeId: isBranchScoped ? (isSpecificBranch ? effectiveBranch : 'store-jkt-senopati') : effectiveBranch,
+      isBranchScoped: true,
+      storeId: 'NONE',
     };
   }
 
@@ -39995,7 +40332,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       userName: actorName,
       userRole: getEffectiveRequestRole(req),
       storeId: 'ALL',
-      shiftId: currentActiveStaffSession.activeShiftId,
+      shiftId: 'SHIFT-NONE',
       status: 'AUTHORIZED_EXECUTED',
       metadata: {
         action: 'BATCH_RECALL_FREEZE',
