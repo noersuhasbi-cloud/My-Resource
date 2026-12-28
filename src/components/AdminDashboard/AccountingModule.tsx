@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   ChartOfAccount,
@@ -57,6 +57,9 @@ import {
   FileSpreadsheet,
   Activity,
   WalletCards,
+  ChevronDown,
+  HelpCircle,
+  Check,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
 import { VendorBillModule } from './VendorBillModule';
@@ -64,6 +67,7 @@ import { ComplianceAccountingPanels } from './ComplianceAccountingPanels';
 import { AnalyticMarginModule } from './AnalyticMarginModule';
 import { ConsignmentSettlementPanel } from './ConsignmentSettlementPanel';
 import { usePrint } from '../../context/PrintContext';
+import { useTranslation } from '../../i18n/I18nContext';
 import type { AccountingSubTab } from './AdminSidebar';
 import { isBranchScopedRole, normalizeEnterpriseRole } from '../../utils/rbac';
 
@@ -123,6 +127,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 }) => {
   const isLight = theme === 'light';
   const { triggerPrint } = usePrint();
+  const { t } = useTranslation();
   const canonicalRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
   const canManageAccountingAndGiro = ['admin', 'coo', 'super_admin'].includes(canonicalRole);
   const canSetOpeningBalances =
@@ -131,6 +136,37 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
       activeStaffSession.roleCode
     );
   const isBranchLocked = isBranchScopedRole(canonicalRole);
+
+  // Compact header popover & overflow "More ▾" tab menu state
+  const [isHeaderInfoOpen, setIsHeaderInfoOpen] = useState<boolean>(false);
+  const [isMoreTabsOpen, setIsMoreTabsOpen] = useState<boolean>(false);
+  const headerInfoRef = useRef<HTMLDivElement | null>(null);
+  const moreTabsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isHeaderInfoOpen && !isMoreTabsOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (isHeaderInfoOpen && headerInfoRef.current && !headerInfoRef.current.contains(target)) {
+        setIsHeaderInfoOpen(false);
+      }
+      if (isMoreTabsOpen && moreTabsRef.current && !moreTabsRef.current.contains(target)) {
+        setIsMoreTabsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsHeaderInfoOpen(false);
+        setIsMoreTabsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isHeaderInfoOpen, isMoreTabsOpen]);
 
   // Financial Opening Balance Setup Modal State (#3010 Opening Balance Equity)
   const [isOpeningBalancesOpen, setIsOpeningBalancesOpen] = useState<boolean>(false);
@@ -658,57 +694,191 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
     });
   };
 
+  const entityLabelMap: Record<string, string> = {
+    CONSOLIDATED: t('accountingHeader.entityConsolidated'),
+    'store-jkt-senopati': 'Senopati Flagship Hub (Jakarta)',
+    'store-jkt-pik': 'PIK 2 The Avenue Hub (Jakarta)',
+    'store-jkt-menteng': 'Menteng Heritage Hub (Jakarta)',
+    'store-bdg-dago': 'Dago Green Market Hub (Bandung)',
+    'store-sby-gubeng': 'Gubeng Central Hub (Surabaya)',
+    'store-bali-canggu': 'Batu Bolong Organic Hub (Bali)',
+  };
+
+  const primaryTabs: Array<{ id: AccountingSubTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'pnl', label: t('accountingHeader.tabPnl'), icon: TrendingUp },
+    { id: 'balance_sheet', label: t('accountingHeader.tabBalanceSheet'), icon: Scale },
+    { id: 'trial_balance', label: t('accountingHeader.tabTrialBalance'), icon: FileSpreadsheet },
+    { id: 'cash_flow', label: t('accountingHeader.tabCashFlow'), icon: DollarSign },
+    { id: 'gl', label: t('accountingHeader.tabGl'), icon: ReceiptText },
+    { id: 'coa', label: t('accountingHeader.tabCoa'), icon: Building2 },
+    { id: 'vendor_bills', label: t('accountingHeader.tabVendorBills'), icon: FileCheck },
+  ];
+
+  const overflowTabs: Array<{
+    key: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    isActive: boolean;
+    onSelect: () => void;
+  }> = [
+    ...(enableB2BFeatures
+      ? [
+          {
+            key: 'b2b_ar',
+            label: t('accountingHeader.tabB2bAr'),
+            icon: CreditCard,
+            isActive: !complianceSubView && subTab === 'b2b_ar',
+            onSelect: () => setSubTab('b2b_ar'),
+          },
+        ]
+      : []),
+    {
+      key: 'analytic_budgets',
+      label: t('accountingHeader.tabAnalyticBudgets'),
+      icon: PieChart,
+      isActive: !complianceSubView && subTab === 'analytic_budgets',
+      onSelect: () => setSubTab('analytic_budgets'),
+    },
+    {
+      key: 'margin_analysis',
+      label: t('accountingHeader.tabMarginAnalysis'),
+      icon: BarChart3,
+      isActive: !complianceSubView && subTab === 'margin_analysis',
+      onSelect: () => setSubTab('margin_analysis'),
+    },
+    {
+      key: 'consignment',
+      label: t('accountingHeader.tabConsignment'),
+      icon: Handshake,
+      isActive: !complianceSubView && subTab === 'consignment',
+      onSelect: () => setSubTab('consignment'),
+    },
+    {
+      key: 'rma_rtv',
+      label: t('accountingHeader.tabRmaRtv'),
+      icon: RotateCcw,
+      isActive: complianceSubView === 'rma_rtv',
+      onSelect: () => setComplianceSubView('rma_rtv'),
+    },
+    {
+      key: 'coretax_djp',
+      label: t('accountingHeader.tabCoretaxDjp'),
+      icon: FileCode2,
+      isActive: complianceSubView === 'coretax_djp',
+      onSelect: () => setComplianceSubView('coretax_djp'),
+    },
+    {
+      key: 'settlement_giro',
+      label: t('accountingHeader.tabSettlementGiro'),
+      icon: CreditCard,
+      isActive: complianceSubView === 'settlement_giro',
+      onSelect: () => setComplianceSubView('settlement_giro'),
+    },
+    {
+      key: 'executive_health',
+      label: t('accountingHeader.tabExecutiveHealth'),
+      icon: Activity,
+      isActive: complianceSubView === 'executive_health',
+      onSelect: () => setComplianceSubView('executive_health'),
+    },
+  ];
+
+  const activeOverflowTab = overflowTabs.find((item) => item.isActive);
+
   return (
-    <div className="space-y-4">
-      {/* Top Banner / Store Segregation Control */}
+    <div className="space-y-3 min-w-0 overflow-x-clip">
+      {/* Compact 2-Row Odoo-Style Accounting Header Shell (~88px height) */}
       <div
-        className={`p-4 rounded-xl border transition-all gm-hero-banner ${
+        data-testid="accounting-compact-header"
+        className={`px-4 py-2 rounded-xl border transition-colors ${
           isLight
-            ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-            : 'bg-[#12141C] border-slate-800/80'
+            ? 'bg-[#F8FAF9] border-[#CFDAD4]'
+            : 'bg-[#0C1714] border-emerald-950/80'
         }`}
       >
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-          <div>
-            <div className="flex items-center gap-2.5 mb-1.5">
-              <span className="text-[12px] font-semibold text-[#0F4C3A] dark:text-emerald-400">
-                Double-Entry Accounting
-              </span>
-              <span className="text-slate-400 text-xs">·</span>
-              <span className={`text-[12px] ${isLight ? 'text-gray-600' : 'text-slate-400'}`}>
-                Indonesian Retail Multi-Store COA Standards
-              </span>
-            </div>
-            <h2 className={`text-[19px] sm:text-[20px] font-semibold tracking-[-0.01em] ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-              Financial Statements &amp; Store-Tagged General Ledger
+        {/* Row 1: Single-line title + (?) info popover & inline action controls */}
+        <div className="flex flex-nowrap items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0 shrink">
+            <h2
+              className={`text-[15px] font-semibold tracking-[-0.01em] truncate whitespace-nowrap ${
+                isLight ? 'text-[#18221D]' : 'text-slate-100'
+              }`}
+            >
+              {t('accountingHeader.title')}
             </h2>
-            <p className={`text-[13px] leading-relaxed mt-1 max-w-2xl ${isLight ? 'text-gray-600' : 'text-slate-400'}`}>
-              Segregated Chart of Accounts (COA) per physical store hub with automated real-time postings for
-              QRIS checkouts, PO/GR supplier liabilities, and waste shrinkage expenses.
-            </p>
+
+            <div
+              ref={headerInfoRef}
+              className="relative shrink-0"
+              onMouseEnter={() => setIsHeaderInfoOpen(true)}
+              onMouseLeave={() => setIsHeaderInfoOpen(false)}
+            >
+              <button
+                type="button"
+                data-testid="accounting-info-trigger"
+                aria-label={t('accountingHeader.infoAria')}
+                aria-expanded={isHeaderInfoOpen}
+                onClick={() => setIsHeaderInfoOpen((prev) => !prev)}
+                className={`inline-flex items-center justify-center w-6 h-6 rounded-md transition-colors cursor-pointer ${
+                  isLight
+                    ? 'text-[#4B5F55] hover:text-[#0F4C3A] hover:bg-[#E6ECE9]'
+                    : 'text-slate-400 hover:text-emerald-300 hover:bg-emerald-950/60'
+                }`}
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+              </button>
+
+              {isHeaderInfoOpen && (
+                <div
+                  role="tooltip"
+                  data-testid="accounting-info-popover"
+                  className={`absolute left-0 top-full mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 rounded-lg border shadow-lg z-40 text-left ${
+                    isLight
+                      ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#24342D]'
+                      : 'bg-[#0C1714] border-emerald-900/70 text-slate-200'
+                  }`}
+                >
+                  <div className="text-[11px] font-semibold text-[#0F4C3A] dark:text-emerald-400 mb-1">
+                    {t('accountingHeader.eyebrow')}
+                  </div>
+                  <p className={`text-[12px] leading-relaxed ${isLight ? 'text-[#41534A]' : 'text-slate-300'}`}>
+                    {t('accountingHeader.description')}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-3 flex-wrap">
-            {/* Store Hub Filter */}
-            <div className="flex items-center gap-2">
-              <span className={`text-[13px] font-semibold ${isLight ? 'text-gray-600' : 'text-slate-300'}`}>
-                Entity
+          <div className="flex flex-nowrap items-center gap-2 shrink-0">
+            {/* Compact Entity Selector */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={`hidden xl:inline text-[11px] font-semibold whitespace-nowrap ${
+                  isLight ? 'text-[#41534A]' : 'text-slate-400'
+                }`}
+              >
+                {t('accountingHeader.entityLabel')}
               </span>
               <select
+                data-testid="accounting-entity-select"
                 value={selectedStore}
                 disabled={isBranchLocked}
+                title={entityLabelMap[selectedStore] || selectedStore}
                 onChange={(e) => {
                   onStoreChange(e.target.value);
-                  onShowToast('Accounting Scope Changed', `Reporting scope set to ${e.target.value}`);
+                  onShowToast(
+                    t('accountingHeader.scopeChangedTitle'),
+                    `${t('accountingHeader.scopeChangedPrefix')} ${e.target.value}`
+                  );
                 }}
-                className={`px-3 py-2 text-xs font-semibold rounded-xl border focus:outline-none focus:border-[#0F4C3A] transition-all disabled:opacity-65 disabled:cursor-not-allowed ${
+                className={`h-8 px-2.5 text-xs font-medium rounded-lg border max-w-[230px] truncate focus:outline-none focus:border-[#0F4C3A] transition-colors disabled:opacity-65 disabled:cursor-not-allowed ${
                   isLight
-                    ? 'bg-white border-gray-200 text-gray-800 hover:bg-gray-50'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#18221D] hover:bg-[#E6ECE9]'
+                    : 'bg-[#091210] border-emerald-950/90 text-slate-100 hover:bg-[#10211C]'
                 }`}
               >
                 {!isBranchLocked && (
-                  <option value="CONSOLIDATED">Consolidated Company-Wide (All Outlets)</option>
+                  <option value="CONSOLIDATED">{t('accountingHeader.entityConsolidated')}</option>
                 )}
                 <option value="store-jkt-senopati">Senopati Flagship Hub (Jakarta)</option>
                 <option value="store-jkt-pik">PIK 2 The Avenue Hub (Jakarta)</option>
@@ -722,6 +892,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             {!complianceSubView && (
               <button
                 type="button"
+                data-testid="accounting-print-btn"
                 onClick={() =>
                   triggerPrint({
                     type: 'accounting_statement',
@@ -741,136 +912,151 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     vendorBills,
                   })
                 }
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isLight
-                    ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 shadow-2xs'
-                    : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                    ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1F3128] hover:bg-[#E6ECE9]'
+                    : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
                 }`}
-                title="Print Financial Statement (A4)"
+                title={t('accountingHeader.printStatementTitle')}
               >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print Statement</span>
+                <Printer className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('accountingHeader.printStatement')}</span>
               </button>
             )}
 
             {canSetOpeningBalances && (
               <button
                 type="button"
+                data-testid="accounting-opening-balances-btn"
                 onClick={() => setIsOpeningBalancesOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs transition-all cursor-pointer whitespace-nowrap"
-                title="Initialize Opening Balances against COA #3010 Opening Balance Equity"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                title={t('accountingHeader.setOpeningBalancesTitle')}
               >
-                <WalletCards className="w-3.5 h-3.5" />
-                <span>Set Opening Balances</span>
+                <WalletCards className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('accountingHeader.setOpeningBalances')}</span>
               </button>
             )}
 
             <button
+              type="button"
+              data-testid="accounting-sync-btn"
               onClick={onRefreshData}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-all ${
+              title={t('accountingHeader.syncTooltip')}
+              aria-label={t('accountingHeader.syncTooltip')}
+              className={`inline-flex items-center justify-center h-8 w-8 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 isLight
-                  ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 shadow-2xs'
-                  : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                  ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1F3128] hover:bg-[#E6ECE9]'
+                  : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
               }`}
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Sync
+              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
             </button>
           </div>
         </div>
 
-        {/* Navigation Sub-Tabs */}
-        <div className="flex items-center gap-3 overflow-x-auto scrollbar-none mt-6 pt-4 border-t border-gray-200 dark:border-slate-800/80">
-          {[
-            { id: 'pnl', label: 'Profit & Loss (P&L)', icon: TrendingUp },
-            { id: 'balance_sheet', label: 'Balance Sheet', icon: Scale },
-            { id: 'trial_balance', label: 'Trial Balance', icon: FileSpreadsheet },
-            { id: 'cash_flow', label: 'Cash Flow Statement', icon: DollarSign },
-            { id: 'gl', label: 'General Ledger', icon: ReceiptText },
-            { id: 'coa', label: 'Chart of Accounts', icon: Building2 },
-            { id: 'vendor_bills', label: 'Vendor Bills & AP', icon: FileCheck },
-            ...(enableB2BFeatures
-              ? [{ id: 'b2b_ar', label: 'B2B AR & Giro Clearing', icon: CreditCard }]
-              : []),
-            { id: 'analytic_budgets', label: 'Analytic Budgets', icon: PieChart },
-            { id: 'margin_analysis', label: 'Margin Analysis', icon: BarChart3 },
-            { id: 'consignment', label: 'Consignment (Titip Jual)', icon: Handshake },
-          ].map((tab) => {
+        {/* Row 2: Zero-Clipping Odoo-Style Underline Tab Bar */}
+        <div
+          className={`flex flex-nowrap items-center gap-0.5 mt-1.5 pt-1 border-t ${
+            isLight ? 'border-[#CFDAD4]' : 'border-emerald-950/80'
+          }`}
+        >
+          {primaryTabs.map((tab) => {
             const Icon = tab.icon;
             const active = !complianceSubView && subTab === tab.id;
             return (
               <button
                 key={tab.id}
-                onClick={() => setSubTab(tab.id as any)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                type="button"
+                data-testid={`acc-tab-${tab.id}`}
+                onClick={() => setSubTab(tab.id)}
+                className={`relative inline-flex items-center gap-1.5 h-8 px-2 text-xs font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
+                    ? isLight
+                      ? 'border-[#0F4C3A] text-[#0F4C3A] font-semibold'
+                      : 'border-emerald-400 text-emerald-300 font-semibold'
                     : isLight
-                    ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                    : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
+                    ? 'border-transparent text-[#4B5F55] hover:text-[#18221D] hover:border-[#B6C7BE]'
+                    : 'border-transparent text-slate-400 hover:text-slate-100 hover:border-emerald-900'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                {tab.label}
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => setComplianceSubView('rma_rtv')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              complianceSubView === 'rma_rtv'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <RotateCcw className="w-4 h-4" />
-            Returns &amp; Nota Retur
-          </button>
-          <button
-            type="button"
-            onClick={() => setComplianceSubView('coretax_djp')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              complianceSubView === 'coretax_djp'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <FileCode2 className="w-4 h-4" />
-            Coretax e-Faktur &amp; PPh
-          </button>
-          <button
-            type="button"
-            onClick={() => setComplianceSubView('settlement_giro')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              complianceSubView === 'settlement_giro'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <CreditCard className="w-4 h-4" />
-            QRIS/EDC Settlement &amp; Giro
-          </button>
-          <button
-            type="button"
-            onClick={() => setComplianceSubView('executive_health')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13.5px] whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-              complianceSubView === 'executive_health'
-                ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
-                : isLight
-                ? 'font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100'
-                : 'font-medium text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
-            }`}
-          >
-            <Activity className="w-4 h-4" />
-            Financial Health Overview
-          </button>
+
+          {/* Overflow "More ▾" / "Lainnya ▾" Dropdown Menu */}
+          <div ref={moreTabsRef} className="relative shrink-0">
+            <button
+              type="button"
+              data-testid="acc-more-tabs-btn"
+              aria-expanded={isMoreTabsOpen}
+              aria-haspopup="menu"
+              aria-label={t('accountingHeader.moreAria')}
+              onClick={() => setIsMoreTabsOpen((prev) => !prev)}
+              className={`inline-flex items-center gap-1 h-8 px-2 text-xs font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                activeOverflowTab
+                  ? isLight
+                    ? 'border-[#0F4C3A] text-[#0F4C3A] font-semibold'
+                    : 'border-emerald-400 text-emerald-300 font-semibold'
+                  : isLight
+                  ? 'border-transparent text-[#4B5F55] hover:text-[#18221D] hover:border-[#B6C7BE]'
+                  : 'border-transparent text-slate-400 hover:text-slate-100 hover:border-emerald-900'
+              }`}
+            >
+              <span className="max-w-[140px] truncate">
+                {activeOverflowTab ? activeOverflowTab.label : t('accountingHeader.moreLabel')}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                  isMoreTabsOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {isMoreTabsOpen && (
+              <div
+                role="menu"
+                data-testid="acc-more-tabs-menu"
+                className={`absolute right-0 top-full mt-1 w-64 rounded-xl border shadow-lg py-1.5 z-30 ${
+                  isLight
+                    ? 'bg-[#F8FAF9] border-[#CFDAD4]'
+                    : 'bg-[#0C1714] border-emerald-900/70'
+                }`}
+              >
+                {overflowTabs.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="menuitem"
+                      data-testid={`acc-tab-${item.key}`}
+                      onClick={() => {
+                        item.onSelect();
+                        setIsMoreTabsOpen(false);
+                      }}
+                      className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        item.isActive
+                          ? isLight
+                            ? 'bg-[#E6ECE9] text-[#0F4C3A] font-semibold'
+                            : 'bg-emerald-950/70 text-emerald-300 font-semibold'
+                          : isLight
+                          ? 'font-medium text-[#24342D] hover:bg-[#EDF2EF]'
+                          : 'font-medium text-slate-200 hover:bg-emerald-950/40'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        <Icon className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 

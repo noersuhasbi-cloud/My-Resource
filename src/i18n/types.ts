@@ -1457,4 +1457,36 @@ export interface TranslationDictionary {
     syncedToastTitle: string;
     syncedToastDesc: string;
   };
+  accountingHeader: {
+    title: string;
+    eyebrow: string;
+    description: string;
+    infoAria: string;
+    entityLabel: string;
+    entityConsolidated: string;
+    scopeChangedTitle: string;
+    scopeChangedPrefix: string;
+    printStatement: string;
+    printStatementTitle: string;
+    setOpeningBalances: string;
+    setOpeningBalancesTitle: string;
+    syncTooltip: string;
+    moreLabel: string;
+    moreAria: string;
+    tabPnl: string;
+    tabBalanceSheet: string;
+    tabTrialBalance: string;
+    tabCashFlow: string;
+    tabGl: string;
+    tabCoa: string;
+    tabVendorBills: string;
+    tabB2bAr: string;
+    tabAnalyticBudgets: string;
+    tabMarginAnalysis: string;
+    tabConsignment: string;
+    tabRmaRtv: string;
+    tabCoretaxDjp: string;
+    tabSettlementGiro: string;
+    tabExecutiveHealth: string;
+  };
 }
