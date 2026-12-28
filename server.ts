@@ -2387,6 +2387,24 @@ function ensureRegulatoryCoaAccounts() {
       balance: 0,
       description: 'POS register Z-Report physical cash shortage expense (Selisih Kasir Kurang)',
     },
+    {
+      accountCode: '2028',
+      accountName: 'Utang PPh Pasal 22/23 Dipotong (Withholding Tax Payable)',
+      category: 'Liability',
+      normalBalance: 'Credit',
+      storeId: 'CONSOLIDATED',
+      balance: 0,
+      description: 'Indonesian withholding tax (PPh 22/23) withheld on supplier invoices payable to DJP',
+    },
+    {
+      accountCode: '2040',
+      accountName: 'Accrued Freight, Duties & Cold-Chain Clearing',
+      category: 'Liability',
+      normalBalance: 'Credit',
+      storeId: 'CONSOLIDATED',
+      balance: 0,
+      description: 'Clearing liability for capitalized freight, customs duties, insurance, and cold-chain landed costs',
+    },
   ];
   requiredAccounts.forEach((acc) => {
     if (!chartOfAccounts.some((c) => c.accountCode === acc.accountCode)) {
@@ -3431,6 +3449,14 @@ function commitBalancedGlBatch(entries: GeneralLedgerEntry[], updateCoa: boolean
   const totalDebit = entries.reduce((sum, e) => sum + e.debit, 0);
   const totalCredit = entries.reduce((sum, e) => sum + e.credit, 0);
   const drift = totalDebit - totalCredit;
+  if (Math.abs(drift) > 5) {
+    const err = new Error(
+      `UNBALANCED_GL_BATCH: Debit (${totalDebit}) != Credit (${totalCredit}), drift=${drift}.`
+    ) as Error & { code?: string; status?: number };
+    err.code = 'UNBALANCED_GL_BATCH';
+    err.status = 422;
+    throw err;
+  }
   if (drift !== 0) {
     const revMappedCode = resolveMappedCoaAccount('sales_revenue', '4010').accountCode;
     const revCredit = entries.find(
@@ -3901,7 +3927,14 @@ type CoaMappingRoleKey =
   | 'b2b_ar'
   | 'giro_pdc'
   | 'b2b_revenue'
-  | 'promo_expense';
+  | 'promo_expense'
+  | 'pph_payable'
+  | 'freight_clearing'
+  | 'unloading_expense'
+  | 'vendor_prepayment'
+  | 'bank_operational'
+  | 'pos_cash_drawer'
+  | 'rebate_income';
 
 function resolveMappedCoaAccount(
   roleKey: CoaMappingRoleKey,
@@ -3987,6 +4020,34 @@ function resolveMappedCoaAccount(
     case 'promo_expense':
       rawCode = (cfg as any).promoExpenseAccountCode || (cfg as any).marketingExpenseAccountCode || cfg.shrinkageExpenseAccountCode;
       rawName = (cfg as any).promoExpenseAccountName || (cfg as any).marketingExpenseAccountName;
+      break;
+    case 'pph_payable':
+      rawCode = (cfg as any).pphPayableAccountCode || (cfg as any).withholdingTaxPayableAccountCode;
+      rawName = (cfg as any).pphPayableAccountName || (cfg as any).withholdingTaxPayableAccountName;
+      break;
+    case 'freight_clearing':
+      rawCode = (cfg as any).freightClearingAccountCode || (enterpriseSettings?.landedCosts?.clearingAccountCode as string | undefined);
+      rawName = (cfg as any).freightClearingAccountName;
+      break;
+    case 'unloading_expense':
+      rawCode = (cfg as any).unloadingExpenseAccountCode;
+      rawName = (cfg as any).unloadingExpenseAccountName;
+      break;
+    case 'vendor_prepayment':
+      rawCode = (cfg as any).vendorPrepaymentAccountCode;
+      rawName = (cfg as any).vendorPrepaymentAccountName;
+      break;
+    case 'bank_operational':
+      rawCode = (cfg as any).bankOperationalAccountCode || cfg.edcClearingAccountCode;
+      rawName = (cfg as any).bankOperationalAccountName || cfg.edcClearingAccountName;
+      break;
+    case 'pos_cash_drawer':
+      rawCode = cfg.posCashDrawerAccountCode || cfg.cashAccountCode;
+      rawName = cfg.posCashDrawerAccountName || cfg.cashAccountName;
+      break;
+    case 'rebate_income':
+      rawCode = (cfg as any).rebateIncomeAccountCode;
+      rawName = (cfg as any).rebateIncomeAccountName;
       break;
   }
   const accountCode = String(rawCode || fallbackCode).trim() || fallbackCode;
@@ -14258,9 +14319,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     // Post Balanced GL using Dynamic COA Mapping from System Settings
     if (shrinkageIDR > 0 && !wasteRec.glEntryId) {
       ensureRegulatoryCoaAccounts();
-      const tag = Date.now().toString().slice(-6);
-      const gle1 = `GLE-WST-${tag}-1`;
-      const gle2 = `GLE-WST-${tag}-2`;
+      const gle1 = generateUniqueGlEntryId('WST1');
+      const gle2 = generateUniqueGlEntryId('WST2');
       const shrinkCode = coaMappingConfig.shrinkageExpenseAccountCode || '6030';
       const shrinkName = coaMappingConfig.shrinkageExpenseAccountName || 'Beban Susut & Waste Persediaan';
       const invCode = coaMappingConfig.inventoryAssetAccountCode || '1040';
@@ -17019,7 +17079,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
         );
         const receivedQty = Math.max(0, Number(itemInput.quantityReceived) || 0);
         const bonusQty = Math.max(0, Number(itemInput.bonusQty) || 0);
-        const totalAdded = receivedQty + bonusQty;
+        const rawUomFactor = Number(
+          itemInput.uomConversionFactor ??
+            itemInput.conversionFactor ??
+            (poItem as any).uomConversionFactor ??
+            (poItem as any).conversionFactor ??
+            (catalogItem as any)?.uomConversionFactor ??
+            1
+        );
+        const uomFactor = Number.isFinite(rawUomFactor) && rawUomFactor > 0 ? rawUomFactor : 1;
+        const totalAdded = Number(((receivedQty + bonusQty) * uomFactor).toFixed(4));
         if (totalAdded <= 0 || isConsignmentItem) return null;
         return {
           sku: poItem.sku,
@@ -17060,6 +17129,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let consignmentItemCount = 0;
     const grItemsReceived: GoodsReceiptRecord['items'] = [];
     const landedAllocatedItems: LandedCostRecord['allocatedItems'] = [];
+    const grId = `GR-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    const grActorName = getEffectiveOperatorName(req);
+    const grActorRole = getEffectiveRequestRole(req);
+    const grStockLedgerEntries: Array<{
+      entry: StockLedgerEntry;
+      sku: string;
+      batchId: string;
+      lotNumber: string;
+      movementType: StockLedgerMovementType;
+      deltaBaseQty: number;
+      unitCostIdr: number;
+      notes: string;
+    }> = [];
 
     // Process each received item
     items.forEach((itemInput: any) => {
@@ -17069,13 +17151,25 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const receivedQty = Math.max(0, Number(itemInput.quantityReceived) || 0);
       const bonusQty = Math.max(0, Number(itemInput.bonusQty) || 0);
       if (receivedQty === 0 && bonusQty === 0) return;
-      const totalStockAdded = receivedQty + bonusQty;
 
-      // Update PO item line (only paid quantity reduces backorder)
+      const catalogItem = inventoryList.find((i) => i.sku === poItem.sku);
+      const rawUomFactor = Number(
+        itemInput.uomConversionFactor ??
+          itemInput.conversionFactor ??
+          (poItem as any).uomConversionFactor ??
+          (poItem as any).conversionFactor ??
+          (catalogItem as any)?.uomConversionFactor ??
+          1
+      );
+      const uomFactor = Number.isFinite(rawUomFactor) && rawUomFactor > 0 ? rawUomFactor : 1;
+      const totalStockAddedPoUnit = receivedQty + bonusQty;
+      const totalStockAdded = Number((totalStockAddedPoUnit * uomFactor).toFixed(4));
+      const receivedBaseQty = Number((receivedQty * uomFactor).toFixed(4));
+
+      // Update PO item line (only paid quantity reduces backorder, kept in PO unit)
       poItem.receivedQuantity += receivedQty;
       poItem.remainingBackorder = Math.max(0, poItem.orderedQuantity - poItem.receivedQuantity);
 
-      const catalogItem = inventoryList.find((i) => i.sku === poItem.sku);
       const lineClassification = resolveSkuClassification(
         poItem.sku,
         itemInput.itemClassification ?? catalogItem?.itemClassification
@@ -17095,10 +17189,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ownedGrTotalCost += itemCost;
         ownedGrByClass[lineClassification] += Math.round(itemCost);
       }
+      const fallbackBaseUnitCost = Math.round(poItem.unitCost / uomFactor);
       const baseDilutedUnitCost =
-        totalStockAdded > 0 ? Math.round(itemCost / totalStockAdded) : poItem.unitCost;
+        totalStockAdded > 0 ? Math.round(itemCost / totalStockAdded) : fallbackBaseUnitCost;
       const actualLandedUnitCost =
-        totalStockAdded > 0 ? Math.round(totalLineCostBasis / totalStockAdded) : poItem.unitCost;
+        totalStockAdded > 0 ? Math.round(totalLineCostBasis / totalStockAdded) : fallbackBaseUnitCost;
       const landedPerUnitDelta = Math.max(0, actualLandedUnitCost - baseDilutedUnitCost);
 
       if (lineLandedShare > 0) {
@@ -17113,13 +17208,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
         });
       }
 
+      const lotCode =
+        itemInput.batchNumber || `BAT-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+
       grItemsReceived.push({
         sku: poItem.sku,
         productName: poItem.productName,
         quantityOrdered: poItem.orderedQuantity,
         quantityReceived: receivedQty,
         bonusQty: bonusQty > 0 ? bonusQty : undefined,
-        batchNumber: itemInput.batchNumber || `BAT-${Date.now().toString().slice(-6)}`,
+        batchNumber: lotCode,
         expiryDate: itemInput.expiryDate,
         qualityCondition: itemInput.qualityCondition || 'Passed - Grade A',
         tempCheckCelsius: itemInput.tempCheckCelsius,
@@ -17129,7 +17227,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       // Update catalog inventory HPP / Moving Average Cost (WAC) — NEVER modifies sellingPrice
       if (catalogItem) {
         const oldStock = Math.max(0, Number(catalogItem.currentStock) || 0);
-        const oldCost = Number(catalogItem.wacUnitCost ?? catalogItem.unitCost ?? poItem.unitCost) || 0;
+        const oldCost = Number(catalogItem.wacUnitCost ?? catalogItem.unitCost ?? fallbackBaseUnitCost) || 0;
         const newTotalStock = oldStock + totalStockAdded;
         const newWac =
           newTotalStock > 0
@@ -17141,11 +17239,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
           catalogItem.unitCost = newWac;
           catalogItem.wacUnitCost = newWac;
         }
-        catalogItem.incomingStock = Math.max(0, catalogItem.incomingStock - receivedQty);
+        catalogItem.incomingStock = Math.max(0, catalogItem.incomingStock - receivedBaseQty);
         catalogItem.lastRestockedAt = new Date().toISOString();
         catalogItem.stockBatches = catalogItem.stockBatches || [];
         catalogItem.stockBatches.push({
-          batchId: itemInput.batchNumber || `BAT-${Date.now().toString().slice(-6)}`,
+          batchId: lotCode,
           quantity: totalStockAdded,
           unitCost: actualLandedUnitCost,
           receivedAt: new Date().toISOString(),
@@ -17160,7 +17258,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const tier = storeInventoryTiers.find((t) => t.sku === poItem.sku && t.storeId === po.storeId);
       if (tier) {
         const tierOldStock = Math.max(0, Number(tier.physicalStock) || 0);
-        const tierOldCost = Number(tier.unitCost ?? catalogItem?.wacUnitCost ?? poItem.unitCost) || 0;
+        const tierOldCost = Number(tier.unitCost ?? catalogItem?.wacUnitCost ?? fallbackBaseUnitCost) || 0;
         const tierNewStock = tierOldStock + totalStockAdded;
         const tierNewWac =
           tierNewStock > 0
@@ -17176,13 +17274,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
         }
         tier.availableStock = Math.max(0, tier.physicalStock - tier.reservedStock);
         tier.totalValuation = isConsignmentItem ? 0 : Math.round(tier.physicalStock * tier.unitCost);
-        tier.incomingStock = Math.max(0, tier.incomingStock - receivedQty);
+        tier.incomingStock = Math.max(0, tier.incomingStock - receivedBaseQty);
         tier.lastRestockedAt = new Date().toISOString();
         tier.updatedAt = new Date().toISOString();
       }
 
       // Create tracked Lot / Batch record in inventoryBatches using Actual Landed Cost per Unit for P&L COGS
-      const lotCode = itemInput.batchNumber || `BAT-${Date.now().toString().slice(-6)}`;
       const expiryIso =
         itemInput.expiryDate ||
         new Date(Date.now() + 86400000 * 21).toISOString();
@@ -17192,8 +17289,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ? Math.min(0, Math.floor((Number.isFinite(expiryDiffMs) ? expiryDiffMs : 0) / 86400000))
         : Math.max(1, Math.ceil(expiryDiffMs / 86400000));
 
+      const createdBatchId = `BAT-GR-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
       inventoryBatches.unshift({
-        batchId: `BAT-GR-${Date.now().toString().slice(-5)}-${inventoryBatches.length + 1}`,
+        batchId: createdBatchId,
         sku: poItem.sku,
         productName: poItem.productName,
         storeId: po.storeId,
@@ -17233,6 +17331,39 @@ async function initializeServerRoutes(): Promise<express.Express> {
         consignmentCostIDR: isConsignmentItem ? poItem.unitCost : undefined,
         itemClassification: lineClassification,
       });
+
+      const grMovementType: StockLedgerMovementType = isConsignmentItem ? 'CONSIGNMENT_GR' : 'GOODS_RECEIPT';
+      const grLedgerUnitCost = isConsignmentItem ? 0 : actualLandedUnitCost;
+      const grLedgerNotes = isConsignmentItem
+        ? `Consignment GR ${grId} (PO #${po.id})${uomFactor !== 1 ? ` [UOM x${uomFactor}]` : ''}`
+        : `Goods Receipt ${grId} (PO #${po.id})${bonusQty > 0 ? ` incl. ${bonusQty} FOC` : ''}${uomFactor !== 1 ? ` [UOM x${uomFactor}]` : ''}`;
+      const grLedgerEntry = appendStockLedgerEntry({
+        storeId: po.storeId,
+        storeName: po.storeName,
+        sku: poItem.sku,
+        productName: poItem.productName,
+        batchId: createdBatchId,
+        lotNumber: lotCode,
+        movementType: grMovementType,
+        quantityDisplayDelta: totalStockAdded,
+        displayUnit: (catalogItem?.unit || 'pcs'),
+        unitCostIDR: grLedgerUnitCost,
+        referenceType: 'GOODS_RECEIPT',
+        referenceId: grId,
+        actorName: grActorName,
+        actorRole: grActorRole,
+        notes: grLedgerNotes,
+      });
+      grStockLedgerEntries.push({
+        entry: grLedgerEntry,
+        sku: poItem.sku,
+        batchId: createdBatchId,
+        lotNumber: lotCode,
+        movementType: grMovementType,
+        deltaBaseQty: grLedgerEntry.quantityBaseDelta,
+        unitCostIdr: grLedgerUnitCost,
+        notes: grLedgerNotes,
+      });
     });
 
     // Check if PO is partially or completely received
@@ -17242,7 +17373,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
     po.actualDeliveryDate = new Date().toISOString().split('T')[0];
 
     // Create Goods Receipt Record
-    const grId = `GR-2026-${(goodsReceipts.length + 1).toString().padStart(3, '0')}`;
     const gleId1 = generateUniqueGlEntryId();
     const gleId2 = generateUniqueGlEntryId();
 
@@ -17368,12 +17498,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
         : effectiveTotalAbsorbed;
     let createdLandedRecord: LandedCostRecord | undefined;
     if (effectiveTotalAbsorbed > 0 && landedAllocatedItems.length > 0) {
-      const lcId = `LC-GR-${Date.now().toString().slice(-4)}-${landedCostsList.length + 1}`;
+      const lcId = `LC-GR-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
       const lcGlIds: string[] = [];
       const nowLcIso = new Date().toISOString();
       if (effectiveLandedExtrasOnly > 0) {
         const lcGlDrId = generateUniqueGlEntryId();
         const lcGlCrId = generateUniqueGlEntryId();
+        const freightClearingCoa = resolveMappedCoaAccount(
+          'freight_clearing',
+          '2040',
+          'Accrued Freight, Duties & Cold-Chain Clearing'
+        );
         commitBalancedGlBatch(
           [
             {
@@ -17395,8 +17530,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
               timestamp: nowLcIso,
               storeId: po.storeId,
               storeName: po.storeName,
-              accountCode: '2040',
-              accountName: 'Accrued Freight, Duties & Cold-Chain Clearing',
+              accountCode: freightClearingCoa.accountCode,
+              accountName: freightClearingCoa.accountName,
               category: 'Liability',
               debit: 0,
               credit: effectiveLandedExtrasOnly,
@@ -17450,14 +17585,29 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const nowUlIso = new Date().toISOString();
       const payerAccountMeta =
         resolvedUnloadingPayerCoa === '2010'
-          ? { code: '2010' as AccountCode, name: 'Trade Accounts Payable (Vendors)', category: 'Liability' as const }
+          ? (() => {
+              const m = resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)');
+              return { code: m.accountCode, name: m.accountName, category: 'Liability' as const };
+            })()
           : resolvedUnloadingPayerCoa === '1010'
-          ? { code: '1010' as AccountCode, name: 'Cash on Hand & Main Bank Vault', category: 'Asset' as const }
-          : { code: '1011' as AccountCode, name: 'POS Cash Drawer (Petty Cash & Register)', category: 'Asset' as const };
+          ? (() => {
+              const m = resolveMappedCoaAccount('cash', '1010', 'Cash on Hand & Main Bank Vault');
+              return { code: m.accountCode, name: m.accountName, category: 'Asset' as const };
+            })()
+          : (() => {
+              const m = resolveMappedCoaAccount('pos_cash_drawer', '1011', 'POS Cash Drawer (Petty Cash & Register)');
+              return { code: m.accountCode, name: m.accountName, category: 'Asset' as const };
+            })();
       const debitToInventory = isUnloadingCapitalized && ownedLinesMetrics.length > 0;
       const ulDebitMeta = debitToInventory
-        ? { code: '1040' as AccountCode, name: 'Merchandise Inventory Asset', category: 'Asset' as const }
-        : { code: '5030' as AccountCode, name: 'Biaya Bongkar Muat & Distribusi', category: 'Expense' as const };
+        ? (() => {
+            const m = resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset');
+            return { code: m.accountCode, name: m.accountName, category: 'Asset' as const };
+          })()
+        : (() => {
+            const m = resolveMappedCoaAccount('unloading_expense', '5030', 'Biaya Bongkar Muat & Distribusi');
+            return { code: m.accountCode, name: m.accountName, category: 'Expense' as const };
+          })();
 
       commitBalancedGlBatch(
         [
@@ -17561,14 +17711,32 @@ async function initializeServerRoutes(): Promise<express.Express> {
       createdJournalIds.length > 0
         ? generalLedger.filter((g) => createdJournalIds.includes(g.id))
         : [];
-    if (grGlEntries.length > 0) {
+    if (grGlEntries.length > 0 || grStockLedgerEntries.length > 0) {
       await withErpTransaction(async (client) => {
         if (!client) return;
-        await appendBalancedGeneralLedgerBatchTx(
-          client,
-          grId,
-          mapGlEntriesToRepoInputs(grGlEntries, getEffectiveOperatorName(req))
-        );
+        for (const slItem of grStockLedgerEntries) {
+          await appendStockLedgerRowTx(client, {
+            entryId: slItem.entry.id,
+            branchId: po.storeId,
+            sku: slItem.sku,
+            batchId: slItem.batchId,
+            lotNumber: slItem.lotNumber,
+            movementType: slItem.movementType,
+            deltaBaseQty: slItem.deltaBaseQty,
+            balanceAfterQty: Number(slItem.entry.balanceAfterBase ?? 0),
+            unitCostIdr: slItem.unitCostIdr,
+            referenceDoc: grId,
+            operatorName: grActorName,
+            notes: slItem.notes,
+          });
+        }
+        if (grGlEntries.length > 0) {
+          await appendBalancedGeneralLedgerBatchTx(
+            client,
+            grId,
+            mapGlEntriesToRepoInputs(grGlEntries, grActorName)
+          );
+        }
       });
     }
     await saveIdempotencyHybrid('gr', grIdempotencyKey, grResponsePayload, {
@@ -18319,12 +18487,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const storeIdStr = storeId ? String(storeId) : 'CONSOLIDATED';
     const isSingleStore = Boolean(storeIdStr && storeIdStr !== 'CONSOLIDATED' && storeIdStr !== 'ALL');
 
-    const cashCodes = new Set(['1010', '1015', '1020']);
+    const cashCodes = new Set(['1010', '1011', '1015', '1020']);
+    const cashCodeList = ['1010', '1011', '1015', '1020'];
     const liveCashBalance = isSingleStore
       ? generalLedger
           .filter((e) => cashCodes.has(e.accountCode) && e.storeId === storeIdStr)
           .reduce((sum, e) => sum + roundIDR(e.debit) - roundIDR(e.credit), 0)
-      : ['1010', '1015', '1020'].reduce(
+      : cashCodeList.reduce(
           (sum, code) => sum + (chartOfAccounts.find((c) => c.accountCode === code)?.balance ?? 0),
           0
         );
@@ -18332,39 +18501,59 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const scopedCashEntries = generalLedger.filter(
       (e) =>
         cashCodes.has(e.accountCode) &&
+        !e.isReversed &&
         (isSingleStore ? e.storeId === storeIdStr : !INITIAL_SEED_GL_IDS.has(e.id))
     );
-    const liveCashIn = scopedCashEntries.reduce((sum, e) => sum + roundIDR(e.debit), 0);
-    const liveCashOut = scopedCashEntries.reduce((sum, e) => sum + roundIDR(e.credit), 0);
-    const liveCashDelta = liveCashIn - liveCashOut;
 
-    const operatingActivities = isSingleStore
-      ? [
-          { category: 'Cash Receipts from Sales & Customer Collections', amount: liveCashIn },
-          { category: 'Cash Disbursements to Suppliers & Store Operations', amount: -liveCashOut },
-        ]
-      : [
-          { category: 'Cash Receipts from QRIS Online & In-Store Sales', amount: 365000000 + Math.max(0, liveCashDelta) },
-          { category: 'Payments to Produce & Dairy Suppliers', amount: -210000000 + Math.min(0, liveCashDelta) },
-          { category: 'Payments for Cold-Chain Refrigeration & Store Utilities', amount: -18500000 },
-          { category: 'Salaries Paid to Storekeepers & Couriers', amount: -24800000 },
-        ];
+    const investingRefTypes = new Set(['FIXED_ASSET', 'CAPEX', 'ASSET_PURCHASE']);
+    const financingRefTypes = new Set(['OPENING_BALANCE', 'EQUITY', 'LOAN', 'FINANCING', 'CAPITAL']);
+
+    let opReceipts = 0;
+    let opDisbursements = 0;
+    let invIn = 0;
+    let invOut = 0;
+    let finIn = 0;
+    let finOut = 0;
+
+    for (const entry of scopedCashEntries) {
+      const dr = roundIDR(entry.debit);
+      const cr = roundIDR(entry.credit);
+      const refType = String(entry.referenceType || '').toUpperCase();
+      const desc = String(entry.description || '').toLowerCase();
+      if (investingRefTypes.has(refType) || desc.includes('fixed asset') || desc.includes('chiller') || desc.includes('capex')) {
+        invIn += dr;
+        invOut += cr;
+      } else if (financingRefTypes.has(refType) || desc.includes('equity') || desc.includes('loan') || desc.includes('capital')) {
+        finIn += dr;
+        finOut += cr;
+      } else {
+        opReceipts += dr;
+        opDisbursements += cr;
+      }
+    }
+
+    const operatingActivities = [
+      { category: 'Cash Receipts from Sales & Customer Collections', amount: opReceipts },
+      { category: 'Cash Disbursements to Suppliers & Store Operations', amount: -opDisbursements },
+    ];
     const netOperatingCash = operatingActivities.reduce((s, o) => s + o.amount, 0);
 
-    const investingActivities = isSingleStore
-      ? []
-      : [
-          { category: 'Purchase of Chilled Walk-In Expansion Units', amount: -18000000 },
-          { category: 'Digital Scale & Thermal Barcode Upgrades', amount: -4500000 },
-        ];
+    const investingActivities =
+      invIn > 0 || invOut > 0
+        ? [
+            ...(invIn > 0 ? [{ category: 'Proceeds from Fixed Asset & Equipment Disposals', amount: invIn }] : []),
+            ...(invOut > 0 ? [{ category: 'Capital Expenditures & Equipment Purchases', amount: -invOut }] : []),
+          ]
+        : [];
     const netInvestingCash = investingActivities.reduce((s, i) => s + i.amount, 0);
 
-    const financingActivities = isSingleStore
-      ? []
-      : [
-          { category: 'Short-Term Commercial Bank Credit Facility Drawdown', amount: 25000000 },
-          { category: 'Principal Repayment on Logistics Vehicle Lease', amount: -6200000 },
-        ];
+    const financingActivities =
+      finIn > 0 || finOut > 0
+        ? [
+            ...(finIn > 0 ? [{ category: 'Capital Injections & Financing Proceeds', amount: finIn }] : []),
+            ...(finOut > 0 ? [{ category: 'Loan & Financing Principal Repayments', amount: -finOut }] : []),
+          ]
+        : [];
     const netFinancingCash = financingActivities.reduce((s, f) => s + f.amount, 0);
 
     const netCashIncrease = netOperatingCash + netInvestingCash + netFinancingCash;
@@ -25369,9 +25558,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const netInventoryVarianceIDR = billSubtotalIDR - grAccruedIDR;
-    const netApAdjustmentIDR = billTotalIDR - grAccruedIDR;
+    const pphIdr = Math.max(0, roundIDR((Number((bill as any).pphAmount) || 0) * exRate));
+    const netApAdjustmentIDR = billTotalIDR - pphIdr - grAccruedIDR;
     const glIds: string[] = [];
-    let seqOffset = 1;
     const nextGleId = () => generateUniqueGlEntryId();
 
     const approvalGlBatch: GeneralLedgerEntry[] = [];
@@ -25379,13 +25568,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (netInventoryVarianceIDR !== 0) {
       const id = nextGleId();
       glIds.push(id);
+      const invCoa = resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset');
       approvalGlBatch.push({
         id,
         timestamp,
         storeId: bill.storeId,
         storeName: bill.storeName,
-        accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
-        accountName: 'Merchandise Inventory Asset',
+        accountCode: invCoa.accountCode,
+        accountName: invCoa.accountName,
         category: 'Asset',
         debit: netInventoryVarianceIDR > 0 ? netInventoryVarianceIDR : 0,
         credit: netInventoryVarianceIDR < 0 ? Math.abs(netInventoryVarianceIDR) : 0,
@@ -25402,36 +25592,64 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const id = nextGleId();
       glIds.push(id);
       const isNonCreditable = Boolean(bill.isNonCreditableVat);
+      const taxCoa = isNonCreditable
+        ? resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset')
+        : resolveMappedCoaAccount('input_vat', '2026', 'PPN Masukan (VAT Input Creditable)');
       approvalGlBatch.push({
         id,
         timestamp,
         storeId: bill.storeId,
         storeName: bill.storeName,
-        accountCode: isNonCreditable ? '1040' : '2026',
+        accountCode: taxCoa.accountCode,
         accountName: isNonCreditable
-          ? 'Merchandise Inventory Asset (Capitalized Non-Creditable VAT)'
-          : 'PPN Masukan (VAT Input Creditable)',
+          ? `${taxCoa.accountName} (Capitalized Non-Creditable VAT)`
+          : taxCoa.accountName,
         category: 'Asset',
         debit: billTaxIDR,
         credit: 0,
         referenceType: 'VENDOR_BILL',
         referenceId: bill.id,
         description: isNonCreditable
-          ? `Non-Creditable Input VAT (${bill.taxPercent}%) capitalized to Inventory Asset #1040 for Vendor Bill #${bill.id} [${bill.billNumber}]`
+          ? `Non-Creditable Input VAT (${bill.taxPercent}%) capitalized to Inventory Asset #${taxCoa.accountCode} for Vendor Bill #${bill.id} [${bill.billNumber}]`
           : `Input VAT (${bill.taxPercent}%) booked for Vendor Bill #${bill.id} [${bill.billNumber}]`,
+      });
+    }
+
+    if (pphIdr > 0) {
+      const id = nextGleId();
+      glIds.push(id);
+      const pphCoa = resolveMappedCoaAccount(
+        'pph_payable',
+        '2028',
+        'Utang PPh Pasal 22/23 Dipotong (Withholding Tax Payable)'
+      );
+      approvalGlBatch.push({
+        id,
+        timestamp,
+        storeId: bill.storeId,
+        storeName: bill.storeName,
+        accountCode: pphCoa.accountCode,
+        accountName: pphCoa.accountName,
+        category: 'Liability',
+        debit: 0,
+        credit: pphIdr,
+        referenceType: 'VENDOR_BILL',
+        referenceId: bill.id,
+        description: `Withholding tax PPh (${(bill as any).pphPercent || 0}%) withheld on Vendor Bill #${bill.id} [${bill.billNumber}]`,
       });
     }
 
     if (netApAdjustmentIDR !== 0) {
       const id = nextGleId();
       glIds.push(id);
+      const apCoa = resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)');
       approvalGlBatch.push({
         id,
         timestamp,
         storeId: bill.storeId,
         storeName: bill.storeName,
-        accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
-        accountName: 'Trade Accounts Payable',
+        accountCode: apCoa.accountCode,
+        accountName: apCoa.accountName,
         category: 'Liability',
         debit: netApAdjustmentIDR < 0 ? Math.abs(netApAdjustmentIDR) : 0,
         credit: netApAdjustmentIDR > 0 ? netApAdjustmentIDR : 0,
@@ -25439,7 +25657,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         referenceId: bill.id,
         description:
           grAccruedIDR > 0
-            ? `Net AP reconciliation (incl. VAT/variance) for Vendor Bill #${bill.id} [${bill.billNumber}]`
+            ? `Net AP reconciliation (incl. VAT/PPh/variance) for Vendor Bill #${bill.id} [${bill.billNumber}]`
             : `Accounts Payable booked for vendor invoice #${bill.billNumber}`,
       });
     }
@@ -25460,17 +25678,33 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    // Align AP subledger open payable with net-of-PPh liability booked to #2010
+    const netBillLiabilityIDR = Math.max(0, billTotalIDR - pphIdr);
+    if (pphIdr > 0) {
+      const paidIDR = roundIDR((Number(bill.amountPaid) || 0) * exRate);
+      const adjustedRemainingIDR = Math.max(0, netBillLiabilityIDR - paidIDR);
+      bill.remainingBalanceIDR = adjustedRemainingIDR;
+      bill.remainingDue =
+        exRate > 1 ? Number((adjustedRemainingIDR / exRate).toFixed(2)) : adjustedRemainingIDR;
+    }
+
     // Automatic Settlement of Vendor Prepayments (COA #1150 Auto-Offset on Approved Vendor Bill)
     const billPayableIDR =
       bill.remainingBalanceIDR !== undefined
         ? Math.max(0, roundIDR(bill.remainingBalanceIDR))
-        : Math.max(0, roundIDR((bill.remainingDue ?? bill.grandTotal) * exRate));
+        : Math.max(0, Math.round((bill.remainingDue ?? Math.max(0, bill.grandTotal - (Number((bill as any).pphAmount) || 0))) * exRate));
     const supplierAdvanceIDR = getSupplierOpenAdvance1150IDR(bill.supplierName);
     const autoOffsetIDR = Math.min(supplierAdvanceIDR, billPayableIDR);
 
     if (autoOffsetIDR > 0) {
-      const apOffsetGlId = `${nextGleId()}-ADV-DR`;
-      const prepayCreditGlId = `${nextGleId()}-ADV-CR`;
+      const apOffsetGlId = generateUniqueGlEntryId('ADV-DR');
+      const prepayCreditGlId = generateUniqueGlEntryId('ADV-CR');
+      const apCoa = resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)');
+      const prepayCoa = resolveMappedCoaAccount(
+        'vendor_prepayment',
+        '1150',
+        'Vendor Prepayments / Advances (Uang Muka Pembelian)'
+      );
       glIds.push(apOffsetGlId, prepayCreditGlId);
 
       commitBalancedGlBatch(
@@ -25480,28 +25714,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
             timestamp,
             storeId: bill.storeId,
             storeName: bill.storeName,
-            accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
-            accountName: 'Trade Accounts Payable',
+            accountCode: apCoa.accountCode,
+            accountName: apCoa.accountName,
             category: 'Liability',
             debit: autoOffsetIDR,
             credit: 0,
             referenceType: 'VENDOR_PAYMENT',
             referenceId: bill.id,
-            description: `Auto-offset Vendor Prepayment #1150 for ${bill.supplierName} applied to Bill #${bill.id} [${bill.billNumber}]`,
+            description: `Auto-offset Vendor Prepayment #${prepayCoa.accountCode} for ${bill.supplierName} applied to Bill #${bill.id} [${bill.billNumber}]`,
           },
           {
             id: prepayCreditGlId,
             timestamp,
             storeId: bill.storeId,
             storeName: bill.storeName,
-            accountCode: '1150',
-            accountName: 'Vendor Prepayments / Advances (Uang Muka Pembelian)',
+            accountCode: prepayCoa.accountCode,
+            accountName: prepayCoa.accountName,
             category: 'Asset',
             debit: 0,
             credit: autoOffsetIDR,
             referenceType: 'VENDOR_PAYMENT',
             referenceId: bill.id,
-            description: `Vendor Prepayment #1150 settled against Vendor Bill #${bill.id} [${bill.billNumber}] for ${bill.supplierName}`,
+            description: `Vendor Prepayment #${prepayCoa.accountCode} settled against Vendor Bill #${bill.id} [${bill.billNumber}] for ${bill.supplierName}`,
           },
         ],
         true
@@ -25522,7 +25756,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         bill.status = 'PAID';
         bill.paidAt = timestamp;
       }
-      const offsetNote = `Auto-offset Rp ${autoOffsetIDR.toLocaleString('id-ID')} from Vendor Prepayments (#1150).`;
+      const offsetNote = `Auto-offset Rp ${autoOffsetIDR.toLocaleString('id-ID')} from Vendor Prepayments (#${prepayCoa.accountCode}).`;
       bill.notes = bill.notes ? `${bill.notes} | ${offsetNote}` : offsetNote;
     } else if (bill.remainingBalanceIDR === undefined) {
       bill.remainingBalanceIDR = billPayableIDR;
@@ -25665,7 +25899,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  app.post('/api/admin/procurement/vendor-bills', (req: Request, res: Response) => {
+  app.post('/api/admin/procurement/vendor-bills', async (req: Request, res: Response) => {
     const {
       billNumber,
       poId,
@@ -25688,6 +25922,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       notes,
       autoApprove = false,
     } = req.body;
+
+    const safeExchangeRate = Number(exchangeRate);
+    if (!Number.isFinite(safeExchangeRate) || safeExchangeRate <= 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_EXCHANGE_RATE',
+        error: 'exchangeRate must be a finite positive number greater than 0.',
+      });
+    }
 
     const vbCreateBranchViolation = checkBranchIsolationViolation(req, storeId);
     if (vbCreateBranchViolation) {
@@ -25762,7 +26005,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           : (hasAnyGrLine ? Math.max(0, totalMatchedGrQty - qcRejectedQty) : 0);
       const billedQty = Number(it.billedQuantity) || 0;
 
-      const poPrice = poItem ? (currency === 'IDR' ? poItem.unitCost : poItem.unitCost / exchangeRate) : it.unitCost;
+      const poPrice = poItem ? (currency === 'IDR' ? poItem.unitCost : poItem.unitCost / safeExchangeRate) : it.unitCost;
       const billedPrice = Number(it.unitCost) || 0;
 
       const compareQty = enforcementMode === 'TWO_WAY' ? poQty : grQty;
@@ -25797,7 +26040,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const safePphPercent = Math.max(0, Math.min(20, Number(pphPercent) || 0));
     const pphAmount = safePphPercent > 0 ? Math.round(subtotal * (safePphPercent / 100)) : 0;
     const grandTotal = subtotal + taxAmount;
-    const grandTotalIDR = Math.round(grandTotal * exchangeRate);
+    const grandTotalIDR = Math.round(grandTotal * safeExchangeRate);
 
     let billStatus: VendorBillStatus = 'MATCHED';
     if (hasAnyPriceVariance) {
@@ -25814,7 +26057,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const timestamp = new Date().toISOString();
-    const id = `VB-2026-${(vendorBillsList.length + 1).toString().padStart(3, '0')}`;
+    const id = `VB-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
     const calculatedDueDate = dueDate || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
 
     const newBill: VendorBill = {
@@ -25836,7 +26079,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       dueDate: calculatedDueDate,
       paymentTerms: paymentTerms as any,
       currency: currency as SupportedCurrency,
-      exchangeRate,
+      exchangeRate: safeExchangeRate,
       items: validatedItems,
       subtotal,
       taxPercent: Number(taxPercent) || 0,
@@ -25859,6 +26102,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let glEntryIds: string[] = [];
     if (billStatus === 'APPROVED') {
       glEntryIds = postVendorBillApprovalGL(newBill, actorName);
+      if (glEntryIds.length > 0) {
+        const vbGlEntries = generalLedger.filter((g) => glEntryIds.includes(g.id));
+        if (vbGlEntries.length > 0) {
+          await withErpTransaction(async (client) => {
+            if (!client) return;
+            await appendBalancedGeneralLedgerBatchTx(
+              client,
+              newBill.id,
+              mapGlEntriesToRepoInputs(vbGlEntries, actorName)
+            );
+          });
+        }
+      }
     }
 
     vendorBillsList.unshift(newBill);
@@ -25924,7 +26180,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  app.post('/api/admin/procurement/vendor-bills/:id/approve', (req: Request, res: Response) => {
+  app.post('/api/admin/procurement/vendor-bills/:id/approve', async (req: Request, res: Response) => {
     const { id } = req.params;
     const { approverName = getEffectiveOperatorName(req) } = req.body;
     const bill = vendorBillsList.find((b) => b.id === id);
@@ -25956,7 +26212,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     bill.approvedBy = approverName;
     bill.approvedAt = new Date().toISOString();
 
-    postVendorBillApprovalGL(bill, approverName);
+    const approvedGlIds = postVendorBillApprovalGL(bill, approverName);
 
     const syncedApprovalIds = syncApprovalQueueForDocument(
       [bill.id, bill.billNumber],
@@ -25977,7 +26233,30 @@ async function initializeServerRoutes(): Promise<express.Express> {
       summary: `Approved Vendor Bill #${bill.billNumber} (${bill.supplierName}) for Rp ${bill.grandTotalIDR.toLocaleString('id-ID')}.`,
     });
 
-    res.json({ success: true, vendorBill: bill, syncedApprovalIds, message: `Vendor Bill #${id} approved.` });
+    const approvedGlEntries =
+      approvedGlIds.length > 0 ? generalLedger.filter((g) => approvedGlIds.includes(g.id)) : [];
+    if (approvedGlEntries.length > 0) {
+      await withErpTransaction(async (client) => {
+        if (!client) return;
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          bill.id,
+          mapGlEntriesToRepoInputs(approvedGlEntries, approverName)
+        );
+      });
+    }
+    scheduleStateSave();
+    if (Boolean(process.env.VERCEL) && isDatabaseConfigured()) {
+      await flushSnapshotAtomic();
+    }
+
+    res.json({
+      success: true,
+      vendorBill: bill,
+      journalEntryIds: approvedGlIds,
+      syncedApprovalIds,
+      message: `Vendor Bill #${id} approved.`,
+    });
   });
 
   app.post('/api/admin/procurement/vendor-bills/:id/pay', async (req: Request, res: Response) => {
@@ -26038,8 +26317,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(400).json({ error: 'Payment amount must be greater than zero.' });
     }
     const payAmt = Math.min(bill.remainingDue, requestedAmt);
+    const netPayableTotal = Math.max(0, bill.grandTotal - (Number((bill as any).pphAmount) || 0));
     bill.amountPaid += payAmt;
-    bill.remainingDue = Math.max(0, bill.grandTotal - bill.amountPaid);
+    bill.remainingDue = Math.max(0, netPayableTotal - bill.amountPaid);
     bill.remainingBalanceIDR = Math.round(bill.remainingDue * (bill.exchangeRate || 1));
     bill.paymentStatus = bill.remainingDue <= 0 ? 'PAID' : 'PARTIALLY_PAID';
     if (bill.paymentStatus === 'PAID') bill.status = 'PAID';
@@ -26050,6 +26330,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const gleId1 = generateUniqueGlEntryId();
     const gleId2 = generateUniqueGlEntryId();
     const payAmountIDR = Math.round(payAmt * bill.exchangeRate);
+    const payApCoa = resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)');
+    const payBankCoa = resolveMappedCoaAccount('bank_operational', '1020', 'Bank BCA Operational Clearing');
 
     commitBalancedGlBatch(
       [
@@ -26058,8 +26340,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           timestamp: bill.paidAt,
           storeId: bill.storeId,
           storeName: bill.storeName,
-          accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
-          accountName: 'Trade Accounts Payable',
+          accountCode: payApCoa.accountCode,
+          accountName: payApCoa.accountName,
           category: 'Liability',
           debit: payAmountIDR,
           credit: 0,
@@ -26072,8 +26354,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           timestamp: bill.paidAt,
           storeId: bill.storeId,
           storeName: bill.storeName,
-          accountCode: '1020',
-          accountName: 'Bank BCA Operational Clearing',
+          accountCode: payBankCoa.accountCode,
+          accountName: payBankCoa.accountName,
           category: 'Asset',
           debit: 0,
           credit: payAmountIDR,
@@ -26085,7 +26367,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
       true
     );
 
-    const vbPayPayload = { success: true, vendorBill: bill, message: `Payment of ${payAmt} recorded for Bill #${id}.` };
+    const payGlEntries = generalLedger.filter((g) => g.id === gleId1 || g.id === gleId2);
+    if (payGlEntries.length > 0) {
+      await withErpTransaction(async (client) => {
+        if (!client) return;
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          bill.id,
+          mapGlEntriesToRepoInputs(payGlEntries, getEffectiveOperatorName(req))
+        );
+      });
+    }
+    scheduleStateSave();
+    if (Boolean(process.env.VERCEL) && isDatabaseConfigured()) {
+      await flushSnapshotAtomic();
+    }
+
+    const vbPayPayload = {
+      success: true,
+      vendorBill: bill,
+      journalEntryIds: [gleId1, gleId2],
+      message: `Payment of ${payAmt} recorded for Bill #${id}.`,
+    };
     await saveIdempotencyHybrid('vendor_bill_pay', vbPayIdempKey, vbPayPayload, {
       entityType: 'VENDOR_BILL_PAYMENT',
       branchId: bill.storeId || null,
@@ -29067,9 +29370,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
             }
             if (shrinkageIDR > 0 && !wasteRec.glEntryId) {
               ensureRegulatoryCoaAccounts();
-              const tag = Date.now().toString().slice(-6);
-              const gle1 = `GLE-WST-${tag}-1`;
-              const gle2 = `GLE-WST-${tag}-2`;
+              const gle1 = generateUniqueGlEntryId('WST1');
+              const gle2 = generateUniqueGlEntryId('WST2');
               commitBalancedGlBatch(
                 [
                   {
@@ -36116,10 +36418,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
 
     ensureRegulatoryCoaAccounts();
-    const batchTag = Date.now().toString().slice(-6);
     if (sub.totalShortageValueIDR > 0) {
-      const g1 = `GLE-STK-SH-${batchTag}-1`;
-      const g2 = `GLE-STK-SH-${batchTag}-2`;
+      const g1 = generateUniqueGlEntryId('STK-SH1');
+      const g2 = generateUniqueGlEntryId('STK-SH2');
       glIds.push(g1, g2);
       const isNaturalMoisture = Boolean((sub as any).isNaturalMoistureWithinCap);
       commitBalancedGlBatch(
@@ -36162,8 +36463,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     if (sub.totalSurplusValueIDR > 0) {
-      const g3 = `GLE-STK-SU-${batchTag}-1`;
-      const g4 = `GLE-STK-SU-${batchTag}-2`;
+      const g3 = generateUniqueGlEntryId('STK-SU1');
+      const g4 = generateUniqueGlEntryId('STK-SU2');
       glIds.push(g3, g4);
       commitBalancedGlBatch(
         [
@@ -37240,8 +37541,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const status: InventoryImportDraftRowStatus =
         errors.length > 0 ? 'VALIDATION_ERROR' : existingMatch ? 'RESTOCK' : 'NEW_SKU';
 
+      const isConsignment =
+        raw?.isConsignment === true ||
+        String(raw?.isConsignment ?? raw?.is_consignment ?? '').trim().toLowerCase() === 'true' ||
+        String(raw?.isConsignment ?? raw?.is_consignment ?? '').trim() === '1' ||
+        Boolean(sku && inventoryList.find((i) => i.sku === sku)?.isConsignment);
+
       return {
-        rowId: String(raw?.rowId || `DRF-ROW-${nowMs.toString().slice(-5)}-${idx + 1}`),
+        rowId: String(raw?.rowId || `DRF-ROW-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`),
         sku,
         productName,
         category,
@@ -37256,6 +37563,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         lotNumber,
         expiryDate,
         serialNumbers,
+        isConsignment,
         status,
         validationError: errors.length > 0 ? errors.join('; ') : undefined,
       };
@@ -37268,7 +37576,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       errorCount: normalized.filter((r) => r.status === 'VALIDATION_ERROR').length,
       totalUnits: Number(normalized.reduce((acc, r) => acc + Math.max(0, r.physicalStock), 0).toFixed(2)),
       totalValuationIDR: normalized.reduce(
-        (acc, r) => acc + (r.status === 'VALIDATION_ERROR' ? 0 : Math.round(r.physicalStock * r.unitCost)),
+        (acc, r) =>
+          acc + (r.status === 'VALIDATION_ERROR' || r.isConsignment ? 0 : Math.round(r.physicalStock * r.unitCost)),
         0
       ),
     };
@@ -37365,7 +37674,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const draft: InventoryImportDraft = {
-      id: `IMP-DRF-${Date.now().toString().slice(-6)}-${(inventoryImportDrafts.length + 1).toString().padStart(2, '0')}`,
+      id: `IMP-DRF-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       storeId: outlet.storeId,
       storeName: outlet.storeName,
       sourceFilename: sourceFilename ? String(sourceFilename).trim() : undefined,
@@ -37557,7 +37866,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       CONSUMABLE: 0,
     };
 
-    validatedRows.forEach((row, idx) => {
+    validatedRows.forEach((row, _idx) => {
       const rowClassification: ItemClassification = normalizeItemClassification(
         row.itemClassification ?? resolveSkuClassification(row.sku)
       );
@@ -37579,7 +37888,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       if (!rack) {
         const inferredZone = inferRackZoneFromCodeOrCategory(row.rackLocation, row.category);
         rack = {
-          id: `RACK-${Date.now().toString().slice(-5)}-${warehouseRacks.length + 1}`,
+          id: `RACK-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
           rackBinCode: row.rackLocation,
           storeId: outlet.storeId,
           storeName: outlet.storeName,
@@ -37606,18 +37915,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
       // 2. Upsert inventoryList + recalculate integer Moving Average Cost (WAC)
       let inv = inventoryList.find((i) => i.sku === row.sku);
+      const isConsignmentRow = Boolean((row as any).isConsignment || inv?.isConsignment);
       let resolvedWac = row.unitCost;
       if (inv) {
         const oldQty = Math.max(0, Number(inv.currentStock || 0));
         const oldCost = Math.round(Number(inv.unitCost || row.unitCost));
-        resolvedWac =
-          oldQty + row.physicalStock > 0
-            ? Math.round((oldQty * oldCost + row.physicalStock * row.unitCost) / (oldQty + row.physicalStock))
-            : row.unitCost;
+        resolvedWac = isConsignmentRow
+          ? oldCost
+          : oldQty + row.physicalStock > 0
+          ? Math.round((oldQty * oldCost + row.physicalStock * row.unitCost) / (oldQty + row.physicalStock))
+          : row.unitCost;
         inv.currentStock = Number((oldQty + row.physicalStock).toFixed(2));
         inv.stockLevel = inv.currentStock;
-        inv.unitCost = resolvedWac;
-        inv.wacUnitCost = resolvedWac;
+        if (!isConsignmentRow) {
+          inv.unitCost = resolvedWac;
+          inv.wacUnitCost = resolvedWac;
+        }
         if (row.sellingPrice > 0) inv.sellingPrice = row.sellingPrice;
         inv.minimumThreshold = row.minimumThreshold;
         inv.binLocation = row.rackLocation;
@@ -37654,6 +37967,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           binLocation: row.rackLocation,
           salesChannel: 'BOTH',
           itemClassification: rowClassification,
+          isConsignment: isConsignmentRow,
           serialNumbers: row.serialNumbers.length > 0 ? [...row.serialNumbers] : undefined,
         };
         inventoryList.push(inv);
@@ -37665,10 +37979,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
       if (tier) {
         tier.physicalStock = Number((tier.physicalStock + row.physicalStock).toFixed(2));
         tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-        tier.unitCost = resolvedWac;
+        if (!isConsignmentRow) {
+          tier.unitCost = resolvedWac;
+        }
         if (row.sellingPrice > 0) tier.sellingPrice = row.sellingPrice;
         tier.minimumThreshold = row.minimumThreshold;
-        tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
+        tier.isConsignment = isConsignmentRow;
+        tier.totalValuation = isConsignmentRow ? 0 : Math.round(tier.physicalStock * tier.unitCost);
         tier.rackBinCode = row.rackLocation;
         tier.binLocation = row.rackLocation;
         tier.lotNumber = row.lotNumber;
@@ -37705,7 +38022,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           reorderQuantity: inv.reorderQuantity,
           unitCost: resolvedWac,
           sellingPrice: row.sellingPrice,
-          totalValuation: Math.round(row.physicalStock * resolvedWac),
+          totalValuation: isConsignmentRow ? 0 : Math.round(row.physicalStock * resolvedWac),
           unit: row.unit,
           supplierId: inv.supplierId,
           supplierName: row.supplierName,
@@ -37720,6 +38037,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           rotationStrategy,
           salesChannel: 'BOTH',
           itemClassification: rowClassification,
+          isConsignment: isConsignmentRow,
         };
         storeInventoryTiers.push(tier);
       }
@@ -37728,7 +38046,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const batchStatus =
         daysUntilExpiry <= 2 ? 'critical' : daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh';
       const newBatch: InventoryBatch = {
-        batchId: `BAT-DRF-${Date.now().toString().slice(-5)}-${idx + 1}-${inventoryBatches.length + 1}`,
+        batchId: `BAT-DRF-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
         sku: row.sku,
         productName: row.productName,
         storeId: outlet.storeId,
@@ -37748,11 +38066,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
         rackBinCode: row.rackLocation,
         rotationStrategy,
         itemClassification: rowClassification,
+        isConsignment: isConsignmentRow,
         serialNumbers: row.serialNumbers.length > 0 ? [...row.serialNumbers] : undefined,
-        notes:
-          row.serialNumbers.length > 0
-            ? `Applied from Draft ${draft.id} into ${row.rackLocation} | SN: ${row.serialNumbers.join(', ')}`
-            : `Applied from Draft ${draft.id} into ${row.rackLocation}`,
+        notes: isConsignmentRow
+          ? `Consignment (Titip Jual) applied from Draft ${draft.id} into ${row.rackLocation} — Zero #1040/#3010 GL`
+          : row.serialNumbers.length > 0
+          ? `Applied from Draft ${draft.id} into ${row.rackLocation} | SN: ${row.serialNumbers.join(', ')}`
+          : `Applied from Draft ${draft.id} into ${row.rackLocation}`,
       };
       inventoryBatches.push(newBatch);
       createdBatchesCount += 1;
@@ -37764,37 +38084,39 @@ async function initializeServerRoutes(): Promise<express.Express> {
         productName: row.productName,
         batchId: newBatch.batchId,
         lotNumber: row.lotNumber,
-        movementType: 'OPENING_BALANCE',
+        movementType: isConsignmentRow ? 'CONSIGNMENT_GR' : 'OPENING_BALANCE',
         quantityDisplayDelta: row.physicalStock,
         displayUnit: row.unit || 'pcs',
-        unitCostIDR: row.unitCost,
+        unitCostIDR: isConsignmentRow ? 0 : row.unitCost,
         referenceType: 'INVENTORY_IMPORT_DRAFT',
         referenceId: draft.id,
         actorName,
         actorRole: getEffectiveRequestRole(req),
-        notes: `Applied from Draft ${draft.id} into ${row.rackLocation}`,
+        notes: isConsignmentRow
+          ? `Consignment stock applied from Draft ${draft.id} into ${row.rackLocation} (zero #1040/#3010 GL)`
+          : `Applied from Draft ${draft.id} into ${row.rackLocation}`,
         timestamp,
       });
 
-      const rowVal = Math.round(row.physicalStock * row.unitCost);
       totalImportedQty += row.physicalStock;
-      totalValuationIDR += rowVal;
-      draftValByClass[rowClassification] += rowVal;
+      if (!isConsignmentRow) {
+        const rowVal = Math.round(row.physicalStock * row.unitCost);
+        totalValuationIDR += rowVal;
+        draftValByClass[rowClassification] += rowVal;
+      }
     });
 
-    // 5. Post balanced integer IDR Journal Entry routed by ItemClassification:
+    // 5. Post balanced integer IDR Journal Entry routed by ItemClassification (owned stock ONLY; consignment excluded):
     // MERCHANDISE -> DR #1040, FIXED_ASSET -> DR #1510, CONSUMABLE -> DR #1050 / CR #3010 Opening Balance Equity
     const glVoucherIds: string[] = [];
     if (totalValuationIDR > 0) {
       ensureRegulatoryCoaAccounts();
-      const baseStamp = Date.now().toString().slice(-5);
       const glLines: GeneralLedgerEntry[] = [];
-      let lineSeq = 1;
       (['MERCHANDISE', 'FIXED_ASSET', 'CONSUMABLE'] as ItemClassification[]).forEach((cls) => {
         const amt = Math.round(draftValByClass[cls]);
         if (amt <= 0) return;
         const coaTarget = getAssetCoaForClassification(cls);
-        const gid = `GLE-DRF-${baseStamp}-${lineSeq++}`;
+        const gid = generateUniqueGlEntryId('DRF');
         glVoucherIds.push(gid);
         glLines.push({
           id: gid,
@@ -37811,7 +38133,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           description: `Draft Bulk Import Applied (${draft.id} | ${cls} -> #${coaTarget.accountCode}) by ${actorName}`,
         });
       });
-      const crId = `GLE-DRF-${baseStamp}-${lineSeq++}`;
+      const crId = generateUniqueGlEntryId('DRF-EQ');
       glVoucherIds.push(crId);
       glLines.push({
         id: crId,
@@ -43049,7 +43371,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json(list);
   });
 
-  app.post('/api/admin/procurement/debit-notes', (req: Request, res: Response) => {
+  app.post('/api/admin/procurement/debit-notes', async (req: Request, res: Response) => {
     const {
       storeId = 'store-jkt-senopati',
       supplierName,
@@ -43058,6 +43380,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
       vendorBillId,
       amountIDR,
       description,
+      returnQty,
+      isTaxable,
+      taxPercent,
     } = (req.body || {}) as {
       storeId?: string;
       supplierName?: string;
@@ -43066,6 +43391,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
       vendorBillId?: string;
       amountIDR?: number;
       description?: string;
+      returnQty?: number;
+      isTaxable?: boolean;
+      taxPercent?: number;
     };
 
     const cleanSupplier = String(supplierName || '').trim();
@@ -43086,17 +43414,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
     }
 
+    const linkedBill = vendorBillId
+      ? vendorBillsList.find((b) => b.id === vendorBillId || b.billNumber === vendorBillId)
+      : undefined;
+
     if (vendorBillId) {
-      const bill = vendorBillsList.find((b) => b.id === vendorBillId || b.billNumber === vendorBillId);
-      if (!bill) return res.status(404).json({ error: `Vendor Bill '${vendorBillId}' not found.` });
-      if (bill.status === 'VOID') {
-        return res.status(400).json({ error: `Cannot apply Debit Note to VOID Vendor Bill #${bill.billNumber}.` });
+      if (!linkedBill) return res.status(404).json({ error: `Vendor Bill '${vendorBillId}' not found.` });
+      if (linkedBill.status === 'VOID') {
+        return res.status(400).json({ error: `Cannot apply Debit Note to VOID Vendor Bill #${linkedBill.billNumber}.` });
       }
-      const exRate = bill.exchangeRate || 1;
+      const exRate = linkedBill.exchangeRate || 1;
       const openIDR =
-        bill.remainingBalanceIDR !== undefined
-          ? roundIDR(bill.remainingBalanceIDR)
-          : roundIDR(bill.remainingDue * exRate);
+        linkedBill.remainingBalanceIDR !== undefined
+          ? roundIDR(linkedBill.remainingBalanceIDR)
+          : roundIDR(linkedBill.remainingDue * exRate);
       if (nominal > openIDR) {
         return res.status(400).json({
           error: `Debit Note amount (Rp ${nominal.toLocaleString('id-ID')}) exceeds open Vendor Bill balance (Rp ${openIDR.toLocaleString('id-ID')}).`,
@@ -43104,71 +43435,176 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
       const nextDueIDR = Math.max(0, openIDR - nominal);
       const deductionInBillCurrency = exRate > 1 ? Number((nominal / exRate).toFixed(2)) : nominal;
-      bill.amountPaid =
+      linkedBill.amountPaid =
         exRate > 1
-          ? Number(((bill.amountPaid || 0) + deductionInBillCurrency).toFixed(2))
-          : roundIDR((bill.amountPaid || 0) + deductionInBillCurrency);
-      bill.remainingBalanceIDR = nextDueIDR;
-      bill.remainingDue = exRate > 1 ? Number((nextDueIDR / exRate).toFixed(2)) : nextDueIDR;
-      bill.paymentStatus = nextDueIDR === 0 ? 'PAID' : 'PARTIALLY_PAID';
+          ? Number(((linkedBill.amountPaid || 0) + deductionInBillCurrency).toFixed(2))
+          : roundIDR((linkedBill.amountPaid || 0) + deductionInBillCurrency);
+      linkedBill.remainingBalanceIDR = nextDueIDR;
+      linkedBill.remainingDue = exRate > 1 ? Number((nextDueIDR / exRate).toFixed(2)) : nextDueIDR;
+      linkedBill.paymentStatus = nextDueIDR === 0 ? 'PAID' : 'PARTIALLY_PAID';
       if (nextDueIDR === 0) {
-        bill.status = 'PAID';
-        bill.paidAt = new Date().toISOString();
+        linkedBill.status = 'PAID';
+        linkedBill.paidAt = new Date().toISOString();
       }
       const dnNoteTag = `Debit Note offset Rp ${nominal.toLocaleString('id-ID')} (${category})`;
-      bill.notes = bill.notes ? `${bill.notes} | ${dnNoteTag}` : dnNoteTag;
+      linkedBill.notes = linkedBill.notes ? `${linkedBill.notes} | ${dnNoteTag}` : dnNoteTag;
     }
 
     ensureRegulatoryCoaAccounts();
     const timestamp = new Date().toISOString();
-    const dnId = `DN-2026-${(supplierDebitNotesList.length + 1).toString().padStart(3, '0')}`;
-    const g1 = generateUniqueGlEntryId();
-    const g2 = generateUniqueGlEntryId();
+    const dnId = `DN-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    const g1 = generateUniqueGlEntryId('DN-AP');
+    const g2 = generateUniqueGlEntryId('DN-CR');
     const isRebate = category === 'GONDOLA_REBATE';
     const invItem = sku ? inventoryList.find((i) => i.sku === sku) : undefined;
+    const actorName = getEffectiveOperatorName(req);
+    const actorRole = getEffectiveRequestRole(req);
 
-    commitBalancedGlBatch(
-      [
-        {
-          id: g1,
-          timestamp,
+    // PPN Masukan (#2026) reversal calculation for BKP / taxable debit notes & RTV
+    const rawTaxPct =
+      taxPercent !== undefined
+        ? Number(taxPercent)
+        : linkedBill && !linkedBill.isNonCreditableVat
+        ? Number(linkedBill.taxPercent) || 0
+        : 0;
+    const effectiveTaxPct =
+      isTaxable === false ? 0 : Math.max(0, Number.isFinite(rawTaxPct) ? rawTaxPct : 0);
+    const vatReversalIDR =
+      effectiveTaxPct > 0 ? roundIDR(nominal - nominal / (1 + effectiveTaxPct / 100)) : 0;
+    const netBaseIDR = Math.max(0, nominal - vatReversalIDR);
+
+    const apCoa = resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)');
+    const targetCreditCoa = isRebate
+      ? resolveMappedCoaAccount('rebate_income', '4080', 'Supplier Rebate & Promotional Income')
+      : resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset');
+    const dnGlBatch: GeneralLedgerEntry[] = [
+      {
+        id: g1,
+        timestamp,
+        storeId: outlet.storeId,
+        storeName: outlet.storeName,
+        accountCode: apCoa.accountCode,
+        accountName: apCoa.accountName,
+        category: 'Liability',
+        debit: nominal,
+        credit: 0,
+        referenceType: 'SUPPLIER_DEBIT_NOTE',
+        referenceId: dnId,
+        description: `Nota Debet #${dnId} (${category}) reducing AP for ${cleanSupplier}`,
+      },
+      {
+        id: g2,
+        timestamp,
+        storeId: outlet.storeId,
+        storeName: outlet.storeName,
+        accountCode: targetCreditCoa.accountCode,
+        accountName: targetCreditCoa.accountName,
+        category: isRebate ? 'Revenue' : 'Asset',
+        debit: 0,
+        credit: netBaseIDR,
+        referenceType: 'SUPPLIER_DEBIT_NOTE',
+        referenceId: dnId,
+        description: isRebate
+          ? `Trading term / gondola rebate recognized from ${cleanSupplier} (#${dnId})`
+          : `Rafaksi / RTV inventory credit from ${cleanSupplier} (#${dnId})`,
+      },
+    ];
+
+    const dnGlIds = [g1, g2];
+    if (vatReversalIDR > 0) {
+      const gVat = generateUniqueGlEntryId('DN-VAT');
+      const inputVatCoa = resolveMappedCoaAccount(
+        'input_vat',
+        '2026',
+        'PPN Masukan (VAT Input Creditable)'
+      );
+      dnGlIds.push(gVat);
+      dnGlBatch.push({
+        id: gVat,
+        timestamp,
+        storeId: outlet.storeId,
+        storeName: outlet.storeName,
+        accountCode: inputVatCoa.accountCode,
+        accountName: inputVatCoa.accountName,
+        category: 'Asset',
+        debit: 0,
+        credit: vatReversalIDR,
+        referenceType: 'TAX_ADJUSTMENT',
+        referenceId: dnId,
+        description: `PPN Masukan (${effectiveTaxPct}%) reversed on Nota Debet #${dnId} for ${cleanSupplier}`,
+      });
+    }
+
+    commitBalancedGlBatch(dnGlBatch, true);
+
+    const safeReturnQty = Math.max(0, Number(returnQty) || 0);
+    const dnStockLedgerEntries: StockLedgerEntry[] = [];
+    if (!isRebate && safeReturnQty > 0 && invItem && !invItem.isConsignment) {
+      const fefoResult = deductBatchesByStrategy(
+        invItem.sku,
+        safeReturnQty,
+        outlet.storeId,
+        invItem.unitCost || 0,
+        false
+      );
+      const deductedTotal = Number(
+        fefoResult.allocations.reduce((s, a) => s + a.allocatedQty, 0).toFixed(4)
+      );
+      const qtyToDeduct = deductedTotal > 0 ? deductedTotal : safeReturnQty;
+      invItem.currentStock = Math.max(0, Number(((invItem.currentStock || 0) - qtyToDeduct).toFixed(4)));
+      invItem.stockLevel = invItem.currentStock;
+      const tier = storeInventoryTiers.find(
+        (t) => t.sku === invItem.sku && t.storeId === outlet.storeId
+      );
+      if (tier) {
+        tier.physicalStock = Math.max(0, Number((tier.physicalStock - qtyToDeduct).toFixed(4)));
+        tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(4)));
+        tier.totalValuation = tier.isConsignment ? 0 : Math.round(tier.physicalStock * tier.unitCost);
+        tier.updatedAt = timestamp;
+      }
+      if (fefoResult.allocations.length > 0) {
+        for (const alloc of fefoResult.allocations) {
+          const slEntry = appendStockLedgerEntry({
+            storeId: outlet.storeId,
+            storeName: outlet.storeName,
+            sku: invItem.sku,
+            productName: invItem.productName,
+            batchId: alloc.batchId,
+            lotNumber: alloc.lotNumber,
+            movementType: 'RTV_OUT',
+            quantityDisplayDelta: -Math.abs(alloc.allocatedQty),
+            displayUnit: invItem.unit || 'pcs',
+            unitCostIDR: alloc.unitCost,
+            referenceType: 'SUPPLIER_DEBIT_NOTE',
+            referenceId: dnId,
+            actorName,
+            actorRole,
+            notes: `Owned-stock RTV physical return on Nota Debet ${dnId} (${cleanSupplier})`,
+            timestamp,
+          });
+          dnStockLedgerEntries.push(slEntry);
+        }
+      } else {
+        const slEntry = appendStockLedgerEntry({
           storeId: outlet.storeId,
           storeName: outlet.storeName,
-          accountCode: resolveMappedCoaAccount('accounts_payable', '2010', 'Trade Accounts Payable (Vendors)').accountCode,
-          accountName: 'Trade Accounts Payable (Vendors)',
-          category: 'Liability',
-          debit: nominal,
-          credit: 0,
+          sku: invItem.sku,
+          productName: invItem.productName,
+          movementType: 'RTV_OUT',
+          quantityDisplayDelta: -Math.abs(qtyToDeduct),
+          displayUnit: invItem.unit || 'pcs',
+          unitCostIDR: invItem.unitCost || 0,
           referenceType: 'SUPPLIER_DEBIT_NOTE',
           referenceId: dnId,
-          description: `Nota Debet #${dnId} (${category}) reducing AP for ${cleanSupplier}`,
-        },
-        {
-          id: g2,
+          actorName,
+          actorRole,
+          notes: `Owned-stock RTV physical return on Nota Debet ${dnId} (${cleanSupplier})`,
           timestamp,
-          storeId: outlet.storeId,
-          storeName: outlet.storeName,
-          accountCode: isRebate ? '4080' : '1040',
-          accountName: isRebate
-            ? 'Supplier Rebate & Promotional Income'
-            : 'Merchandise Inventory Asset',
-          category: isRebate ? 'Revenue' : 'Asset',
-          debit: 0,
-          credit: nominal,
-          referenceType: 'SUPPLIER_DEBIT_NOTE',
-          referenceId: dnId,
-          description: isRebate
-            ? `Trading term / gondola rebate recognized from ${cleanSupplier} (#${dnId})`
-            : `Rafaksi Harga inventory cost adjustment credit from ${cleanSupplier} (#${dnId})`,
-        },
-      ],
-      true
-    );
-
-    if (!isRebate) {
-      const linkedBill = vendorBillId
-        ? vendorBillsList.find((b) => b.id === vendorBillId || b.billNumber === vendorBillId)
-        : undefined;
+        });
+        dnStockLedgerEntries.push(slEntry);
+      }
+      syncWarehouseRackOccupancy();
+    } else if (!isRebate && netBaseIDR > 0) {
       const rafaksiSkus = invItem?.sku
         ? [invItem.sku]
         : linkedBill?.items?.map((i) => i.sku).filter(Boolean) || [];
@@ -43176,12 +43612,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
         skus: rafaksiSkus,
         storeId: outlet.storeId,
         supplierName: cleanSupplier,
-        deltaTotalIDR: -nominal,
-        reasonTag: `Rafaksi Debit Note ${dnId} (-Rp ${nominal.toLocaleString('id-ID')})`,
+        deltaTotalIDR: -netBaseIDR,
+        reasonTag: `Rafaksi Debit Note ${dnId} (-Rp ${netBaseIDR.toLocaleString('id-ID')})`,
       });
     }
 
-    const actorName = getEffectiveOperatorName(req);
     const newDn: SupplierDebitNote = {
       id: dnId,
       createdAt: timestamp,
@@ -43195,7 +43630,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       amountIDR: nominal,
       description: cleanDesc,
       issuedBy: actorName,
-      glEntryIds: [g1, g2],
+      glEntryIds: dnGlIds,
     };
 
     supplierDebitNotesList.unshift(newDn);
@@ -43206,14 +43641,45 @@ async function initializeServerRoutes(): Promise<express.Express> {
       module: 'PROCUREMENT',
       action: 'SUPPLIER_DEBIT_NOTE_ISSUED',
       referenceId: dnId,
-      summary: `Issued Supplier Debit Note ${dnId} (${category}) to ${cleanSupplier} for Rp ${nominal.toLocaleString('id-ID')}.`,
+      summary: `Issued Supplier Debit Note ${dnId} (${category}) to ${cleanSupplier} for Rp ${nominal.toLocaleString('id-ID')}${vatReversalIDR > 0 ? ` (incl. PPN reversal Rp ${vatReversalIDR.toLocaleString('id-ID')})` : ''}.`,
+    });
+
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      for (const sl of dnStockLedgerEntries) {
+        await appendStockLedgerRowTx(client, {
+          entryId: sl.id,
+          branchId: outlet.storeId,
+          sku: sl.sku,
+          batchId: sl.batchId ?? null,
+          lotNumber: sl.lotNumber ?? null,
+          movementType: sl.movementType,
+          deltaBaseQty: sl.quantityBaseDelta,
+          balanceAfterQty: Number(sl.balanceAfterBase ?? 0),
+          unitCostIdr: sl.unitCostIDR,
+          referenceDoc: dnId,
+          operatorName: actorName,
+          notes: sl.notes || `RTV Debit Note ${dnId}`,
+        });
+      }
+      await appendBalancedGeneralLedgerBatchTx(
+        client,
+        dnId,
+        mapGlEntriesToRepoInputs(dnGlBatch, actorName)
+      );
     });
     scheduleStateSave();
+    if (Boolean(process.env.VERCEL) && isDatabaseConfigured()) {
+      await flushSnapshotAtomic();
+    }
 
     res.json({
       success: true,
       debitNote: newDn,
-      glEntryIds: [g1, g2],
+      glEntryIds: dnGlIds,
+      vatReversalIDR,
+      netBaseIDR,
+      stockLedgerEntryIds: dnStockLedgerEntries.map((s) => s.id),
       message: `Nota Debet ${dnId} (${category}) Rp ${nominal.toLocaleString('id-ID')} posted cleanly.`,
     });
   });

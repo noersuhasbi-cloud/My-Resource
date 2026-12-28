@@ -1892,6 +1892,7 @@ export interface InventoryImportDraftRow {
   lotNumber: string;
   expiryDate: string; // YYYY-MM-DD
   serialNumbers: string[];
+  isConsignment?: boolean;
   status: InventoryImportDraftRowStatus;
   validationError?: string;
 }
@@ -2737,6 +2738,8 @@ export type StockLedgerMovementType =
   | 'FEFO_ALLOCATION'
   | 'B2B_SALE'
   | 'B2B_ORDER_REJECT_REVERSAL'
+  | 'CONSIGNMENT_GR'
+  | 'RTV_OUT'
   | 'CONSIGNMENT_RTV_OUT';
 
 export interface StockLedgerEntry {

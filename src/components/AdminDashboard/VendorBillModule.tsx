@@ -391,7 +391,10 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
       const unitCost = override !== undefined ? override.unitCost : defaultCost;
       return sum + billedQty * unitCost;
     }, 0);
-    const taxAmount = Math.round(subtotal * (taxPercentInput / 100) * 100) / 100;
+    const taxAmount =
+      currencyInput === 'IDR'
+        ? Math.round(subtotal * (taxPercentInput / 100))
+        : Math.round(subtotal * (taxPercentInput / 100) * 100) / 100;
     const grandTotal = subtotal + taxAmount;
     const grandTotalIDR = Math.round(grandTotal * (FX_RATES[currencyInput]?.rate || 1));
     return { subtotal, taxAmount, grandTotal, grandTotalIDR };
