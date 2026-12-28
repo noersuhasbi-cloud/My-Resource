@@ -48,7 +48,13 @@ export interface SyncBatchHandlerDeps {
     user?: VerifiedSyncUser;
   };
   isOwnerRoleCode: (roleCode?: string) => boolean;
+  getDbMode: () => 'cloud_sql' | 'fallback_memory';
   lookupIdempotency: (scope: string, key: string) => Promise<any | null>;
+  claimIdempotency?: (
+    key: string,
+    meta: { entityType: string; branchId?: string | null; userId?: string | null }
+  ) => Promise<{ claimed: boolean; existing?: { status?: string; response_json?: unknown } | null }>;
+  releaseIdempotencyClaim?: (key: string) => Promise<void>;
   saveIdempotency: (
     scope: string,
     key: string,
@@ -83,8 +89,11 @@ function resolveTargetRoute(
       if (!poId) return null;
       return {
         method: 'POST',
-        url: `/api/admin/procurement/orders/${encodeURIComponent(poId)}/receive`,
-        body: payload,
+        url: '/api/admin/procurement/gr/receive-partial',
+        body: {
+          ...payload,
+          poId,
+        },
       };
     }
     case 'WASTE_LOG':
@@ -103,7 +112,7 @@ function resolveTargetRoute(
       }
       return {
         method: 'POST',
-        url: '/api/admin/inventory/opname',
+        url: '/api/admin/inventory/stock-opname/reconcile',
         body: payload,
       };
     }
@@ -167,13 +176,24 @@ async function dispatchInProcessExpress(
 
     const fakeRes = new ServerResponse(fakeReq) as any;
     let settled = false;
+    let isResponseEnded = false;
     let statusCode = 200;
     const chunks: Buffer[] = [];
+    const headerStore: Record<string, any> = {};
+
+    Object.defineProperty(fakeRes, 'writableEnded', {
+      get: () => isResponseEnded,
+      configurable: true,
+    });
+    Object.defineProperty(fakeRes, 'headersSent', {
+      get: () => isResponseEnded,
+      configurable: true,
+    });
 
     const finish = (parsedBody?: any) => {
-      if (settled) return;
+      if (settled || isResponseEnded) return;
       settled = true;
-      fakeRes.writableEnded = true;
+      isResponseEnded = true;
       fakeRes.emit('finish');
       fakeRes.emit('close');
       if (parsedBody !== undefined) {
@@ -193,24 +213,31 @@ async function dispatchInProcessExpress(
     };
 
     fakeRes.status = (code: number) => {
-      statusCode = code;
-      fakeRes.statusCode = code;
+      if (!isResponseEnded) {
+        statusCode = code;
+        fakeRes.statusCode = code;
+      }
       return fakeRes;
     };
     fakeRes.setHeader = (name: string, val: any) => {
-      fakeRes._headers = fakeRes._headers || {};
-      fakeRes._headers[String(name).toLowerCase()] = val;
+      if (!isResponseEnded) {
+        headerStore[String(name).toLowerCase()] = val;
+      }
       return fakeRes;
     };
-    fakeRes.getHeader = (name: string) => fakeRes._headers?.[String(name).toLowerCase()];
+    fakeRes.getHeader = (name: string) => headerStore[String(name).toLowerCase()];
     fakeRes.removeHeader = (name: string) => {
-      if (fakeRes._headers) delete fakeRes._headers[String(name).toLowerCase()];
+      if (!isResponseEnded) {
+        delete headerStore[String(name).toLowerCase()];
+      }
     };
     fakeRes.json = (data: any) => {
+      if (isResponseEnded) return fakeRes;
       finish(data);
       return fakeRes;
     };
     fakeRes.send = (data: any) => {
+      if (isResponseEnded) return fakeRes;
       if (typeof data === 'object' && data !== null && !Buffer.isBuffer(data)) {
         finish(data);
       } else {
@@ -220,10 +247,12 @@ async function dispatchInProcessExpress(
       return fakeRes;
     };
     fakeRes.write = (chunk: any) => {
+      if (isResponseEnded) return false;
       if (chunk !== undefined && chunk !== null) chunks.push(Buffer.from(chunk));
       return true;
     };
     fakeRes.end = (chunk?: any) => {
+      if (isResponseEnded) return fakeRes;
       if (chunk !== undefined && chunk !== null) chunks.push(Buffer.from(chunk));
       if (fakeRes.statusCode) statusCode = fakeRes.statusCode;
       finish();
@@ -247,6 +276,8 @@ async function dispatchInProcessExpress(
   });
 }
 
+const inFlightSyncMutations = new Set<string>();
+
 export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
   return async (req: Request, res: Response) => {
     const auth = deps.validateAuth(req);
@@ -262,7 +293,7 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
     if (rawMutations.length === 0) {
       return res.json({
         success: true,
-        dbMode: process.env.DATABASE_URL ? 'cloud_sql' : 'fallback_memory',
+        dbMode: deps.getDbMode(),
         processed: 0,
         syncedCount: 0,
         conflictCount: 0,
@@ -296,8 +327,9 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
     for (const m of ordered) {
       const mutationId = String(m?.client_mutation_id || '').trim();
       const entityType = String(m?.entity_type || '').trim() as SyncEntityType;
-      const payload = m?.payload && typeof m.payload === 'object' ? (m.payload as Record<string, unknown>) : {};
-      const branchId = String(m?.branch_id || (payload.storeId as string) || (payload.branchId as string) || user.branchId || 'ALL');
+      const payload = m?.payload && typeof m.payload === 'object' ? { ...(m.payload as Record<string, unknown>) } : {};
+      const explicitBranchId = String(m?.branch_id || (payload.storeId as string) || (payload.branchId as string) || '').trim();
+      const branchId = explicitBranchId || String(user.branchId || 'ALL');
 
       if (!mutationId || !VALID_ENTITY_TYPES.has(entityType)) {
         failedCount += 1;
@@ -311,7 +343,29 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
         continue;
       }
 
-      // 1. Check idempotency BEFORE any RBAC-mutating or stock/ledger side effect
+      // 1. Branch-scope RBAC guard per queued mutation (before claiming idempotency)
+      if (isBranchBound) {
+        if (
+          explicitBranchId &&
+          explicitBranchId !== user.branchId
+        ) {
+          conflictCount += 1;
+          results.push({
+            client_mutation_id: mutationId,
+            entity_type: entityType,
+            status: 'CONFLICT',
+            code: 'BRANCH_SCOPE_FORBIDDEN',
+            error: `Branch-bound user (${user.branchId}) cannot sync mutation for branch '${explicitBranchId}'.`,
+          });
+          continue;
+        }
+        // Force payload branch scope to user's assigned branch when omitted
+        if (!payload.storeId && user.branchId) {
+          payload.storeId = user.branchId;
+        }
+      }
+
+      // 2. Check existing completed idempotency BEFORE any side effect
       const cached = await deps.lookupIdempotency('sync_batch', mutationId);
       if (cached) {
         syncedCount += 1;
@@ -321,25 +375,6 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
           status: 'SYNCED',
           idempotentReplay: true,
           result: cached,
-        });
-        continue;
-      }
-
-      // 2. Branch-scope RBAC guard per queued mutation
-      if (
-        isBranchBound &&
-        branchId &&
-        branchId !== 'ALL' &&
-        branchId !== 'CONSOLIDATED' &&
-        branchId !== user.branchId
-      ) {
-        conflictCount += 1;
-        results.push({
-          client_mutation_id: mutationId,
-          entity_type: entityType,
-          status: 'CONFLICT',
-          code: 'BRANCH_SCOPE_FORBIDDEN',
-          error: `Branch-bound user (${user.branchId}) cannot sync mutation for branch '${branchId}'.`,
         });
         continue;
       }
@@ -357,48 +392,115 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
         continue;
       }
 
-      const dispatchRes = await dispatchInProcessExpress(deps.app, req, target, mutationId);
-      if (dispatchRes.statusCode >= 200 && dispatchRes.statusCode < 300 && dispatchRes.body?.success !== false) {
-        await deps.saveIdempotency('sync_batch', mutationId, dispatchRes.body, {
-          entityType,
-          branchId,
-          userId: user.id,
-          status: 'SYNCED',
-        });
-        syncedCount += 1;
-        results.push({
-          client_mutation_id: mutationId,
-          entity_type: entityType,
-          status: 'SYNCED',
-          idempotentReplay: Boolean(dispatchRes.body?.deduplicated),
-          result: dispatchRes.body,
-        });
-      } else if (dispatchRes.statusCode === 409 || dispatchRes.statusCode === 422 || dispatchRes.statusCode === 403) {
+      // 3. Atomic in-flight claim (prevents double execution across concurrent sync retries)
+      if (inFlightSyncMutations.has(mutationId)) {
         conflictCount += 1;
         results.push({
           client_mutation_id: mutationId,
           entity_type: entityType,
           status: 'CONFLICT',
-          code: dispatchRes.body?.code || `HTTP_${dispatchRes.statusCode}`,
-          error: dispatchRes.body?.error || dispatchRes.body?.message || 'Conflict while applying queued mutation.',
-          result: dispatchRes.body,
+          code: 'MUTATION_IN_PROGRESS',
+          error: `Mutation '${mutationId}' is already being processed concurrently.`,
         });
-      } else {
+        continue;
+      }
+      inFlightSyncMutations.add(mutationId);
+
+      let dbClaimed = false;
+      try {
+        if (deps.claimIdempotency) {
+          const claim = await deps.claimIdempotency(mutationId, {
+            entityType,
+            branchId,
+            userId: user.id,
+          });
+          if (!claim.claimed) {
+            if (claim.existing?.status === 'SYNCED') {
+              syncedCount += 1;
+              results.push({
+                client_mutation_id: mutationId,
+                entity_type: entityType,
+                status: 'SYNCED',
+                idempotentReplay: true,
+                result: claim.existing.response_json ?? {},
+              });
+            } else {
+              conflictCount += 1;
+              results.push({
+                client_mutation_id: mutationId,
+                entity_type: entityType,
+                status: 'CONFLICT',
+                code: 'MUTATION_IN_PROGRESS',
+                error: `Mutation '${mutationId}' is currently in flight on another instance.`,
+              });
+            }
+            continue;
+          }
+          dbClaimed = true;
+        }
+
+        const dispatchRes = await dispatchInProcessExpress(deps.app, req, target, mutationId);
+        if (dispatchRes.statusCode >= 200 && dispatchRes.statusCode < 300 && dispatchRes.body?.success !== false) {
+          await deps.saveIdempotency('sync_batch', mutationId, dispatchRes.body, {
+            entityType,
+            branchId,
+            userId: user.id,
+            status: 'SYNCED',
+          });
+          syncedCount += 1;
+          results.push({
+            client_mutation_id: mutationId,
+            entity_type: entityType,
+            status: 'SYNCED',
+            idempotentReplay: Boolean(dispatchRes.body?.deduplicated),
+            result: dispatchRes.body,
+          });
+        } else {
+          if (dbClaimed && deps.releaseIdempotencyClaim) {
+            await deps.releaseIdempotencyClaim(mutationId);
+          }
+          if (dispatchRes.statusCode === 409 || dispatchRes.statusCode === 422 || dispatchRes.statusCode === 403) {
+            conflictCount += 1;
+            results.push({
+              client_mutation_id: mutationId,
+              entity_type: entityType,
+              status: 'CONFLICT',
+              code: dispatchRes.body?.code || `HTTP_${dispatchRes.statusCode}`,
+              error: dispatchRes.body?.error || dispatchRes.body?.message || 'Conflict while applying queued mutation.',
+              result: dispatchRes.body,
+            });
+          } else {
+            failedCount += 1;
+            results.push({
+              client_mutation_id: mutationId,
+              entity_type: entityType,
+              status: 'FAILED',
+              code: dispatchRes.body?.code || `HTTP_${dispatchRes.statusCode}`,
+              error: dispatchRes.body?.error || dispatchRes.body?.message || 'Failed to apply queued mutation.',
+              result: dispatchRes.body,
+            });
+          }
+        }
+      } catch (err: any) {
+        if (dbClaimed && deps.releaseIdempotencyClaim) {
+          await deps.releaseIdempotencyClaim(mutationId).catch(() => {});
+        }
         failedCount += 1;
         results.push({
           client_mutation_id: mutationId,
           entity_type: entityType,
           status: 'FAILED',
-          code: dispatchRes.body?.code || `HTTP_${dispatchRes.statusCode}`,
-          error: dispatchRes.body?.error || dispatchRes.body?.message || 'Failed to apply queued mutation.',
-          result: dispatchRes.body,
+          code: err?.code || 'SYNC_DISPATCH_ERROR',
+          error: err?.message || 'Unexpected error while processing queued mutation.',
         });
+      } finally {
+        inFlightSyncMutations.delete(mutationId);
       }
     }
 
     return res.json({
       success: true,
-      dbMode: process.env.DATABASE_URL ? 'cloud_sql' : 'fallback_memory',
+      dbMode: deps.getDbMode(),
       processed: results.length,
       syncedCount,
       conflictCount,

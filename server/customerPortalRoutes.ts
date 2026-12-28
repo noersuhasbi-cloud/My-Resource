@@ -265,7 +265,7 @@ function parseCookieValue(cookieHeader: string | undefined, name: string): strin
   return undefined;
 }
 
-function extractCustomerToken(req: Request): string | undefined {
+export function extractCustomerToken(req: Request): string | undefined {
   const customHdr = req.headers['x-customer-token'];
   if (typeof customHdr === 'string' && customHdr.trim()) return customHdr.trim();
   const auth = req.headers['authorization'];

@@ -7,7 +7,13 @@
  */
 
 import type { PoolClient } from 'pg';
-import { getDbMode, getPgPool, markLocalRuntimeStateVersion, withTransaction } from './pool.ts';
+import {
+  getDbMode,
+  getLocalRuntimeStateVersion,
+  getPgPool,
+  markLocalRuntimeStateVersion,
+  withTransaction,
+} from './pool.ts';
 
 export interface StockLedgerInsertInput {
   entryId: string;
@@ -299,12 +305,15 @@ export async function appendAuditLogTx(
 }
 
 // Incremental relational sync watermarks to prevent 150-300 N+1 query storms on every POST.
+const PG_RUNTIME_STATE_LOCK_KEY = 847291035;
 let lastSyncedSettingsHash = '';
 let lastSyncedUsersHash = '';
 const syncedStockLedgerIds = new Set<string>();
 const syncedGeneralLedgerIds = new Set<string>();
 const syncedAuditLogIds = new Set<string>();
 const syncedConsignmentSignatures = new Map<string, string>();
+const syncedBatchSignatures = new Map<string, string>();
+const syncedQuantSignatures = new Map<string, string>();
 
 function buildConsignmentSignature(ce: Record<string, unknown>): string {
   return [
@@ -315,6 +324,36 @@ function buildConsignmentSignature(ce: Record<string, unknown>): string {
   ].join('|');
 }
 
+function buildBatchSignature(b: Record<string, unknown>): string {
+  return [
+    String(b.storeId || b.branchId || ''),
+    String(b.sku || ''),
+    String(b.currentStock ?? 0),
+    String(b.unitCost ?? 0),
+    String(b.sellingPrice ?? 0),
+    String(b.markdownDiscountPercent ?? 0),
+    String(b.markdownRequestStatus || ''),
+    String(b.dynamicDiscountSku || ''),
+    String(Boolean(b.isConsignment)),
+    String(Boolean(b.isRecalled)),
+    String(b.status || ''),
+    String(b.rackBinCode || ''),
+  ].join('|');
+}
+
+function buildQuantSignature(q: Record<string, unknown>): string {
+  return [
+    String(q.storeId || q.branchId || ''),
+    String(q.sku || ''),
+    String(q.physicalStock ?? 0),
+    String(q.reservedStock ?? 0),
+    String(q.availableStock ?? 0),
+    String(q.quarantineStock ?? 0),
+    String(q.unitCost ?? 0),
+    String(q.rackBinCode || ''),
+  ].join('|');
+}
+
 export function resetRelationalSyncWatermarks(): void {
   lastSyncedSettingsHash = '';
   lastSyncedUsersHash = '';
@@ -322,6 +361,8 @@ export function resetRelationalSyncWatermarks(): void {
   syncedGeneralLedgerIds.clear();
   syncedAuditLogIds.clear();
   syncedConsignmentSignatures.clear();
+  syncedBatchSignatures.clear();
+  syncedQuantSignatures.clear();
 }
 
 export function primeRelationalSyncWatermarks(snapshot: {
@@ -331,6 +372,8 @@ export function primeRelationalSyncWatermarks(snapshot: {
   generalLedgerIds?: string[];
   auditLogIds?: string[];
   consignmentLedger?: Array<Record<string, unknown>>;
+  batches?: Array<Record<string, unknown>>;
+  stockQuants?: Array<Record<string, unknown>>;
 }): void {
   if (snapshot.systemSettings) {
     lastSyncedSettingsHash = JSON.stringify(snapshot.systemSettings);
@@ -363,12 +406,28 @@ export function primeRelationalSyncWatermarks(snapshot: {
       if (id) syncedConsignmentSignatures.set(id, buildConsignmentSignature(ce));
     }
   }
+  if (snapshot.batches) {
+    syncedBatchSignatures.clear();
+    for (const b of snapshot.batches) {
+      const id = b?.batchId ? String(b.batchId) : '';
+      if (id) syncedBatchSignatures.set(id, buildBatchSignature(b));
+    }
+  }
+  if (snapshot.stockQuants) {
+    syncedQuantSignatures.clear();
+    for (const q of snapshot.stockQuants) {
+      const branchId = String(q?.storeId || q?.branchId || '');
+      const sku = String(q?.sku || '');
+      if (branchId && sku) syncedQuantSignatures.set(`${branchId}::${sku}`, buildQuantSignature(q));
+    }
+  }
 }
 
 /**
  * Full untruncated relational synchronization of runtime ERP state inside one ACID transaction.
- * Uses incremental delta detection + single-statement UNNEST / jsonb_to_recordset batching so
- * every mutation executes in 1–4 parameterized SQL queries instead of 150–300 N+1 round-trips.
+ * Uses incremental delta detection + single-statement UNNEST / jsonb_to_recordset batching +
+ * advisory lock & optimistic CAS version guard on erp_runtime_state so concurrent serverless
+ * instances never silently overwrite each other's committed writes.
  */
 export async function syncFullErpStateRelational(
   payload: Record<string, unknown>,
@@ -390,6 +449,9 @@ export async function syncFullErpStateRelational(
       summary: string;
     }>;
     consignmentLedger?: Array<Record<string, unknown>>;
+    batches?: Array<Record<string, unknown>>;
+    stockQuants?: Array<Record<string, unknown>>;
+    forceOverwriteVersion?: boolean;
   }
 ): Promise<boolean> {
   if (getDbMode() !== 'cloud_sql' || !getPgPool()) return false;
@@ -417,23 +479,74 @@ export async function syncFullErpStateRelational(
     if (!id) return false;
     return syncedConsignmentSignatures.get(id) !== buildConsignmentSignature(ce);
   });
+  const changedBatches = (relational?.batches || []).filter((b) => {
+    const id = b?.batchId ? String(b.batchId) : '';
+    const branchId = String(b?.storeId || b?.branchId || '');
+    const sku = String(b?.sku || '');
+    if (!id || !branchId || !sku) return false;
+    return syncedBatchSignatures.get(id) !== buildBatchSignature(b);
+  });
+  const changedQuants = (relational?.stockQuants || []).filter((q) => {
+    const branchId = String(q?.storeId || q?.branchId || '');
+    const sku = String(q?.sku || '');
+    if (!branchId || !sku) return false;
+    return syncedQuantSignatures.get(`${branchId}::${sku}`) !== buildQuantSignature(q);
+  });
 
+  const expectedVersion = getLocalRuntimeStateVersion();
+  const forceOverwrite = Boolean(relational?.forceOverwriteVersion);
   let committedVersion = 0;
   let committedUpdatedAt: string | null = null;
 
   await withTransaction(async (client) => {
-    const stateRes = await client.query(
-      `INSERT INTO erp_runtime_state (state_key, payload, version, updated_at)
-       VALUES ($1, $2::jsonb, 1, NOW())
-       ON CONFLICT (state_key)
-       DO UPDATE SET
-         payload = EXCLUDED.payload,
-         version = erp_runtime_state.version + 1,
-         updated_at = NOW()
-       RETURNING version, updated_at`,
-      ['primary_erp_state', JSON.stringify(payload)]
+    // Serialize erp_runtime_state snapshot commits across concurrent serverless instances
+    await client.query('SELECT pg_advisory_xact_lock($1)', [PG_RUNTIME_STATE_LOCK_KEY]);
+
+    const currentRow = await client.query<{ version: string }>(
+      `SELECT version FROM erp_runtime_state WHERE state_key = $1 FOR UPDATE`,
+      ['primary_erp_state']
     );
-    if (stateRes.rows.length > 0) {
+
+    if (currentRow.rows.length === 0) {
+      const stateRes = await client.query(
+        `INSERT INTO erp_runtime_state (state_key, payload, version, updated_at)
+         VALUES ($1, $2::jsonb, 1, NOW())
+         RETURNING version, updated_at`,
+        ['primary_erp_state', JSON.stringify(payload)]
+      );
+      if (stateRes.rows.length > 0) {
+        committedVersion = Number(stateRes.rows[0].version || 1);
+        committedUpdatedAt = stateRes.rows[0].updated_at ? String(stateRes.rows[0].updated_at) : null;
+      }
+    } else {
+      const dbVersion = Number(currentRow.rows[0].version || 0);
+      if (!forceOverwrite && expectedVersion > 0 && dbVersion !== expectedVersion) {
+        const conflictErr: any = new Error(
+          `CONCURRENT_STATE_CONFLICT: erp_runtime_state version advanced on another instance (expected=${expectedVersion}, current=${dbVersion}). Retry after re-hydrating latest state.`
+        );
+        conflictErr.code = 'CONCURRENT_STATE_CONFLICT';
+        conflictErr.statusCode = 409;
+        conflictErr.expectedVersion = expectedVersion;
+        conflictErr.currentVersion = dbVersion;
+        throw conflictErr;
+      }
+      const stateRes = await client.query(
+        `UPDATE erp_runtime_state
+         SET payload = $2::jsonb,
+             version = version + 1,
+             updated_at = NOW()
+         WHERE state_key = $1 AND version = $3
+         RETURNING version, updated_at`,
+        ['primary_erp_state', JSON.stringify(payload), dbVersion]
+      );
+      if (stateRes.rows.length === 0) {
+        const conflictErr: any = new Error(
+          `CONCURRENT_STATE_CONFLICT: Optimistic CAS update rejected for erp_runtime_state (version=${dbVersion}).`
+        );
+        conflictErr.code = 'CONCURRENT_STATE_CONFLICT';
+        conflictErr.statusCode = 409;
+        throw conflictErr;
+      }
       committedVersion = Number(stateRes.rows[0].version || 0);
       committedUpdatedAt = stateRes.rows[0].updated_at ? String(stateRes.rows[0].updated_at) : null;
     }
@@ -602,7 +715,7 @@ export async function syncFullErpStateRelational(
     if (newAuditLogs.length > 0) {
       await client.query(
         `INSERT INTO audit_logs (
-           id, branch_id, module, action, reference_id, actor_id, actor_name, actor_role, summary, metadata_json
+           id, branch_id, module, action, reference_id, actor_id, actor_name, actor_role, summary, metadata
          )
          SELECT
            u.id, u.branch_id, u.module, u.action, u.reference_id, u.actor_id,
@@ -671,6 +784,143 @@ export async function syncFullErpStateRelational(
         );
       }
     }
+    if (changedBatches.length > 0) {
+      const batchRowsJson = JSON.stringify(
+        changedBatches.map((b) => ({
+          batch_id: String(b.batchId),
+          branch_id: String(b.storeId || b.branchId),
+          sku: String(b.sku),
+          product_name: String(b.productName || b.sku),
+          lot_number: String(b.lotNumber || b.batchId),
+          rack_bin_code: b.rackBinCode ? String(b.rackBinCode) : null,
+          storage_zone: String(b.storageZone || 'cold_chilled'),
+          rotation_strategy: String(b.rotationStrategy || 'FEFO'),
+          received_date: b.receivedDate ? String(b.receivedDate) : new Date().toISOString(),
+          expiry_date: b.expiryDate ? String(b.expiryDate) : new Date(Date.now() + 30 * 86400000).toISOString(),
+          initial_quantity: Math.max(0, Number(b.initialQuantity ?? b.currentStock ?? 0)),
+          current_stock: Math.max(0, Number(b.currentStock ?? 0)),
+          unit_cost: Math.max(0, Number(b.unitCost ?? 0)),
+          selling_price: Math.max(0, Number(b.sellingPrice ?? 0)),
+          markdown_discount_percent: Math.max(0, Math.min(100, Math.round(Number(b.markdownDiscountPercent ?? 0)))),
+          markdown_request_status: b.markdownRequestStatus ? String(b.markdownRequestStatus) : null,
+          dynamic_discount_sku: b.dynamicDiscountSku ? String(b.dynamicDiscountSku) : null,
+          is_consignment: Boolean(b.isConsignment),
+          is_recalled: Boolean(b.isRecalled),
+          status: String(b.status || 'active'),
+        }))
+      );
+      await client.query(
+        `INSERT INTO batches (
+           batch_id, branch_id, sku, product_name, lot_number, rack_bin_code, storage_zone,
+           rotation_strategy, received_date, expiry_date, initial_quantity, current_stock,
+           unit_cost, selling_price, markdown_discount_percent, markdown_request_status,
+           dynamic_discount_sku, is_consignment, is_recalled, status
+         )
+         SELECT
+           x.batch_id, x.branch_id, x.sku, x.product_name, x.lot_number, x.rack_bin_code, x.storage_zone,
+           x.rotation_strategy, x.received_date::timestamptz, x.expiry_date::timestamptz, x.initial_quantity, x.current_stock,
+           x.unit_cost, x.selling_price, x.markdown_discount_percent, x.markdown_request_status,
+           x.dynamic_discount_sku, x.is_consignment, x.is_recalled, x.status
+         FROM jsonb_to_recordset($1::jsonb) AS x(
+           batch_id TEXT,
+           branch_id TEXT,
+           sku TEXT,
+           product_name TEXT,
+           lot_number TEXT,
+           rack_bin_code TEXT,
+           storage_zone TEXT,
+           rotation_strategy TEXT,
+           received_date TEXT,
+           expiry_date TEXT,
+           initial_quantity NUMERIC,
+           current_stock NUMERIC,
+           unit_cost NUMERIC,
+           selling_price NUMERIC,
+           markdown_discount_percent INTEGER,
+           markdown_request_status TEXT,
+           dynamic_discount_sku TEXT,
+           is_consignment BOOLEAN,
+           is_recalled BOOLEAN,
+           status TEXT
+         )
+         WHERE EXISTS (SELECT 1 FROM branches br WHERE br.id = x.branch_id)
+           AND EXISTS (SELECT 1 FROM products pr WHERE pr.sku = x.sku)
+         ON CONFLICT (batch_id) DO UPDATE SET
+           rack_bin_code = COALESCE(EXCLUDED.rack_bin_code, batches.rack_bin_code),
+           current_stock = EXCLUDED.current_stock,
+           unit_cost = EXCLUDED.unit_cost,
+           selling_price = EXCLUDED.selling_price,
+           markdown_discount_percent = EXCLUDED.markdown_discount_percent,
+           markdown_request_status = EXCLUDED.markdown_request_status,
+           dynamic_discount_sku = EXCLUDED.dynamic_discount_sku,
+           is_consignment = EXCLUDED.is_consignment,
+           is_recalled = EXCLUDED.is_recalled,
+           status = EXCLUDED.status,
+           version = batches.version + 1,
+           updated_at = NOW()`,
+        [batchRowsJson]
+      );
+    }
+
+    if (changedQuants.length > 0) {
+      const quantRowsJson = JSON.stringify(
+        changedQuants.map((q) => {
+          const branchId = String(q.storeId || q.branchId);
+          const sku = String(q.sku);
+          const phys = Math.max(0, Number(q.physicalStock ?? 0));
+          const resv = Math.max(0, Number(q.reservedStock ?? 0));
+          const avail = Number(q.availableStock ?? Math.max(0, phys - resv));
+          const quar = Math.max(0, Number(q.quarantineStock ?? 0));
+          const cost = Math.max(0, Number(q.unitCost ?? 0));
+          return {
+            id: String(q.id || `SQ-${branchId}-${sku}`),
+            branch_id: branchId,
+            sku,
+            rack_bin_code: q.rackBinCode ? String(q.rackBinCode) : null,
+            physical_stock: phys,
+            reserved_stock: resv,
+            available_stock: avail,
+            quarantine_stock: quar,
+            unit_cost: cost,
+            total_valuation: Number((phys * cost).toFixed(2)),
+          };
+        })
+      );
+      await client.query(
+        `INSERT INTO stock_quants (
+           id, branch_id, sku, rack_bin_code, physical_stock, reserved_stock,
+           available_stock, quarantine_stock, unit_cost, total_valuation
+         )
+         SELECT
+           x.id, x.branch_id, x.sku, x.rack_bin_code, x.physical_stock, x.reserved_stock,
+           x.available_stock, x.quarantine_stock, x.unit_cost, x.total_valuation
+         FROM jsonb_to_recordset($1::jsonb) AS x(
+           id TEXT,
+           branch_id TEXT,
+           sku TEXT,
+           rack_bin_code TEXT,
+           physical_stock NUMERIC,
+           reserved_stock NUMERIC,
+           available_stock NUMERIC,
+           quarantine_stock NUMERIC,
+           unit_cost NUMERIC,
+           total_valuation NUMERIC
+         )
+         WHERE EXISTS (SELECT 1 FROM branches br WHERE br.id = x.branch_id)
+           AND EXISTS (SELECT 1 FROM products pr WHERE pr.sku = x.sku)
+         ON CONFLICT (branch_id, sku) DO UPDATE SET
+           rack_bin_code = COALESCE(EXCLUDED.rack_bin_code, stock_quants.rack_bin_code),
+           physical_stock = EXCLUDED.physical_stock,
+           reserved_stock = EXCLUDED.reserved_stock,
+           available_stock = EXCLUDED.available_stock,
+           quarantine_stock = EXCLUDED.quarantine_stock,
+           unit_cost = EXCLUDED.unit_cost,
+           total_valuation = EXCLUDED.total_valuation,
+           version = stock_quants.version + 1,
+           updated_at = NOW()`,
+        [quantRowsJson]
+      );
+    }
   });
 
   // Update watermarks strictly AFTER ACID transaction commits
@@ -685,6 +935,15 @@ export async function syncFullErpStateRelational(
   for (const ce of changedConsignment) {
     const id = ce?.id ? String(ce.id) : '';
     if (id) syncedConsignmentSignatures.set(id, buildConsignmentSignature(ce));
+  }
+  for (const b of changedBatches) {
+    const id = b?.batchId ? String(b.batchId) : '';
+    if (id) syncedBatchSignatures.set(id, buildBatchSignature(b));
+  }
+  for (const q of changedQuants) {
+    const branchId = String(q?.storeId || q?.branchId || '');
+    const sku = String(q?.sku || '');
+    if (branchId && sku) syncedQuantSignatures.set(`${branchId}::${sku}`, buildQuantSignature(q));
   }
 
   return true;
@@ -904,30 +1163,35 @@ export async function upsertStockTransferTx(
     notes?: string | null;
   }
 ): Promise<void> {
+  const itemsJson = JSON.stringify([
+    {
+      sku: transfer.sku,
+      productName: transfer.productName,
+      quantity: Number(transfer.quantity || 0),
+      unitCostIdr: Number(transfer.unitCostIdr || 0),
+    },
+  ]);
   await client.query(
     `INSERT INTO stock_transfers (
-       id, source_branch_id, destination_branch_id, sku, product_name,
-       quantity, unit_cost_idr, status, requested_by, approved_by, notes
+       id, transfer_number, source_branch_id, target_branch_id, status,
+       items_json, requested_by, approved_by, notes
      )
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9)
      ON CONFLICT (id) DO UPDATE SET
-       quantity = EXCLUDED.quantity,
-       unit_cost_idr = EXCLUDED.unit_cost_idr,
        status = EXCLUDED.status,
+       items_json = EXCLUDED.items_json,
        approved_by = COALESCE(EXCLUDED.approved_by, stock_transfers.approved_by),
        notes = COALESCE(EXCLUDED.notes, stock_transfers.notes),
        version = stock_transfers.version + 1,
        updated_at = NOW()`,
     [
       transfer.id,
+      transfer.id,
       transfer.sourceBranchId,
       transfer.destinationBranchId,
-      transfer.sku,
-      transfer.productName,
-      Number(transfer.quantity || 0),
-      Number(transfer.unitCostIdr || 0),
       transfer.status,
-      transfer.requestedBy || null,
+      itemsJson,
+      transfer.requestedBy || 'System',
       transfer.approvedBy || null,
       transfer.notes || null,
     ]
@@ -1026,23 +1290,27 @@ export async function upsertDestinationTransferStockTx(
     );
   } else {
     const quantId = `SQ-${params.destinationBranchId}-${params.sku}`;
+    const qtyAdded = Number(params.quantityAdded || 0);
+    const unitCost = Number(params.unitCostIdr || 0);
+    const totalVal = Number((qtyAdded * unitCost).toFixed(2));
     await client.query(
       `INSERT INTO stock_quants (
-         id, branch_id, sku, physical_stock, reserved_stock, available_stock, unit_cost, selling_price
+         id, branch_id, sku, physical_stock, reserved_stock, available_stock, unit_cost, total_valuation
        )
        VALUES ($1,$2,$3,$4,0,$4,$5,$6)
        ON CONFLICT (branch_id, sku) DO UPDATE SET
          physical_stock = stock_quants.physical_stock + EXCLUDED.physical_stock,
          available_stock = GREATEST(0, (stock_quants.physical_stock + EXCLUDED.physical_stock) - stock_quants.reserved_stock),
+         total_valuation = ROUND(((stock_quants.physical_stock + EXCLUDED.physical_stock) * stock_quants.unit_cost)::numeric, 2),
          version = stock_quants.version + 1,
          updated_at = NOW()`,
       [
         quantId,
         params.destinationBranchId,
         params.sku,
-        Number(params.quantityAdded || 0),
-        Number(params.unitCostIdr || 0),
-        Number(params.sellingPriceIdr || 0),
+        qtyAdded,
+        unitCost,
+        totalVal,
       ]
     );
   }

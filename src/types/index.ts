@@ -2063,6 +2063,7 @@ export interface ApprovalRequest {
     suggestedDiscountPct?: number;
     branchId?: string;
     requestedBy?: string;
+    requestedById?: string;
   };
 }
 
@@ -2733,7 +2734,10 @@ export type StockLedgerMovementType =
   | 'TRANSFER_OUT'
   | 'TRANSFER_IN'
   | 'PROMO_GIMMICK_OUT'
-  | 'FEFO_ALLOCATION';
+  | 'FEFO_ALLOCATION'
+  | 'B2B_SALE'
+  | 'B2B_ORDER_REJECT_REVERSAL'
+  | 'CONSIGNMENT_RTV_OUT';
 
 export interface StockLedgerEntry {
   id: string;

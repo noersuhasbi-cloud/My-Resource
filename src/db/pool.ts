@@ -126,14 +126,19 @@ function buildPoolConfig(): PoolConfig | null {
     databaseUrl.includes('127.0.0.1') ||
     databaseUrl.includes('/cloudsql/');
 
+  const rejectUnauthorized =
+    process.env.DB_SSL_REJECT_UNAUTHORIZED === 'false' || process.env.DB_SSL === 'no-verify'
+      ? false
+      : true;
+
   const sslSetting =
     process.env.DB_SSL === 'false'
       ? false
       : process.env.DB_SSL === 'true'
-      ? { rejectUnauthorized: false }
+      ? { rejectUnauthorized }
       : isLocalOrSocket
       ? false
-      : { rejectUnauthorized: false };
+      : { rejectUnauthorized };
 
   return {
     ...baseConfig,
@@ -747,7 +752,10 @@ export async function saveSyncIdempotencyLog(
     await executor.query(
       `INSERT INTO sync_idempotency_log (client_mutation_id, entity_type, branch_id, user_id, status, response_json, processed_at)
        VALUES ($1, $2, $3, $4, $5, $6::jsonb, NOW())
-       ON CONFLICT (client_mutation_id) DO NOTHING`,
+       ON CONFLICT (client_mutation_id) DO UPDATE SET
+         status = EXCLUDED.status,
+         response_json = EXCLUDED.response_json,
+         processed_at = NOW()`,
       [
         record.clientMutationId,
         record.entityType,
@@ -763,3 +771,61 @@ export async function saveSyncIdempotencyLog(
     return false;
   }
 }
+
+/**
+ * Atomically claim a client_mutation_id before executing a mutating handler.
+ * Returns { claimed: true } if this request acquired the unique lock; otherwise returns
+ * { claimed: false, existing } with the prior row (either PROCESSING or SYNCED).
+ */
+export async function claimSyncIdempotencyLog(
+  record: {
+    clientMutationId: string;
+    entityType: string;
+    branchId?: string | null;
+    userId?: string | null;
+  },
+  client?: PoolClient
+): Promise<{ claimed: boolean; existing?: SyncIdempotencyRow | null }> {
+  if (getDbMode() !== 'cloud_sql') return { claimed: true };
+  const executor = client || getPgPool();
+  if (!executor) return { claimed: true };
+  const inserted = await executor.query<{ client_mutation_id: string }>(
+    `INSERT INTO sync_idempotency_log (client_mutation_id, entity_type, branch_id, user_id, status, response_json, processed_at)
+     VALUES ($1, $2, $3, $4, 'PROCESSING', '{}'::jsonb, NOW())
+     ON CONFLICT (client_mutation_id) DO NOTHING
+     RETURNING client_mutation_id`,
+    [
+      record.clientMutationId,
+      record.entityType,
+      record.branchId || null,
+      record.userId || null,
+    ]
+  );
+  if (inserted.rows.length > 0) {
+    return { claimed: true };
+  }
+  const existing = await lookupSyncIdempotencyLog(record.clientMutationId, client);
+  return { claimed: false, existing };
+}
+
+/**
+ * Release an in-flight PROCESSING claim when execution fails so valid retries are not permanently blocked.
+ */
+export async function releaseSyncIdempotencyClaim(
+  clientMutationId: string,
+  client?: PoolClient
+): Promise<void> {
+  if (getDbMode() !== 'cloud_sql') return;
+  const executor = client || getPgPool();
+  if (!executor) return;
+  try {
+    await executor.query(
+      `DELETE FROM sync_idempotency_log
+       WHERE client_mutation_id = $1 AND status = 'PROCESSING'`,
+      [clientMutationId]
+    );
+  } catch (err: unknown) {
+    console.warn('[CloudSQL] Sync idempotency release notice:', err instanceof Error ? err.message : err);
+  }
+}
+
