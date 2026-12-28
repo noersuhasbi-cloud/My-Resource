@@ -553,9 +553,10 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
       const res = await apiClient.approveVendorBill(billId, approverName);
       if (res.success) {
         onShowToast('Bill Approved', res.message || `Vendor Bill #${billId} approved and posted to General Ledger.`);
-        onRefreshData();
+        await Promise.resolve(onRefreshData());
       }
     } catch (err: any) {
+      await Promise.resolve(onRefreshData());
       onShowToast('Approval Failed', err.message || 'Could not approve bill');
     } finally {
       setApprovingBillId(null);
@@ -588,10 +589,15 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
       if (res.success) {
         onShowToast('Payment Recorded', res.message || 'Vendor settlement successfully posted to General Ledger.');
         setBillToPay(null);
-        onRefreshData();
+        await Promise.resolve(onRefreshData());
       }
     } catch (err: any) {
-      onShowToast('Payment Error', err.message || 'Failed to record payment');
+      const msg = String(err?.message || '');
+      if (/already paid|void|approval required/i.test(msg)) {
+        setBillToPay(null);
+      }
+      await Promise.resolve(onRefreshData());
+      onShowToast('Payment Error', msg || 'Failed to record payment');
     } finally {
       setIsSubmittingPayment(false);
     }
@@ -600,7 +606,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
   // Void Vendor Bill w/ GL Reversal
   const handleConfirmVoidBill = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!billToVoid) return;
+    if (!billToVoid || isVoidingBill) return;
     setIsVoidingBill(true);
     try {
       const res = await apiClient.voidVendorBill(billToVoid.id, voidReasonInput.trim() || 'Voided by Finance');
@@ -609,13 +615,33 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
         res.message || `Bill #${billToVoid.billNumber} voided with reversing GL entries posted.`
       );
       setBillToVoid(null);
-      onRefreshData();
+      await Promise.resolve(onRefreshData());
     } catch (err: any) {
+      await Promise.resolve(onRefreshData());
       onShowToast('Void Failed', err.message || 'Could not void vendor bill');
     } finally {
       setIsVoidingBill(false);
     }
   };
+
+  useEffect(() => {
+    if (
+      selectedStore !== 'CONSOLIDATED' &&
+      billToPay &&
+      billToPay.storeId &&
+      billToPay.storeId !== selectedStore
+    ) {
+      setBillToPay(null);
+    }
+    if (
+      selectedStore !== 'CONSOLIDATED' &&
+      billToVoid &&
+      billToVoid.storeId &&
+      billToVoid.storeId !== selectedStore
+    ) {
+      setBillToVoid(null);
+    }
+  }, [selectedStore, billToPay, billToVoid]);
 
   return (
     <div className="space-y-2.5 min-w-0">
@@ -1095,7 +1121,10 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                             </button>
                           )}
 
-                          {canApprovePayVoidBill && bill.paymentStatus !== 'PAID' && bill.status !== 'VOID' && (
+                          {canApprovePayVoidBill &&
+                            bill.paymentStatus !== 'PAID' &&
+                            bill.status !== 'VOID' &&
+                            (bill.status === 'APPROVED' || bill.status === 'PARTIALLY_PAID' || isVarianceBlocked) && (
                             isVarianceBlocked ? (
                               <span
                                 className="h-7 px-2 rounded-md inline-flex items-center text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 cursor-not-allowed whitespace-nowrap"

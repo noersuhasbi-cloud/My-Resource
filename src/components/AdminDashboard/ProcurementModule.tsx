@@ -954,17 +954,29 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     setApprovingPoId(poId);
     try {
       const res = await apiClient.approvePurchaseOrder(poId);
-      onRefreshData();
+      await Promise.resolve(onRefreshData());
       onShowToast(
         'Purchase Order Approved',
         res.message || `PO #${poId} approved and released for Goods Receipt.`
       );
     } catch (err) {
+      await Promise.resolve(onRefreshData());
       onShowToast('PO Approval Failed', err instanceof Error ? err.message : String(err));
     } finally {
       setApprovingPoId(null);
     }
   };
+
+  useEffect(() => {
+    if (
+      activeReceivingPO &&
+      selectedStore !== 'CONSOLIDATED' &&
+      activeReceivingPO.storeId &&
+      activeReceivingPO.storeId !== selectedStore
+    ) {
+      setActiveReceivingPO(null);
+    }
+  }, [selectedStore, activeReceivingPO]);
 
   const crossDockTargetBranches = useMemo(() => {
     const defaults = [
@@ -1083,7 +1095,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
         onShowToast('Cross-Dock Dispatched (Zero CDC Putaway)', res.message);
         setActiveReceivingPO(null);
-        onRefreshData();
+        await Promise.resolve(onRefreshData());
         return;
       }
 
@@ -1163,9 +1175,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       }
       grIdempotencyKeyRef.current = null;
       setActiveReceivingPO(null);
-      onRefreshData();
+      await Promise.resolve(onRefreshData());
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      await Promise.resolve(onRefreshData());
       onShowToast('Goods Receipt Failed', msg);
     } finally {
       grSubmitLockRef.current = false;
@@ -1185,9 +1198,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       onShowToast('Purchase Order Closed', res.message || `PO #${forceClosingPO.id} marked as closed with written adjustment notes.`);
       setForceClosingPO(null);
       setForceCloseNotes('');
-      onRefreshData();
+      await Promise.resolve(onRefreshData());
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      await Promise.resolve(onRefreshData());
       onShowToast('Closure Rejected', msg);
     } finally {
       setIsSubmittingClosePO(false);

@@ -526,6 +526,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   }, [isBranchScoped, lockedBranchId]);
   const bulkImportFileInputRef = useRef<HTMLInputElement>(null);
   const [importDraftsList, setImportDraftsList] = useState<InventoryImportDraft[]>([]);
+  const [masterSkuList, setMasterSkuList] = useState<string[]>([]);
   const [activeImportDraft, setActiveImportDraft] = useState<InventoryImportDraft | null>(null);
   const [draftEditableRows, setDraftEditableRows] = useState<InventoryImportDraftRow[]>([]);
   const [draftSnTextMap, setDraftSnTextMap] = useState<Record<string, string>>({});
@@ -1579,15 +1580,16 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   };
 
   const syncActiveDraftState = (draft: InventoryImportDraft | null) => {
-    setActiveImportDraft(draft);
-    if (!draft) {
+    const safeDraft = draft && draft.status === 'DRAFT' ? draft : null;
+    setActiveImportDraft(safeDraft);
+    if (!safeDraft) {
       setDraftEditableRows([]);
       setDraftSnTextMap({});
       return;
     }
-    setDraftEditableRows(draft.rows || []);
+    setDraftEditableRows(safeDraft.rows || []);
     const snMap: Record<string, string> = {};
-    (draft.rows || []).forEach((r) => {
+    (safeDraft.rows || []).forEach((r) => {
       snMap[r.rowId] = Array.isArray(r.serialNumbers) ? r.serialNumbers.join(', ') : '';
     });
     setDraftSnTextMap(snMap);
@@ -1597,8 +1599,16 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     try {
       const res = await apiClient.getInventoryImportDrafts();
       const drafts = res.drafts || [];
+      if (Array.isArray(res.masterSkus)) {
+        setMasterSkuList(res.masterSkus.map((s) => String(s || '').trim().toUpperCase()).filter(Boolean));
+      }
       setImportDraftsList(drafts);
-      if (!activeImportDraft) {
+      if (activeImportDraft) {
+        const latest = drafts.find((d) => d.id === activeImportDraft.id) || null;
+        if (!latest || latest.status !== 'DRAFT') {
+          syncActiveDraftState(null);
+        }
+      } else {
         const pending = drafts.find((d) => d.status === 'DRAFT') || null;
         if (pending) syncActiveDraftState(pending);
       }
@@ -1919,7 +1929,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
     }
   };
 
-  const revalidateDraftRowLocal = (row: InventoryImportDraftRow): InventoryImportDraftRow => {
+  const revalidateDraftRowLocal = (
+    row: InventoryImportDraftRow,
+    targetStoreOverride?: string
+  ): InventoryImportDraftRow => {
     const todayStr = new Date().toISOString().split('T')[0];
     const errors: string[] = [];
     if (!row.sku.trim()) errors.push('SKU required');
@@ -1934,12 +1947,17 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
     } else if (row.expiryDate < todayStr) {
       errors.push('Expired date');
     }
+    const normalizedSku = row.sku.trim().toUpperCase();
+    const effectiveStoreId = targetStoreOverride || importTargetStoreId || activeImportDraft?.storeId;
     const existsInStore = inventoryTiers.some(
-      (t) => t.sku === row.sku.trim().toUpperCase() && t.storeId === (activeImportDraft?.storeId || importTargetStoreId)
+      (t) => String(t.sku || '').trim().toUpperCase() === normalizedSku && t.storeId === effectiveStoreId
     );
+    const existsInMasterCatalog =
+      masterSkuList.includes(normalizedSku) ||
+      inventoryTiers.some((t) => String(t.sku || '').trim().toUpperCase() === normalizedSku);
     return {
       ...row,
-      status: errors.length > 0 ? 'VALIDATION_ERROR' : existsInStore ? 'RESTOCK' : 'NEW_SKU',
+      status: errors.length > 0 ? 'VALIDATION_ERROR' : existsInStore || existsInMasterCatalog ? 'RESTOCK' : 'NEW_SKU',
       validationError: errors.length > 0 ? errors.join('; ') : undefined,
     };
   };
@@ -1976,7 +1994,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
   };
 
   const handleSaveDraftEdits = async () => {
-    if (!activeImportDraft || activeImportDraft.status !== 'DRAFT') return;
+    if (!activeImportDraft || activeImportDraft.status !== 'DRAFT' || isSavingDraft || isApplyingDraft) return;
     setIsSavingDraft(true);
     try {
       const res = await apiClient.updateInventoryImportDraft(activeImportDraft.id, {
@@ -1989,14 +2007,23 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         onShowToast('Draft Saved', res.message);
       }
     } catch (err: any) {
-      onShowToast('Save Draft Failed', err.message || 'Could not update draft');
+      const errMsg = String(err?.message || '');
+      if (
+        err?.code === 'DRAFT_NOT_EDITABLE' ||
+        /already\s+(APPLIED|DISCARDED)/i.test(errMsg)
+      ) {
+        syncActiveDraftState(null);
+        await loadImportDrafts();
+        if (onRefreshData) await Promise.resolve(onRefreshData());
+      }
+      onShowToast('Save Draft Failed', errMsg || 'Could not update draft');
     } finally {
       setIsSavingDraft(false);
     }
   };
 
   const handleDiscardImportDraft = async () => {
-    if (!activeImportDraft || activeImportDraft.status !== 'DRAFT') return;
+    if (!activeImportDraft || activeImportDraft.status !== 'DRAFT' || isDiscardingDraft || isApplyingDraft) return;
     setIsDiscardingDraft(true);
     try {
       const res = await apiClient.discardInventoryImportDraft(activeImportDraft.id);
@@ -2008,7 +2035,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         onShowToast('Draft Discarded', res.message);
       }
     } catch (err: any) {
-      onShowToast('Discard Failed', err.message || 'Could not discard draft');
+      const errMsg = String(err?.message || '');
+      if (/cannot be discarded|not found|already/i.test(errMsg)) {
+        syncActiveDraftState(null);
+        await loadImportDrafts();
+      }
+      onShowToast('Discard Failed', errMsg || 'Could not discard draft');
     } finally {
       setIsDiscardingDraft(false);
     }
@@ -2029,16 +2061,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
     setIsApplyingDraft(true);
     setIsImporting(true);
     try {
-      // Persist latest target store if changed before atomic apply
-      if (importTargetStoreId !== activeImportDraft.storeId) {
-        await apiClient.updateInventoryImportDraft(activeImportDraft.id, {
-          storeId: importTargetStoreId,
-          rows: draftEditableRows,
-        });
-      }
-      const res = await apiClient.applyInventoryImportDraft(activeImportDraft.id, draftEditableRows);
+      const res = await apiClient.applyInventoryImportDraft(
+        activeImportDraft.id,
+        draftEditableRows,
+        importTargetStoreId
+      );
       if (res.success && res.draft) {
-        setImportDraftsList((prev) => prev.map((d) => (d.id === res.draft.id ? res.draft : d)));
+        setImportDraftsList((prev) => [res.draft, ...prev.filter((d) => d.id !== res.draft.id)]);
         syncActiveDraftState(null);
         setCsvText('');
         setParsedImportRows([]);
@@ -2046,8 +2075,21 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         if (onRefreshData) {
           await Promise.resolve(onRefreshData());
         }
+        await loadImportDrafts();
       }
     } catch (err: any) {
+      const errMsg = String(err?.message || '');
+      if (
+        err?.code === 'DRAFT_ALREADY_APPLIED' ||
+        err?.code === 'DRAFT_NOT_EDITABLE' ||
+        /already\s+(APPLIED|DISCARDED)|cannot be applied again/i.test(errMsg)
+      ) {
+        syncActiveDraftState(null);
+        await loadImportDrafts();
+        if (onRefreshData) {
+          await Promise.resolve(onRefreshData());
+        }
+      }
       const diag = buildDiagnosticFromError({
         operation: 'IMPORT',
         source: activeImportDraft.sourceFilename || activeImportDraft.id,
@@ -2060,7 +2102,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         apiClient.recordImportExportDiagnostic(diag).catch(() => {});
       }
       setDiagnosticRefreshKey((k) => k + 1);
-      onShowToast('Apply Draft Failed', err.message || 'Failed to apply draft to live inventory');
+      onShowToast('Apply Draft Failed', errMsg || 'Failed to apply draft to live inventory');
     } finally {
       setIsApplyingDraft(false);
       setIsImporting(false);
@@ -7829,8 +7871,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       value={isBranchScoped ? lockedBranchId : importTargetStoreId}
                       onChange={(e) => {
                         if (isBranchScoped) return;
-                        setImportTargetStoreId(e.target.value);
+                        const nextStoreId = e.target.value;
+                        setImportTargetStoreId(nextStoreId);
                         if (csvText) handleParseCsv(csvText);
+                        if (draftEditableRows.length > 0) {
+                          setDraftEditableRows((prev) =>
+                            prev.map((row) => revalidateDraftRowLocal(row, nextStoreId))
+                          );
+                        }
                       }}
                       className={`h-8 px-2.5 text-xs rounded-lg font-bold ${inputClass} ${
                         isBranchScoped ? 'opacity-75 cursor-not-allowed' : ''

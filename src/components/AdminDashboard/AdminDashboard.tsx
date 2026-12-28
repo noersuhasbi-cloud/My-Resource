@@ -869,7 +869,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }, [initialStaffSession, propEnableB2BPortal, enterpriseSettings?.erpSettings?.enableB2BFeatures, enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal]);
 
   const handleRefreshData = useCallback(() => {
-    void refreshAllData();
+    return refreshAllData();
   }, [refreshAllData]);
 
   useEffect(() => {

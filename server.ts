@@ -10516,7 +10516,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // Cross-Instance Serverless Freshness Synchronizer:
   // Ensures warm Vercel Lambda containers always pull newer commits from Neon PostgreSQL
   // before evaluating RBAC or executing reads/writes (eliminates split-brain stale KPIs).
-  app.use('/api', async (req: Request, _res: Response, next) => {
+  app.use('/api', async (req: Request, res: Response, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+
     const urlPath = req.path || req.originalUrl.split('?')[0];
     const skipFreshnessSync =
       urlPath === '/health' ||
@@ -37534,9 +37538,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
 
       const existingMatch =
-        sku &&
-        (storeInventoryTiers.some((t) => t.sku === sku && t.storeId === storeId) ||
-          inventoryList.some((i) => i.sku === sku));
+        Boolean(sku) &&
+        (storeInventoryTiers.some(
+          (t) => String(t.sku || '').trim().toUpperCase() === sku && t.storeId === storeId
+        ) ||
+          inventoryList.some((i) => String(i.sku || '').trim().toUpperCase() === sku) ||
+          PRODUCTS.some((p) => String(p.sku || p.id || '').trim().toUpperCase() === sku));
 
       const status: InventoryImportDraftRowStatus =
         errors.length > 0 ? 'VALIDATION_ERROR' : existingMatch ? 'RESTOCK' : 'NEW_SKU';
@@ -37594,7 +37601,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
     } else if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
       list = list.filter((d) => d.storeId === storeId);
     }
-    res.json({ drafts: list });
+    const masterSkus = Array.from(
+      new Set([
+        ...inventoryList.map((i) => String(i.sku || '').trim().toUpperCase()),
+        ...PRODUCTS.map((p) => String(p.sku || p.id || '').trim().toUpperCase()),
+        ...storeInventoryTiers.map((t) => String(t.sku || '').trim().toUpperCase()),
+      ].filter(Boolean))
+    );
+    res.json({ drafts: list, masterSkus });
   });
 
   app.post('/api/admin/inventory/import-drafts', (req: Request, res: Response) => {
@@ -37710,7 +37724,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(404).json({ error: `Import draft '${req.params.id}' not found.` });
     }
     if (draft.status !== 'DRAFT') {
-      return res.status(400).json({ error: `Draft '${draft.id}' is already ${draft.status} and cannot be edited.` });
+      return res.status(400).json({
+        code: 'DRAFT_NOT_EDITABLE',
+        status: draft.status,
+        error: `Draft '${draft.id}' is already ${draft.status} and cannot be edited.`,
+      });
     }
 
     const scope = resolveRequestBranchScope(req);
@@ -37799,8 +37817,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
     if (draft.status !== 'DRAFT') {
       return res.status(409).json({
+        code: 'DRAFT_ALREADY_APPLIED',
+        status: draft.status,
         error: `Draft '${draft.id}' has status '${draft.status}' and cannot be applied again.`,
       });
+    }
+
+    const requestedStoreId = typeof req.body?.storeId === 'string' ? req.body.storeId.trim() : '';
+    let targetStoreId = draft.storeId;
+    if (requestedStoreId && requestedStoreId !== draft.storeId) {
+      const nextOutlet = resolveOutletFromCodeOrId(requestedStoreId);
+      if (nextOutlet) {
+        targetStoreId = nextOutlet.storeId;
+      }
     }
 
     const scope = resolveRequestBranchScope(req);
@@ -37808,11 +37837,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
       scope.isBranchScoped &&
       scope.storeId !== 'ALL' &&
       scope.storeId !== 'CONSOLIDATED' &&
-      draft.storeId !== scope.storeId
+      targetStoreId !== scope.storeId
     ) {
       return res.status(403).json({
-        error: `Branch-scoped operator locked to '${scope.storeId}' cannot apply draft for '${draft.storeId}'.`,
+        error: `Branch-scoped operator locked to '${scope.storeId}' cannot apply draft for '${targetStoreId}'.`,
       });
+    }
+
+    if (targetStoreId !== draft.storeId) {
+      const nextOutlet = resolveOutletFromCodeOrId(targetStoreId);
+      if (nextOutlet) {
+        draft.storeId = nextOutlet.storeId;
+        draft.storeName = nextOutlet.storeName;
+      }
     }
 
     const incomingRows = Array.isArray(req.body?.rows) ? req.body.rows : draft.rows;

@@ -1910,7 +1910,7 @@ export const apiClient = {
     return res.json();
   },
 
-  async getInventoryImportDrafts(storeId?: string): Promise<{ drafts: InventoryImportDraft[] }> {
+  async getInventoryImportDrafts(storeId?: string): Promise<{ drafts: InventoryImportDraft[]; masterSkus?: string[] }> {
     const params = new URLSearchParams();
     if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') params.append('storeId', storeId);
     const qs = params.toString();
@@ -1980,17 +1980,22 @@ export const apiClient = {
 
   async applyInventoryImportDraft(
     id: string,
-    rows?: Partial<InventoryImportDraftRow>[]
+    rows?: Partial<InventoryImportDraftRow>[],
+    storeId?: string
   ): Promise<{ success: boolean; draft: InventoryImportDraft; message: string }> {
     const res = await fetchApi(`/api/admin/inventory/import-drafts/${encodeURIComponent(id)}/apply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rows ? { rows } : {}),
+      body: JSON.stringify({
+        ...(rows ? { rows } : {}),
+        ...(storeId ? { storeId } : {}),
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       const errorObj: any = new Error(err.error || 'Failed to apply inventory import draft');
       if (err.code) errorObj.code = err.code;
+      if (err.status) errorObj.status = err.status;
       if (err.diagnosticReport) errorObj.diagnosticReport = err.diagnosticReport;
       throw errorObj;
     }

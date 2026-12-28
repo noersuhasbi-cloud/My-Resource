@@ -374,13 +374,16 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   }, [complianceSubView, subTab, selectedStore, ledgerEntries.length]);
 
   const handleClearGiro = async (giroId: string) => {
+    if (isProcessingGiro) return;
     setIsProcessingGiro(true);
     try {
       const res = await apiClient.clearGiro(giroId);
       onShowToast('Bilyet Giro Cleared', res.message);
       await loadB2bAccountingData();
-      onRefreshData();
+      await Promise.resolve(onRefreshData());
     } catch (err: unknown) {
+      await loadB2bAccountingData();
+      await Promise.resolve(onRefreshData());
       const msg = err instanceof Error ? err.message : String(err);
       onShowToast('Giro Action Error', msg);
     } finally {
@@ -389,6 +392,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   };
 
   const handleBounceGiro = async (giroId: string) => {
+    if (isProcessingGiro) return;
     setIsProcessingGiro(true);
     try {
       const res = await apiClient.bounceGiro(giroId, bouncedReasonPrompt);
@@ -399,8 +403,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           : `Bilyet Giro #${res.giro?.giroNumber || giroId} marked as dishonored (Tolak Kliring). GL reversal entries posted cleanly.`
       );
       await loadB2bAccountingData();
-      onRefreshData();
+      await Promise.resolve(onRefreshData());
     } catch (err: unknown) {
+      await loadB2bAccountingData();
+      await Promise.resolve(onRefreshData());
       const msg = err instanceof Error ? err.message : String(err);
       onShowToast('Giro Action Error', msg);
     } finally {

@@ -31,7 +31,7 @@ declare global {
 
 const PG_BOOTSTRAP_RETRY_BACKOFF_MS = 12_000;
 const PG_BOOTSTRAP_ADVISORY_LOCK_KEY = 847291034;
-const PG_READ_FRESHNESS_COALESCE_MS = 350;
+const PG_READ_FRESHNESS_COALESCE_MS = 0;
 
 export function getLocalRuntimeStateVersion(): number {
   return Number(globalThis.__pgLastSyncedVersion || 0);
