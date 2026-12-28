@@ -72,9 +72,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       />
 
       <div className="absolute inset-y-0 right-0 max-w-full flex pl-0 sm:pl-10">
-        <div className="w-screen max-w-full sm:max-w-md bg-white dark:bg-[#12141C] shadow-2xl border-l border-transparent dark:border-slate-800/80 flex flex-col justify-between animate-in slide-in-from-right duration-300">
+        <div className="w-screen max-w-full sm:max-w-md bg-white dark:bg-[#0B1714] shadow-2xl border-l border-transparent dark:border-[#1A312A]/80 flex flex-col justify-between animate-in slide-in-from-right duration-300">
           {/* Header */}
-          <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-stone-200 dark:border-slate-800/80 flex items-center justify-between">
+          <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-stone-200 dark:border-[#1A312A]/80 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <ShoppingBag className="w-5 h-5 text-emerald-800 dark:text-emerald-400" />
               <div>
@@ -88,7 +88,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="p-2 text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 transition-colors"
+              className="p-2 text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 rounded-lg hover:bg-stone-100 dark:hover:bg-[#132822] transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -108,7 +108,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
                     deliveryMethod === 'instant'
                       ? 'border-emerald-800 dark:border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 font-semibold'
-                      : 'border-stone-200 dark:border-slate-800/80 dark:bg-[#090A0F] text-stone-600 dark:text-slate-400 hover:bg-stone-50 dark:hover:bg-slate-900/90'
+                      : 'border-stone-200 dark:border-[#1A312A]/80 dark:bg-[#06100D] text-stone-600 dark:text-slate-400 hover:bg-stone-50 dark:hover:bg-[#0B1714]/90'
                   }`}
                 >
                   <Truck className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
@@ -122,7 +122,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
                     deliveryMethod === 'scheduled'
                       ? 'border-emerald-800 dark:border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 font-semibold'
-                      : 'border-stone-200 dark:border-slate-800/80 dark:bg-[#090A0F] text-stone-600 dark:text-slate-400 hover:bg-stone-50 dark:hover:bg-slate-900/90'
+                      : 'border-stone-200 dark:border-[#1A312A]/80 dark:bg-[#06100D] text-stone-600 dark:text-slate-400 hover:bg-stone-50 dark:hover:bg-[#0B1714]/90'
                   }`}
                 >
                   <Clock className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
@@ -136,7 +136,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 cursor-pointer ${
                     deliveryMethod === 'pickup'
                       ? 'border-emerald-800 dark:border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/60 text-emerald-900 dark:text-emerald-300 font-semibold'
-                      : 'border-stone-200 dark:border-slate-800/80 dark:bg-[#090A0F] text-stone-600 dark:text-slate-400 hover:bg-stone-50 dark:hover:bg-slate-900/90'
+                      : 'border-stone-200 dark:border-[#1A312A]/80 dark:bg-[#06100D] text-stone-600 dark:text-slate-400 hover:bg-stone-50 dark:hover:bg-[#0B1714]/90'
                   }`}
                 >
                   <Store className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
@@ -147,7 +147,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
               {/* Pickup branch selection if pickup chosen */}
               {deliveryMethod === 'pickup' && (
-                <div className="mt-2.5 p-3 bg-stone-50 dark:bg-[#090A0F] rounded-xl border border-stone-200 dark:border-slate-800/80 space-y-1.5">
+                <div className="mt-2.5 p-3 bg-stone-50 dark:bg-[#06100D] rounded-xl border border-stone-200 dark:border-[#1A312A]/80 space-y-1.5">
                   <span className="text-[11px] font-semibold text-stone-600 dark:text-slate-300 block">
                     Choose Pickup Branch:
                   </span>
@@ -157,7 +157,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       const found = availableStores.find((s) => s.id === e.target.value);
                       if (found) onSelectPickupStore(found);
                     }}
-                    className="w-full p-2 bg-white dark:bg-[#12141C] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs font-medium text-stone-800 dark:text-slate-100 focus:outline-none"
+                    className="w-full p-2 bg-white dark:bg-[#0B1714] border border-stone-200 dark:border-[#1A312A]/80 rounded-lg text-xs font-medium text-stone-800 dark:text-slate-100 focus:outline-none"
                   >
                     {availableStores.map((st) => (
                       <option key={st.id} value={st.id}>
@@ -189,14 +189,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 {items.map((item, idx) => (
                   <div
                     key={`${item.product.id}-${idx}`}
-                    className="flex items-center gap-3 p-3 bg-stone-50 dark:bg-[#090A0F] rounded-xl border border-stone-200/80 dark:border-slate-800/80"
+                    className="flex items-center gap-3 p-3 bg-stone-50 dark:bg-[#06100D] rounded-xl border border-stone-200/80 dark:border-[#1A312A]/80"
                   >
                     <SafeImage
                       src={item.product.image}
                       alt={item.product.name}
                       category={item.product.category}
                       className="w-full h-full object-cover"
-                      containerClassName="w-14 h-14 rounded-lg overflow-hidden bg-stone-200 dark:bg-[#12141C] shrink-0"
+                      containerClassName="w-14 h-14 rounded-lg overflow-hidden bg-stone-200 dark:bg-[#0B1714] shrink-0"
                     />
 
                     <div className="flex-1 min-w-0">
@@ -210,10 +210,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     </div>
 
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      <div className="flex items-center gap-1.5 bg-white dark:bg-[#12141C] border border-stone-200 dark:border-slate-800/80 rounded-lg p-1">
+                      <div className="flex items-center gap-1.5 bg-white dark:bg-[#0B1714] border border-stone-200 dark:border-[#1A312A]/80 rounded-lg p-1">
                         <button
                           onClick={() => onUpdateQuantity(item.product.id, item.quantity - 1)}
-                          className="w-5 h-5 rounded flex items-center justify-center text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800"
+                          className="w-5 h-5 rounded flex items-center justify-center text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-[#132822]"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
@@ -222,7 +222,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         </span>
                         <button
                           onClick={() => onUpdateQuantity(item.product.id, item.quantity + 1)}
-                          className="w-5 h-5 rounded flex items-center justify-center text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-slate-800"
+                          className="w-5 h-5 rounded flex items-center justify-center text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-[#132822]"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -274,7 +274,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         if (voucherFeedback) setVoucherFeedback(null);
                       }}
                       placeholder="Use 'GROCEFRESH' or 'FREEDELIVERY'"
-                      className="flex-1 px-3 py-2 bg-stone-50 dark:bg-[#090A0F] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs font-mono uppercase text-stone-900 dark:text-slate-100 placeholder:text-stone-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
+                      className="flex-1 px-3 py-2 bg-stone-50 dark:bg-[#06100D] border border-stone-200 dark:border-[#1A312A]/80 rounded-lg text-xs font-mono uppercase text-stone-900 dark:text-slate-100 placeholder:text-stone-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
                     />
                     <button
                       type="submit"
@@ -293,7 +293,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
           {/* Footer & Pricing Summary */}
           {items.length > 0 && (
-            <div className="p-4 sm:p-6 border-t border-stone-200 dark:border-slate-800/80 bg-stone-50/70 dark:bg-[#090A0F] space-y-3">
+            <div className="p-4 sm:p-6 border-t border-stone-200 dark:border-[#1A312A]/80 bg-stone-50/70 dark:bg-[#06100D] space-y-3">
               {/* Store Closure Notice Banner */}
               {((storeStatus && (!storeStatus.isOpen || storeStatus.isHolidayMode)) ||
                 (deliveryMethod === 'pickup' && selectedPickupStore?.isEmergencyClosed)) && (
@@ -332,7 +332,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     <span className="font-mono tabular-nums">-{formatIDR(appliedDiscount)}</span>
                   </div>
                 )}
-                <div className="pt-2 border-t border-stone-200 dark:border-slate-800/80 flex justify-between text-base font-bold text-stone-900 dark:text-slate-100">
+                <div className="pt-2 border-t border-stone-200 dark:border-[#1A312A]/80 flex justify-between text-base font-bold text-stone-900 dark:text-slate-100">
                   <span>Total Due</span>
                   <span className="font-mono tabular-nums text-emerald-900 dark:text-emerald-400">{formatIDR(total)}</span>
                 </div>

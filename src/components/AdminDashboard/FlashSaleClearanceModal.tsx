@@ -137,10 +137,10 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
       >
         <div
           data-testid="warehouse-markdown-request-modal"
-          className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#12141C] text-slate-900 dark:text-slate-100 p-5 sm:p-6 space-y-4 shadow-2xl my-auto transition-colors gm-modal-pop"
+          className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-[#1A312A]/80 bg-white dark:bg-[#0B1714] text-slate-900 dark:text-slate-100 p-5 sm:p-6 space-y-4 shadow-2xl my-auto transition-colors gm-modal-pop"
         >
           {/* Header */}
-          <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800/80">
+          <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-[#164E29] text-white dark:bg-emerald-950/80 dark:text-emerald-300 dark:border dark:border-emerald-800/50">
@@ -161,7 +161,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-[#132822] transition-colors cursor-pointer"
               aria-label={dict.common.close}
             >
               <X className="w-4 h-4" />
@@ -191,7 +191,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
             </div>
 
             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-emerald-200/80 dark:border-emerald-800/50 text-xs">
-              <div className="p-2 rounded-lg bg-white/90 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80">
+              <div className="p-2 rounded-lg bg-white/90 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {inv.rackRotationPhysicalQty}
                 </div>
@@ -199,7 +199,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
                   {batch.currentStock} {dict.common.units}
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-white/90 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80">
+              <div className="p-2 rounded-lg bg-white/90 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {inv.rackRotationExpiryLabel}
                 </div>
@@ -207,7 +207,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
                   {batch.expiryDate.split('T')[0]}
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-white/90 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80">
+              <div className="p-2 rounded-lg bg-white/90 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80">
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   {inv.rackRotationSourceBin}
                 </div>
@@ -228,7 +228,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
                 <select
                   value={routingTarget}
                   onChange={(e) => setRoutingTarget(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#090A0F] text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0F4C3A]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1A312A] bg-white dark:bg-[#06100D] text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#0F4C3A]"
                 >
                   <option value={tf.markdownReqRoutingManager}>{tf.markdownReqRoutingManager}</option>
                   <option value={tf.markdownReqRoutingHead}>{tf.markdownReqRoutingHead}</option>
@@ -242,7 +242,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
                 <select
                   value={suggestedDiscountPercent}
                   onChange={(e) => setSuggestedDiscountPercent(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#090A0F] text-xs font-bold font-mono text-[#0F4C3A] dark:text-emerald-400 focus:outline-none focus:border-[#0F4C3A]"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1A312A] bg-white dark:bg-[#06100D] text-xs font-bold font-mono text-[#0F4C3A] dark:text-emerald-400 focus:outline-none focus:border-[#0F4C3A]"
                 >
                   <option value={30}>30% ({language === 'id' ? 'Rekomendasi Awal' : 'Early Clearance'})</option>
                   <option value={50}>50% ({language === 'id' ? 'Prioritas Kritis H-1/H-2' : 'Critical Priority D-1/D-2'})</option>
@@ -263,11 +263,11 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
                 value={conditionNote}
                 onChange={(e) => setConditionNote(e.target.value)}
                 placeholder={tf.markdownReqConditionPlaceholder}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#090A0F] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0F4C3A]"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-[#1A312A] bg-white dark:bg-[#06100D] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0F4C3A]"
               />
             </div>
 
-            <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#090A0F] space-y-2.5">
+            <div className="p-3 rounded-xl border border-slate-200 dark:border-[#1A312A] bg-slate-50/80 dark:bg-[#06100D] space-y-2.5">
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -287,14 +287,14 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
                         value={targetBinInput}
                         onChange={(e) => setTargetBinInput(e.target.value)}
                         placeholder={defaultFrontBin}
-                        className="w-full px-2.5 py-1 rounded-md bg-white dark:bg-[#12141C] border border-emerald-400/70 dark:border-emerald-700/70 font-mono text-xs font-bold text-[#164E29] dark:text-emerald-300 focus:outline-none"
+                        className="w-full px-2.5 py-1 rounded-md bg-white dark:bg-[#0B1714] border border-emerald-400/70 dark:border-emerald-700/70 font-mono text-xs font-bold text-[#164E29] dark:text-emerald-300 focus:outline-none"
                       />
                     </div>
                   )}
                 </div>
               </label>
 
-              <label className="flex items-center gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800 cursor-pointer">
+              <label className="flex items-center gap-2.5 pt-2 border-t border-slate-200 dark:border-[#1A312A] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={notifyPosOnApproval}
@@ -309,11 +309,11 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
           </div>
 
           {/* Footer Actions */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/80">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#1A312A]/80">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/90 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#0B1714]/90 cursor-pointer"
             >
               {dict.common.cancel}
             </button>
@@ -451,10 +451,10 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
     <div className={`${theme === 'dark' ? 'dark' : ''} fixed inset-0 z-[120] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto gm-backdrop-fade`}>
       <div
         data-testid="manager-flash-sale-modal"
-        className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#12141C] text-slate-900 dark:text-slate-100 p-5 sm:p-6 space-y-4 shadow-2xl my-auto transition-colors gm-modal-pop"
+        className="max-w-lg w-full rounded-2xl border border-slate-200 dark:border-[#1A312A]/80 bg-white dark:bg-[#0B1714] text-slate-900 dark:text-slate-100 p-5 sm:p-6 space-y-4 shadow-2xl my-auto transition-colors gm-modal-pop"
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800/80">
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
           <div>
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-[#164E29] text-white dark:bg-emerald-950/80 dark:text-emerald-300 dark:border dark:border-emerald-800/50">
@@ -472,7 +472,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-[#132822] transition-colors cursor-pointer"
             aria-label={dict.common.close}
           >
             <X className="w-4 h-4" />
@@ -539,7 +539,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {inv.flashPromoCodeLabel}
               </div>
-              <div className="font-mono text-xs font-extrabold px-2.5 py-1 rounded bg-white dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 mt-0.5">
+              <div className="font-mono text-xs font-extrabold px-2.5 py-1 rounded bg-white dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 text-slate-900 dark:text-slate-100 mt-0.5">
                 {promoCode}
               </div>
             </div>
@@ -558,7 +558,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
 
         {/* Rotation Option */}
         {!isExpired && (
-          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/80 dark:bg-[#090A0F] cursor-pointer">
+          <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50/80 dark:bg-[#06100D] cursor-pointer">
             <input
               type="checkbox"
               checked={rotateToFrontRack}
@@ -578,11 +578,11 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
         )}
 
         {/* Footer Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-[#1A312A]/80">
           <button
             type="button"
             onClick={handleCopyPromo}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#0B1714]/90 transition-colors cursor-pointer"
           >
             {copiedPromo ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copiedPromo ? inv.flashCopiedBtn : inv.flashCopyBtn}</span>
@@ -592,7 +592,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-colors cursor-pointer"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#0B1714]/90 transition-colors cursor-pointer"
             >
               {dict.common.cancel}
             </button>

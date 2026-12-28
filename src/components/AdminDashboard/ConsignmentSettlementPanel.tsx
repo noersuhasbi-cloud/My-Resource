@@ -117,7 +117,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
       {/* Slim Single-Row Header (~42px) */}
       <div
         className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl border ${
-          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -131,7 +131,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
               aria-label={t('compactModules.consignment.infoAria')}
               title={t('compactModules.consignment.infoTooltip')}
               className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
-                isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#132822] hover:text-slate-200'
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
@@ -141,7 +141,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
               className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
                 isLight
                   ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
-                  : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                  : 'bg-[#0F1F1B] border-emerald-900/80 text-slate-200'
               }`}
             >
               {t('compactModules.consignment.infoTooltip')}
@@ -158,7 +158,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
           className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0 ${
             isLight
               ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
-              : 'bg-[#091210] border-emerald-950/90 text-slate-300 hover:bg-[#10211C]'
+              : 'bg-[#0F1F1B] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
           }`}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -169,7 +169,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div
           className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -185,7 +185,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
 
         <div
           className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -201,7 +201,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
 
         <div
           className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -217,7 +217,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
 
         <div
           className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -271,12 +271,12 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
       {/* Active Unsold Consignment Batches */}
       <div
         className={`rounded-xl border overflow-hidden ${
-          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         <div
           className={`px-3.5 py-2 border-b flex items-center justify-between gap-2 ${
-            isLight ? 'bg-[#EFF4F1] border-[#D1DCD6]' : 'bg-[#091210] border-emerald-950/80'
+            isLight ? 'bg-[#EFF4F1] border-[#D1DCD6]' : 'bg-[#0F1F1B] border-[#1A312A]'
           }`}
         >
           <span className={`text-xs font-bold ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -290,7 +290,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
           <table className="gm-compact-table w-full min-w-[680px] text-xs text-left">
             <thead
               className={`border-b text-[10.5px] uppercase font-semibold tracking-wider ${
-                isLight ? 'bg-[#EFF4F1] border-[#D1DCD6] text-[#4F635B]' : 'bg-[#091210] border-emerald-950/80 text-slate-400'
+                isLight ? 'bg-[#EFF4F1] border-[#D1DCD6] text-[#4F635B]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-400'
               }`}
             >
               <tr>
@@ -313,7 +313,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
                 data.activeStock.map((b) => (
                   <tr
                     key={b.batchId}
-                    className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#10211C]/70'}`}
+                    className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#132822]/70'}`}
                   >
                     <td className="px-3 py-2">
                       <div className={`font-semibold leading-tight ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -361,12 +361,12 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
       {/* Consignment Sales Ledger */}
       <div
         className={`rounded-xl border overflow-hidden ${
-          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         <div
           className={`px-3.5 py-2 border-b text-xs font-bold ${
-            isLight ? 'bg-[#EFF4F1] border-[#D1DCD6] text-[#1A2822]' : 'bg-[#091210] border-emerald-950/80 text-slate-100'
+            isLight ? 'bg-[#EFF4F1] border-[#D1DCD6] text-[#1A2822]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
           }`}
         >
           {t('compactModules.consignment.sectionLogsTitle')} ({data.salesLedger.length})
@@ -375,7 +375,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
           <table className="gm-compact-table w-full min-w-[700px] text-xs text-left">
             <thead
               className={`border-b text-[10.5px] uppercase font-semibold tracking-wider ${
-                isLight ? 'bg-[#EFF4F1] border-[#D1DCD6] text-[#4F635B]' : 'bg-[#091210] border-emerald-950/80 text-slate-400'
+                isLight ? 'bg-[#EFF4F1] border-[#D1DCD6] text-[#4F635B]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-400'
               }`}
             >
               <tr>
@@ -399,7 +399,7 @@ export const ConsignmentSettlementPanel: React.FC<ConsignmentSettlementPanelProp
                 data.salesLedger.map((row) => (
                   <tr
                     key={row.id}
-                    className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#10211C]/70'}`}
+                    className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#132822]/70'}`}
                   >
                     <td className="px-3 py-2 font-mono whitespace-nowrap">
                       <div className={`font-bold leading-tight ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>

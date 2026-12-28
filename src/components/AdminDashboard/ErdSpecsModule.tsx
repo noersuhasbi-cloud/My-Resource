@@ -69,12 +69,12 @@ export const ErdSpecsModule: React.FC<ErdSpecsModuleProps> = ({ theme }) => {
           </div>
 
           {/* Subtabs */}
-          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#090A0F] p-1 rounded-xl border border-transparent dark:border-slate-800/80">
+          <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#06100D] p-1 rounded-xl border border-transparent dark:border-[#1A312A]/80">
             <button
               onClick={() => setActiveTab('erd')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'erd'
-                  ? 'bg-white dark:bg-[#12141C] text-slate-900 dark:text-slate-100 shadow-xs'
+                  ? 'bg-white dark:bg-[#0B1714] text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:dark:text-slate-100'
               }`}
             >
@@ -84,7 +84,7 @@ export const ErdSpecsModule: React.FC<ErdSpecsModuleProps> = ({ theme }) => {
               onClick={() => setActiveTab('tokens')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'tokens'
-                  ? 'bg-white dark:bg-[#12141C] text-slate-900 dark:text-slate-100 shadow-xs'
+                  ? 'bg-white dark:bg-[#0B1714] text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:dark:text-slate-100'
               }`}
             >
@@ -94,7 +94,7 @@ export const ErdSpecsModule: React.FC<ErdSpecsModuleProps> = ({ theme }) => {
               onClick={() => setActiveTab('algorithms')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'algorithms'
-                  ? 'bg-white dark:bg-[#12141C] text-slate-900 dark:text-slate-100 shadow-xs'
+                  ? 'bg-white dark:bg-[#0B1714] text-slate-900 dark:text-slate-100 shadow-xs'
                   : 'text-slate-600 dark:text-slate-400 hover:dark:text-slate-100'
               }`}
             >
@@ -111,7 +111,7 @@ export const ErdSpecsModule: React.FC<ErdSpecsModuleProps> = ({ theme }) => {
             className={`rounded-2xl border p-5 sm:p-6 transition-all ${
               isLight
                 ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-                : 'bg-[#12141C] border-slate-800/80'
+                : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
             <div className="flex items-center justify-between mb-4">
@@ -196,7 +196,7 @@ CREATE TABLE general_ledger_entries (
                     'sql'
                   )
                 }
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-900/90 dark:hover:bg-slate-800 border border-transparent dark:border-slate-800/80 text-slate-700 dark:text-slate-300"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-[#0B1714]/90 dark:hover:bg-[#132822] border border-transparent dark:border-[#1A312A]/80 text-slate-700 dark:text-slate-300"
               >
                 <Copy className="w-3.5 h-3.5" />
                 {copiedSection === 'sql' ? 'Copied!' : 'Copy DDL'}
@@ -211,7 +211,7 @@ CREATE TABLE general_ledger_entries (
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {/* Table 1: Store Outlets */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#090A0F] text-xs space-y-2">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50/50 dark:bg-[#06100D] text-xs space-y-2">
                 <div className="font-bold text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-600" />
                   store_outlets
@@ -227,7 +227,7 @@ CREATE TABLE general_ledger_entries (
               </div>
 
               {/* Table 2: Warehouse Zones */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#090A0F] text-xs space-y-2">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50/50 dark:bg-[#06100D] text-xs space-y-2">
                 <div className="font-bold text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-600" />
                   warehouse_zones
@@ -242,7 +242,7 @@ CREATE TABLE general_ledger_entries (
               </div>
 
               {/* Table 3: Inventory Batches (FEFO) */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#090A0F] text-xs space-y-2">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50/50 dark:bg-[#06100D] text-xs space-y-2">
                 <div className="font-bold text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-600" />
                   inventory_batches (FEFO)
@@ -258,7 +258,7 @@ CREATE TABLE general_ledger_entries (
               </div>
 
               {/* Table 4: Waste Records */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#090A0F] text-xs space-y-2">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50/50 dark:bg-[#06100D] text-xs space-y-2">
                 <div className="font-bold text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-600" />
                   waste_records (Shrinkage)
@@ -274,7 +274,7 @@ CREATE TABLE general_ledger_entries (
               </div>
 
               {/* Table 5: Purchase Orders & Partial GR */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#090A0F] text-xs space-y-2">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50/50 dark:bg-[#06100D] text-xs space-y-2">
                 <div className="font-bold text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-600" />
                   purchase_orders &amp; GR
@@ -289,7 +289,7 @@ CREATE TABLE general_ledger_entries (
               </div>
 
               {/* Table 6: Multi-Store General Ledger */}
-              <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#090A0F] text-xs space-y-2">
+              <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50/50 dark:bg-[#06100D] text-xs space-y-2">
                 <div className="font-bold text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-600" />
                   general_ledger_entries
@@ -313,7 +313,7 @@ CREATE TABLE general_ledger_entries (
           className={`rounded-2xl border p-5 sm:p-6 transition-all ${
             isLight
               ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
           <div className="flex items-center gap-2 mb-3">
@@ -329,28 +329,28 @@ CREATE TABLE general_ledger_entries (
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#090A0F] space-y-3">
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50/50 dark:bg-[#06100D] space-y-3">
               <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
                 Light Mode (Default Theme)
               </h4>
               <div className="space-y-2 text-xs">
-                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-[#1A312A]/80">
                   <span className="text-slate-600 dark:text-slate-300 font-medium">Page Background</span>
                   <code className="font-mono font-semibold">#F8F9FA / bg-slate-50</code>
                 </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-[#1A312A]/80">
                   <span className="text-slate-600 dark:text-slate-300 font-medium">Card Background</span>
                   <code className="font-mono font-semibold">#FFFFFF / bg-white</code>
                 </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-[#1A312A]/80">
                   <span className="text-slate-600 dark:text-slate-300 font-medium">Subtle Card Border</span>
                   <code className="font-mono font-semibold">#E5E7EB / border-slate-200</code>
                 </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-[#1A312A]/80">
                   <span className="text-slate-600 dark:text-slate-300 font-medium">Primary Brand Accent</span>
                   <code className="font-mono font-semibold text-emerald-800 dark:text-emerald-400">#0F4C3A (Forest Green)</code>
                 </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-[#1A312A]/80">
                   <span className="text-slate-600 dark:text-slate-300 font-medium">Elevation Shadow</span>
                   <code className="font-mono text-[11px]">box-shadow: 0 4px 20px rgba(0,0,0,0.03)</code>
                 </div>
@@ -361,24 +361,24 @@ CREATE TABLE general_ledger_entries (
               </div>
             </div>
 
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#090A0F] space-y-3">
+            <div className="p-4 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50/50 dark:bg-[#06100D] space-y-3">
               <h4 className="font-bold text-xs uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
                 Alerts &amp; Semantic Colors
               </h4>
               <div className="space-y-2 text-xs">
-                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-[#1A312A]/80">
                   <span className="text-slate-600 dark:text-slate-300 font-medium">Critical Expiry &amp; Waste</span>
                   <code className="font-mono font-semibold text-rose-600 dark:text-rose-400">#E11D48 / text-rose-600</code>
                 </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-[#1A312A]/80">
                   <span className="text-slate-600 dark:text-slate-300 font-medium">Near-Expiry &amp; Scale Alert</span>
                   <code className="font-mono font-semibold text-amber-600 dark:text-amber-400">#D99B00 / text-amber-600</code>
                 </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-[#1A312A]/80">
                   <span className="text-slate-600 dark:text-slate-300 font-medium">Settled QRIS &amp; Fresh</span>
                   <code className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">#059669 / text-emerald-600</code>
                 </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-slate-800/80">
+                <div className="flex justify-between items-center py-1 border-b border-slate-200/60 dark:border-[#1A312A]/80">
                   <span className="text-slate-600 dark:text-slate-300 font-medium">Catch-Weight Precision</span>
                   <code className="font-mono font-semibold text-indigo-600 dark:text-indigo-400">#4F46E5 / text-indigo-600</code>
                 </div>
@@ -400,7 +400,7 @@ CREATE TABLE general_ledger_entries (
             className={`rounded-2xl border p-5 sm:p-6 transition-all ${
               isLight
                 ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-                : 'bg-[#12141C] border-slate-800/80'
+                : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
             <div className="flex items-center gap-2 mb-2">
@@ -413,7 +413,7 @@ CREATE TABLE general_ledger_entries (
               Triggered during checkout fulfillment. Sorts inventory lots by expiration date and
               exhausts earlier harvested lots first.
             </p>
-            <div className="p-4 rounded-xl bg-[#090A0F] border border-slate-800/80 text-slate-100 font-mono text-xs overflow-x-auto leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#06100D] border border-[#1A312A]/80 text-slate-100 font-mono text-xs overflow-x-auto leading-relaxed">
               <pre>{`function allocateFEFO(sku, requestedQty, storeId) {
   // 1. Fetch active batches for SKU and store
   const eligibleBatches = db.batches.find({
@@ -455,7 +455,7 @@ CREATE TABLE general_ledger_entries (
             className={`rounded-2xl border p-5 sm:p-6 transition-all ${
               isLight
                 ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-                : 'bg-[#12141C] border-slate-800/80'
+                : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
             <div className="flex items-center gap-2 mb-2">
@@ -468,7 +468,7 @@ CREATE TABLE general_ledger_entries (
               Handles vendor deliveries fulfilling only part of a PO. Updates stock for received items,
               tracks remaining backorders, and automatically creates Trade Accounts Payable journal entries.
             </p>
-            <div className="p-4 rounded-xl bg-[#090A0F] border border-slate-800/80 text-slate-100 font-mono text-xs overflow-x-auto leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#06100D] border border-[#1A312A]/80 text-slate-100 font-mono text-xs overflow-x-auto leading-relaxed">
               <pre>{`async function processPartialGoodsReceipt(poId, receivedItems, deliveryNote) {
   return await db.transaction(async (tx) => {
     const po = await tx.purchaseOrders.get(poId);
@@ -517,7 +517,7 @@ CREATE TABLE general_ledger_entries (
             className={`rounded-2xl border p-5 sm:p-6 transition-all ${
               isLight
                 ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-                : 'bg-[#12141C] border-slate-800/80'
+                : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
             <div className="flex items-center gap-2 mb-2">
@@ -530,7 +530,7 @@ CREATE TABLE general_ledger_entries (
               Guards customer checkouts. Locks QRIS initiation outside configured outlet operating
               hours while retaining customer catalog browsing.
             </p>
-            <div className="p-4 rounded-xl bg-[#090A0F] border border-slate-800/80 text-slate-100 font-mono text-xs overflow-x-auto leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#06100D] border border-[#1A312A]/80 text-slate-100 font-mono text-xs overflow-x-auto leading-relaxed">
               <pre>{`function checkStoreCheckoutAllowed(outletSchedule, networkStatus) {
   // 1. Company-wide maintenance takes precedence
   if (!networkStatus.isOpen) {

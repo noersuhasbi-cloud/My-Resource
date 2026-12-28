@@ -90,7 +90,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div
           className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -106,7 +106,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
 
         <div
           className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -122,7 +122,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
 
         <div
           className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -138,7 +138,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
 
         <div
           className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -156,13 +156,13 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
       {/* Audit Log Table Card with Slim Integrated Header & Filter Bar */}
       <div
         className={`rounded-xl border overflow-visible ${
-          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         {/* Slim Header + Filters (~42px) */}
         <div
           className={`px-3.5 py-2 border-b rounded-t-xl flex flex-wrap items-center justify-between gap-2 ${
-            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-emerald-950/80 bg-[#091210]'
+            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -185,7 +185,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
                 aria-label={t('compactModules.auditLog.securityInfoAria')}
                 title={t('compactModules.auditLog.securityInfoTooltip')}
                 className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
-                  isLight ? 'text-[#5C7269] hover:bg-[#E6ECE9] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                  isLight ? 'text-[#5C7269] hover:bg-[#E6ECE9] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#132822] hover:text-slate-200'
                 }`}
               >
                 <HelpCircle className="w-3.5 h-3.5" />
@@ -195,7 +195,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
                 className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
                   isLight
                     ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
-                    : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                    : 'bg-[#0F1F1B] border-emerald-900/80 text-slate-200'
                 }`}
               >
                 {t('compactModules.auditLog.securityInfoTooltip')}
@@ -214,7 +214,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
                 className={`h-8 w-44 sm:w-52 pl-8 pr-2.5 rounded-lg text-xs border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                   isLight
                     ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]'
-                    : 'bg-[#0C1714] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
+                    : 'bg-[#0B1714] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
                 }`}
               />
             </div>
@@ -223,7 +223,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
               value={actionFilter}
               onChange={(e) => setActionFilter(e.target.value)}
               className={`h-8 px-2.5 rounded-lg text-xs border cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
-                isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]' : 'bg-[#0C1714] border-emerald-950/90 text-slate-100'
+                isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
               }`}
             >
               <option value="ALL">{t('compactModules.auditLog.allActions')}</option>
@@ -240,7 +240,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className={`h-8 px-2.5 rounded-lg text-xs border cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
-                isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]' : 'bg-[#0C1714] border-emerald-950/90 text-slate-100'
+                isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
               }`}
             >
               <option value="ALL">{t('compactModules.auditLog.allOutcomes')}</option>
@@ -257,7 +257,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
               className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0 ${
                 isLight
                   ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
-                  : 'bg-[#0C1714] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                  : 'bg-[#0B1714] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -270,7 +270,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
           <table className="gm-compact-table w-full text-left text-xs min-w-[780px]">
             <thead
               className={`border-b text-[10.5px] uppercase font-semibold tracking-wider ${
-                isLight ? 'bg-[#EFF4F1] border-[#D1DCD6] text-[#4F635B]' : 'bg-[#091210] border-emerald-950/80 text-slate-400'
+                isLight ? 'bg-[#EFF4F1] border-[#D1DCD6] text-[#4F635B]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-400'
               }`}
             >
               <tr>
@@ -295,7 +295,7 @@ export const SecurityAuditModule: React.FC<SecurityAuditModuleProps> = ({
                   <tr
                     key={log.id}
                     className={`transition-colors ${
-                      isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#10211C]/70'
+                      isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#132822]/70'
                     }`}
                   >
                     <td className={`py-2 px-3 font-mono font-bold whitespace-nowrap ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>

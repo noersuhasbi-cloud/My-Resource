@@ -202,7 +202,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           className={`inline-flex items-center gap-1 p-0.5 rounded-lg border ${
-            isLight ? 'bg-[#EFF4F1] border-[#CFDAD4]' : 'bg-[#091210] border-emerald-950/90'
+            isLight ? 'bg-[#EFF4F1] border-[#CFDAD4]' : 'bg-[#0F1F1B] border-[#1A312A]'
           }`}
         >
           <button
@@ -251,7 +251,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div
               className={`py-2.5 px-3.5 rounded-xl border ${
-                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
               }`}
             >
               <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -263,7 +263,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
             </div>
             <div
               className={`py-2.5 px-3.5 rounded-xl border ${
-                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
               }`}
             >
               <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -275,7 +275,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
             </div>
             <div
               className={`py-2.5 px-3.5 rounded-xl border ${
-                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
               }`}
             >
               <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -287,7 +287,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
             </div>
             <div
               className={`py-2.5 px-3.5 rounded-xl border ${
-                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
               }`}
             >
               <div className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
@@ -302,12 +302,12 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
           {/* ANOMALY ALERT CARDS */}
           <div
             className={`rounded-xl border overflow-visible ${
-              isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+              isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
             }`}
           >
             <div
               className={`px-3.5 py-2 border-b rounded-t-xl flex flex-wrap items-center justify-between gap-2 ${
-                isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-emerald-950/80 bg-[#091210]'
+                isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'
               }`}
             >
               <div className="flex items-center gap-2 min-w-0">
@@ -321,7 +321,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                     aria-label={t('compactModules.auditLog.fraudInfoAria')}
                     title={t('compactModules.auditLog.fraudInfoTooltip')}
                     className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
-                      isLight ? 'text-[#5C7269] hover:bg-[#E6ECE9] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                      isLight ? 'text-[#5C7269] hover:bg-[#E6ECE9] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#132822] hover:text-slate-200'
                     }`}
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
@@ -331,7 +331,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                     className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
                       isLight
                         ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
-                        : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                        : 'bg-[#0F1F1B] border-emerald-900/80 text-slate-200'
                     }`}
                   >
                     {t('compactModules.auditLog.fraudInfoTooltip')}
@@ -347,7 +347,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                 className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0 ${
                   isLight
                     ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
-                    : 'bg-[#0C1714] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                    : 'bg-[#0B1714] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
                 }`}
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoadingRadar ? 'animate-spin' : ''}`} />
@@ -382,10 +382,10 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                         isResolved
                           ? isLight
                             ? 'bg-[#EFF4F1]/70 border-[#D1DCD6] opacity-75'
-                            : 'bg-[#091210]/60 border-emerald-950/60 opacity-75'
+                            : 'bg-[#0F1F1B]/60 border-emerald-950/60 opacity-75'
                           : isLight
                           ? 'bg-[#EFF4F1]/40 border-[#CFDAD4]'
-                          : 'bg-[#091210] border-emerald-950/90'
+                          : 'bg-[#0F1F1B] border-[#1A312A]'
                       }`}
                     >
                       <div className="space-y-1">
@@ -446,10 +446,10 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
           {fraudRadar && fraudRadar.recentEvents.length > 0 && (
             <div
               className={`rounded-xl border overflow-hidden ${
-                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
               }`}
             >
-              <div className={`px-3.5 py-2 border-b ${isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-emerald-950/80 bg-[#091210]'}`}>
+              <div className={`px-3.5 py-2 border-b ${isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'}`}>
                 <h4 className={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-[#4F635B]' : 'text-slate-300'}`}>
                   Recent Cashier Security Telemetry ({fraudRadar.recentEvents.length})
                 </h4>
@@ -487,7 +487,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
           className={`p-3.5 rounded-xl border ${
             isLight
               ? 'bg-[#F8FAF9] border-[#CFDAD4]'
-              : 'bg-[#0C1714] border-emerald-950/90'
+              : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className="flex items-center justify-between gap-2 mb-2">
@@ -520,7 +520,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
             )}
           </div>
 
-          <div className={`grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+          <div className={`grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-[#1A312A]'}`}>
             <div>
               <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>POS Receipts</div>
               <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -553,7 +553,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
           className={`p-3.5 rounded-xl border ${
             isLight
               ? 'bg-[#F8FAF9] border-[#CFDAD4]'
-              : 'bg-[#0C1714] border-emerald-950/90'
+              : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className="flex items-center gap-2 mb-2">
@@ -565,7 +565,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
             </h4>
           </div>
 
-          <div className={`grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+          <div className={`grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-[#1A312A]'}`}>
             <div>
               <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>GRs / QC Checks</div>
               <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -598,7 +598,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
           className={`p-3.5 rounded-xl border ${
             isLight
               ? 'bg-[#F8FAF9] border-[#CFDAD4]'
-              : 'bg-[#0C1714] border-emerald-950/90'
+              : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className="flex items-center gap-2 mb-2">
@@ -610,7 +610,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
             </h4>
           </div>
 
-          <div className={`grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+          <div className={`grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs pt-2 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-[#1A312A]'}`}>
             <div>
               <div className={`text-[10.5px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>POs Issued</div>
               <div className={`text-sm font-bold font-mono tabular-nums ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -644,12 +644,12 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
         className={`rounded-xl border overflow-visible ${
           isLight
             ? 'bg-[#F8FAF9] border-[#CFDAD4]'
-            : 'bg-[#0C1714] border-emerald-950/90'
+            : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         <div
           className={`px-3.5 py-2 border-b rounded-t-xl flex flex-wrap items-center justify-between gap-2 ${
-            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-emerald-950/80 bg-[#091210]'
+            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -663,7 +663,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                 aria-label={t('compactModules.auditLog.trailInfoAria')}
                 title={t('compactModules.auditLog.trailInfoTooltip')}
                 className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
-                  isLight ? 'text-[#5C7269] hover:bg-[#E6ECE9] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                  isLight ? 'text-[#5C7269] hover:bg-[#E6ECE9] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#132822] hover:text-slate-200'
                 }`}
               >
                 <HelpCircle className="w-3.5 h-3.5" />
@@ -673,7 +673,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                 className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
                   isLight
                     ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
-                    : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                    : 'bg-[#0F1F1B] border-emerald-900/80 text-slate-200'
                 }`}
               >
                 {t('compactModules.auditLog.trailInfoTooltip')}
@@ -692,7 +692,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                 className={`h-8 w-44 sm:w-52 pl-8 pr-2.5 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                   isLight
                     ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]'
-                    : 'bg-[#0C1714] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
+                    : 'bg-[#0B1714] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
                 }`}
               />
             </div>
@@ -703,7 +703,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
               className={`h-8 px-2.5 text-xs rounded-lg border font-medium cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                 isLight
                   ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]'
-                  : 'bg-[#0C1714] border-emerald-950/90 text-slate-100'
+                  : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
               }`}
             >
               {MODULE_OPTIONS.map((opt) => (
@@ -722,7 +722,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
               className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0 ${
                 isLight
                   ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
-                  : 'bg-[#0C1714] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                  : 'bg-[#0B1714] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -744,7 +744,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
             <thead>
               <tr
                 className={`border-b text-[10.5px] uppercase font-semibold tracking-wider ${
-                  isLight ? 'border-[#D1DCD6] bg-[#EFF4F1] text-[#4F635B]' : 'border-emerald-950/80 bg-[#091210] text-slate-400'
+                  isLight ? 'border-[#D1DCD6] bg-[#EFF4F1] text-[#4F635B]' : 'border-[#1A312A] bg-[#0F1F1B] text-slate-400'
                 }`}
               >
                 <th className="py-2 px-3 whitespace-nowrap">Timestamp</th>
@@ -773,7 +773,7 @@ export const AuditTrailKpiTab: React.FC<AuditTrailKpiTabProps> = ({ theme, onSho
                 filteredLogs.map((log) => (
                   <tr
                     key={log.id}
-                    className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#10211C]/70'}`}
+                    className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/80' : 'hover:bg-[#132822]/70'}`}
                   >
                     <td className={`py-2 px-3 whitespace-nowrap font-mono tabular-nums text-[11px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                       {new Date(log.timestamp).toLocaleString('id-ID', {

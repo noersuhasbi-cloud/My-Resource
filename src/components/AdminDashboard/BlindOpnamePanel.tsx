@@ -210,11 +210,11 @@ export const BlindOpnamePanel: React.FC<BlindOpnamePanelProps> = ({
   };
 
   const cardClass = `rounded-2xl border p-3.5 sm:p-4 space-y-3 ${
-    isLight ? 'bg-white border-gray-200/90 shadow-xs' : 'bg-[#12141C] border-slate-800/80'
+    isLight ? 'bg-white border-gray-200/90 shadow-xs' : 'bg-[#0B1714] border-[#1A312A]/80'
   }`;
 
   const inputClass = `rounded-xl border px-3 py-1.5 text-xs focus:outline-none focus:border-[#0F4C3A] ${
-    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
   }`;
 
   return (
@@ -290,7 +290,7 @@ export const BlindOpnamePanel: React.FC<BlindOpnamePanelProps> = ({
         {sheets.length > 0 && (
           <div
             data-testid="blind-opname-active-sheets"
-            className="flex items-center gap-2 flex-wrap pt-2 border-t border-gray-100 dark:border-slate-800/80"
+            className="flex items-center gap-2 flex-wrap pt-2 border-t border-gray-100 dark:border-[#1A312A]/80"
           >
             <span className="text-[11px] font-bold uppercase text-gray-500 dark:text-slate-400">
               {inv.opnameActiveSheetsLabel}
@@ -305,7 +305,7 @@ export const BlindOpnamePanel: React.FC<BlindOpnamePanelProps> = ({
                     ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                     : isLight
                     ? 'bg-gray-50 border-gray-200 text-gray-700 hover:bg-gray-100'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-300 hover:bg-slate-900/90'
+                    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300 hover:bg-[#0B1714]/90'
                 }`}
               >
                 <span>{sh.sheetNumber}</span>
@@ -333,7 +333,7 @@ export const BlindOpnamePanel: React.FC<BlindOpnamePanelProps> = ({
         </div>
       ) : activeSheet ? (
         <div className={cardClass}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-slate-800/80">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
             <div>
               <div className="flex items-center gap-2">
                 <h4 className={`text-sm font-bold font-mono ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
@@ -371,7 +371,7 @@ export const BlindOpnamePanel: React.FC<BlindOpnamePanelProps> = ({
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       isLight
                         ? 'bg-white border-[#0F4C3A] text-[#0F4C3A] hover:bg-emerald-50'
-                        : 'bg-[#090A0F] border-emerald-700/70 text-emerald-300 hover:bg-slate-900'
+                        : 'bg-[#06100D] border-emerald-700/70 text-emerald-300 hover:bg-[#0B1714]'
                     }`}
                   >
                     <Camera className="w-3.5 h-3.5" />
@@ -436,7 +436,7 @@ export const BlindOpnamePanel: React.FC<BlindOpnamePanelProps> = ({
                 </span>
               </div>
 
-              <div className={`p-3 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+              <div className={`p-3 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                 <span className="font-sans text-[11px] font-bold text-gray-600 dark:text-slate-300 flex items-center gap-1">
                   <FileCheck2 className="w-3.5 h-3.5" />
                   {inv.opnameNetGlVariance} (COA #5210)
@@ -454,12 +454,12 @@ export const BlindOpnamePanel: React.FC<BlindOpnamePanelProps> = ({
           )}
 
           {/* Table */}
-          <div className="overflow-x-auto rounded-xl border border-gray-200/90 dark:border-slate-800/80">
+          <div className="overflow-x-auto rounded-xl border border-gray-200/90 dark:border-[#1A312A]/80">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr
                   className={`border-b text-[10px] font-bold uppercase tracking-wider ${
-                    isLight ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                    isLight ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                   }`}
                 >
                   <th className="py-3 px-3.5">SKU &amp; Product</th>
@@ -480,12 +480,12 @@ export const BlindOpnamePanel: React.FC<BlindOpnamePanelProps> = ({
                   <th className="py-3 px-3">Counter Notes</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
                 {activeSheet.items.map((line) => {
                   const draft = countsDraft[line.sku] || { qty: '', lot: line.countedLotNumber, notes: '' };
                   const isCounting = activeSheet.status === 'COUNTING';
                   return (
-                    <tr key={line.sku} className={isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/70'}>
+                    <tr key={line.sku} className={isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/70'}>
                       <td className="py-3 px-3.5">
                         <span className="font-mono text-[10px] text-gray-400 block">{line.sku}</span>
                         <span className="font-semibold">{line.productName}</span>

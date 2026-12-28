@@ -249,7 +249,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
   const cardClass = `rounded-2xl border transition-all ${
     isLight
       ? 'bg-white border-[#D8E8E0] shadow-xs'
-      : 'bg-[#0C1714] border-emerald-400/15 shadow-xs'
+      : 'bg-[#0B1714] border-emerald-400/15 shadow-xs'
   }`;
 
   return (
@@ -272,7 +272,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 bg-[#F2F7F5] dark:bg-[#060D0B] p-1 rounded-xl border border-[#DCEBE3] dark:border-emerald-400/15 shrink-0">
+        <div className="flex items-center gap-1.5 bg-[#F2F7F5] dark:bg-[#06100D] p-1 rounded-xl border border-[#DCEBE3] dark:border-emerald-400/15 shrink-0">
           <button
             type="button"
             data-testid="approvals-tab-queue"
@@ -320,7 +320,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
       {/* ========================================================================= */}
       {subTab === 'queue' && (
         <div className={cardClass} data-testid="approvals-queue-panel">
-          <div className={`px-4 py-3 border-b ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#060D0B]'}`}>
+          <div className={`px-4 py-3 border-b ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#06100D]'}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#0A4D3C] dark:text-emerald-400 shrink-0" />
@@ -337,7 +337,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                   value={selectedModule}
                   onChange={(e) => setSelectedModule(e.target.value as any)}
                   className={`px-2.5 py-1.5 text-xs rounded-lg border font-semibold ${
-                    isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0C1714] border-emerald-400/20 text-emerald-50'
+                    isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0B1714] border-emerald-400/20 text-emerald-50'
                   }`}
                 >
                   <option value="ALL">{isId ? 'Semua Modul' : 'All Modules'}</option>
@@ -424,7 +424,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                             className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
                               req.currentTierLevel >= 1
                                 ? 'bg-emerald-600 text-white'
-                                : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                : 'bg-slate-200 dark:bg-[#0F1F1B] text-slate-700 dark:text-slate-300'
                             }`}
                           >
                             Tier 1 (Store Manager)
@@ -436,7 +436,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                                 ? 'bg-emerald-600 text-white'
                                 : req.requiredTierLevel >= 2
                                 ? 'bg-amber-500 text-slate-950 font-black'
-                                : 'bg-slate-200 dark:bg-slate-800 text-slate-500 opacity-60'
+                                : 'bg-slate-200 dark:bg-[#0F1F1B] text-slate-500 opacity-60'
                             }`}
                           >
                             Tier 2 (Finance / Head Purchasing)
@@ -448,7 +448,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                                 className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
                                   req.currentTierLevel >= 3
                                     ? 'bg-emerald-600 text-white'
-                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                    : 'bg-slate-200 dark:bg-[#0F1F1B] text-slate-700 dark:text-slate-300'
                                 }`}
                               >
                                 Tier 3 (Client Owner)
@@ -502,7 +502,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                         </div>
                       )}
                       {req.status === 'PENDING' && !canDecideAndEditRules && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-slate-900 text-slate-500">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 dark:bg-[#0B1714] text-slate-500">
                           <Lock className="w-3 h-3" /> {isId ? 'Hanya Baca' : 'Read-Only Queue'}
                         </span>
                       )}
@@ -520,7 +520,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
       {/* ========================================================================= */}
       {subTab === 'rules' && (
         <div className={`${cardClass} overflow-hidden`} data-testid="approvals-rules-panel">
-          <div className={`px-4 py-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#060D0B]'}`}>
+          <div className={`px-4 py-3 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#06100D]'}`}>
             <div>
               <h3 className="text-sm font-bold text-[#0F241D] dark:text-emerald-50">
                 {isId ? 'Matriks Batas Otorisasi (15 Peran Staf Aktif)' : 'Authorization Threshold Matrix (15 Active Staff Roles)'}
@@ -551,7 +551,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-[#F2F7F5] dark:bg-[#060D0B] border-b border-[#DCEBE3] dark:border-emerald-400/15 text-[10.5px] font-bold uppercase tracking-wider text-[#4B635B] dark:text-emerald-100/65">
+                <tr className="bg-[#F2F7F5] dark:bg-[#06100D] border-b border-[#DCEBE3] dark:border-emerald-400/15 text-[10.5px] font-bold uppercase tracking-wider text-[#4B635B] dark:text-emerald-100/65">
                   <th className="py-2.5 pl-4 pr-3 whitespace-nowrap">{isId ? 'Tingkat & Domain' : 'Tier & Domain'}</th>
                   <th className="py-2.5 px-3 whitespace-nowrap">{isId ? 'Rentang Nilai (IDR)' : 'Threshold Range (IDR)'}</th>
                   <th className="py-2.5 px-3 whitespace-nowrap">{isId ? 'Peran Penyetuju Wajib' : 'Required Approver Role'}</th>
@@ -603,7 +603,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                           className={`w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/30 ${
                             isLight
                               ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
-                              : 'bg-[#060D0B] border-emerald-400/20 text-emerald-50'
+                              : 'bg-[#06100D] border-emerald-400/20 text-emerald-50'
                           }`}
                         >
                           {RBAC_DEPARTMENT_GROUPS.map((grp) => (
@@ -638,7 +638,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                             className={`w-full pl-8 pr-2.5 py-1.5 rounded-lg border font-mono text-xs font-semibold disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/30 ${
                               isLight
                                 ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
-                                : 'bg-[#060D0B] border-emerald-400/20 text-emerald-50'
+                                : 'bg-[#06100D] border-emerald-400/20 text-emerald-50'
                             }`}
                           />
                         </div>
@@ -681,7 +681,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
           >
             <div
               className={`w-full max-w-md p-5 sm:p-6 rounded-2xl border shadow-2xl space-y-4 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto ${
-                isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'dark bg-[#0C1714] border-emerald-400/20 text-emerald-50'
+                isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'dark bg-[#0B1714] border-emerald-400/20 text-emerald-50'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
@@ -718,7 +718,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                   className={`w-full px-3 py-2 text-xs rounded-xl border ${
                     isLight
                       ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
-                      : 'bg-[#060D0B] border-emerald-400/20 text-emerald-50 placeholder:text-emerald-100/40'
+                      : 'bg-[#06100D] border-emerald-400/20 text-emerald-50 placeholder:text-emerald-100/40'
                   }`}
                   placeholder={isId ? 'Masukkan catatan persetujuan...' : 'Enter approval review commentary or rationale...'}
                 />
@@ -728,7 +728,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setActiveActionRequest(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1A312A] text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#132822] transition-colors cursor-pointer"
                 >
                   {isId ? 'Batal' : 'Cancel'}
                 </button>

@@ -201,11 +201,11 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
   };
 
   const cardClass =
-    'bg-white dark:bg-[#12141C] border border-slate-200 dark:border-slate-800/80 rounded-2xl shadow-xs transition-colors duration-200';
+    'bg-white dark:bg-[#0B1714] border border-slate-200 dark:border-[#1A312A]/80 rounded-2xl shadow-xs transition-colors duration-200';
   const subCardClass =
-    'bg-slate-50 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 rounded-xl transition-colors duration-200';
+    'bg-slate-50 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 rounded-xl transition-colors duration-200';
   const inputClass =
-    'w-full px-3 py-2 rounded-xl border text-xs bg-white dark:bg-[#090A0F] border-slate-300 dark:border-slate-800/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#164E29] dark:focus:ring-emerald-400';
+    'w-full px-3 py-2 rounded-xl border text-xs bg-white dark:bg-[#06100D] border-slate-300 dark:border-[#1A312A]/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#164E29] dark:focus:ring-emerald-400';
   const textTitle = 'text-slate-900 dark:text-slate-100';
   const textMuted = 'text-slate-500 dark:text-slate-400';
 
@@ -292,7 +292,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
             {isReadOnly && (
               <span
                 data-testid="rack-setup-readonly-badge"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/80 dark:text-slate-300 dark:border-slate-700"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#0F1F1B]/80 dark:text-slate-300 dark:border-[#1A312A]"
               >
                 <Lock className="w-3 h-3" />
                 {inv.rackReadOnlyBadge}
@@ -325,7 +325,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#1A312A]/80">
           <div className="relative flex-1 max-w-md">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -351,7 +351,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
               <select
                 value={outletId}
                 onChange={(e) => setOutletId(e.target.value)}
-                className="px-3 py-1.5 rounded-xl border text-xs font-semibold bg-white dark:bg-[#090A0F] border-slate-300 dark:border-slate-800/80 text-slate-900 dark:text-slate-100"
+                className="px-3 py-1.5 rounded-xl border text-xs font-semibold bg-white dark:bg-[#06100D] border-slate-300 dark:border-[#1A312A]/80 text-slate-900 dark:text-slate-100"
               >
                 {storeOutlets.map((s) => (
                   <option key={s.storeId} value={s.storeId}>
@@ -545,7 +545,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                     className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer ${
                       assignStrategy === mode
                         ? 'bg-[#164E29] text-white border-[#164E29] dark:bg-emerald-950/80 dark:text-emerald-400 dark:border-emerald-800/50'
-                        : 'bg-white dark:bg-[#090A0F] border-slate-300 dark:border-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900/90'
+                        : 'bg-white dark:bg-[#06100D] border-slate-300 dark:border-[#1A312A]/80 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#0B1714]/90'
                     }`}
                   >
                     {mode}
@@ -573,7 +573,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
       <div className={`${cardClass} overflow-hidden`}>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className={isLight ? 'bg-slate-50 text-slate-600 border-b border-slate-200' : 'bg-[#090A0F] text-slate-400 border-b border-slate-800/80'}>
+            <thead className={isLight ? 'bg-slate-50 text-slate-600 border-b border-slate-200' : 'bg-[#06100D] text-slate-400 border-b border-[#1A312A]/80'}>
               <tr>
                 <th className="py-2.5 px-3 font-semibold">{inv.rackColBinCode}</th>
                 <th className="py-2.5 px-3 font-semibold">{inv.rackColZone}</th>
@@ -583,7 +583,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                 {!isReadOnly && <th className="py-2.5 px-3 font-semibold text-right">{inv.rackColAction}</th>}
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
               {filteredRacks.map((rack) => {
                 const pct =
                   rack.maxCapacity > 0
@@ -601,7 +601,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                     data-testid={`rack-row-${rack.rackBinCode}`}
                     onClick={() => setInspectedRack(rack)}
                     className={`cursor-pointer transition-colors ${
-                      isLight ? 'hover:bg-emerald-50/40' : 'hover:bg-slate-900/70'
+                      isLight ? 'hover:bg-emerald-50/40' : 'hover:bg-[#0B1714]/70'
                     }`}
                   >
                     <td className="py-2.5 px-3">
@@ -634,7 +634,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                                 ? 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/30'
                                 : rack.rackHalalZone === 'HALAL_DEDICATED'
                                 ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:border-emerald-500/30'
-                                : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#090A0F] dark:text-slate-300 dark:border-slate-800/80'
+                                : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#06100D] dark:text-slate-300 dark:border-[#1A312A]/80'
                             }`}
                           >
                             {formatHalalLabel(rack.rackHalalZone)}
@@ -660,7 +660,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                         </span>
                         <span className={pct >= 90 ? 'text-rose-600 font-bold' : textMuted}>{pct}%</span>
                       </div>
-                      <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[#090A0F] overflow-hidden">
+                      <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[#06100D] overflow-hidden">
                         <div
                           className={`h-full rounded-full ${
                             pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-[#0F4C3A] dark:bg-emerald-500'
@@ -672,7 +672,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                     <td className={`py-2.5 px-3 text-[11.5px] ${textMuted}`} title={fullTooltip || undefined}>
                       {rack.assignedSkus.length > 0 ? (
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/80 text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#0F1F1B]/80 text-[10.5px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                             {rack.assignedSkus.length} {inv.rackProductsCount}
                           </span>
                           <span className="truncate max-w-[200px] text-slate-600 dark:text-slate-300">
@@ -697,7 +697,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                             setMaxCapacity(rack.maxCapacity);
                             setRackNotes(rack.notes || '');
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-800/80 dark:bg-[#090A0F] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-[#1A312A]/80 dark:bg-[#06100D] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#0B1714]/90 transition-all cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" />
                           Edit
@@ -729,10 +729,10 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
           >
             <div
               data-testid="rack-inspector-drawer"
-              className="w-full max-w-md h-full bg-white dark:bg-[#12141C] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col"
+              className="w-full max-w-md h-full bg-white dark:bg-[#0B1714] border-l border-slate-200 dark:border-[#1A312A] shadow-2xl flex flex-col"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
                     {inv.rackInspectorTitle}
@@ -748,14 +748,14 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                 <button
                   type="button"
                   onClick={() => setInspectedRack(null)}
-                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                   aria-label={inv.rackInspectorClose}
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="px-5 py-3 bg-slate-50/70 dark:bg-[#090A0F] border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+              <div className="px-5 py-3 bg-slate-50/70 dark:bg-[#06100D] border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between text-xs">
                 <span className={textMuted}>{inv.rackInspectorCapacity}</span>
                 <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
                   {inspectedRack.currentOccupancy} / {inspectedRack.maxCapacity} (
@@ -773,7 +773,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                   inspectedRackBatches.map((b) => (
                     <div
                       key={b.batchId}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 bg-white dark:bg-[#090A0F] space-y-1.5"
+                      className="rounded-xl border border-slate-200 dark:border-[#1A312A] p-3 bg-white dark:bg-[#06100D] space-y-1.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -797,7 +797,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                 )}
               </div>
 
-              <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end">
+              <div className="px-5 py-3 border-t border-slate-200 dark:border-[#1A312A] flex justify-end">
                 <button
                   type="button"
                   onClick={() => setInspectedRack(null)}

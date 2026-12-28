@@ -82,11 +82,11 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
       className={`rounded-2xl border transition-all overflow-hidden ${
         isLight
           ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-          : 'bg-[#12141C] border-slate-800/80'
+          : 'bg-[#0B1714] border-[#1A312A]/80'
       }`}
     >
       {/* Header */}
-      <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+      <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
             <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
@@ -106,7 +106,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                 isLight
                   ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 shadow-2xs'
-                  : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                  : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -118,7 +118,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
         {/* Summary KPI Strip */}
         {summary && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className={`text-[11px] font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
                 Tracked Suppliers
               </div>
@@ -130,7 +130,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center justify-between">
                 <span>Grade A · Preferred</span>
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -143,7 +143,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="text-[11px] font-medium text-amber-600 dark:text-amber-400 flex items-center justify-between">
                 <span>Grade B · Standard</span>
                 <ShieldAlert className="w-3.5 h-3.5" />
@@ -156,7 +156,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400 flex items-center justify-between">
                 <span>Grade C · Probation</span>
                 <AlertTriangle className="w-3.5 h-3.5" />
@@ -172,7 +172,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
         )}
 
         {/* Filter Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4 pt-3 border-t border-gray-200 dark:border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4 pt-3 border-t border-gray-200 dark:border-[#1A312A]/80">
           <div className="flex items-center gap-1.5 flex-wrap">
             {(
               [
@@ -191,7 +191,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
                     ? 'bg-[#0F4C3A] text-white shadow-xs'
                     : isLight
                     ? 'text-gray-600 hover:bg-gray-100'
-                    : 'text-slate-400 hover:bg-slate-900/90 hover:text-slate-200'
+                    : 'text-slate-400 hover:bg-[#0B1714]/90 hover:text-slate-200'
                 }`}
               >
                 {opt.label}
@@ -209,7 +209,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
               className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none ${
                 isLight
                   ? 'bg-white border-gray-200 text-gray-900 focus:border-[#0F4C3A]'
-                  : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
+                  : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
               }`}
             />
           </div>
@@ -222,7 +222,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
           <thead>
             <tr
               className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
               }`}
             >
               <th className="py-3 px-4">Supplier &amp; Advisory</th>
@@ -237,7 +237,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
               {canCreateDirectPO && onIssueDirectPO && <th className="py-3 px-4 text-right">Action</th>}
             </tr>
           </thead>
-          <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
+          <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
             {isLoading && !data ? (
               <tr>
                 <td colSpan={canCreateDirectPO && onIssueDirectPO ? 10 : 9} className="py-10 text-center text-slate-400">
@@ -254,7 +254,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
               filteredScorecards.map((v) => (
                 <tr
                   key={v.supplierName}
-                  className={`transition-colors ${isLight ? 'hover:bg-gray-50/80' : 'hover:bg-slate-900/60'}`}
+                  className={`transition-colors ${isLight ? 'hover:bg-gray-50/80' : 'hover:bg-[#0B1714]/60'}`}
                 >
                   <td className="py-3.5 px-4 max-w-xs">
                     <div className={`font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
@@ -320,7 +320,7 @@ export const VendorScorecardTab: React.FC<VendorScorecardTabProps> = ({
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                           isLight
                             ? 'bg-white border-gray-200 text-[#0F4C3A] hover:bg-emerald-50'
-                            : 'bg-slate-900/90 border-slate-800/80 text-emerald-400 hover:bg-slate-800'
+                            : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-emerald-400 hover:bg-[#132822]'
                         }`}
                       >
                         <FilePlus2 className="w-3 h-3" />

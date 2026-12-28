@@ -167,7 +167,7 @@ export const DocumentDispatchModal: React.FC<DocumentDispatchModalProps> = ({
   const inputClass = `w-full px-3.5 py-2 text-xs rounded-xl border font-medium transition-all ${
     isLight
       ? 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600'
-      : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
+      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
   } focus:outline-hidden`;
 
   const modalContent = (
@@ -178,13 +178,13 @@ export const DocumentDispatchModal: React.FC<DocumentDispatchModalProps> = ({
       <div
         onClick={(e) => e.stopPropagation()}
         className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden my-auto ${
-          isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+          isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
         }`}
       >
         {/* Header */}
         <div
           className={`px-5 py-4 border-b flex items-center justify-between ${
-            isLight ? 'bg-gray-50/80 border-gray-200' : 'bg-[#090A0F]/80 border-slate-800/80'
+            isLight ? 'bg-gray-50/80 border-gray-200' : 'bg-[#0F1F1B]/80 border-[#1A312A]/80'
           }`}
         >
           <div className="flex items-center gap-2.5 min-w-0">
@@ -208,7 +208,7 @@ export const DocumentDispatchModal: React.FC<DocumentDispatchModalProps> = ({
             type="button"
             onClick={onClose}
             className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-              isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-slate-900/90 text-slate-400'
+              isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-[#0B1714]/90 text-slate-400'
             }`}
           >
             <X className="w-4 h-4" />
@@ -219,7 +219,7 @@ export const DocumentDispatchModal: React.FC<DocumentDispatchModalProps> = ({
           {/* Channel Selector */}
           <div>
             <label className="block text-xs font-bold mb-1.5">Delivery Channel</label>
-            <div className={`grid grid-cols-3 gap-1.5 p-1 rounded-xl border ${isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+            <div className={`grid grid-cols-3 gap-1.5 p-1 rounded-xl border ${isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
               <button
                 type="button"
                 onClick={() => setChannel('email')}
@@ -329,7 +329,7 @@ export const DocumentDispatchModal: React.FC<DocumentDispatchModalProps> = ({
           {/* Message Preview */}
           <div
             className={`p-3 rounded-xl border text-xs space-y-1.5 ${
-              isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
+              isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300'
             }`}
           >
             <div className="flex items-center gap-1.5 font-bold text-[11px] uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
@@ -374,12 +374,12 @@ export const DocumentDispatchModal: React.FC<DocumentDispatchModalProps> = ({
           )}
 
           {/* Footer Buttons */}
-          <div className={`flex items-center justify-end gap-2 pt-2 border-t ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+          <div className={`flex items-center justify-end gap-2 pt-2 border-t ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
             <button
               type="button"
               onClick={onClose}
               className={`px-4 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
-                isLight ? 'border-gray-300 text-gray-700 hover:bg-gray-100' : 'border-slate-800/80 bg-[#090A0F] text-slate-300 hover:bg-slate-900/90'
+                isLight ? 'border-gray-300 text-gray-700 hover:bg-gray-100' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-300 hover:bg-[#0B1714]/90'
               }`}
             >
               Close

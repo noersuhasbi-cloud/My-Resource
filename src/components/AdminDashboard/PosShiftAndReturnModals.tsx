@@ -307,12 +307,12 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
         className={`w-full max-w-3xl rounded-2xl border p-5 sm:p-6 shadow-2xl space-y-5 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto gm-modal-pop ${
           isLight
             ? 'bg-white border-gray-200 text-slate-900'
-            : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+            : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 pb-3 border-b border-gray-200 dark:border-slate-800/80">
+        <div className="flex items-start justify-between gap-4 pb-3 border-b border-gray-200 dark:border-[#1A312A]/80">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-400">
               <Banknote className="w-5 h-5" />
@@ -336,7 +336,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-900/90 text-gray-500 dark:text-slate-400 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#0B1714]/90 text-gray-500 dark:text-slate-400 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -376,7 +376,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
 
             {isBlindCashierFinalized ? (
               <div className="space-y-3">
-                <div className={`p-4 rounded-xl border font-mono tabular-nums ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                <div className={`p-4 rounded-xl border font-mono tabular-nums ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                   <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-400 block">
                     {t.blindCountedCard}
                   </span>
@@ -393,7 +393,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono tabular-nums">
-                <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                   <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-400 block">
                     {t.expectedDrawerCard}
                   </span>
@@ -402,7 +402,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                   </span>
                 </div>
 
-                <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                   <span className="text-[10px] font-sans font-semibold text-gray-500 dark:text-slate-400 block">
                     {t.blindCountedCard}
                   </span>
@@ -476,7 +476,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
 
             <div
               className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
-                isLight ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
               }`}
             >
               <div className="flex items-center gap-2">
@@ -497,7 +497,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                   readOnly
                   value={storeName}
                   className={`w-full px-3 py-2 rounded-xl border cursor-not-allowed ${
-                    isLight ? 'bg-gray-100 border-gray-200 text-slate-600' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                    isLight ? 'bg-gray-100 border-gray-200 text-slate-600' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'
                   }`}
                 />
               </div>
@@ -507,7 +507,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                   value={shiftName}
                   onChange={(e) => setShiftName(e.target.value)}
                   className={`w-full px-3 py-2 rounded-xl border cursor-pointer ${
-                    isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <option value={POS_SHIFT_OPTIONS[0]}>{t.shiftMorning}</option>
@@ -531,10 +531,10 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                     !canEditDevice
                       ? isLight
                         ? 'bg-gray-100 border-gray-200 text-slate-600 cursor-not-allowed'
-                        : 'bg-[#090A0F] border-slate-800/80 text-slate-400 cursor-not-allowed'
+                        : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400 cursor-not-allowed'
                       : isLight
                       ? 'bg-white border-gray-300'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 block mt-1">
@@ -555,7 +555,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                       ? 'border-rose-500 focus:ring-rose-500 bg-rose-50/40 dark:bg-rose-950/20'
                       : isLight
                       ? 'bg-white border-gray-300'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
                 {openingFloatError ? (
@@ -574,7 +574,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-gray-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] font-semibold cursor-pointer"
               >
                 {dict.common.cancel}
               </button>
@@ -621,7 +621,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
               <span className="text-[11px] font-semibold text-gray-600 dark:text-slate-300">
                 {t.countMethodLabel}
               </span>
-              <div className={`inline-flex rounded-lg border p-0.5 ${isLight ? 'bg-gray-100 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+              <div className={`inline-flex rounded-lg border p-0.5 ${isLight ? 'bg-gray-100 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                 <button
                   type="button"
                   onClick={() => setUseDirectCashInput(false)}
@@ -659,7 +659,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                   onChange={(e) => setDirectClosingCashIDR(Math.max(0, Number(e.target.value) || 0))}
                   placeholder="Rp 500.000"
                   className={`w-full px-3 py-2.5 rounded-xl border font-mono text-sm font-bold ${
-                    isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -671,7 +671,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                     <div
                       key={denom}
                       className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
-                        isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+                        isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'
                       }`}
                     >
                       <div>
@@ -693,7 +693,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                           }))
                         }
                         className={`w-16 px-2 py-1 text-center font-mono font-bold rounded-lg border ${
-                          isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                          isLight ? 'bg-white border-gray-300' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                         }`}
                       />
                     </div>
@@ -721,7 +721,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                   value={countedQrisBatchIDR}
                   onChange={(e) => setCountedQrisBatchIDR(Math.max(0, Number(e.target.value) || 0))}
                   className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
-                    isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -734,7 +734,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                   value={countedEdcBatchIDR}
                   onChange={(e) => setCountedEdcBatchIDR(Math.max(0, Number(e.target.value) || 0))}
                   className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
-                    isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -748,7 +748,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
                 onChange={(e) => setClosingNotes(e.target.value)}
                 placeholder={t.handoverNotesPlaceholder}
                 className={`w-full px-3 py-2 rounded-xl border ${
-                  isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               />
             </div>
@@ -757,7 +757,7 @@ export const PosShiftModal: React.FC<PosShiftModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-gray-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] font-semibold cursor-pointer"
               >
                 {t.keepShiftOpenBtn}
               </button>
@@ -916,11 +916,11 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
         className={`w-full max-w-2xl rounded-2xl border p-5 sm:p-6 shadow-2xl space-y-4 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto gm-modal-pop ${
           isLight
             ? 'bg-white border-gray-200 text-slate-900'
-            : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+            : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-slate-800/80">
+        <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-[#1A312A]/80">
           <div className="flex items-center gap-2.5">
             <RotateCcw className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             <div>
@@ -933,7 +933,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-900/90 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#0B1714]/90 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -960,10 +960,10 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
                     remaining <= 0
                       ? isLight
                         ? 'bg-gray-100/80 border-gray-200 opacity-65'
-                        : 'bg-[#090A0F]/60 border-slate-800/60 opacity-65'
+                        : 'bg-[#0F1F1B]/60 border-[#1A312A]/60 opacity-65'
                       : isLight
                       ? 'bg-gray-50 border-gray-200'
-                      : 'bg-[#090A0F] border-slate-800/80'
+                      : 'bg-[#06100D] border-[#1A312A]/80'
                   }`}
                 >
                   <label className={`flex items-center gap-2.5 ${remaining > 0 ? 'cursor-pointer' : 'cursor-not-allowed'}`}>
@@ -1000,7 +1000,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
                           }))
                         }
                         className={`w-16 px-2 py-1 rounded-lg border font-mono text-center font-bold ${
-                          isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                          isLight ? 'bg-white border-gray-300' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                         }`}
                       />
                     </div>
@@ -1014,7 +1014,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
                         }))
                       }
                       className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                       }`}
                     >
                       <option value="RESTOCK_ATP">Kondisi Baik (Kembalikan ke Stok)</option>
@@ -1033,7 +1033,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
                 value={refundMethod}
                 onChange={(e) => setRefundMethod(e.target.value as RmaRefundMethod)}
                 className={`w-full px-3 py-2 rounded-xl border font-semibold ${
-                  isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               >
                 <option value="CASH">Tunai dari Laci Kasir</option>
@@ -1048,7 +1048,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
                 onChange={(e) => setCustomerNpwpOrNik(e.target.value)}
                 placeholder="16-digit NIK/NPWP"
                 className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                  isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               />
             </div>
@@ -1063,7 +1063,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
                 onChange={(e) => setSupervisorPin(e.target.value)}
                 placeholder="Enter Manager PIN"
                 className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
-                  isLight ? 'bg-white border-rose-300' : 'bg-[#090A0F] border-rose-800/70 text-slate-100'
+                  isLight ? 'bg-white border-rose-300' : 'bg-[#06100D] border-rose-800/70 text-slate-100'
                 }`}
               />
             </div>
@@ -1076,7 +1076,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className={`w-full px-3 py-2 rounded-xl border ${
-                isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
               }`}
             />
           </div>
@@ -1085,7 +1085,7 @@ export const PosRmaQuickModal: React.FC<PosRmaQuickModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-gray-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] font-semibold cursor-pointer"
             >
               Cancel
             </button>
@@ -1202,11 +1202,11 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
         className={`w-full max-w-lg rounded-2xl border p-5 sm:p-6 shadow-2xl space-y-4 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto gm-modal-pop ${
           isLight
             ? 'bg-white border-gray-200 text-slate-900'
-            : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+            : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-gray-200 dark:border-slate-800/80">
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-gray-200 dark:border-[#1A312A]/80">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-300">
               <Lock className="w-5 h-5" />
@@ -1221,7 +1221,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-900/90 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#0B1714]/90 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1233,7 +1233,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
               ? 'bg-amber-500/10 border-amber-500/30'
               : isLight
               ? 'bg-gray-50 border-gray-200'
-              : 'bg-[#090A0F] border-slate-800/80'
+              : 'bg-[#06100D] border-[#1A312A]/80'
           }`}
         >
           <div>
@@ -1261,7 +1261,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
               value={amountIDR}
               onChange={(e) => setAmountIDR(Math.max(0, Number(e.target.value) || 0))}
               className={`w-full px-3 py-2 rounded-xl border font-mono text-sm font-bold ${
-                isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
               }`}
             />
             <div className="flex flex-wrap gap-1.5 mt-2">
@@ -1272,7 +1272,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
                   disabled={preset > drawerBalance}
                   onClick={() => setAmountIDR(preset)}
                   className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer disabled:opacity-40 ${
-                    isLight ? 'bg-gray-50 border-gray-200 hover:bg-gray-100' : 'bg-[#090A0F] border-slate-800/80 hover:bg-slate-900/90'
+                    isLight ? 'bg-gray-50 border-gray-200 hover:bg-gray-100' : 'bg-[#06100D] border-[#1A312A]/80 hover:bg-[#0B1714]/90'
                   }`}
                 >
                   {formatIDR(preset)}
@@ -1289,7 +1289,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
                 value={supervisorName}
                 onChange={(e) => setSupervisorName(e.target.value)}
                 className={`w-full px-3 py-2 rounded-xl border ${
-                  isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               />
             </div>
@@ -1300,7 +1300,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
                 value={sealBagNumber}
                 onChange={(e) => setSealBagNumber(e.target.value)}
                 className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                  isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               />
             </div>
@@ -1313,7 +1313,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               className={`w-full px-3 py-2 rounded-xl border ${
-                isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
               }`}
             />
           </div>
@@ -1322,7 +1322,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-gray-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] font-semibold cursor-pointer"
             >
               Cancel
             </button>
@@ -1338,7 +1338,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
         </form>
 
         {recentDrops.length > 0 && (
-          <div className="pt-3 border-t border-gray-200 dark:border-slate-800/80 space-y-1.5">
+          <div className="pt-3 border-t border-gray-200 dark:border-[#1A312A]/80 space-y-1.5">
             <div className="text-[10px] font-bold uppercase tracking-wider opacity-70">
               Shift Safe Drop Audit History ({storeName})
             </div>
@@ -1347,7 +1347,7 @@ export const PosSafeDropModal: React.FC<PosSafeDropModalProps> = ({
                 <div
                   key={sd.id}
                   className={`px-2.5 py-1.5 rounded-lg border flex items-center justify-between text-[11px] font-mono ${
-                    isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+                    isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'
                   }`}
                 >
                   <span>

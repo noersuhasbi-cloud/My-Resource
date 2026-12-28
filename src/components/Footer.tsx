@@ -9,7 +9,7 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenPortal, onOpenAdminLogin }) => {
   return (
-    <footer className="bg-[#090A0F] text-slate-300 border-t border-slate-800/80">
+    <footer className="bg-[#06100D] text-slate-300 border-t border-[#1A312A]/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
           {/* Brand Info */}
@@ -142,7 +142,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenPortal, onOpen
         </div>
 
         {/* Bottom Bar */}
-        <div className="mt-12 pt-8 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-4">
+        <div className="mt-12 pt-8 border-t border-[#1A312A]/80 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 gap-4">
           <p>© 1998 - 2026 PT Bumi Retail Sejahtera (GroceMart). All rights reserved.</p>
           <div className="flex items-center gap-4 flex-wrap justify-center sm:justify-end">
             <span className="hover:text-slate-200 cursor-pointer">Privacy Charter</span>

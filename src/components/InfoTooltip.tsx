@@ -55,7 +55,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
       {isOpen && (
         <span
           role="tooltip"
-          className={`absolute z-50 top-full mt-2 w-64 sm:w-72 p-2.5 rounded-xl border text-[11px] leading-relaxed font-normal shadow-lg pointer-events-none bg-white border-slate-200 text-slate-700 dark:bg-[#12141C] dark:border-slate-700 dark:text-slate-200 ${
+          className={`absolute z-50 top-full mt-2 w-64 sm:w-72 p-2.5 rounded-xl border text-[11px] leading-relaxed font-normal shadow-lg pointer-events-none bg-white border-slate-200 text-slate-700 dark:bg-[#0B1714] dark:border-[#1A312A] dark:text-slate-200 ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

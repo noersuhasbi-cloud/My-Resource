@@ -353,11 +353,11 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
         className={`rounded-xl border transition-colors ${
           isLight
             ? 'bg-white border-slate-200/90 shadow-2xs'
-            : 'bg-[#12141C] border-slate-800/80'
+            : 'bg-[#0B1714] border-[#1A312A]/80'
         }`}
       >
         {/* Strip 1: Underline Tabs + Compact Contextual CTA */}
-        <div className="px-3 sm:px-4 pt-2 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div className="px-3 sm:px-4 pt-2 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-[#1A312A]/80">
           <div className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
             <button
               type="button"
@@ -370,7 +370,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             >
               <Boxes className="w-3.5 h-3.5 shrink-0" />
               <span>{tf.tabBatches}</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
                 {unifiedMetrics.totalActiveBatches}
               </span>
             </button>
@@ -386,7 +386,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             >
               <BookOpen className="w-3.5 h-3.5 shrink-0" />
               <span>{tf.tabLedger}</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
                 {ledgerSummary.entryCount}
               </span>
             </button>
@@ -472,7 +472,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   : 'bg-emerald-950/30 border-emerald-800/60 border-l-emerald-400'
                 : isLight
                 ? 'bg-slate-50/60 hover:bg-slate-50 border-slate-200/80 border-l-emerald-600'
-                : 'bg-[#090A0F]/60 hover:bg-slate-900/70 border-slate-800/80 border-l-emerald-500'
+                : 'bg-[#0F1F1B]/60 hover:bg-[#0B1714]/70 border-[#1A312A]/80 border-l-emerald-500'
             }`}
           >
             <div className="min-w-0">
@@ -500,7 +500,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   : 'bg-rose-950/40 border-rose-800 border-l-rose-500'
                 : isLight
                 ? 'bg-slate-50/60 hover:bg-rose-50/40 border-slate-200/80 border-l-rose-500'
-                : 'bg-[#090A0F]/60 hover:bg-rose-950/20 border-slate-800/80 border-l-rose-500'
+                : 'bg-[#0F1F1B]/60 hover:bg-rose-950/20 border-[#1A312A]/80 border-l-rose-500'
             }`}
           >
             <div className="min-w-0">
@@ -528,7 +528,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   : 'bg-amber-950/40 border-amber-800 border-l-amber-500'
                 : isLight
                 ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80 border-l-amber-500'
-                : 'bg-[#090A0F]/60 hover:bg-amber-950/20 border-slate-800/80 border-l-amber-500'
+                : 'bg-[#0F1F1B]/60 hover:bg-amber-950/20 border-[#1A312A]/80 border-l-amber-500'
             }`}
           >
             <div className="min-w-0">
@@ -551,7 +551,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
                 isLight
                   ? 'bg-slate-50/60 hover:bg-emerald-50/50 border-slate-200/80 border-l-[#0F4C3A]'
-                  : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80 border-l-emerald-500'
+                  : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80 border-l-emerald-500'
               }`}
             >
               <div className="min-w-0">
@@ -572,7 +572,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
                 isLight
                   ? 'bg-slate-50/60 hover:bg-amber-50/50 border-slate-200/80 border-l-amber-600'
-                  : 'bg-[#090A0F]/60 hover:bg-amber-950/20 border-slate-800/80 border-l-amber-500'
+                  : 'bg-[#0F1F1B]/60 hover:bg-amber-950/20 border-[#1A312A]/80 border-l-amber-500'
               }`}
             >
               <div className="min-w-0">
@@ -599,7 +599,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             className={`sticky top-[54px] z-20 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
               isLight
                 ? 'bg-white/95 border-slate-200/90 backdrop-blur-md shadow-2xs'
-                : 'bg-[#12141C]/95 border-slate-800/80 backdrop-blur-md'
+                : 'bg-[#0B1714]/95 border-[#1A312A]/80 backdrop-blur-md'
             }`}
           >
             {/* Left: Omni-Search with Inline Removable Chips */}
@@ -608,7 +608,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 className={`flex items-center gap-1.5 flex-1 min-w-[200px] px-2.5 py-1 rounded-lg border transition-colors ${
                   isLight
                     ? 'bg-slate-50 border-slate-200 focus-within:bg-white focus-within:border-[#0F4C3A]'
-                    : 'bg-[#090A0F] border-slate-800/80 focus-within:border-emerald-500'
+                    : 'bg-[#06100D] border-[#1A312A]/80 focus-within:border-emerald-500'
                 }`}
               >
                 <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -676,7 +676,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                       ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/30 text-[#0F4C3A] dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300'
                       : isLight
                       ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-300 hover:bg-slate-900'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300 hover:bg-[#0B1714]'
                   }`}
                 >
                   <Filter className="w-3.5 h-3.5" />
@@ -692,7 +692,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 {isFilterOpen && (
                   <div
                     className={`absolute left-0 mt-1.5 w-64 rounded-xl border p-3 shadow-xl z-40 space-y-3 ${
-                      isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800'
+                      isLight ? 'bg-white border-slate-200' : 'bg-[#0B1714] border-[#1A312A]'
                     }`}
                   >
                     <div className="space-y-1">
@@ -705,7 +705,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                         className={`w-full px-2.5 py-1.5 rounded-lg text-xs border ${
                           isLight
                             ? 'bg-slate-50 border-slate-200 text-slate-800'
-                            : 'bg-[#090A0F] border-slate-800 text-slate-100'
+                            : 'bg-[#06100D] border-[#1A312A] text-slate-100'
                         }`}
                       >
                         <option value="ALL">{tf.filterAllStatuses}</option>
@@ -725,7 +725,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                         className={`w-full px-2.5 py-1.5 rounded-lg text-xs border ${
                           isLight
                             ? 'bg-slate-50 border-slate-200 text-slate-800'
-                            : 'bg-[#090A0F] border-slate-800 text-slate-100'
+                            : 'bg-[#06100D] border-[#1A312A] text-slate-100'
                         }`}
                       >
                         <option value="ALL">{ti.zoneAll}</option>
@@ -757,7 +757,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               <div
                 className={`inline-flex items-center rounded-lg border p-0.5 ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'
                 }`}
               >
                 <button
@@ -797,7 +797,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1 rounded-md border border-slate-200 dark:border-[#1A312A] disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                   aria-label={ti.prevPageAria}
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -806,7 +806,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   type="button"
                   disabled={safePage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1 rounded-md border border-slate-200 dark:border-[#1A312A] disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                   aria-label={ti.nextPageAria}
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -820,7 +820,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             className={`rounded-xl border overflow-hidden ${
               isLight
                 ? 'bg-white border-slate-200/90 shadow-2xs'
-                : 'bg-[#12141C] border-slate-800/80'
+                : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
             <table className="w-full table-fixed text-left text-xs border-collapse" data-testid="fefo-batches-table">
@@ -828,7 +828,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 className={`border-b text-[11px] uppercase tracking-wider ${
                   isLight
                     ? 'bg-slate-50 border-slate-200 text-slate-500'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'
                 }`}
               >
                 <tr>
@@ -847,7 +847,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   </th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
                 {paginatedBatches.length === 0 ? (
                   <tr>
                     <td
@@ -877,7 +877,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                         key={batch.batchId}
                         onClick={() => setInspectedBatch(batch)}
                         className={`border-l-[3px] ${edgeColor} cursor-pointer transition-colors ${
-                          isLight ? 'hover:bg-slate-50/90' : 'hover:bg-slate-900/60'
+                          isLight ? 'hover:bg-slate-50/90' : 'hover:bg-[#0B1714]/60'
                         } ${isCritical ? (isLight ? 'bg-rose-50/20' : 'bg-rose-950/10') : ''}`}
                       >
                         {/* Batch & Lot */}
@@ -911,7 +911,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                                 ? 'bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-500/10 dark:text-sky-400 dark:border-sky-500/25'
                                 : batch.storageZone === 'freezer'
                                 ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/10 dark:text-indigo-300 dark:border-indigo-500/25'
-                                : 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#090A0F] dark:text-slate-300 dark:border-slate-800/80'
+                                : 'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#06100D] dark:text-slate-300 dark:border-[#1A312A]/80'
                             }`}
                           >
                             <Thermometer className="w-3 h-3 shrink-0" />
@@ -958,7 +958,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                               {unitLabel} / {formatNumber(batch.initialQuantity)}
                             </span>
                           </div>
-                          <div className="w-full max-w-[92px] bg-slate-200 dark:bg-slate-800 rounded-full h-1 mt-1 overflow-hidden">
+                          <div className="w-full max-w-[92px] bg-slate-200 dark:bg-[#0F1F1B] rounded-full h-1 mt-1 overflow-hidden">
                             <div
                               className={`h-full rounded-full ${
                                 isCritical ? 'bg-rose-500' : isNear ? 'bg-amber-500' : 'bg-emerald-500'
@@ -1095,7 +1095,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
           <div className={`grid grid-cols-2 ${canViewValuation ? 'lg:grid-cols-4' : 'lg:grid-cols-2'} gap-2.5`}>
             <div
               className={`p-3 rounded-xl border flex items-center justify-between ${
-                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
               }`}
             >
               <div>
@@ -1109,7 +1109,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
 
             <div
               className={`p-3 rounded-xl border flex items-center justify-between ${
-                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
               }`}
             >
               <div>
@@ -1125,7 +1125,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               <>
                 <div
                   className={`p-3 rounded-xl border flex items-center justify-between ${
-                    isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+                    isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
                   }`}
                 >
                   <div>
@@ -1139,7 +1139,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
 
                 <div
                   className={`p-3 rounded-xl border flex items-center justify-between ${
-                    isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+                    isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
                   }`}
                 >
                   <div>
@@ -1157,10 +1157,10 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
           {/* Compact Markdown Rule Tiers */}
           <div
             className={`p-3.5 rounded-xl border ${
-              isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+              isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
-            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-[#1A312A]/80">
               <div className="flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-amber-500" />
                 <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -1174,7 +1174,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   className={`text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all cursor-pointer ${
                     isLight
                       ? 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-200 hover:bg-slate-900/90'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200 hover:bg-[#0B1714]/90'
                   }`}
                 >
                   {tf.markdownConfigureBtn}
@@ -1209,7 +1209,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
           {/* Live Markdown Candidates Table */}
           <div
             className={`rounded-xl border overflow-hidden ${
-              isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+              isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
             <table className="w-full table-fixed text-left text-xs border-collapse">
@@ -1217,7 +1217,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 className={`border-b text-[11px] uppercase tracking-wider ${
                   isLight
                     ? 'bg-slate-50 text-slate-500 border-slate-200'
-                    : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                    : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                 }`}
               >
                 <tr>
@@ -1236,7 +1236,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   <th className="py-2.5 px-3 font-semibold text-right w-[12%]">{dict.common.actions}</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
                 {markdownCandidates.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-10 text-center text-slate-500 dark:text-slate-400">
@@ -1257,7 +1257,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                       <tr
                         key={candidate.batchId}
                         className={`transition-colors ${
-                          isLight ? 'hover:bg-slate-50/90' : 'hover:bg-slate-900/60'
+                          isLight ? 'hover:bg-slate-50/90' : 'hover:bg-[#0B1714]/60'
                         }`}
                       >
                         <td className="py-2.5 px-3 overflow-hidden">
@@ -1365,7 +1365,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                                 className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                                   isLight
                                     ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                                    : 'bg-[#090A0F] border-slate-800 text-slate-200 hover:bg-slate-800'
+                                    : 'bg-[#06100D] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
                                 }`}
                                 title={language === 'id' ? 'Cetak Stiker Diskon' : 'Print Yellow Clearance Sticker'}
                               >
@@ -1418,10 +1418,10 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
       {activeTab === 'stock_ledger' && (
         <div
           className={`rounded-xl border overflow-hidden ${
-            isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+            isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
-          <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 py-3 border-b border-slate-200/80 dark:border-[#1A312A]/80 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {tf.ledgerTitle}
@@ -1444,7 +1444,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
           <table className="w-full table-fixed text-left text-xs border-collapse">
             <thead
               className={`border-b text-[11px] uppercase tracking-wider ${
-                isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'
               }`}
             >
               <tr>
@@ -1456,7 +1456,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 <th className="py-2.5 px-3 font-semibold w-[13%]">{tf.colOperator}</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
               {ledgerEntries.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-500 dark:text-slate-400">
@@ -1467,7 +1467,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 ledgerEntries.slice(0, 120).map((entry) => {
                   const isOut = entry.quantityBaseDelta < 0;
                   return (
-                    <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/60">
+                    <tr key={entry.id} className="hover:bg-slate-50/70 dark:hover:bg-[#0B1714]/60">
                       <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-slate-400 truncate">
                         {new Date(entry.timestamp).toLocaleString(dateLocale)}
                       </td>
@@ -1529,10 +1529,10 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               className={`w-full max-w-lg h-full flex flex-col border-l shadow-2xl ${
                 isLight
                   ? 'bg-white border-slate-200 text-slate-900'
-                  : 'bg-[#12141C] border-slate-800 text-slate-100'
+                  : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
               }`}
             >
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="p-1.5 rounded-lg bg-[#0F4C3A] text-white shrink-0">
                     <Sparkles className="w-4 h-4" />
@@ -1543,7 +1543,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSimDrawerOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                   aria-label={dict.common.close}
                 >
                   <X className="w-4 h-4 text-slate-400" />
@@ -1562,7 +1562,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                       className={`w-full px-3 py-2 rounded-lg text-xs border transition-colors ${
                         isLight
                           ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white focus:border-[#0F4C3A]'
-                          : 'bg-[#090A0F] border-slate-800 text-slate-100 focus:border-emerald-500'
+                          : 'bg-[#06100D] border-[#1A312A] text-slate-100 focus:border-emerald-500'
                       }`}
                     >
                       {inventory.length > 0 ? (
@@ -1596,7 +1596,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                       className={`w-full px-3 py-2 rounded-lg text-xs font-mono border transition-colors ${
                         isLight
                           ? 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white focus:border-[#0F4C3A]'
-                          : 'bg-[#090A0F] border-slate-800 text-slate-100 focus:border-emerald-500'
+                          : 'bg-[#06100D] border-[#1A312A] text-slate-100 focus:border-emerald-500'
                       }`}
                     />
                   </div>
@@ -1645,7 +1645,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                         <div
                           key={idx}
                           className={`p-3 rounded-lg border text-xs ${
-                            isLight ? 'bg-white border-emerald-100' : 'bg-[#090A0F] border-slate-800'
+                            isLight ? 'bg-white border-emerald-100' : 'bg-[#06100D] border-[#1A312A]'
                           }`}
                         >
                           <div className="flex items-center justify-between font-semibold gap-2">
@@ -1663,7 +1663,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                             {tf.simExpiryPrefix}: {new Date(trace.expiryDate).toLocaleDateString(dateLocale)}
                           </div>
                           {canViewValuation && (
-                            <div className="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 flex justify-between font-mono text-[11px]">
+                            <div className="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-[#1A312A] flex justify-between font-mono text-[11px]">
                               <span>{tf.simSubtotalCost}:</span>
                               <span className="font-bold">{formatRp(trace.subtotalCost)}</span>
                             </div>
@@ -1696,10 +1696,10 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               className={`w-full max-w-md h-full flex flex-col border-l shadow-2xl ${
                 isLight
                   ? 'bg-white border-slate-200 text-slate-900'
-                  : 'bg-[#12141C] border-slate-800 text-slate-100'
+                  : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
               }`}
             >
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[11px] font-mono uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     {tf.inspectorTitle}
@@ -1709,14 +1709,14 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setInspectedBatch(null)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <X className="w-4 h-4 text-slate-400" />
                 </button>
               </div>
 
               <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-                <div className={`p-3.5 rounded-xl border space-y-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                <div className={`p-3.5 rounded-xl border space-y-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'}`}>
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500">{tf.colBatchLot}</span>
                     <span className="font-mono font-bold">{inspectedBatch.batchId}</span>
@@ -1740,7 +1740,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                  <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#06100D] border-[#1A312A]'}`}>
                     <div className="text-[11px] text-slate-500 flex items-center gap-1">
                       <Package className="w-3 h-3" />
                       {tf.inspectorStockSection}
@@ -1749,7 +1749,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                       {formatNumber(inspectedBatch.currentStock)} / {formatNumber(inspectedBatch.initialQuantity)}
                     </div>
                   </div>
-                  <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                  <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#06100D] border-[#1A312A]'}`}>
                     <div className="text-[11px] text-slate-500 flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       {tf.inspectorExpirySection}
@@ -1857,10 +1857,10 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
           <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
             <div
               className={`max-w-md w-full rounded-2xl border p-6 space-y-4 shadow-2xl my-auto transition-all ${
-                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
               }`}
             >
-              <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-slate-800/80">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-[#1A312A]/80">
                 <div className="flex items-center gap-2">
                   <Tag className="w-5 h-5 text-amber-500" />
                   <h3 className="font-bold text-sm">
@@ -1869,7 +1869,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 </div>
                 <button
                   onClick={() => setSelectedBatchForSticker(null)}
-                  className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800/70 cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822]/70 cursor-pointer"
                 >
                   <X className="w-4 h-4 text-slate-400" />
                 </button>
@@ -1921,7 +1921,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 <button
                   onClick={() => setSelectedBatchForSticker(null)}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-xl border cursor-pointer ${
-                    isLight ? 'bg-white border-gray-200 text-gray-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
+                    isLight ? 'bg-white border-gray-200 text-gray-700' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300'
                   }`}
                 >
                   {dict.common.close}
@@ -1958,17 +1958,17 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
           <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
             <div
               className={`max-w-md w-full rounded-2xl border p-6 space-y-4 shadow-2xl my-auto transition-all ${
-                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
               }`}
             >
-              <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-slate-800/80">
+              <div className="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-[#1A312A]/80">
                 <div className="flex items-center gap-2">
                   <SlidersHorizontal className="w-5 h-5 text-amber-500" />
                   <h3 className="font-bold text-sm">{tf.markdownConfigureBtn}</h3>
                 </div>
                 <button
                   onClick={() => setIsConfigModalOpen(false)}
-                  className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800/70 cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822]/70 cursor-pointer"
                 >
                   <X className="w-4 h-4 text-slate-400" />
                 </button>
@@ -1989,12 +1989,12 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                       })
                     }
                     className={`w-full px-3 py-1.5 rounded-xl border font-mono ${
-                      isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 space-y-2">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 space-y-2">
                   <div className="font-bold text-[11px] uppercase tracking-wider text-slate-600 dark:text-slate-400">
                     {tf.markdownTiersHeading}
                   </div>
@@ -2017,7 +2017,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 <button
                   onClick={() => setIsConfigModalOpen(false)}
                   className={`px-3 py-1.5 text-xs font-semibold rounded-xl border cursor-pointer ${
-                    isLight ? 'bg-white border-gray-200 text-gray-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
+                    isLight ? 'bg-white border-gray-200 text-gray-700' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300'
                   }`}
                 >
                   {dict.common.cancel}

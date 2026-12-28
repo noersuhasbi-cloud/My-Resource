@@ -226,7 +226,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
         className={`relative overflow-visible w-[34px] h-[34px] rounded-lg border text-xs font-medium transition-all flex items-center justify-center cursor-pointer ${
           isLight
             ? 'bg-[#F8FAF9] hover:bg-[#EBF4EF] border-[#CFDAD4] text-[#1A2822]'
-            : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-slate-200'
+            : 'bg-[#0B1714] hover:bg-[#132822]/80 border-[#1A312A]/80 text-slate-200'
         } ${isOpen ? (isLight ? 'ring-2 ring-[#0D624C]/30 border-[#0D624C]' : 'ring-2 ring-emerald-500/40 border-emerald-500') : ''}`}
         title={nt.title}
         aria-label={nt.openAria}
@@ -255,11 +255,11 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
           className={`fixed z-[60] w-96 max-w-[calc(100vw-2rem)] flex flex-col rounded-2xl border shadow-2xl overflow-hidden transition-colors ${
             isLight
               ? 'bg-white border-slate-200 text-slate-900'
-              : 'dark bg-[#12141C] border-slate-800/80 text-slate-100'
+              : 'dark bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
           }`}
         >
           {/* Popover Header */}
-          <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${isLight ? 'border-slate-200 bg-slate-50/70' : 'border-slate-800/80 bg-[#090A0F]/80'}`}>
+          <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${isLight ? 'border-slate-200 bg-slate-50/70' : 'border-[#1A312A]/80 bg-[#0F1F1B]/80'}`}>
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="text-xs font-bold tracking-tight">
@@ -293,7 +293,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
           </div>
 
           {/* Filter Pills */}
-          <div className={`px-4 py-2 border-b flex items-center justify-between gap-2 ${isLight ? 'border-slate-100 bg-white' : 'border-slate-800/80 bg-[#12141C]'}`}>
+          <div className={`px-4 py-2 border-b flex items-center justify-between gap-2 ${isLight ? 'border-slate-100 bg-white' : 'border-[#1A312A]/80 bg-[#0B1714]'}`}>
             <div className="flex items-center gap-1.5">
               {([
                 { id: 'ALL', label: `${nt.filterAll} (${notifications.length})` },
@@ -313,7 +313,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                           : 'bg-emerald-600 text-white'
                         : isLight
                         ? 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-                        : 'bg-[#090A0F] text-slate-300 hover:bg-slate-800/80 border border-slate-800/80'
+                        : 'bg-[#06100D] text-slate-300 hover:bg-[#132822]/80 border border-[#1A312A]/80'
                     }`}
                   >
                     {pill.label}
@@ -327,7 +327,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                 type="button"
                 onClick={() => onClearRead()}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer ${
-                  isLight ? 'text-slate-500 hover:bg-slate-100 hover:text-slate-800' : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
+                  isLight ? 'text-slate-500 hover:bg-slate-100 hover:text-slate-800' : 'text-slate-400 hover:bg-[#132822]/80 hover:text-slate-200'
                 }`}
                 title={nt.clearReadTitle}
               >
@@ -338,10 +338,10 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
           </div>
 
           {/* Notification Feed List */}
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1A312A]/80">
             {filteredNotifications.length === 0 ? (
               <div className="py-12 px-6 text-center">
-                <div className={`w-10 h-10 mx-auto mb-2.5 rounded-xl flex items-center justify-center ${isLight ? 'bg-slate-100 text-slate-400' : 'bg-[#090A0F] text-slate-500'}`}>
+                <div className={`w-10 h-10 mx-auto mb-2.5 rounded-xl flex items-center justify-center ${isLight ? 'bg-slate-100 text-slate-400' : 'bg-[#06100D] text-slate-500'}`}>
                   <Bell className="w-5 h-5" />
                 </div>
                 <p className="text-xs font-semibold">
@@ -370,10 +370,10 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                       !item.isRead
                         ? isLight
                           ? 'bg-emerald-50/45 hover:bg-emerald-50/80'
-                          : 'bg-emerald-950/30 hover:bg-slate-900/90'
+                          : 'bg-emerald-950/30 hover:bg-[#0B1714]/90'
                         : isLight
                         ? 'bg-white hover:bg-slate-50'
-                        : 'bg-[#12141C] hover:bg-slate-900/80'
+                        : 'bg-[#0B1714] hover:bg-[#0B1714]/80'
                     }`}
                   >
                     {/* Category / Severity Icon */}
@@ -412,7 +412,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
                       {item.metadataLabel && (
                         <div className="mt-1.5 flex items-center justify-between gap-2">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-mono font-medium truncate max-w-[235px] ${
-                            isLight ? 'bg-slate-100 text-slate-700' : 'bg-[#090A0F] text-slate-300 border border-slate-800/80'
+                            isLight ? 'bg-slate-100 text-slate-700' : 'bg-[#06100D] text-slate-300 border border-[#1A312A]/80'
                           }`}>
                             {item.metadataLabel}
                           </span>

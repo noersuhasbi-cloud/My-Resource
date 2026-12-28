@@ -49,7 +49,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </button>
               <button
                 onClick={onNavigateToStores}
-                className="px-6 py-3.5 text-sm font-semibold text-stone-800 dark:text-slate-100 bg-white dark:bg-[#12141C] hover:bg-stone-100 dark:hover:bg-slate-800/80 border border-stone-300 dark:border-slate-800/80 rounded-lg transition-all flex items-center gap-2 cursor-pointer"
+                className="px-6 py-3.5 text-sm font-semibold text-stone-800 dark:text-slate-100 bg-white dark:bg-[#0B1714] hover:bg-stone-100 dark:hover:bg-[#132822]/80 border border-stone-300 dark:border-[#1A312A]/80 rounded-lg transition-all flex items-center gap-2 cursor-pointer"
               >
                 <Store className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
                 <span>Explore 34 Store Locations</span>
@@ -65,7 +65,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
           {/* Right Showcase Image Card */}
           <div className="lg:col-span-6">
-            <div className="relative rounded-2xl overflow-hidden border border-stone-200/80 dark:border-slate-800/80 shadow-md bg-stone-100 dark:bg-[#12141C] aspect-16/10">
+            <div className="relative rounded-2xl overflow-hidden border border-stone-200/80 dark:border-[#1A312A]/80 shadow-md bg-stone-100 dark:bg-[#0B1714] aspect-16/10">
               <SafeImage
                 src={heroStoreImg}
                 fallbackSrc="/images/hero_grocemart_store_1791623358669.jpg"
@@ -75,7 +75,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#090A0F]/80 via-[#090A0F]/20 to-transparent pointer-events-none" />
               
-              <div className="absolute bottom-4 left-4 right-4 p-4 rounded-xl bg-[#12141C]/85 backdrop-blur-md text-slate-100 border border-slate-800/80">
+              <div className="absolute bottom-4 left-4 right-4 p-4 rounded-xl bg-[#0B1714]/85 backdrop-blur-md text-slate-100 border border-[#1A312A]/80">
                 <div className="flex items-center justify-between text-xs text-slate-300 mb-1">
                   <span className="font-medium text-amber-300">Flagship Senopati Outlet</span>
                   <span>Open Daily 07:00 - 22:00</span>
@@ -89,7 +89,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </div>
 
         {/* Adjacency Proof Row (Full-width 4-column strip below hero) */}
-        <div className="mt-14 pt-8 border-t border-stone-200 dark:border-slate-800/80 grid grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="mt-14 pt-8 border-t border-stone-200 dark:border-[#1A312A]/80 grid grid-cols-2 lg:grid-cols-4 gap-6">
           <div className="space-y-1">
             <p className="text-2xl sm:text-3xl font-bold text-stone-900 dark:text-slate-100 font-display tabular-nums">
               34 Outlets

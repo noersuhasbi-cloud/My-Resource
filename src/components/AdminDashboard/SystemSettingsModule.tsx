@@ -444,12 +444,12 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
   if (!isAllowed) {
     return (
-      <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-8 text-center max-w-xl mx-auto mt-6">
-        <div className="w-12 h-12 rounded-xl bg-[#FEE2E2] dark:bg-[#7F1D1D]/30 text-[#DC2626] dark:text-[#FCA5A5] flex items-center justify-center mx-auto mb-3">
-          <Lock className="w-6 h-6" />
+      <div className="bg-[#F8FAF9] dark:bg-[#0B1714] border border-[#CFDAD4] dark:border-[#1A312A] rounded-xl p-6 text-center max-w-xl mx-auto mt-4">
+        <div className="w-11 h-11 rounded-xl bg-[#FEE2E2] dark:bg-[#7F1D1D]/30 text-[#DC2626] dark:text-[#FCA5A5] flex items-center justify-center mx-auto mb-3">
+          <Lock className="w-5 h-5" />
         </div>
-        <h2 className="text-lg font-bold text-[#111827] dark:text-[#F9FAFB]">{t.restrictedTitle}</h2>
-        <p className="text-sm text-[#4B5563] dark:text-[#9CA3AF] mt-1">
+        <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">{t.restrictedTitle}</h2>
+        <p className="text-xs text-[#4B5563] dark:text-[#9CA3AF] mt-1">
           {t.restrictedDesc}
         </p>
       </div>
@@ -457,10 +457,10 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   }
 
   const tabs: Array<{ id: SettingsTabId; label: string; icon: React.ReactNode }> = [
-    { id: 'modules', label: t.tabActiveModules, icon: <Sliders className="w-4 h-4" /> },
-    { id: 'rbac', label: t.tabRolesAccess, icon: <ShieldCheck className="w-4 h-4" /> },
-    { id: 'coa', label: t.tabCoaMapping, icon: <BookOpen className="w-4 h-4" /> },
-    { id: 'business_rules', label: t.tabBusinessRules, icon: <Scale className="w-4 h-4" /> },
+    { id: 'modules', label: t.tabActiveModules, icon: <Sliders className="w-3.5 h-3.5" /> },
+    { id: 'rbac', label: t.tabRolesAccess, icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+    { id: 'coa', label: t.tabCoaMapping, icon: <BookOpen className="w-3.5 h-3.5" /> },
+    { id: 'business_rules', label: t.tabBusinessRules, icon: <Scale className="w-3.5 h-3.5" /> },
   ];
 
   const getRoleDisplayLabel = (row: RbacSixRoleMatrixRow): string => {
@@ -468,40 +468,42 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Bar */}
-      <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-[#111827] dark:text-[#F9FAFB]">
+    <div className="space-y-3">
+      {/* Compact Single-Row Header Bar */}
+      <div className="bg-[#F8FAF9] dark:bg-[#0B1714] border border-[#CFDAD4] dark:border-[#1A312A] rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h1 className="text-[15px] sm:text-base font-bold text-[#111827] dark:text-[#F9FAFB] truncate">
               {t.title}
             </h1>
-            <InfoTooltip text={t.tooltip} />
+            <InfoTooltip text={`${t.tooltip} — ${t.subtitle}`} />
           </div>
-          <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-1">
-            {t.subtitle}
+          <p
+            data-testid="settings-lang-default-hint"
+            className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] truncate mt-0.5"
+          >
+            {t.languageDefaultHint}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Bilingual System Default Language Switcher (ID | EN) with Smooth Sliding Active Pill */}
-          <div className="flex flex-col items-start lg:items-end gap-1">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]">
-              <Globe className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-              <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap min-w-[96px]">
-                {t.languageLabel}
-              </span>
-              <InfoTooltip text={t.languageTooltip} />
-              <div
-                role="group"
-                aria-label={t.languageLabel}
-                className="relative inline-grid grid-cols-2 w-[88px] h-[28px] p-0.5 rounded-lg border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#171A1C] select-none shrink-0"
-              >
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#CFDAD4] dark:border-[#1A312A] bg-[#E6ECE9]/55 dark:bg-[#0F1F1B]">
+            <Globe className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+            <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap">
+              {t.languageLabel}
+            </span>
+            <InfoTooltip text={t.languageTooltip} />
+            <div
+              role="group"
+              aria-label={t.languageLabel}
+              className="relative inline-grid grid-cols-2 w-[76px] h-[24px] p-0.5 rounded-md border border-[#CFDAD4] dark:border-[#1A312A] bg-[#F8FAF9] dark:bg-[#0B1714] select-none shrink-0"
+            >
               {/* Smooth Sliding Active Pill Indicator */}
               <span
                 aria-hidden="true"
                 data-testid="lang-switch-pill"
-                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-[#0F4C3A] shadow-2xs transition-transform duration-200 ease-out ${
+                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded bg-[#0F4C3A] shadow-2xs transition-transform duration-200 ease-out ${
                   selectedLang === 'en' ? 'translate-x-full' : 'translate-x-0'
                 }`}
               />
@@ -510,7 +512,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                 data-testid="lang-switch-id"
                 aria-pressed={selectedLang === 'id'}
                 onClick={() => handleLanguageSwitch('id')}
-                className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 active:scale-95 cursor-pointer ${
+                className={`relative z-10 flex items-center justify-center text-[10.5px] font-bold rounded transition-colors duration-200 active:scale-95 cursor-pointer ${
                   selectedLang === 'id'
                     ? 'text-white'
                     : 'text-[#374151] dark:text-[#D1D5DB] hover:text-[#0F4C3A] dark:hover:text-emerald-300'
@@ -523,7 +525,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                 data-testid="lang-switch-en"
                 aria-pressed={selectedLang === 'en'}
                 onClick={() => handleLanguageSwitch('en')}
-                className={`relative z-10 flex items-center justify-center text-[11px] font-bold rounded-md transition-colors duration-200 active:scale-95 cursor-pointer ${
+                className={`relative z-10 flex items-center justify-center text-[10.5px] font-bold rounded transition-colors duration-200 active:scale-95 cursor-pointer ${
                   selectedLang === 'en'
                     ? 'text-white'
                     : 'text-[#374151] dark:text-[#D1D5DB] hover:text-[#0F4C3A] dark:hover:text-emerald-300'
@@ -532,20 +534,13 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                 EN
               </button>
             </div>
-            </div>
-            <span
-              data-testid="settings-lang-default-hint"
-              className="text-[10px] text-[#6B7280] dark:text-[#9CA3AF] leading-tight"
-            >
-              {t.languageDefaultHint}
-            </span>
           </div>
 
           <button
             type="button"
             onClick={handleResetLocal}
             disabled={isSaving || isLoading}
-            className="inline-flex items-center justify-center gap-1.5 min-w-[84px] px-3.5 py-2 rounded-xl border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#1F2427] text-xs font-semibold text-[#374151] dark:text-[#E5E7EB] hover:bg-[#F9FAFB] dark:hover:bg-[#2A2F33] transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#CFDAD4] dark:border-[#1A312A] bg-[#F8FAF9] dark:bg-[#0F1F1B] text-xs font-semibold text-[#374151] dark:text-[#E5E7EB] hover:bg-[#E6ECE9]/70 dark:hover:bg-[#132822] transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>{t.resetButton}</span>
@@ -554,7 +549,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
             type="button"
             onClick={handleSaveAll}
             disabled={isSaving || isLoading}
-            className="inline-flex items-center justify-center gap-1.5 min-w-[152px] px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
           >
             <Save className="w-3.5 h-3.5 shrink-0" />
             <span>{isSaving ? dict.common.saving : t.saveButton}</span>
@@ -562,8 +557,8 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         </div>
       </div>
 
-      {/* Sub-Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#E5E7EB] dark:border-[#2C3135] pb-2">
+      {/* Compact Sub-Tabs */}
+      <div className="flex flex-wrap gap-1.5 border-b border-[#CFDAD4] dark:border-[#1A312A] pb-2">
         {tabs.map((tab) => {
           const isActive = activeSubTab === tab.id;
           return (
@@ -571,10 +566,10 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setActiveSubTab(tab.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                 isActive
-                  ? 'bg-[#0F4C3A] text-white shadow-sm'
-                  : 'bg-white dark:bg-[#171A1C] text-[#374151] dark:text-[#D1D5DB] border border-[#E5E7EB] dark:border-[#2C3135] hover:border-[#0F4C3A]/40'
+                  ? 'bg-[#0F4C3A] text-white shadow-2xs'
+                  : 'bg-[#F8FAF9] dark:bg-[#0B1714] text-[#374151] dark:text-[#D1D5DB] border border-[#CFDAD4] dark:border-[#1A312A] hover:bg-[#E6ECE9]/60 dark:hover:bg-[#132822]'
               }`}
             >
               {tab.icon}
@@ -586,26 +581,24 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
       {/* TAB 1: ACTIVE MODULES */}
       {activeSubTab === 'modules' && (
-        <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-6">
+        <div className="bg-[#F8FAF9] dark:bg-[#0B1714] border border-[#CFDAD4] dark:border-[#1A312A] rounded-xl p-3.5 sm:p-4 space-y-4">
           {/* Commercial Business Mode & Package Presets */}
-          <div className="space-y-3" data-testid="business-mode-presets-section">
+          <div className="space-y-2.5" data-testid="business-mode-presets-section">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h2 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB] truncate">
                   {t.businessModeHeading}
                 </h2>
-                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
-                  {t.businessModeSubtitle}
-                </p>
+                <InfoTooltip text={t.businessModeSubtitle} />
               </div>
               {!activeBusinessPresetId && (
-                <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 whitespace-nowrap">
+                <span className="px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 whitespace-nowrap shrink-0">
                   {t.businessModeCustomBadge}
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {BUSINESS_MODE_PRESETS.map((preset) => {
                 const isSelected = activeBusinessPresetId === preset.id;
                 const copy = t.businessModePresets[preset.id];
@@ -617,33 +610,33 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                     data-testid={`business-mode-preset-${preset.id}`}
                     aria-pressed={isSelected}
                     onClick={() => handleApplyBusinessModePreset(preset)}
-                    className={`text-left p-4 rounded-xl border transition-all duration-200 cursor-pointer disabled:opacity-60 flex flex-col justify-between gap-3 ${
+                    className={`text-left p-3 rounded-xl border transition-all duration-200 cursor-pointer disabled:opacity-60 flex flex-col justify-between gap-2 min-w-0 ${
                       isSelected
-                        ? 'bg-[#EAF4EF] dark:bg-[#064E3B]/30 border-[#0F4C3A] dark:border-emerald-500 ring-1 ring-[#0F4C3A]/20 dark:ring-emerald-500/30 shadow-sm'
-                        : 'bg-[#FAFAFA] dark:bg-[#1C2023] border-[#E5E7EB] dark:border-[#2C3135] hover:border-[#0F4C3A]/45 dark:hover:border-emerald-500/40 hover:shadow-sm'
+                        ? 'bg-[#EAF4EF] dark:bg-[#132822] border-[#0F4C3A] dark:border-emerald-500 ring-1 ring-[#0F4C3A]/20 dark:ring-emerald-500/30 shadow-xs'
+                        : 'bg-[#E6ECE9]/40 dark:bg-[#0F1F1B] border-[#CFDAD4] dark:border-[#1A312A] hover:border-[#0F4C3A]/45 dark:hover:bg-[#132822] dark:hover:border-emerald-500/40'
                     }`}
                   >
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
+                        <span className="text-[13px] font-bold text-[#111827] dark:text-[#F9FAFB] truncate">
                           {copy.label}
                         </span>
                         {isSelected && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0F4C3A] dark:bg-emerald-600 text-white whitespace-nowrap shrink-0">
+                          <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#0F4C3A] dark:bg-emerald-600 text-white whitespace-nowrap shrink-0">
                             {t.businessModeActiveBadge}
                           </span>
                         )}
                       </div>
-                      <p className="text-[11.5px] leading-relaxed text-[#4B5563] dark:text-[#9CA3AF]">
+                      <p className="text-[11px] leading-snug text-[#4B5563] dark:text-[#9CA3AF]">
                         {copy.desc}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5 pt-1">
+                    <div className="flex items-center gap-1 pt-0.5">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${
                           preset.enableB2BAndStorefrontPortal
                             ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300'
-                            : 'bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                            : 'bg-[#E6ECE9] dark:bg-[#0B1714] border border-[#CFDAD4]/70 dark:border-[#1A312A] text-slate-600 dark:text-slate-400'
                         }`}
                       >
                         {preset.enableB2BAndStorefrontPortal
@@ -657,30 +650,30 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
             </div>
           </div>
 
-          <div className="border-t border-[#E5E7EB] dark:border-[#2C3135] pt-5 flex items-center gap-2">
-            <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
+          <div className="border-t border-[#CFDAD4] dark:border-[#1A312A] pt-3.5 flex items-center gap-1.5">
+            <h2 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
               {t.activeModulesHeading}
             </h2>
             <InfoTooltip text={t.activeModulesTooltip} />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {MODULE_KEYS.map((key) => {
               const enabled = activeModules[key] !== false;
               const modText = t.modules[key];
               return (
                 <div
                   key={key}
-                  className="flex items-center justify-between gap-4 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]"
+                  className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-[#CFDAD4] dark:border-[#1A312A] bg-[#E6ECE9]/40 dark:bg-[#0F1F1B] hover:border-[#0F4C3A]/35 dark:hover:bg-[#132822] transition-colors"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-[#111827] dark:text-[#F9FAFB]">
+                      <span className="text-[13px] font-semibold text-[#111827] dark:text-[#F9FAFB] truncate">
                         {modText.label}
                       </span>
                       <InfoTooltip text={modText.tip} />
                     </div>
-                    <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+                    <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5 truncate">
                       {t.statusLabel}{' '}
                       <span
                         className={
@@ -700,13 +693,13 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                     role="switch"
                     aria-checked={enabled}
                     onClick={() => handleToggleModule(key)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
-                      enabled ? 'bg-[#0F4C3A]' : 'bg-[#D1D5DB] dark:bg-[#374151]'
+                    className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
+                      enabled ? 'bg-[#0F4C3A]' : 'bg-[#CFDAD4] dark:bg-[#1A312A]'
                     }`}
                   >
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                        enabled ? 'translate-x-6' : 'translate-x-1'
+                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                        enabled ? 'translate-x-5' : 'translate-x-1'
                       }`}
                     />
                   </button>
@@ -717,31 +710,31 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
           {/* Cold Storage Mode selector when IoT Cold-Chain is enabled */}
           {activeModules.iotColdChain && (
-            <div className="p-4 rounded-xl border border-[#0F4C3A]/30 bg-[#F0FDF4] dark:bg-[#064E3B]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <div className="p-2 rounded-lg bg-[#0F4C3A] text-white shrink-0">
+            <div className="p-3 rounded-xl border border-[#0F4C3A]/30 bg-[#EAF4EF] dark:bg-[#132822] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="p-1.5 rounded-lg bg-[#0F4C3A] text-white shrink-0">
                   <Thermometer className="w-4 h-4" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <h3 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
+                    <h3 className="text-[13px] font-bold text-[#111827] dark:text-[#F9FAFB] truncate">
                       {t.coldStorageModeTitle}
                     </h3>
                     <InfoTooltip text={t.coldStorageModeTooltip} />
                   </div>
-                  <p className="text-xs text-[#4B5563] dark:text-[#9CA3AF] mt-0.5">
+                  <p className="text-[11px] text-[#4B5563] dark:text-[#9CA3AF] mt-0.5 truncate">
                     {t.coldStorageModeDesc}
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setColdStorageMode('manual_log')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                     coldStorageMode === 'manual_log'
                       ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                      : 'bg-white dark:bg-[#171A1C] text-[#374151] dark:text-[#D1D5DB] border-[#D1D5DB] dark:border-[#374151]'
+                      : 'bg-[#F8FAF9] dark:bg-[#0B1714] text-[#374151] dark:text-[#D1D5DB] border-[#CFDAD4] dark:border-[#1A312A]'
                   }`}
                 >
                   {t.modeManualLog}
@@ -749,10 +742,10 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setColdStorageMode('iot_sensor')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                     coldStorageMode === 'iot_sensor'
                       ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                      : 'bg-white dark:bg-[#171A1C] text-[#374151] dark:text-[#D1D5DB] border-[#D1D5DB] dark:border-[#374151]'
+                      : 'bg-[#F8FAF9] dark:bg-[#0B1714] text-[#374151] dark:text-[#D1D5DB] border-[#CFDAD4] dark:border-[#1A312A]'
                   }`}
                 >
                   {t.modeIotSensor}
@@ -765,10 +758,10 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
       {/* TAB 2: ROLES & PERMISSIONS */}
       {activeSubTab === 'rbac' && (
-        <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-5">
+        <div className="bg-[#F8FAF9] dark:bg-[#0B1714] border border-[#CFDAD4] dark:border-[#1A312A] rounded-xl p-3.5 sm:p-4 space-y-3.5">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
                 {t.rbacHeading}
               </h2>
               <InfoTooltip text={t.rbacTooltip} />
@@ -778,31 +771,31 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E5E7EB] dark:border-[#2C3135] text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
-                  <th className="py-3 pr-4">{t.rbacColRole}</th>
-                  <th className="py-3 px-3">{t.rbacColScope}</th>
+                <tr className="border-b border-[#CFDAD4] dark:border-[#1A312A] text-[10.5px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
+                  <th className="py-2 pr-3">{t.rbacColRole}</th>
+                  <th className="py-2 px-2.5">{t.rbacColScope}</th>
                   {RBAC_COLUMN_KEYS.map((colKey) => (
-                    <th key={colKey} className="py-3 px-2 text-center whitespace-nowrap">
+                    <th key={colKey} className="py-2 px-1.5 text-center whitespace-nowrap">
                       {t.modules[colKey].short}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F3F4F6] dark:divide-[#24282C] text-xs">
+              <tbody className="divide-y divide-[#CFDAD4]/60 dark:divide-[#1A312A] text-xs">
                 {rbacMatrix.map((row) => {
                   const isExecutiveRole = row.canSelectAllOutlets && row.canViewExecutiveTicker;
                   const roleLabel = getRoleDisplayLabel(row);
                   return (
-                    <tr key={row.roleKey} className="hover:bg-[#FAFAFA] dark:hover:bg-[#1C2023]">
-                      <td className="py-3.5 pr-4 font-semibold text-[#111827] dark:text-[#F9FAFB] whitespace-nowrap">
+                    <tr key={row.roleKey} className="hover:bg-[#E6ECE9]/50 dark:hover:bg-[#132822] transition-colors">
+                      <td className="py-2.5 pr-3 font-semibold text-[#111827] dark:text-[#F9FAFB] whitespace-nowrap">
                         {roleLabel}
                       </td>
-                      <td className="py-3.5 px-3 whitespace-nowrap">
+                      <td className="py-2.5 px-2.5 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10.5px] font-semibold ${
                             isExecutiveRole
-                              ? 'bg-[#ECFDF5] dark:bg-[#064E3B]/40 text-[#0F4C3A] dark:text-[#6EE7B7]'
-                              : 'bg-[#F3F4F6] dark:bg-[#272B2F] text-[#4B5563] dark:text-[#9CA3AF]'
+                              ? 'bg-[#ECFDF5] dark:bg-[#132822] text-[#0F4C3A] dark:text-[#6EE7B7] border border-emerald-500/25'
+                              : 'bg-[#E6ECE9]/80 dark:bg-[#0F1F1B] text-[#4B5563] dark:text-[#9CA3AF] border border-[#CFDAD4]/60 dark:border-[#1A312A]'
                           }`}
                         >
                           <Building2 className="w-3 h-3" />
@@ -813,13 +806,13 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                         const checked = row.modules[colKey] === true;
                         const lockedOwner = row.roleKey === 'owner_super_admin';
                         return (
-                          <td key={colKey} className="py-3.5 px-2 text-center">
+                          <td key={colKey} className="py-2.5 px-1.5 text-center">
                             <input
                               type="checkbox"
                               checked={checked}
                               disabled={lockedOwner}
                               onChange={() => handleToggleRbacCell(row.roleKey, colKey)}
-                              className="h-4 w-4 rounded border-[#D1D5DB] text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                              className="h-4 w-4 rounded border-[#CFDAD4] dark:border-[#1A312A] text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                               aria-label={`${roleLabel} - ${t.modules[colKey].short}`}
                             />
                           </td>
@@ -835,27 +828,27 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
           {/* Dynamic Anti-Fraud Toggle: Warehouse Admin Blind Stock Opname Access */}
           <div
             data-testid="setting-warehouse-opname-card"
-            className="pt-4 border-t border-[#E5E7EB] dark:border-[#2C3135] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            className="pt-3 border-t border-[#CFDAD4] dark:border-[#1A312A] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
-            <div className="space-y-1 max-w-2xl">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
+            <div className="space-y-0.5 max-w-2xl">
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
                 {t.warehouseOpnameToggleTitle}
               </p>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
+                <h3 className="text-[13px] font-bold text-[#111827] dark:text-[#F9FAFB]">
                   {t.warehouseOpnameToggleLabel}
                 </h3>
                 <span
                   className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold ${
                     allowWarehouseStockOpname
-                      ? 'bg-[#ECFDF5] text-[#0F4C3A] dark:bg-emerald-950/60 dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-800/60'
-                      : 'bg-[#F3F4F6] text-[#4B5563] dark:bg-[#272B2F] dark:text-[#9CA3AF] border border-[#E5E7EB] dark:border-[#374151]'
+                      ? 'bg-[#ECFDF5] text-[#0F4C3A] dark:bg-[#132822] dark:text-emerald-300 border border-[#A7F3D0] dark:border-emerald-700/60'
+                      : 'bg-[#E6ECE9] text-[#4B5563] dark:bg-[#0F1F1B] dark:text-[#9CA3AF] border border-[#CFDAD4] dark:border-[#1A312A]'
                   }`}
                 >
                   {allowWarehouseStockOpname ? t.warehouseOpnameToggleOn : t.warehouseOpnameToggleOff}
                 </span>
               </div>
-              <p className="text-xs text-[#4B5563] dark:text-[#9CA3AF] leading-relaxed">
+              <p className="text-[11.5px] text-[#4B5563] dark:text-[#9CA3AF] leading-snug">
                 {t.warehouseOpnameToggleHelper}
               </p>
             </div>
@@ -889,7 +882,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                 }
               }}
               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border-2 border-transparent transition-colors duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] focus:ring-offset-2 ${
-                allowWarehouseStockOpname ? 'bg-[#0F4C3A]' : 'bg-[#D1D5DB] dark:bg-[#374151]'
+                allowWarehouseStockOpname ? 'bg-[#0F4C3A]' : 'bg-[#CFDAD4] dark:bg-[#1A312A]'
               }`}
             >
               <span
@@ -904,15 +897,15 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
       {/* TAB 3: ACCOUNT MAPPING (COA) */}
       {activeSubTab === 'coa' && (
-        <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-5">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
+        <div className="bg-[#F8FAF9] dark:bg-[#0B1714] border border-[#CFDAD4] dark:border-[#1A312A] rounded-xl p-3.5 sm:p-4 space-y-3.5">
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
               {t.coaHeading}
             </h2>
             <InfoTooltip text={t.coaTooltip} />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {[
               {
                 field: 'inventory' as const,
@@ -947,7 +940,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
             ].map((row) => (
               <div
                 key={row.field}
-                className="p-4 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023] space-y-2"
+                className="p-3 rounded-xl border border-[#CFDAD4] dark:border-[#1A312A] bg-[#E6ECE9]/40 dark:bg-[#0F1F1B] space-y-1.5"
               >
                 <div className="flex items-center gap-1.5">
                   <label className="text-xs font-bold text-[#111827] dark:text-[#F9FAFB]">
@@ -958,7 +951,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                 <select
                   value={row.value}
                   onChange={(e) => handleCoaSelect(row.field, e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#171A1C] text-xs font-medium text-[#111827] dark:text-[#F9FAFB] focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]"
+                  className="w-full h-8 px-2.5 rounded-lg border border-[#CFDAD4] dark:border-[#1A312A] bg-[#F8FAF9] dark:bg-[#0B1714] text-xs font-medium text-[#111827] dark:text-[#F9FAFB] focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]"
                 >
                   {sortedCoaOptions.length === 0 && (
                     <option value={row.value}>{row.value}</option>
@@ -977,25 +970,25 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
       {/* TAB 4: BUSINESS RULES */}
       {activeSubTab === 'business_rules' && (
-        <div className="bg-white dark:bg-[#171A1C] border border-[#E5E7EB] dark:border-[#2C3135] rounded-2xl p-6 space-y-6">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-[#111827] dark:text-[#F9FAFB]">
+        <div className="bg-[#F8FAF9] dark:bg-[#0B1714] border border-[#CFDAD4] dark:border-[#1A312A] rounded-xl p-3.5 sm:p-4 space-y-4">
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
               {t.businessRulesHeading}
             </h2>
             <InfoTooltip text={t.businessRulesTooltip} />
           </div>
 
           {/* Toggles */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#CFDAD4] dark:border-[#1A312A] bg-[#E6ECE9]/40 dark:bg-[#0F1F1B]">
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-semibold text-[#111827] dark:text-[#F9FAFB]">
+                  <span className="text-[13px] font-semibold text-[#111827] dark:text-[#F9FAFB]">
                     {t.allowNegativeStockLabel}
                   </span>
                   <InfoTooltip text={t.allowNegativeStockTip} />
                 </div>
-                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+                <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
                   {t.allowNegativeStockDefault} • {t.currentState}:{' '}
                   <strong className="text-[#111827] dark:text-[#F9FAFB]">
                     {businessRules.allow_negative_stock ? dict.common.active : dict.common.inactive}
@@ -1012,27 +1005,27 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                     allow_negative_stock: !prev.allow_negative_stock,
                   }))
                 }
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
-                  businessRules.allow_negative_stock ? 'bg-[#0F4C3A]' : 'bg-[#D1D5DB] dark:bg-[#374151]'
+                className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
+                  businessRules.allow_negative_stock ? 'bg-[#0F4C3A]' : 'bg-[#CFDAD4] dark:bg-[#1A312A]'
                 }`}
               >
                 <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    businessRules.allow_negative_stock ? 'translate-x-6' : 'translate-x-1'
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    businessRules.allow_negative_stock ? 'translate-x-5' : 'translate-x-1'
                   }`}
                 />
               </button>
             </div>
 
-            <div className="flex items-center justify-between gap-4 p-4 rounded-xl border border-[#E5E7EB] dark:border-[#2C3135] bg-[#FAFAFA] dark:bg-[#1C2023]">
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#CFDAD4] dark:border-[#1A312A] bg-[#E6ECE9]/40 dark:bg-[#0F1F1B]">
               <div>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-semibold text-[#111827] dark:text-[#F9FAFB]">
+                  <span className="text-[13px] font-semibold text-[#111827] dark:text-[#F9FAFB]">
                     {t.posBlindCloseLabel}
                   </span>
                   <InfoTooltip text={t.posBlindCloseTip} />
                 </div>
-                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+                <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
                   {t.posBlindCloseDefault} • {t.currentState}:{' '}
                   <strong className="text-[#111827] dark:text-[#F9FAFB]">
                     {businessRules.pos_blind_close ? dict.common.active : dict.common.inactive}
@@ -1049,13 +1042,13 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                     pos_blind_close: !prev.pos_blind_close,
                   }))
                 }
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
-                  businessRules.pos_blind_close ? 'bg-[#0F4C3A]' : 'bg-[#D1D5DB] dark:bg-[#374151]'
+                className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
+                  businessRules.pos_blind_close ? 'bg-[#0F4C3A]' : 'bg-[#CFDAD4] dark:bg-[#1A312A]'
                 }`}
               >
                 <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    businessRules.pos_blind_close ? 'translate-x-6' : 'translate-x-1'
+                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                    businessRules.pos_blind_close ? 'translate-x-5' : 'translate-x-1'
                   }`}
                 />
               </button>
@@ -1063,28 +1056,28 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
           </div>
 
           {/* Shrinkage Tolerance per Category */}
-          <div className="space-y-3">
+          <div className="space-y-2">
             <div className="flex items-center gap-1.5">
-              <h3 className="text-sm font-bold text-[#111827] dark:text-[#F9FAFB]">
+              <h3 className="text-[13px] font-bold text-[#111827] dark:text-[#F9FAFB]">
                 {t.shrinkageToleranceHeading}
               </h3>
               <InfoTooltip text={t.shrinkageToleranceTooltip} />
             </div>
-            <div className="overflow-x-auto border border-[#E5E7EB] dark:border-[#2C3135] rounded-xl">
+            <div className="overflow-x-auto border border-[#CFDAD4] dark:border-[#1A312A] rounded-xl">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-[#F9FAFB] dark:bg-[#1C2023] border-b border-[#E5E7EB] dark:border-[#2C3135] text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
-                    <th className="py-2.5 px-4">{t.colCategory}</th>
-                    <th className="py-2.5 px-4 text-right">{t.colToleranceLimit}</th>
+                  <tr className="bg-[#E6ECE9]/60 dark:bg-[#0F1F1B] border-b border-[#CFDAD4] dark:border-[#1A312A] text-[10.5px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#9CA3AF]">
+                    <th className="py-2 px-3.5">{t.colCategory}</th>
+                    <th className="py-2 px-3.5 text-right">{t.colToleranceLimit}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F3F4F6] dark:divide-[#24282C] text-xs">
+                <tbody className="divide-y divide-[#CFDAD4]/60 dark:divide-[#1A312A] text-xs">
                   {weightTolerances.map((item) => (
-                    <tr key={item.category}>
-                      <td className="py-2.5 px-4 font-semibold text-[#111827] dark:text-[#F9FAFB]">
+                    <tr key={item.category} className="hover:bg-[#E6ECE9]/40 dark:hover:bg-[#132822] transition-colors">
+                      <td className="py-2 px-3.5 font-semibold text-[#111827] dark:text-[#F9FAFB]">
                         {item.categoryLabel || item.category}
                       </td>
-                      <td className="py-2.5 px-4 text-right">
+                      <td className="py-2 px-3.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <input
                             type="number"
@@ -1093,7 +1086,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                             step={0.1}
                             value={item.maxEvaporationTolerancePercent}
                             onChange={(e) => handleToleranceChange(item.category, e.target.value)}
-                            className="w-24 px-2.5 py-1.5 rounded-lg border border-[#D1D5DB] dark:border-[#374151] bg-white dark:bg-[#171A1C] text-right font-semibold text-[#111827] dark:text-[#F9FAFB] focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]"
+                            className="w-20 h-7 px-2 rounded-lg border border-[#CFDAD4] dark:border-[#1A312A] bg-[#F8FAF9] dark:bg-[#0F1F1B] text-right font-semibold text-[#111827] dark:text-[#F9FAFB] focus:outline-none focus:ring-2 focus:ring-[#0F4C3A]"
                           />
                           <span className="text-[#6B7280] dark:text-[#9CA3AF] font-semibold">%</span>
                         </div>
@@ -1121,8 +1114,8 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
               key={floatingToast.id}
               className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border shadow-lg backdrop-blur-md text-xs font-semibold transition-all duration-200 ease-out gm-toast-enter ${
                 floatingToast.type === 'success'
-                  ? 'bg-white/95 dark:bg-[#12141C]/95 border-[#A7F3D0] dark:border-emerald-800/70 text-[#0F4C3A] dark:text-emerald-300'
-                  : 'bg-white/95 dark:bg-[#12141C]/95 border-[#FECACA] dark:border-rose-800/70 text-[#991B1B] dark:text-rose-300'
+                  ? 'bg-[#F8FAF9]/95 dark:bg-[#0B1714]/95 border-[#A7F3D0] dark:border-emerald-800/70 text-[#0F4C3A] dark:text-emerald-300'
+                  : 'bg-[#F8FAF9]/95 dark:bg-[#0B1714]/95 border-[#FECACA] dark:border-rose-800/70 text-[#991B1B] dark:text-rose-300'
               }`}
             >
               {floatingToast.type === 'success' ? (

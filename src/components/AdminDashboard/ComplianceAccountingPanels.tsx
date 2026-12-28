@@ -27,6 +27,7 @@ import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { normalizeEnterpriseRole } from '../../utils/rbac';
 import { usePrint } from '../../context/PrintContext';
+import { InfoTooltip } from '../InfoTooltip';
 
 interface ComplianceAccountingPanelsProps {
   theme: 'light' | 'dark';
@@ -293,35 +294,31 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
     onShowToast('DJP File Downloaded', `Generated ${filename} for Coretax / e-Faktur upload.`);
   };
 
-  const cardClass = `rounded-2xl border p-5 sm:p-6 space-y-4 ${
-    isLight ? 'bg-white border-gray-200/90 shadow-xs' : 'bg-[#12141C] border-slate-800/80'
+  const cardClass = `rounded-xl border p-3.5 space-y-2.5 ${
+    isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]'
   }`;
 
-  const inputClass = `w-full px-3 py-2 text-xs rounded-xl border ${
-    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+  const inputClass = `w-full h-8 px-2.5 text-xs rounded-lg border ${
+    isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
   }`;
 
   if (mode === 'rma_rtv') {
     return (
-      <div className="space-y-6">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="space-y-3 min-w-0">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           {/* Customer RMA / Nota Retur Penjualan Form */}
           <form onSubmit={handleSubmitRma} className={cardClass}>
-            <div className="flex items-center gap-2.5 pb-3 border-b border-gray-100 dark:border-slate-800/80">
-              <RotateCcw className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-              <div>
-                <h3 className="text-sm font-bold">
-                  Customer Sales Return (RMA &amp; Nota Retur Penjualan)
-                </h3>
-                <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                  Restock ATP vs Scrap Quarantine · Reverses Revenue (#4010/#4020), AR (#1200), &amp; PPN Keluaran (#2025)
-                </p>
-              </div>
+            <div className="flex items-center gap-2 pb-2 border-b border-[#CFDAD4]/80 dark:border-[#1A312A]">
+              <RotateCcw className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <h3 className="text-sm font-bold truncate">
+                Customer Sales Return (RMA &amp; Nota Retur Penjualan)
+              </h3>
+              <InfoTooltip text="Restock ATP vs Scrap Quarantine · Reverses Revenue (#4010/#4020), AR (#1200), & PPN Keluaran (#2025)" />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div>
-                <label className="block font-semibold mb-1">Order Channel</label>
+                <label className="block text-[10.5px] font-semibold mb-0.5">Order Channel</label>
                 <select
                   value={sourceChannel}
                   onChange={(e) => {
@@ -344,7 +341,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Source Receipt / Order</label>
+                <label className="block text-[10.5px] font-semibold mb-0.5">Source Receipt / Order</label>
                 <select
                   value={selectedOrderObj?.referenceId || ''}
                   onChange={(e) => setSelectedSourceRef(e.target.value)}
@@ -363,7 +360,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Mandatory Disposition</label>
+                <label className="block text-[10.5px] font-semibold mb-0.5">Mandatory Disposition</label>
                 <select
                   value={disposition}
                   onChange={(e) => setDisposition(e.target.value as RmaDisposition)}
@@ -375,7 +372,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Settlement / Credit Note</label>
+                <label className="block text-[10.5px] font-semibold mb-0.5">Settlement / Credit Note</label>
                 <select
                   value={sourceChannel === 'B2B' ? 'AR_REDUCTION' : refundMethod}
                   disabled={sourceChannel === 'B2B'}
@@ -390,7 +387,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
             </div>
 
             <div className="text-xs">
-              <label className="block font-semibold mb-1">Return Reason &amp; QC Note</label>
+              <label className="block text-[10.5px] font-semibold mb-0.5">Return Reason &amp; QC Note</label>
               <input
                 type="text"
                 value={rmaReason}
@@ -402,9 +399,9 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
             <button
               type="submit"
               disabled={isCreatingRma || !selectedOrderObj || !canIssueRma}
-              className="w-full py-2.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
+              className="w-full py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               <span>
                 {!canIssueRma
                   ? 'Read-Only (Requires Cashier/Manager/COO)'
@@ -417,21 +414,17 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
 
           {/* Return-to-Vendor / RTV Debit Note Form */}
           <form onSubmit={handleSubmitRtv} className={cardClass}>
-            <div className="flex items-center gap-2.5 pb-3 border-b border-gray-100 dark:border-slate-800/80">
-              <Truck className="w-5 h-5 text-rose-600 dark:text-rose-400" />
-              <div>
-                <h3 className="text-sm font-bold">
-                  Return-to-Vendor (RTV &amp; Nota Retur Pembelian)
-                </h3>
-                <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                  Deducts Inventory (#1040), reduces Vendor AP (#2010), &amp; reverses PPN Masukan (#2026)
-                </p>
-              </div>
+            <div className="flex items-center gap-2 pb-2 border-b border-[#CFDAD4]/80 dark:border-[#1A312A]">
+              <Truck className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <h3 className="text-sm font-bold truncate">
+                Return-to-Vendor (RTV &amp; Nota Retur Pembelian)
+              </h3>
+              <InfoTooltip text="Deducts Inventory (#1040), reduces Vendor AP (#2010), & reverses PPN Masukan (#2026)" />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               <div>
-                <label className="block font-semibold mb-1">SKU / Rejected Batch</label>
+                <label className="block text-[10.5px] font-semibold mb-0.5">SKU / Rejected Batch</label>
                 <input
                   type="text"
                   value={rtvSku}
@@ -440,7 +433,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Supplier Name</label>
+                <label className="block text-[10.5px] font-semibold mb-0.5">Supplier Name</label>
                 <input
                   type="text"
                   value={rtvSupplier}
@@ -449,7 +442,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Quantity Returned</label>
+                <label className="block text-[10.5px] font-semibold mb-0.5">Quantity Returned</label>
                 <input
                   type="number"
                   min={1}
@@ -459,7 +452,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1">Lot / Batch Number</label>
+                <label className="block text-[10.5px] font-semibold mb-0.5">Lot / Batch Number</label>
                 <input
                   type="text"
                   value={rtvLot}
@@ -470,7 +463,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
             </div>
 
             <div className="text-xs">
-              <label className="block font-semibold mb-1">QC Rejection / Damage Reason</label>
+              <label className="block text-[10.5px] font-semibold mb-0.5">QC Rejection / Damage Reason</label>
               <input
                 type="text"
                 value={rtvReason}
@@ -482,9 +475,9 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
             <button
               type="submit"
               disabled={isCreatingRtv || !canIssueRtv}
-              className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
+              className="w-full py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" />
               <span>
                 {!canIssueRtv
                   ? 'Read-Only (Requires Purchasing/Manager/COO)'
@@ -499,30 +492,30 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
         {/* Ledgers: Customer Credit Notes & Vendor Debit Notes */}
         <div className={cardClass}>
           <h4 className="text-sm font-bold">Customer Credit Notes (Nota Retur Penjualan) — {rmaList.length}</h4>
-          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80">
+          <div className="overflow-x-auto rounded-lg border border-[#CFDAD4] dark:border-[#1A312A]">
             <table className="w-full text-left text-xs">
-              <thead className={`border-b text-[10px] font-bold uppercase ${isLight ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'}`}>
+              <thead className={`border-b text-[10px] font-bold uppercase ${isLight ? 'bg-[#EFF4F1] text-gray-600 border-[#CFDAD4]' : 'bg-[#0F1F1B] text-slate-400 border-[#1A312A]'}`}>
                 <tr>
-                  <th className="py-2.5 px-3">Nota Retur #</th>
-                  <th className="py-2.5 px-3">Channel / Source</th>
-                  <th className="py-2.5 px-3">Customer</th>
-                  <th className="py-2.5 px-3">Disposition</th>
-                  <th className="py-2.5 px-3 text-right">PPN Adjusted</th>
-                  <th className="py-2.5 px-3 text-right">Total Credit Note</th>
-                  <th className="py-2.5 px-3 text-right">Print</th>
+                  <th className="py-1.5 px-2.5">Nota Retur #</th>
+                  <th className="py-1.5 px-2.5">Channel / Source</th>
+                  <th className="py-1.5 px-2.5">Customer</th>
+                  <th className="py-1.5 px-2.5">Disposition</th>
+                  <th className="py-1.5 px-2.5 text-right">PPN Adjusted</th>
+                  <th className="py-1.5 px-2.5 text-right">Total Credit Note</th>
+                  <th className="py-1.5 px-2.5 text-right">Print</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-[#CFDAD4]/70' : 'divide-[#1A312A]'}`}>
                 {rmaList.map((rma) => (
-                  <tr key={rma.id}>
-                    <td className="py-2.5 px-3 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
+                  <tr key={rma.id} className={isLight ? 'hover:bg-slate-50' : 'hover:bg-[#132822]'}>
+                    <td className="py-1.5 px-2.5 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
                       {rma.notaReturNumber}
                     </td>
-                    <td className="py-2.5 px-3 font-mono">
+                    <td className="py-1.5 px-2.5 font-mono">
                       {rma.sourceChannel} · {rma.sourceReferenceId}
                     </td>
-                    <td className="py-2.5 px-3 font-semibold">{rma.customerName}</td>
-                    <td className="py-2.5 px-3">
+                    <td className="py-1.5 px-2.5 font-semibold">{rma.customerName}</td>
+                    <td className="py-1.5 px-2.5">
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                           rma.items[0]?.disposition === 'RESTOCK_ATP'
@@ -533,13 +526,13 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                         {rma.items[0]?.disposition === 'RESTOCK_ATP' ? 'RESTOCK ATP' : 'SCRAP QUARANTINE'}
                       </span>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                    <td className="py-1.5 px-2.5 text-right font-mono tabular-nums">
                       {formatIDR(rma.ppnReversedIDR)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono font-bold tabular-nums">
+                    <td className="py-1.5 px-2.5 text-right font-mono font-bold tabular-nums">
                       {formatIDR(rma.totalCreditNoteIDR)}
                     </td>
-                    <td className="py-2.5 px-3 text-right">
+                    <td className="py-1.5 px-2.5 text-right">
                       <button
                         type="button"
                         onClick={() =>
@@ -551,8 +544,8 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                         }
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
                           isLight
-                            ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                            : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                            ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-700 hover:bg-slate-100'
+                            : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
                         }`}
                         title="Print Nota Retur Penjualan (DJP A4)"
                       >
@@ -566,21 +559,21 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
             </table>
           </div>
 
-          <h4 className="text-sm font-bold pt-2">Vendor Debit Notes (Nota Retur Pembelian / RTV) — {rtvList.length}</h4>
-          <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80">
+          <h4 className="text-sm font-bold pt-1">Vendor Debit Notes (Nota Retur Pembelian / RTV) — {rtvList.length}</h4>
+          <div className="overflow-x-auto rounded-lg border border-[#CFDAD4] dark:border-[#1A312A]">
             <table className="w-full text-left text-xs">
-              <thead className={`border-b text-[10px] font-bold uppercase ${isLight ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'}`}>
+              <thead className={`border-b text-[10px] font-bold uppercase ${isLight ? 'bg-[#EFF4F1] text-gray-600 border-[#CFDAD4]' : 'bg-[#0F1F1B] text-slate-400 border-[#1A312A]'}`}>
                 <tr>
-                  <th className="py-2.5 px-3">Debit Note #</th>
-                  <th className="py-2.5 px-3">Supplier</th>
-                  <th className="py-2.5 px-3">SKU &amp; Lot</th>
-                  <th className="py-2.5 px-3 text-center">Qty</th>
-                  <th className="py-2.5 px-3 text-right">PPN Masukan Reversed</th>
-                  <th className="py-2.5 px-3 text-right">Total AP Debit</th>
-                  <th className="py-2.5 px-3 text-right">Print</th>
+                  <th className="py-1.5 px-2.5">Debit Note #</th>
+                  <th className="py-1.5 px-2.5">Supplier</th>
+                  <th className="py-1.5 px-2.5">SKU &amp; Lot</th>
+                  <th className="py-1.5 px-2.5 text-center">Qty</th>
+                  <th className="py-1.5 px-2.5 text-right">PPN Masukan Reversed</th>
+                  <th className="py-1.5 px-2.5 text-right">Total AP Debit</th>
+                  <th className="py-1.5 px-2.5 text-right">Print</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
                 {rtvList.map((rtv) => (
                   <tr key={rtv.id}>
                     <td className="py-2.5 px-3 font-mono font-bold text-rose-600 dark:text-rose-400">
@@ -612,7 +605,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold transition-all cursor-pointer ${
                           isLight
                             ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                            : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                            : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
                         }`}
                         title="Print Nota Retur Pembelian (DJP A4)"
                       >
@@ -634,7 +627,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
   return (
     <div className="space-y-6">
       <div className={cardClass}>
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-slate-800/80">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-[#1A312A]/80">
           <div>
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded-md bg-[#0F4C3A] text-white text-[10px] font-bold uppercase">
@@ -655,7 +648,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
             <button
               type="button"
               onClick={loadCoretax}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 dark:bg-slate-900/90 dark:text-slate-200 text-xs font-semibold cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-300 dark:border-[#1A312A]/80 dark:bg-[#0B1714]/90 dark:text-slate-200 text-xs font-semibold cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingCoretax ? 'animate-spin' : ''}`} />
               <span>Recompile</span>
@@ -698,13 +691,13 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
         {/* Summary KPIs */}
         {coretaxData && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono tabular-nums">
-            <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+            <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
               <span className="font-sans text-[11px] text-gray-500 dark:text-slate-400 block">
                 Compiled Tax Documents
               </span>
               <span className="text-lg font-extrabold block mt-1">{coretaxData.summary.totalRows}</span>
             </div>
-            <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+            <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
               <span className="font-sans text-[11px] text-gray-500 dark:text-slate-400 block">
                 Net PPN Keluaran (VAT Out)
               </span>
@@ -712,7 +705,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                 {formatIDR(coretaxData.summary.totalPpnKeluaranIDR)}
               </span>
             </div>
-            <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+            <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
               <span className="font-sans text-[11px] text-gray-500 dark:text-slate-400 block">
                 Nota Retur PPN Deducted
               </span>
@@ -720,7 +713,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                 -{formatIDR(coretaxData.summary.totalNotaReturPpnIDR)}
               </span>
             </div>
-            <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+            <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
               <span className="font-sans text-[11px] text-gray-500 dark:text-slate-400 block">
                 {enableB2BFeatures ? 'B2B Missing NPWP/NIK' : 'Missing NPWP/NIK'}
               </span>
@@ -749,7 +742,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
         {/* Inline 16-Digit NPWP / NIK Validator Bar */}
         <div
           className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
-            isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+            isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'
           }`}
         >
           <div className="flex items-center gap-2 flex-1">
@@ -790,9 +783,9 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
         </div>
 
         {/* Compiled e-Faktur / Coretax Preview Table */}
-        <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80">
+        <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-[#1A312A]/80">
           <table className="w-full text-left text-xs">
-            <thead className={`border-b text-[10px] font-bold uppercase ${isLight ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'}`}>
+            <thead className={`border-b text-[10px] font-bold uppercase ${isLight ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'}`}>
               <tr>
                 <th className="py-2.5 px-3">Type &amp; Kode</th>
                 <th className="py-2.5 px-3">Faktur / Nota #</th>
@@ -802,9 +795,9 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                 <th className="py-2.5 px-3 text-right">Total (IDR)</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
               {(coretaxData?.rows || []).map((row) => (
-                <tr key={row.rowId} className={isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/60'}>
+                <tr key={row.rowId} className={isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/60'}>
                   <td className="py-2.5 px-3">
                     <span className="font-mono font-bold block text-[11px]">{row.documentType}</span>
                     <span className="text-[10px] text-gray-500 dark:text-slate-400">
@@ -835,7 +828,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
 
       {/* PPh Pasal 22 (1.5%) & PPh Pasal 23 (2%) Withholding Tax Ledger */}
       <div className={cardClass}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
           <div>
             <h4 className="text-sm font-bold">
               PPh Pasal 22 (1.5%) &amp; PPh Pasal 23 (2%) Withholding Tax Ledger (COA #1160 / #1200)
@@ -916,9 +909,9 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
           </button>
         </form>
 
-        <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80">
+        <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-[#1A312A]/80">
           <table className="w-full text-left text-xs">
-            <thead className={`border-b text-[10px] font-bold uppercase ${isLight ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'}`}>
+            <thead className={`border-b text-[10px] font-bold uppercase ${isLight ? 'bg-gray-50 text-gray-500 border-gray-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'}`}>
               <tr>
                 <th className="py-2.5 px-3">ID &amp; Tanggal</th>
                 <th className="py-2.5 px-3">Jenis &amp; Tarif</th>
@@ -929,7 +922,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                 <th className="py-2.5 px-3 text-right">GL Entry</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
               {pphRecords.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-6 text-center text-gray-500 dark:text-slate-400">
@@ -938,7 +931,7 @@ export const ComplianceAccountingPanels: React.FC<ComplianceAccountingPanelsProp
                 </tr>
               ) : (
                 pphRecords.map((rec) => (
-                  <tr key={rec.id} className={isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/60'}>
+                  <tr key={rec.id} className={isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/60'}>
                     <td className="py-2.5 px-3">
                       <span className="font-mono font-bold block text-[11px]">{rec.id}</span>
                       <span className="text-[10px] text-gray-500 dark:text-slate-400">

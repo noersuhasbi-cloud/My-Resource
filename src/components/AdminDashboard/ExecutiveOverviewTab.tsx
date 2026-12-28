@@ -73,15 +73,15 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
   const informalVouchers = omzetData?.informalLandedCostSummary?.voucherCount ?? 0;
 
   const cardClass =
-    'bg-white dark:bg-[#0C1714] border border-[#D8E8E0] dark:border-emerald-400/15 shadow-[0_4px_20px_-4px_rgba(10,77,60,0.06)] text-[#0F241D] dark:text-emerald-50 rounded-2xl';
+    'bg-white dark:bg-[#0B1714] border border-[#D8E8E0] dark:border-emerald-400/15 shadow-[0_4px_20px_-4px_rgba(10,77,60,0.06)] text-[#0F241D] dark:text-emerald-50 rounded-2xl';
   const kpiCardClass =
     `${cardClass} relative overflow-hidden p-5 transition-all duration-200 hover:border-emerald-500/40 dark:hover:border-emerald-400/35 hover:shadow-[0_10px_28px_-6px_rgba(10,77,60,0.12)] dark:hover:shadow-[0_10px_28px_-6px_rgba(16,185,129,0.14)]`;
   const subCardClass =
-    'bg-white dark:bg-[#060D0B]/80 border border-[#D8E8E0] dark:border-emerald-400/15 text-[#0F241D] dark:text-emerald-50 rounded-xl shadow-xs';
+    'bg-white dark:bg-[#06100D]/80 border border-[#D8E8E0] dark:border-emerald-400/15 text-[#0F241D] dark:text-emerald-50 rounded-xl shadow-xs';
   const textTitle = 'text-[#0F241D] dark:text-emerald-50';
   const textMuted = 'text-[#4B635B] dark:text-emerald-100/60';
   const tableHeaderClass =
-    'border-b border-[#DDECE4] dark:border-emerald-400/15 bg-[#F2F7F5] dark:bg-[#060D0B] text-[#4B635B] dark:text-emerald-100/65 font-semibold uppercase text-[10px]';
+    'border-b border-[#DDECE4] dark:border-emerald-400/15 bg-[#F2F7F5] dark:bg-[#06100D] text-[#4B635B] dark:text-emerald-100/65 font-semibold uppercase text-[10px]';
 
   return (
     <div className="space-y-6">
@@ -204,9 +204,9 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
                   <th className="py-2 px-2.5 text-right whitespace-nowrap">{t.colStatus}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+              <tbody className="divide-y divide-slate-200 dark:divide-[#1A312A]/80">
                 {visibleStores.map((store) => (
-                  <tr key={store.storeId} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-slate-900/60">
+                  <tr key={store.storeId} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-[#0B1714]/60">
                     <td
                       className={`py-2.5 px-2.5 font-semibold whitespace-nowrap max-w-[180px] truncate ${textTitle}`}
                       title={store.storeName}
@@ -224,7 +224,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
                     </td>
                     <td className="py-2.5 px-2.5 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <div className="w-14 bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden shrink-0">
+                        <div className="w-14 bg-slate-200 dark:bg-[#0F1F1B] h-1.5 rounded-full overflow-hidden shrink-0">
                           <div
                             className="bg-[#0F4C3A] dark:bg-emerald-500 h-full rounded-full"
                             style={{ width: `${store.sharePercent}%` }}
@@ -260,7 +260,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
                   <span className={`${textTitle} font-medium`}>{cat.label}</span>
                   <span className="text-[#0F4C3A] dark:text-emerald-400 font-mono font-semibold">{cat.sharePercent}%</span>
                 </div>
-                <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                <div className="w-full bg-slate-200 dark:bg-[#0F1F1B] h-2 rounded-full overflow-hidden">
                   <div
                     className="bg-[#0F4C3A] dark:bg-emerald-500 h-full rounded-full"
                     style={{ width: `${cat.sharePercent}%` }}
@@ -286,7 +286,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <div className="h-3 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden flex">
+            <div className="h-3 w-full bg-slate-200 dark:bg-[#0F1F1B] rounded-full overflow-hidden flex">
               <div className="bg-emerald-600 dark:bg-emerald-500 h-full" style={{ width: `${b2cShare}%` }} />
               <div className="bg-indigo-600 dark:bg-indigo-500 h-full" style={{ width: `${b2bShare}%` }} />
             </div>

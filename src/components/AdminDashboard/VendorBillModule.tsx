@@ -615,22 +615,22 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
   };
 
   return (
-    <div className="space-y-3.5">
-      {/* 1. Slim Single-Row Header (~42px) */}
+    <div className="space-y-2.5 min-w-0">
+      {/* 1. Slim Single-Row Header (~40px) */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl border ${
-          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+        className={`flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-xl border ${
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <h2 className={`text-sm sm:text-base font-bold tracking-tight truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+          <h2 className={`text-sm font-bold tracking-tight truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
             {t('compactModules.vendorBills.title')}
           </h2>
           <span
-            className={`hidden sm:inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold rounded-md border whitespace-nowrap shrink-0 ${
+            className={`hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-md border whitespace-nowrap shrink-0 ${
               isLight
                 ? 'bg-[#EFF4F1] text-[#0F4C3A] border-[#C4D2CB]'
-                : 'bg-emerald-950/80 text-emerald-300 border-emerald-800/50'
+                : 'bg-[#0F1F1B] text-emerald-300 border-[#1A312A]'
             }`}
           >
             {t('compactModules.vendorBills.badge3Way')}
@@ -641,7 +641,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               aria-label={t('compactModules.vendorBills.infoAria')}
               title={t('compactModules.vendorBills.infoTooltip')}
               className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
-                isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#132822] hover:text-slate-200'
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
@@ -651,7 +651,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
                 isLight
                   ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
-                  : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                  : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200'
               }`}
             >
               {t('compactModules.vendorBills.infoTooltip')}
@@ -663,10 +663,10 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
           <button
             type="button"
             onClick={onRefreshData}
-            className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
               isLight
                 ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
-                : 'bg-[#091210] border-emerald-950/90 text-slate-300 hover:bg-[#10211C]'
+                : 'bg-[#0F1F1B] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
             }`}
             title={t('compactModules.vendorBills.refreshTooltip')}
             aria-label={t('compactModules.vendorBills.refreshTooltip')}
@@ -678,7 +678,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
             <button
               type="button"
               onClick={() => setIsCreateModalOpen(true)}
-              className="h-8 px-3 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0c3d2e] text-white inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
+              className="h-7 px-2.5 rounded-lg text-[11.5px] font-semibold bg-[#0F4C3A] hover:bg-[#0c3d2e] text-white inline-flex items-center gap-1 whitespace-nowrap transition-colors cursor-pointer shrink-0"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>{t('compactModules.vendorBills.newBillBtn')}</span>
@@ -687,82 +687,82 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
         </div>
       </div>
 
-      {/* 2. Compact 1-Row 4-Column KPI Strip (~58px) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+      {/* 2. Compact 1-Row 4-Column KPI Strip (~54px) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
         <div
-          className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+          className={`py-2 px-3 rounded-xl border min-w-0 ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+            <span className={`text-[10.5px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
               {t('compactModules.vendorBills.kpiTotalAp')}
             </span>
             <Building2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           </div>
-          <div className={`text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+          <div className={`text-sm sm:text-base font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
             {formatIDR(stats.totalApIDR)}
           </div>
-          <div className={`text-[11px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+          <div className={`text-[10.5px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
             {stats.unpaidCount} {t('compactModules.vendorBills.kpiTotalApSub')} · COA #2010
           </div>
         </div>
 
         <div
-          className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+          className={`py-2 px-3 rounded-xl border min-w-0 ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+            <span className={`text-[10.5px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
               {t('compactModules.vendorBills.col3WayMatch')}
             </span>
             <ShieldCheck className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
           </div>
-          <div className={`text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+          <div className={`text-sm sm:text-base font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
             {stats.activeBillCount > 0
               ? `${Math.max(0, Math.round(((stats.activeBillCount - stats.varianceCount) / stats.activeBillCount) * 100))}%`
               : '100%'}
           </div>
-          <div className={`text-[11px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+          <div className={`text-[10.5px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
             PO ↔ GR ↔ Bill
           </div>
         </div>
 
         <div
-          className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+          className={`py-2 px-3 rounded-xl border min-w-0 ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+            <span className={`text-[10.5px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
               {t('compactModules.vendorBills.kpiVariance')}
             </span>
             <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
           </div>
-          <div className={`text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+          <div className={`text-sm sm:text-base font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
             {stats.varianceCount}
           </div>
-          <div className={`text-[11px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+          <div className={`text-[10.5px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
             {t('compactModules.vendorBills.kpiVarianceSub')}
           </div>
         </div>
 
         <div
-          className={`py-2.5 px-3.5 rounded-xl border ${
-            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+          className={`py-2 px-3 rounded-xl border min-w-0 ${
+            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
           }`}
         >
           <div className="flex items-center justify-between gap-1.5">
-            <span className={`text-[11px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
+            <span className={`text-[10.5px] font-medium truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
               {t('compactModules.vendorBills.kpiSettled')}
             </span>
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
           </div>
-          <div className={`text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+          <div className={`text-sm sm:text-base font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
             {formatIDR(stats.paidTotalIDR)}
           </div>
-          <div className={`text-[11px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+          <div className={`text-[10.5px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
             {t('compactModules.vendorBills.kpiSettledSub')} · COA #1020
           </div>
         </div>
@@ -770,13 +770,13 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
 
       {/* 3. Compact Single-Row Filter & Search Toolbar */}
       <div
-        className={`px-3 py-2 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-2 ${
-          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+        className={`px-2.5 py-1.5 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-2 ${
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         <div
           className={`flex items-center gap-1 overflow-x-auto p-0.5 rounded-lg border ${
-            isLight ? 'bg-[#EFF4F1] border-[#D1DCD6]' : 'bg-[#091210] border-emerald-950/90'
+            isLight ? 'bg-[#EFF4F1] border-[#D1DCD6]' : 'bg-[#0F1F1B] border-[#1A312A]'
           }`}
         >
           {[
@@ -790,7 +790,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id as any)}
-              className={`h-7 px-2.5 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+              className={`h-7 px-2 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                 statusFilter === tab.id
                   ? isLight
                     ? 'bg-[#0F4C3A] text-white'
@@ -805,14 +805,14 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
           ))}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Currency Switcher */}
           <select
             value={displayCurrency}
             onChange={(e) => setDisplayCurrency(e.target.value as any)}
             aria-label={t('compactModules.vendorBills.allCurrencies')}
-            className={`h-8 px-2.5 rounded-lg border text-xs font-mono font-semibold transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
-              isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]' : 'bg-[#091210] border-emerald-950/90 text-slate-200'
+            className={`h-7 px-2 rounded-lg border text-xs font-mono font-semibold transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+              isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200'
             }`}
           >
             <option value="ALL">{t('compactModules.vendorBills.allCurrencies')} (IDR)</option>
@@ -820,50 +820,50 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
           </select>
 
           {/* Search Box */}
-          <div className="relative w-full sm:w-60">
+          <div className="relative w-full sm:w-52">
             <Search className={`w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`} />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('compactModules.vendorBills.searchPlaceholder')}
-              className={`w-full h-8 pl-8 pr-2.5 text-xs rounded-lg border transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+              className={`w-full h-7 pl-8 pr-2.5 text-xs rounded-lg border transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                 isLight
                   ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]'
-                  : 'bg-[#091210] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
+                  : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
               }`}
             />
           </div>
         </div>
       </div>
 
-      {/* 4. Compact Vendor Bills Table */}
+      {/* 4. Compact Vendor Bills Table (Zero Clipping at 1366x768) */}
       <div
         className={`rounded-xl border overflow-hidden ${
-          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0C1714] border-emerald-950/90'
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         <div className="w-full overflow-x-auto">
-          <table className="gm-compact-table w-full min-w-[820px] text-left text-xs">
+          <table className="gm-compact-table w-full text-left text-xs">
             <thead>
               <tr
-                className={`border-b text-[10.5px] uppercase font-semibold tracking-wider ${
+                className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
                   isLight
                     ? 'border-[#D1DCD6] bg-[#EFF4F1] text-[#4F635B]'
-                    : 'border-emerald-950/80 bg-[#091210] text-slate-400'
+                    : 'border-[#1A312A] bg-[#0F1F1B] text-slate-400'
                 }`}
               >
-                <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.vendorBills.colBillInvoice')}</th>
-                <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.vendorBills.colVendorBranch')}</th>
-                <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.vendorBills.colLinkedPoGr')}</th>
-                <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.vendorBills.colDueDate')}</th>
-                <th className="py-2 px-3 text-right whitespace-nowrap">{t('compactModules.vendorBills.colAmount')}</th>
-                <th className="py-2 px-3 text-center whitespace-nowrap">{t('compactModules.vendorBills.col3WayMatch')}</th>
-                <th className="py-2 px-3 text-center whitespace-nowrap">{t('compactModules.vendorBills.colStatus')}</th>
-                <th className="py-2 px-3 text-right whitespace-nowrap">{t('compactModules.vendorBills.colActions')}</th>
+                <th className="py-2 px-2 whitespace-nowrap">{t('compactModules.vendorBills.colBillInvoice')}</th>
+                <th className="py-2 px-2 whitespace-nowrap">{t('compactModules.vendorBills.colVendorBranch')}</th>
+                <th className="py-2 px-2 whitespace-nowrap">{t('compactModules.vendorBills.colLinkedPoGr')}</th>
+                <th className="py-2 px-2 whitespace-nowrap">{t('compactModules.vendorBills.colDueDate')}</th>
+                <th className="py-2 px-2 text-right whitespace-nowrap">{t('compactModules.vendorBills.colAmount')}</th>
+                <th className="py-2 px-2 text-center whitespace-nowrap">{t('compactModules.vendorBills.col3WayMatch')}</th>
+                <th className="py-2 px-2 text-center whitespace-nowrap">{t('compactModules.vendorBills.colStatus')}</th>
+                <th className="py-2 px-2 text-right whitespace-nowrap">{t('compactModules.vendorBills.colActions')}</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-[#D4DFD9]' : 'divide-emerald-950/70'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-[#D4DFD9]' : 'divide-[#1A312A]'}`}>
               {filteredBills.length === 0 ? (
                 <tr>
                   <td colSpan={8} className={`py-8 text-center text-xs ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
@@ -894,42 +894,42 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                         isHighlighted
                           ? isLight
                             ? 'bg-emerald-50/90 ring-1 ring-inset ring-emerald-500/60'
-                            : 'bg-emerald-950/35 ring-1 ring-inset ring-emerald-500/60'
+                            : 'bg-[#132822] ring-1 ring-inset ring-emerald-500/60'
                           : bill.status === 'VOID'
-                          ? 'opacity-60 bg-[#EFF4F1]/60 dark:bg-[#091210]/60'
+                          ? 'opacity-60 bg-[#EFF4F1]/60 dark:bg-[#0F1F1B]/60'
                           : isLight
                           ? 'hover:bg-[#EFF4F1]/80'
-                          : 'hover:bg-[#10211C]/70'
+                          : 'hover:bg-[#132822]'
                       }`}
                     >
                       {/* Bill ID & Official Invoice Number */}
-                      <td className="py-2 px-3 whitespace-nowrap">
+                      <td className="py-1.5 px-2 whitespace-nowrap">
                         <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 leading-tight">
                           {bill.id}
                         </div>
-                        <div className={`text-[10.5px] font-mono leading-tight ${isLight ? 'text-[#2F443C]' : 'text-slate-300'}`}>
+                        <div className={`text-[10px] font-mono leading-tight ${isLight ? 'text-[#2F443C]' : 'text-slate-300'}`}>
                           {bill.billNumber} · {bill.billDate}
                         </div>
                       </td>
 
                       {/* Vendor & Store */}
-                      <td className="py-2 px-3 max-w-[190px]">
+                      <td className="py-1.5 px-2 max-w-[155px]">
                         <div className={`font-semibold truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                           {bill.supplierName}
                         </div>
-                        <div className={`text-[10.5px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+                        <div className={`text-[10px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                           {bill.storeName}
                         </div>
                       </td>
 
                       {/* PO & GR Links */}
-                      <td className="py-2 px-3 font-mono text-[10.5px]">
+                      <td className="py-1.5 px-2 font-mono text-[10px]">
                         <div className="flex flex-wrap items-center gap-1">
                           {onNavigateToProcurementDoc && purchaseOrders.some((p) => p.id === bill.poId) ? (
                             <button
                               type="button"
                               onClick={() => onNavigateToProcurementDoc('po', bill.poId)}
-                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                              className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[9.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                                 isLight
                                   ? 'bg-sky-50 border-sky-200 text-sky-700 hover:bg-sky-100'
                                   : 'bg-sky-950/40 border-sky-800/60 text-sky-300 hover:bg-sky-900/60'
@@ -951,7 +951,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                                   key={grId}
                                   type="button"
                                   onClick={() => onNavigateToProcurementDoc('gr', grId)}
-                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[9.5px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                                     isLight
                                       ? 'bg-emerald-50 border-emerald-200 text-[#0F4C3A] hover:bg-emerald-100'
                                       : 'bg-emerald-950/40 border-emerald-800/60 text-emerald-300 hover:bg-emerald-900/60'
@@ -964,31 +964,31 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                               );
                             }
                             return (
-                              <span key={grId} className="text-slate-400 text-[10px] whitespace-nowrap">
+                              <span key={grId} className="text-slate-400 text-[9.5px] whitespace-nowrap">
                                 {grId}
                               </span>
                             );
                           })}
                         </div>
                         {bill.deliveryNoteNumber && (
-                          <div className={`text-[10px] truncate max-w-[175px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
+                          <div className={`text-[9.5px] truncate max-w-[140px] ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
                             SJ: {bill.deliveryNoteNumber}
                           </div>
                         )}
                       </td>
 
                       {/* Due Date & Terms */}
-                      <td className="py-2 px-3 whitespace-nowrap">
+                      <td className="py-1.5 px-2 whitespace-nowrap">
                         <div className="flex items-center gap-1">
                           <span
-                            className={`font-mono text-xs font-medium tabular-nums ${
+                            className={`font-mono text-[11.5px] font-medium tabular-nums ${
                               isOverdue ? 'text-rose-600 font-bold dark:text-rose-400' : isLight ? 'text-[#1A2822]' : 'text-slate-100'
                             }`}
                           >
                             {bill.dueDate}
                           </span>
                           {isOverdue && (
-                            <span className="text-[9.5px] font-bold text-rose-500 uppercase">
+                            <span className="text-[9px] font-bold text-rose-500 uppercase">
                               Overdue
                             </span>
                           )}
@@ -999,8 +999,8 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                       </td>
 
                       {/* Invoice Amount (Multi-currency & Statutory IDR) */}
-                      <td className="py-2 px-3 text-right whitespace-nowrap">
-                        <div className={`font-mono font-bold text-xs tabular-nums ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+                      <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                        <div className={`font-mono font-bold text-[11.5px] tabular-nums ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
                           {formatAmount(bill.grandTotal, bill.currency)}
                         </div>
                         {bill.currency !== 'IDR' ? (
@@ -1131,7 +1131,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                             type="button"
                             onClick={() => setSelectedBillForDetail(bill)}
                             className={`h-7 w-7 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer ${
-                              isLight ? 'hover:bg-[#E6ECE9] text-[#4F635B]' : 'hover:bg-[#10211C] text-slate-300'
+                              isLight ? 'hover:bg-[#E6ECE9] text-[#4F635B]' : 'hover:bg-[#132822] text-slate-300'
                             }`}
                             title={t('compactModules.vendorBills.btnView')}
                           >
@@ -1158,11 +1158,11 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
         >
           <div
             className={`w-full max-w-3xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden my-auto ${
-              isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
             {/* Modal Header */}
-            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
               <div>
                 <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   <FileCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -1175,7 +1175,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setIsCreateModalOpen(false)}
-                className={`p-1.5 rounded-lg ${isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-slate-800 text-slate-400'}`}
+                className={`p-1.5 rounded-lg ${isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-[#132822] text-slate-400'}`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1192,7 +1192,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     onChange={(e) => handleSelectPO(e.target.value)}
                     required
                     className={`w-full p-2 rounded-lg border text-xs font-mono font-semibold focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="">-- Choose Purchase Order --</option>
@@ -1223,7 +1223,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     }}
                     required={selectedGrIds.length === 0}
                     className={`w-full p-2 rounded-lg border text-xs font-mono font-semibold focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="">-- Choose Goods Receipt Record --</option>
@@ -1241,7 +1241,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                   {poPrefill.unbilledGrs.length > 0 && (
                     <div
                       className={`p-3 rounded-xl border space-y-2 ${
-                        isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'
+                        isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80'
                       }`}
                     >
                       <div className="flex items-center justify-between text-[11px]">
@@ -1265,7 +1265,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                                     : 'bg-emerald-950/40 border-emerald-700/60 text-emerald-300'
                                   : isLight
                                   ? 'bg-white border-gray-200 text-gray-700'
-                                  : 'bg-[#12141C] border-slate-800/80 text-slate-300'
+                                  : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-300'
                               }`}
                             >
                               <input
@@ -1317,7 +1317,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     onChange={(e) => setInvoiceNumberInput(e.target.value)}
                     placeholder="e.g. INV-KSB-2026-088"
                     className={`w-full p-2 rounded-lg border font-mono text-xs focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                     }`}
                   />
                 </div>
@@ -1330,7 +1330,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     value={billDateInput}
                     onChange={(e) => setBillDateInput(e.target.value)}
                     className={`w-full p-2 rounded-lg border font-mono text-xs focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -1341,7 +1341,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     value={paymentTermsInput}
                     onChange={(e) => setPaymentTermsInput(e.target.value as any)}
                     className={`w-full p-2 rounded-lg border text-xs focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="COD">COD (Immediate Cash)</option>
@@ -1358,7 +1358,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     value={currencyInput}
                     onChange={(e) => setCurrencyInput(e.target.value as any)}
                     className={`w-full p-2 rounded-lg border text-xs font-mono font-semibold focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="IDR">IDR (Rp) • Indonesian Rupiah</option>
@@ -1374,7 +1374,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     value={taxPercentInput}
                     onChange={(e) => setTaxPercentInput(Number(e.target.value))}
                     className={`w-full p-2 rounded-lg border text-xs focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value={11}>Standard PPN 11% (Commercial Processed)</option>
@@ -1390,7 +1390,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     onChange={(e) => setBillNotesInput(e.target.value)}
                     placeholder="e.g. Verified cold-chain receipt dock 2"
                     className={`w-full p-2 rounded-lg border text-xs focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                     }`}
                   />
                 </div>
@@ -1400,7 +1400,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               {activeSelectedPO && (
                 <div
                   className={`p-4 rounded-xl border space-y-3 ${
-                    isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+                    isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'
                   }`}
                 >
                   <div className="flex items-center justify-between">
@@ -1418,7 +1418,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-800/80 text-[10px] uppercase font-semibold text-slate-400">
+                        <tr className="border-b border-slate-200 dark:border-[#1A312A]/80 text-[10px] uppercase font-semibold text-slate-400">
                           <th className="py-2">Item Description</th>
                           <th className="py-2 text-center">PO Qty</th>
                           <th className="py-2 text-center">GR Inward Qty</th>
@@ -1427,7 +1427,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                           <th className="py-2 text-right">Line Total</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+                      <tbody className="divide-y divide-slate-200 dark:divide-[#1A312A]/80">
                         {activeSelectedPO.items.map((it) => {
                           const hasSelectedGrs = selectedGrIds.length > 0 || Boolean(selectedGrId);
                           const metrics = grItemMetricsBySku[it.sku];
@@ -1513,7 +1513,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               {activeSelectedPO && (
                 <div
                   className={`p-3.5 rounded-xl border text-xs font-mono space-y-1.5 ${
-                    isLight ? 'bg-gray-50 border-gray-200 text-gray-800' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
+                    isLight ? 'bg-gray-50 border-gray-200 text-gray-800' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200'
                   }`}
                 >
                   <div className="flex justify-between">
@@ -1524,7 +1524,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     <span className="font-sans text-slate-500 dark:text-slate-400">PPN Input Tax ({taxPercentInput}%):</span>
                     <span className="font-semibold">{formatAmount(draftTotals.taxAmount, currencyInput)}</span>
                   </div>
-                  <div className="flex justify-between pt-1.5 border-t border-gray-200 dark:border-slate-800/80 text-sm font-bold text-[#0F4C3A] dark:text-emerald-400">
+                  <div className="flex justify-between pt-1.5 border-t border-gray-200 dark:border-[#1A312A]/80 text-sm font-bold text-[#0F4C3A] dark:text-emerald-400">
                     <span className="font-sans">Grand Total AP Liability:</span>
                     <span>
                       {formatAmount(draftTotals.grandTotal, currencyInput)}
@@ -1586,12 +1586,12 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               )}
 
               {/* Modal Actions */}
-              <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200 dark:border-slate-800/80">
+              <div className="flex items-center justify-end gap-2 pt-4 border-t border-slate-200 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
                   className={`px-4 py-2 rounded-lg font-medium ${
-                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-800 text-slate-300'
+                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-[#132822] text-slate-300'
                   }`}
                 >
                   Cancel
@@ -1620,10 +1620,10 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
         >
           <div
             className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden my-auto max-h-[90vh] overflow-y-auto ${
-              isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
               <div>
                 <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   <CreditCard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -1636,7 +1636,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setBillToPay(null)}
-                className={`p-1.5 rounded-lg ${isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-slate-800 text-slate-400'}`}
+                className={`p-1.5 rounded-lg ${isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-[#132822] text-slate-400'}`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1645,7 +1645,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
             <form onSubmit={handleSubmitPayment} className="p-6 space-y-4 text-xs">
               <div
                 className={`p-3 rounded-lg border flex items-center justify-between ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80'
                 }`}
               >
                 <div>
@@ -1685,7 +1685,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                       {availableRtv.map((cn) => (
                         <div
                           key={cn.creditNoteId}
-                          className="flex items-center justify-between p-2 rounded-lg bg-white/80 dark:bg-[#090A0F] border border-amber-200 dark:border-amber-800/50"
+                          className="flex items-center justify-between p-2 rounded-lg bg-white/80 dark:bg-[#06100D] border border-amber-200 dark:border-amber-800/50"
                         >
                           <div>
                             <div className="font-bold text-slate-800 dark:text-slate-200 font-mono">
@@ -1721,7 +1721,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                   value={payAmountInput}
                   onChange={(e) => setPayAmountInput(Number(e.target.value))}
                   className={`w-full p-2.5 rounded-lg border font-mono text-sm font-bold focus:ring-1 focus:ring-emerald-500 ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -1733,7 +1733,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     value={payMethodInput}
                     onChange={(e) => setPayMethodInput(e.target.value as any)}
                     className={`w-full p-2 rounded-lg border text-xs focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="BANK_TRANSFER">Bank BCA Operational Clearing (1020)</option>
@@ -1751,7 +1751,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     onChange={(e) => setPayRefInput(e.target.value)}
                     placeholder="e.g. TRF-BCA-98124"
                     className={`w-full p-2 rounded-lg border font-mono text-xs focus:ring-1 focus:ring-emerald-500 ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                     }`}
                   />
                 </div>
@@ -1765,7 +1765,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                   onChange={(e) => setPayNotesInput(e.target.value)}
                   placeholder="e.g. Cleared via corporate online treasury"
                   className={`w-full p-2 rounded-lg border text-xs focus:ring-1 focus:ring-emerald-500 ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                   }`}
                 />
               </div>
@@ -1780,12 +1780,12 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                 <div>• <strong>Credit {payMethodInput === 'CASH' ? '1010 (Cash on Hand)' : '1020 (Bank BCA Clearing)'}</strong>: -Cash asset disbursed</div>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800/80">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => setBillToPay(null)}
                   className={`px-4 py-2 rounded-lg font-medium ${
-                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-800 text-slate-300'
+                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-[#132822] text-slate-300'
                   }`}
                 >
                   Cancel
@@ -1814,10 +1814,10 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
         >
           <div
             className={`w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden my-auto ${
-              isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
               <div>
                 <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -1838,7 +1838,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     })
                   }
                   className={`p-1.5 rounded-lg border text-xs flex items-center gap-1 ${
-                    isLight ? 'bg-white border-gray-300 hover:bg-gray-100' : 'bg-slate-900/90 border-slate-800/80 hover:bg-slate-800'
+                    isLight ? 'bg-white border-gray-300 hover:bg-gray-100' : 'bg-[#0B1714]/90 border-[#1A312A]/80 hover:bg-[#132822]'
                   }`}
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -1847,7 +1847,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedBillForDetail(null)}
-                  className={`p-1.5 rounded-lg ${isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-slate-800 text-slate-400'}`}
+                  className={`p-1.5 rounded-lg ${isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-[#132822] text-slate-400'}`}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1856,7 +1856,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
 
             <div className="p-6 overflow-y-auto space-y-5 text-xs">
               {/* Header Info */}
-              <div className="grid grid-cols-2 gap-4 pb-4 border-b border-slate-200 dark:border-slate-800/80">
+              <div className="grid grid-cols-2 gap-4 pb-4 border-b border-slate-200 dark:border-[#1A312A]/80">
                 <div>
                   <div className="text-[10px] text-slate-400 uppercase font-semibold">Vendor Supplier</div>
                   <div className="text-sm font-bold mt-0.5">{selectedBillForDetail.supplierName}</div>
@@ -1928,7 +1928,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               {/* 3-Way Match Verification Card */}
               <div
                 className={`p-3.5 rounded-xl border flex items-center justify-between ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80'
                 }`}
               >
                 <div>
@@ -1950,9 +1950,9 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               {/* Items Table */}
               <div>
                 <div className="text-[10px] uppercase font-bold text-slate-400 mb-2">Reconciled Line Items</div>
-                <table className="w-full text-left text-xs border border-slate-200 dark:border-slate-800/80 rounded-lg overflow-hidden">
-                  <thead className={isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#090A0F] text-slate-300'}>
-                    <tr className="border-b border-slate-200 dark:border-slate-800/80 text-[10px] uppercase">
+                <table className="w-full text-left text-xs border border-slate-200 dark:border-[#1A312A]/80 rounded-lg overflow-hidden">
+                  <thead className={isLight ? 'bg-slate-100 text-slate-600' : 'bg-[#06100D] text-slate-300'}>
+                    <tr className="border-b border-slate-200 dark:border-[#1A312A]/80 text-[10px] uppercase">
                       <th className="py-2 px-3">Item / SKU</th>
                       <th className="py-2 px-3 text-center">PO Qty</th>
                       <th className="py-2 px-3 text-center">GR Qty</th>
@@ -1961,7 +1961,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                       <th className="py-2 px-3 text-right">Total</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80">
+                  <tbody className="divide-y divide-slate-200 dark:divide-[#1A312A]/80">
                     {selectedBillForDetail.items.map((it) => (
                       <tr key={it.sku}>
                         <td className="py-2 px-3">
@@ -1984,7 +1984,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               </div>
 
               {/* Financial Totals */}
-              <div className="border-t border-slate-200 dark:border-slate-800/80 pt-3 space-y-1.5 text-right font-mono">
+              <div className="border-t border-slate-200 dark:border-[#1A312A]/80 pt-3 space-y-1.5 text-right font-mono">
                 <div className="flex justify-between text-slate-400">
                   <span>Subtotal:</span>
                   <span>{formatAmount(selectedBillForDetail.subtotal, selectedBillForDetail.currency)}</span>
@@ -1993,7 +1993,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                   <span>PPN ({selectedBillForDetail.taxPercent}%):</span>
                   <span>{formatAmount(selectedBillForDetail.taxAmount, selectedBillForDetail.currency)}</span>
                 </div>
-                <div className="flex justify-between text-sm font-bold text-emerald-600 dark:text-emerald-400 pt-1 border-t border-slate-200 dark:border-slate-800/80">
+                <div className="flex justify-between text-sm font-bold text-emerald-600 dark:text-emerald-400 pt-1 border-t border-slate-200 dark:border-[#1A312A]/80">
                   <span>Grand Total:</span>
                   <span>{formatAmount(selectedBillForDetail.grandTotal, selectedBillForDetail.currency)}</span>
                 </div>
@@ -2020,7 +2020,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               {selectedBillForDetail.glEntryIds && selectedBillForDetail.glEntryIds.length > 0 && (
                 <div
                   className={`p-3 rounded-lg border font-mono text-[11px] space-y-1 ${
-                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80'
                   }`}
                 >
                   <div className="font-bold text-slate-400 uppercase text-[10px]">General Ledger Audit Links</div>
@@ -2045,10 +2045,10 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
         >
           <div
             className={`w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden my-auto ${
-              isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-rose-50/60' : 'border-slate-800/80 bg-rose-950/20'}`}>
+            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-rose-50/60' : 'border-[#1A312A]/80 bg-rose-950/20'}`}>
               <div>
                 <h3 className="text-base font-bold flex items-center gap-2 text-rose-700 dark:text-rose-400">
                   <Ban className="w-4 h-4" />
@@ -2061,7 +2061,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setBillToVoid(null)}
-                className={`p-1.5 rounded-lg ${isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-slate-800 text-slate-400'}`}
+                className={`p-1.5 rounded-lg ${isLight ? 'hover:bg-gray-200 text-gray-500' : 'hover:bg-[#132822] text-slate-400'}`}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2082,16 +2082,16 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                   value={voidReasonInput}
                   onChange={(e) => setVoidReasonInput(e.target.value)}
                   className={`w-full p-2 rounded-lg border text-xs focus:ring-1 focus:ring-rose-500 ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/80">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => setBillToVoid(null)}
                   className={`px-4 py-2 rounded-lg font-medium ${
-                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-slate-800 text-slate-300'
+                    isLight ? 'hover:bg-gray-100 text-gray-700' : 'hover:bg-[#132822] text-slate-300'
                   }`}
                 >
                   Keep Active

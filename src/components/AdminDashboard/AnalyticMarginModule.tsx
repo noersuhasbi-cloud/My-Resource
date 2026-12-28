@@ -187,13 +187,13 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
   }, [margins]);
 
   const cardClass = `rounded-xl border transition-all ${
-    isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0C1714] border-emerald-950/90'
+    isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]'
   }`;
 
   const inputClass = `w-full px-3 py-1.5 text-xs rounded-lg border transition-colors focus:outline-none focus:ring-1 focus:ring-emerald-600 ${
     isLight
       ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]'
-      : 'bg-[#091210] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
+      : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
   }`;
 
   if (mode === 'analytic_budgets') {
@@ -257,7 +257,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
         {/* Department Budgets Table */}
         <div className={`${cardClass} overflow-visible`}>
           <div className={`px-3.5 py-2 min-h-[42px] rounded-t-xl border-b flex flex-wrap items-center justify-between gap-2 ${
-            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/60' : 'border-emerald-950/80 bg-[#091210]/70'
+            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/60' : 'border-[#1A312A] bg-[#0F1F1B]/70'
           }`}>
             <div className="flex items-center gap-2 min-w-0">
               <h3 className={`text-[13.5px] sm:text-sm font-semibold tracking-[-0.01em] truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -268,13 +268,13 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                   type="button"
                   aria-label={t('compactModules.analyticBudgets.infoAria')}
                   className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                    isLight ? 'text-[#5C7269] hover:text-[#0F4C3A] hover:bg-[#E6ECE9]' : 'text-slate-400 hover:text-emerald-300 hover:bg-[#10211C]'
+                    isLight ? 'text-[#5C7269] hover:text-[#0F4C3A] hover:bg-[#E6ECE9]' : 'text-slate-400 hover:text-emerald-300 hover:bg-[#132822]'
                   }`}
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
                 </button>
                 <div className={`pointer-events-none opacity-0 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
-                  isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#1A2822]' : 'bg-[#0C1714] border-emerald-900/90 text-slate-200'
+                  isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#1A2822]' : 'bg-[#0B1714] border-emerald-900/90 text-slate-200'
                 }`}>
                   {t('compactModules.analyticBudgets.infoTooltip')}
                 </div>
@@ -285,7 +285,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                 type="button"
                 onClick={loadData}
                 className={`h-8 w-8 inline-flex items-center justify-center rounded-lg border text-xs transition-colors cursor-pointer ${
-                  isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]' : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                  isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
                 }`}
                 title={t('compactModules.analyticBudgets.refreshTooltip')}
                 aria-label={t('compactModules.analyticBudgets.refreshTooltip')}
@@ -307,7 +307,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
             <table className="gm-compact-table w-full min-w-[820px] text-left text-xs">
               <thead>
                 <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                  isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/80 text-[#4F635B]' : 'border-emerald-950/80 bg-[#091210] text-slate-400'
+                  isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/80 text-[#4F635B]' : 'border-[#1A312A] bg-[#0F1F1B] text-slate-400'
                 }`}>
                   <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.analyticBudgets.colCodeCenter')}</th>
                   <th className="py-2 px-3 whitespace-nowrap">{isId ? 'Pemilik Anggaran' : 'Budget Owner'}</th>
@@ -336,7 +336,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                         ? (isId ? 'Mendekati Batas' : 'Near Limit')
                         : (isId ? 'Sesuai Target' : 'On Track');
                     return (
-                      <tr key={dept.id} className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/70' : 'hover:bg-[#10211C]/70'}`}>
+                      <tr key={dept.id} className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/70' : 'hover:bg-[#132822]/70'}`}>
                         <td className="py-2 px-3">
                           <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 whitespace-nowrap">{dept.code}</div>
                           <div className={`font-semibold ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>{dept.name}</div>
@@ -382,7 +382,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                             className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                               isLight
                                 ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]'
-                                : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                                : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
                             }`}
                           >
                             <Edit3 className="w-3 h-3" />
@@ -410,10 +410,10 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
             <div
               onClick={(e) => e.stopPropagation()}
               className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden my-auto ${
-                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#1A2822]' : 'bg-[#0C1714] border-emerald-950/90 text-slate-100'
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#1A2822]' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
               }`}
             >
-              <div className={`px-4 py-3 border-b flex items-center justify-between ${isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/80' : 'border-emerald-950/80 bg-[#091210]'}`}>
+              <div className={`px-4 py-3 border-b flex items-center justify-between ${isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/80' : 'border-[#1A312A] bg-[#0F1F1B]'}`}>
                 <div>
                   <h3 className="text-sm font-bold">
                     {isCreatingDept
@@ -430,7 +430,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                     setEditingDept(null);
                     setIsCreatingDept(false);
                   }}
-                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${isLight ? 'hover:bg-[#E6ECE9]' : 'hover:bg-[#10211C]'}`}
+                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${isLight ? 'hover:bg-[#E6ECE9]' : 'hover:bg-[#132822]'}`}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -515,7 +515,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                   </div>
                 </div>
 
-                <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+                <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-[#D1DCD6]' : 'border-[#1A312A]'}`}>
                   <button
                     type="button"
                     onClick={() => {
@@ -523,7 +523,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                       setIsCreatingDept(false);
                     }}
                     className={`h-8 px-3.5 rounded-lg font-semibold border cursor-pointer ${
-                      isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]' : 'border-emerald-950/90 bg-[#091210] text-slate-300 hover:bg-[#10211C]'
+                      isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]' : 'border-[#1A312A] bg-[#0F1F1B] text-slate-300 hover:bg-[#132822]'
                     }`}
                   >
                     {isId ? 'Batal' : 'Cancel'}
@@ -607,7 +607,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
       {/* Margin Analysis Data Grid */}
       <div className={`${cardClass} overflow-visible`}>
         <div className={`px-3.5 py-2 min-h-[42px] rounded-t-xl border-b flex flex-wrap items-center justify-between gap-2 ${
-          isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/60' : 'border-emerald-950/80 bg-[#091210]/70'
+          isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/60' : 'border-[#1A312A] bg-[#0F1F1B]/70'
         }`}>
           <div className="flex items-center gap-2 min-w-0">
             <h3 className={`text-[13.5px] sm:text-sm font-semibold tracking-[-0.01em] truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -618,13 +618,13 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                 type="button"
                 aria-label={t('compactModules.marginAnalysis.infoAria')}
                 className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                  isLight ? 'text-[#5C7269] hover:text-[#0F4C3A] hover:bg-[#E6ECE9]' : 'text-slate-400 hover:text-emerald-300 hover:bg-[#10211C]'
+                  isLight ? 'text-[#5C7269] hover:text-[#0F4C3A] hover:bg-[#E6ECE9]' : 'text-slate-400 hover:text-emerald-300 hover:bg-[#132822]'
                 }`}
               >
                 <HelpCircle className="w-3.5 h-3.5" />
               </button>
               <div className={`pointer-events-none opacity-0 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
-                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#1A2822]' : 'bg-[#0C1714] border-emerald-900/90 text-slate-200'
+                isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#1A2822]' : 'bg-[#0B1714] border-emerald-900/90 text-slate-200'
               }`}>
                 {t('compactModules.marginAnalysis.infoTooltip')}
               </div>
@@ -640,7 +640,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                 onChange={(e) => setMarginSearch(e.target.value)}
                 placeholder={t('compactModules.marginAnalysis.searchPlaceholder')}
                 className={`h-8 pl-8 pr-2.5 text-xs rounded-lg border w-44 focus:outline-none focus:ring-1 focus:ring-emerald-600 ${
-                  isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]' : 'bg-[#091210] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
+                  isLight ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
                 }`}
               />
             </div>
@@ -649,7 +649,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
               value={marginCategory}
               onChange={(e) => setMarginCategory(e.target.value)}
               className={`h-8 px-2.5 text-xs rounded-lg border font-medium cursor-pointer ${
-                isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822]' : 'bg-[#091210] border-emerald-950/90 text-slate-100'
+                isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
               }`}
             >
               {categories.map((c) => (
@@ -665,7 +665,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                   ? 'bg-amber-600 text-white border-amber-600'
                   : isLight
                   ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]'
-                  : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                  : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
               }`}
             >
               {t('compactModules.marginAnalysis.lowMarginToggle')} ({marginKpis.lowAlertCount})
@@ -675,7 +675,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
               type="button"
               onClick={loadData}
               className={`h-8 w-8 inline-flex items-center justify-center rounded-lg border transition-colors cursor-pointer ${
-                isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]' : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
               }`}
               title={t('compactModules.marginAnalysis.refreshTooltip')}
               aria-label={t('compactModules.marginAnalysis.refreshTooltip')}
@@ -689,7 +689,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
           <table className="gm-compact-table w-full min-w-[880px] text-left text-xs">
             <thead>
               <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/80 text-[#4F635B]' : 'border-emerald-950/80 bg-[#091210] text-slate-400'
+                isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/80 text-[#4F635B]' : 'border-[#1A312A] bg-[#0F1F1B] text-slate-400'
               }`}>
                 <th className="py-2 px-3 whitespace-nowrap">{t('compactModules.marginAnalysis.colSkuProduct')}</th>
                 <th className="py-2 px-3 text-right whitespace-nowrap">{isId ? 'Harga Dasar' : 'Base Cost'}</th>
@@ -710,7 +710,7 @@ export const AnalyticMarginModule: React.FC<AnalyticMarginModuleProps> = ({
                 </tr>
               ) : (
                 filteredMargins.map((m) => (
-                  <tr key={m.sku} className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/70' : 'hover:bg-[#10211C]/70'}`}>
+                  <tr key={m.sku} className={`transition-colors ${isLight ? 'hover:bg-[#EFF4F1]/70' : 'hover:bg-[#132822]/70'}`}>
                     <td className="py-2 px-3">
                       <div className={`font-semibold ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>{m.name}</div>
                       <div className={`flex items-center gap-1.5 text-[10px] font-mono ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>

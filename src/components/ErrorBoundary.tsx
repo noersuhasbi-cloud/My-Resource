@@ -45,8 +45,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   render(): React.ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-[#EEF2F0] dark:bg-[#090A0F] text-[#18221D] dark:text-slate-100 font-sans">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#12141C] border border-gray-200 dark:border-slate-800 shadow-lg p-6 space-y-4">
+        <div className="min-h-screen flex items-center justify-center p-6 bg-[#EEF2F0] dark:bg-[#06100D] text-[#18221D] dark:text-slate-100 font-sans">
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0B1714] border border-gray-200 dark:border-[#1A312A] shadow-lg p-6 space-y-4">
             <div className="space-y-1">
               <h1 className="text-lg font-semibold text-gray-900 dark:text-slate-100">
                 Something went wrong
@@ -71,7 +71,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
               <button
                 type="button"
                 onClick={this.handleReload}
-                className="h-10 px-4 rounded-lg border border-gray-300 dark:border-slate-700 bg-white dark:bg-[#090A0F] text-sm font-medium text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="h-10 px-4 rounded-lg border border-gray-300 dark:border-[#1A312A] bg-white dark:bg-[#06100D] text-sm font-medium text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-[#132822] transition-colors cursor-pointer"
               >
                 Reload Page
               </button>

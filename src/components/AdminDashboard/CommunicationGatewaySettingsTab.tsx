@@ -131,19 +131,19 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
   const cardClass = `rounded-xl border transition-all ${
     isLight
       ? 'bg-white border-slate-200 shadow-xs text-slate-900'
-      : 'bg-[#12141C] border-slate-800/80 shadow-xs text-slate-100'
+      : 'bg-[#0B1714] border-[#1A312A]/80 shadow-xs text-slate-100'
   }`;
 
   const subCardClass = `rounded-xl border p-4 transition-all ${
     isLight
       ? 'bg-slate-50/80 border-slate-200 text-slate-900'
-      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
   }`;
 
   const inputClass = `w-full px-3.5 py-2 text-xs rounded-xl border font-medium transition-all disabled:opacity-60 ${
     isLight
       ? 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600'
-      : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
+      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
   } focus:outline-hidden`;
 
   const labelClass = `block text-xs font-bold mb-1.5 ${isLight ? 'text-slate-800' : 'text-slate-200'}`;
@@ -273,7 +273,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* LEFT: SMTP EMAIL GATEWAY */}
         <div className={`${cardClass} p-5 space-y-4`}>
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800/80">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-[#0F4C3A]/10 text-[#0F4C3A] dark:text-emerald-400 flex items-center justify-center">
                 <Mail className="w-4 h-4" />
@@ -473,7 +473,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
                 type="button"
                 disabled={!effectiveCanEdit || isTestingEmail}
                 onClick={handleTestSmtp}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-slate-900/90 dark:hover:bg-slate-800 dark:border dark:border-slate-800/80 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-[#0B1714]/90 dark:hover:bg-[#132822] dark:border dark:border-[#1A312A]/80 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>{isTestingEmail ? 'Testing...' : 'Test SMTP Connection'}</span>
@@ -484,7 +484,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
 
         {/* RIGHT: WHATSAPP BUSINESS API GATEWAY */}
         <div className={`${cardClass} p-5 space-y-4`}>
-          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800/80">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
                 <MessageCircle className="w-4 h-4" />
@@ -685,7 +685,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
                   <code
                     key={ph}
                     className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                      isLight ? 'bg-slate-100 text-slate-700' : 'bg-[#090A0F] border border-slate-800/80 text-emerald-300'
+                      isLight ? 'bg-slate-100 text-slate-700' : 'bg-[#06100D] border border-[#1A312A]/80 text-emerald-300'
                     }`}
                   >
                     {ph}
@@ -771,7 +771,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
 
       {/* OUTBOUND DISPATCH AUDIT LOG */}
       <div className={`${cardClass} overflow-hidden`}>
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A]/80 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
             <div>
@@ -785,7 +785,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
             type="button"
             onClick={loadGatewayData}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
-              isLight ? 'border-slate-300 hover:bg-slate-50' : 'bg-slate-900/90 border-slate-800/80 hover:bg-slate-800 text-slate-200'
+              isLight ? 'border-slate-300 hover:bg-slate-50' : 'bg-[#0B1714]/90 border-[#1A312A]/80 hover:bg-[#132822] text-slate-200'
             }`}
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -797,7 +797,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
           <table className="w-full text-left text-xs">
             <thead
               className={`border-b text-[10px] uppercase font-bold tracking-wider ${
-                isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
               }`}
             >
               <tr>
@@ -809,7 +809,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
                 <th className="py-3 px-4 text-center">Status</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
               {logs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -820,7 +820,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
                 logs.map((log) => (
                   <tr
                     key={log.id}
-                    className={`transition-colors ${isLight ? 'hover:bg-slate-50/70' : 'hover:bg-slate-900/60'}`}
+                    className={`transition-colors ${isLight ? 'hover:bg-slate-50/70' : 'hover:bg-[#0B1714]/60'}`}
                   >
                     <td className="py-3 px-4 font-mono tabular-nums text-[11px] whitespace-nowrap">
                       {new Date(log.timestamp).toLocaleString()}

@@ -274,7 +274,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
               className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium border transition-all ${
                 isLight
                   ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm'
-                  : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                  : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -291,7 +291,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
           className={`lg:col-span-1 p-5 rounded-2xl border flex flex-col justify-between ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.02)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
           <div>
@@ -326,7 +326,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                   </div>
                 </div>
 
-                <div className={`p-3 rounded-xl border space-y-1.5 text-xs ${isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                <div className={`p-3 rounded-xl border space-y-1.5 text-xs ${isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 dark:text-slate-400 flex items-center gap-1.5">
                       <Building2 className="w-3.5 h-3.5" /> Outlet Scope:
@@ -362,7 +362,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-gray-200 dark:border-slate-800/80 text-[11px] text-gray-400 dark:text-slate-400">
+          <div className="mt-4 pt-3 border-t border-gray-200 dark:border-[#1A312A]/80 text-[11px] text-gray-400 dark:text-slate-400">
             🔒 All mutations are digitally watermarked with this operator ID and timestamp.
           </div>
         </div>
@@ -372,7 +372,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
           className={`lg:col-span-2 p-5 rounded-2xl border flex flex-col justify-between ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.02)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
           <div>
@@ -411,7 +411,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                             ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 shadow-xs ring-1 ring-[#0F4C3A]'
                             : isLight
                             ? 'border-gray-200 bg-gray-50/40 hover:border-emerald-300/70'
-                            : 'border-slate-800/80 bg-[#090A0F] hover:border-emerald-700/50'
+                            : 'border-[#1A312A]/80 bg-[#06100D] hover:border-emerald-700/50'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -437,7 +437,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                           </span>
                         </div>
 
-                        <div className="mt-2.5 pt-2 border-t border-gray-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[10px] text-gray-400 dark:text-slate-400">
+                        <div className="mt-2.5 pt-2 border-t border-gray-100 dark:border-[#1A312A]/80 flex items-center justify-between gap-2 text-[10px] text-gray-400 dark:text-slate-400">
                           <span className="font-mono truncate">{user.roleCode}</span>
                           <div className="flex items-center gap-2 shrink-0">
                             <span className={`font-mono font-semibold whitespace-nowrap ${user.isActive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
@@ -473,7 +473,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                             ? 'border-[#0F4C3A] bg-[#0F4C3A]/5 shadow-xs ring-1 ring-[#0F4C3A]'
                             : isLight
                             ? 'border-gray-200 bg-gray-50/40'
-                            : 'border-slate-800/80 bg-[#090A0F]'
+                            : 'border-[#1A312A]/80 bg-[#06100D]'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -493,7 +493,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                           </span>
                         </div>
 
-                        <div className="mt-2.5 pt-2 border-t border-gray-100 dark:border-slate-800/80 flex items-center justify-between text-[10px] text-gray-400 dark:text-slate-400">
+                        <div className="mt-2.5 pt-2 border-t border-gray-100 dark:border-[#1A312A]/80 flex items-center justify-between text-[10px] text-gray-400 dark:text-slate-400">
                           <span>Shift: {profile.shiftName}</span>
                           <span className="font-mono">
                             {profile.isActive === false ? 'SUSPENDED' : `Zones: [${profile.assignedZones?.length ? profile.assignedZones.join(', ') : 'ALL'}]`}
@@ -518,7 +518,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
           className={`lg:col-span-2 p-5 rounded-2xl border ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.02)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
           <div className="flex items-center justify-between mb-4">
@@ -534,7 +534,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
 
           {currentSession && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                 <div>
                   <span className="font-semibold block dark:text-slate-100">Store Point-of-Sale (POS) Terminal</span>
                   <span className="text-[11px] text-gray-400 dark:text-slate-400">Process checkout &amp; QRIS settlements</span>
@@ -550,7 +550,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 )}
               </div>
 
-              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                 <div>
                   <span className="font-semibold block dark:text-slate-100">Goods Receipt (GR) &amp; Dock Inwarding</span>
                   <span className="text-[11px] text-gray-400 dark:text-slate-400">Perform partial receipt &amp; lot logging</span>
@@ -566,7 +566,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 )}
               </div>
 
-              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                 <div>
                   <span className="font-semibold block dark:text-slate-100">Purchase Order (PO) Final Approval</span>
                   <span className="text-[11px] text-gray-400 dark:text-slate-400">Authorize binding vendor orders &amp; AP balance</span>
@@ -582,7 +582,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 )}
               </div>
 
-              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                 <div>
                   <span className="font-semibold block dark:text-slate-100">Financial P&amp;L &amp; Balance Sheet Access</span>
                   <span className="text-[11px] text-gray-400 dark:text-slate-400">Inspect gross margins &amp; net profitability</span>
@@ -598,7 +598,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 )}
               </div>
 
-              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                 <div>
                   <span className="font-semibold block dark:text-slate-100">Inventory Adjustments &amp; Stocktake</span>
                   <span className="text-[11px] text-gray-400 dark:text-slate-400">Modify physical stock count without GR</span>
@@ -614,7 +614,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 )}
               </div>
 
-              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+              <div className={`p-3 rounded-xl border flex items-center justify-between ${isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                 <div>
                   <span className="font-semibold block dark:text-slate-100">Store Emergency Closure Override</span>
                   <span className="text-[11px] text-gray-400 dark:text-slate-400">Halt online routing &amp; trigger customer broadcast</span>
@@ -638,7 +638,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
           className={`p-5 rounded-2xl border flex flex-col justify-between ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.02)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
           <div>
@@ -671,7 +671,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                           : 'border-rose-500 bg-rose-500/10'
                         : isLight
                         ? 'border-gray-200 hover:bg-gray-50'
-                        : 'border-slate-800/80 bg-[#090A0F] hover:bg-slate-900/60'
+                        : 'border-[#1A312A]/80 bg-[#06100D] hover:bg-[#0B1714]/60'
                     }`}
                   >
                     <div className="text-left">
@@ -737,10 +737,10 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs overflow-y-auto">
           <div
             className={`w-full max-w-[95vw] sm:max-w-md rounded-2xl border shadow-2xl p-4 sm:p-5 my-auto ${
-              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80 mb-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#1A312A]/80 mb-4">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-[#0F4C3A] text-white">
                   <BadgeCheck className="w-4 h-4" />
@@ -753,7 +753,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
               <button
                 onClick={() => setIsHandoverModalOpen(false)}
                 className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                  isLight ? 'hover:bg-gray-100 text-gray-500' : 'hover:bg-slate-800 text-slate-400'
+                  isLight ? 'hover:bg-gray-100 text-gray-500' : 'hover:bg-[#132822] text-slate-400'
                 }`}
                 aria-label="Close modal"
               >
@@ -764,7 +764,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
             <div className="space-y-3 text-xs">
               <div>
                 <label className="font-semibold block mb-1 text-slate-800 dark:text-slate-200">Outgoing Shift Leader</label>
-                <div className="p-2.5 rounded-xl border bg-gray-50 dark:bg-[#090A0F] border-gray-200 dark:border-slate-800/80 font-bold">
+                <div className="p-2.5 rounded-xl border bg-gray-50 dark:bg-[#06100D] border-gray-200 dark:border-[#1A312A]/80 font-bold">
                   {currentSession?.userName} ({currentSession?.shiftName} - {currentSession?.activeShiftId})
                 </div>
               </div>
@@ -775,7 +775,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                   value={handoverNextShift}
                   onChange={(e) => setHandoverNextShift(e.target.value)}
                   className={`w-full p-2.5 rounded-xl border ${
-                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"
+                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"
                   }`}
                 >
                   <option value="Afternoon Shift">Afternoon Shift (14:00 - 22:00)</option>
@@ -792,7 +792,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                   onChange={(e) => setHandoverNotes(e.target.value)}
                   placeholder="e.g. All cold-chain chillers within 1.5°C tolerance. 2 pending express fulfillment orders handed over to incoming team."
                   className={`w-full p-2.5 rounded-xl border ${
-                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500"
+                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500"
                   }`}
                 />
               </div>
@@ -805,7 +805,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsHandoverModalOpen(false)}
-                  className="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-slate-800/80 text-xs font-semibold text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-slate-100"
+                  className="px-3 py-1.5 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 text-xs font-semibold text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-slate-100"
                 >
                   Cancel
                 </button>
@@ -847,7 +847,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
       {editingUser && typeof document !== 'undefined' && createPortal(
         <div
           data-testid="staff-profile-edit-drawer"
-          className="fixed inset-0 z-[100] flex justify-end bg-slate-950/60 backdrop-blur-xs"
+          className="fixed inset-0 z-[100] flex justify-end bg-[#06100D]/60 backdrop-blur-xs"
           onClick={() => !isSavingUser && setEditingUser(null)}
         >
           <div
@@ -855,10 +855,10 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
             className={`w-full max-w-md h-full flex flex-col border-l shadow-2xl overflow-hidden ${
               isLight
                 ? 'bg-white border-[#D8E8E0] text-[#0F241D]'
-                : 'dark bg-[#0C1714] border-emerald-400/20 text-emerald-50'
+                : 'dark bg-[#0B1714] border-emerald-400/20 text-emerald-50'
             }`}
           >
-            <div className="px-5 py-4 border-b border-[#DCEBE3] dark:border-emerald-400/15 bg-[#F2F7F5] dark:bg-[#060D0B] flex items-center justify-between gap-2">
+            <div className="px-5 py-4 border-b border-[#DCEBE3] dark:border-emerald-400/15 bg-[#F2F7F5] dark:bg-[#06100D] flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-[#0F241D] dark:text-emerald-50">
                   {isId ? 'Ubah Profil & Akses Staf' : 'Edit Staff Profile & Access'}
@@ -871,7 +871,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 type="button"
                 onClick={() => setEditingUser(null)}
                 disabled={isSavingUser}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 dark:hover:bg-[#132822] cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
@@ -888,7 +888,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                   required
                   value={editFullName}
                   onChange={(e) => setEditFullName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#06100D] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
                 />
               </div>
 
@@ -902,7 +902,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                     required
                     value={editUsername}
                     onChange={(e) => setEditUsername(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#06100D] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
                   />
                 </div>
                 <div>
@@ -914,7 +914,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                     required
                     value={editEmail}
                     onChange={(e) => setEditEmail(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                    className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#06100D] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
                   />
                 </div>
               </div>
@@ -926,7 +926,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 <select
                   value={editRoleCode}
                   onChange={(e) => setEditRoleCode(e.target.value as DivisionRoleCode)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#06100D] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
                 >
                   {RBAC_DEPARTMENT_GROUPS.map((grp) => (
                     <optgroup key={grp.id} label={isId ? grp.labelId : grp.labelEn}>
@@ -947,7 +947,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 <select
                   value={editBranchId}
                   onChange={(e) => setEditBranchId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
+                  className="w-full px-3 py-2 rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#06100D] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]"
                 >
                   <option value="ALL">
                     {isId ? 'Semua Cabang (Consolidated / HQ)' : 'All Branches (Consolidated / HQ)'}
@@ -962,7 +962,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                 </select>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-xl border border-[#DCEBE3] dark:border-emerald-400/15 bg-[#F7FAF8] dark:bg-[#060D0B]">
+              <div className="flex items-center justify-between p-3 rounded-xl border border-[#DCEBE3] dark:border-emerald-400/15 bg-[#F7FAF8] dark:bg-[#06100D]">
                 <div>
                   <div className="text-xs font-bold text-[#0F241D] dark:text-emerald-50">
                     {isId ? 'Status Akun Aktif' : 'Active Account Status'}
@@ -987,7 +987,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                   type="button"
                   onClick={() => setEditingUser(null)}
                   disabled={isSavingUser}
-                  className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-[#1A312A] hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   {isId ? 'Batal' : 'Cancel'}
                 </button>

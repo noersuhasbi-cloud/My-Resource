@@ -141,12 +141,12 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
         className={`w-full max-w-4xl rounded-2xl border p-5 sm:p-6 shadow-2xl space-y-5 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto gm-modal-pop ${
           isLight
             ? 'bg-white border-gray-200 text-slate-900'
-            : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+            : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 pb-3.5 border-b border-gray-200 dark:border-slate-800/80">
+        <div className="flex items-start justify-between gap-4 pb-3.5 border-b border-gray-200 dark:border-[#1A312A]/80">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-400">
               <Barcode className="w-5 h-5" />
@@ -163,7 +163,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-900/90 text-gray-500 dark:text-slate-400 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#0B1714]/90 text-gray-500 dark:text-slate-400 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -200,7 +200,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
                   className={`w-full px-3 py-2 rounded-xl border font-medium ${
                     isLight
                       ? 'bg-white border-gray-300 text-slate-900'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   {(visibleProducts.length > 0 ? visibleProducts : products).map((p) => (
@@ -214,7 +214,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
               {priceChangeQueueOnly && recentPriceChangedProducts.length > 0 && (
                 <div
                   className={`max-h-28 overflow-y-auto p-2 rounded-xl border space-y-1 ${
-                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'
+                    isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80'
                   }`}
                 >
                   {recentPriceChangedProducts.map((p) => {
@@ -255,7 +255,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
                   className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
                     isLight
                       ? 'bg-white border-gray-300 text-slate-900'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <option value="21">21 (Fresh Weight Standard)</option>
@@ -275,7 +275,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
                   className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
                     isLight
                       ? 'bg-white border-gray-300 text-slate-900'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -292,7 +292,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
                       ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                       : isLight
                       ? 'bg-gray-50 border-gray-200 text-slate-700 hover:bg-gray-100'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-300 hover:bg-slate-900/90'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300 hover:bg-[#0B1714]/90'
                   }`}
                 >
                   {g >= 1000 ? `${(g / 1000).toFixed(2)}kg` : `${g}g`}
@@ -312,7 +312,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
                 className={`w-full px-3 py-2 rounded-xl border ${
                   isLight
                     ? 'bg-white border-gray-300 text-slate-900'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               />
             </div>
@@ -360,7 +360,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
                         ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                         : isLight
                         ? 'bg-gray-50 border-gray-200 text-slate-700'
-                        : 'bg-[#090A0F] border-slate-800/80 text-slate-300 hover:bg-slate-900/90'
+                        : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300 hover:bg-[#0B1714]/90'
                     }`}
                   >
                     {opt.label}
@@ -372,7 +372,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
             {/* Barcode Structure Breakdown */}
             <div
               className={`p-3 rounded-xl border font-mono text-[11px] space-y-1.5 ${
-                isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'
+                isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80'
               }`}
             >
               <div className="font-sans font-bold text-xs flex items-center gap-1.5">
@@ -400,7 +400,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
           <div className="lg:col-span-7 space-y-4">
             {/* 1. Thermal Variable-Weight Scale Sticker */}
             {(labelMode === 'BOTH' || labelMode === 'SCALE_ONLY') && (
-              <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-4 bg-white text-slate-900 shadow-xs space-y-2.5">
+              <div className="rounded-xl border border-dashed border-slate-300 dark:border-[#1A312A] p-4 bg-white text-slate-900 shadow-xs space-y-2.5">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-2">
                   <div>
                     <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">
@@ -531,7 +531,7 @@ export const BarcodeShelfLabelModal: React.FC<BarcodeShelfLabelModalProps> = ({
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
                   isLight
                     ? 'bg-white border-gray-300 text-slate-700 hover:bg-gray-50'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-200 hover:bg-slate-900/90'
+                    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200 hover:bg-[#0B1714]/90'
                 }`}
               >
                 <Copy className="w-3.5 h-3.5" />

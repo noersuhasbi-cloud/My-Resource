@@ -21,7 +21,7 @@ export const ToastContainer: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
       {toasts.map((toast, idx) => (
         <div
           key={`${toast.id}-${idx}`}
-          className="pointer-events-auto bg-[#12141C]/95 text-slate-100 backdrop-blur-md px-4 py-3 rounded-2xl shadow-xl border border-slate-800/80 flex items-center justify-between gap-3 gm-toast-enter"
+          className="pointer-events-auto bg-[#0B1714]/95 text-slate-100 backdrop-blur-md px-4 py-3 rounded-2xl shadow-xl border border-[#1A312A]/80 flex items-center justify-between gap-3 gm-toast-enter"
         >
           <div className="flex items-center gap-3 min-w-0">
             {toast.image ? (
@@ -33,7 +33,7 @@ export const ToastContainer: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
-                className="w-10 h-10 rounded-lg object-cover bg-[#090A0F] shrink-0"
+                className="w-10 h-10 rounded-lg object-cover bg-[#06100D] shrink-0"
               />
             ) : (
               <div className="w-8 h-8 rounded-lg bg-emerald-950/80 border border-emerald-800/50 text-amber-300 flex items-center justify-center shrink-0">

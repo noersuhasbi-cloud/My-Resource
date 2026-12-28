@@ -340,7 +340,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
   const cardClass = `rounded-2xl border transition-all ${
     isLight
       ? 'bg-white border-gray-200/90 shadow-[0_4px_16px_rgba(0,0,0,0.03)]'
-      : 'bg-[#12141C] border-slate-800/80 shadow-[0_4px_16px_rgba(0,0,0,0.2)]'
+      : 'bg-[#0B1714] border-[#1A312A]/80 shadow-[0_4px_16px_rgba(0,0,0,0.2)]'
   }`;
 
   const lotLabel = (count: number) =>
@@ -354,7 +354,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
         className={`px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
           isLight
             ? 'bg-white border-[#D8E8E0] text-[#0F241D] shadow-xs'
-            : 'bg-[#0C1714] border-emerald-400/15 text-emerald-50'
+            : 'bg-[#0B1714] border-emerald-400/15 text-emerald-50'
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
@@ -411,7 +411,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
         className={`rounded-xl border grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x ${
           isLight
             ? 'bg-white border-[#D8E8E0] divide-[#EAF2EE] shadow-xs'
-            : 'bg-[#0C1714] border-emerald-400/15 divide-emerald-400/10'
+            : 'bg-[#0B1714] border-emerald-400/15 divide-emerald-400/10'
         }`}
       >
         <div className="px-3.5 py-2 flex items-center justify-between gap-2">
@@ -492,7 +492,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                   key={al.sku}
                   type="button"
                   onClick={() => setSearchTerm(al.sku)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-white/90 dark:bg-[#060D0B] border border-amber-300/70 dark:border-amber-700/60 hover:border-amber-500 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-white/90 dark:bg-[#06100D] border border-amber-300/70 dark:border-amber-700/60 hover:border-amber-500 cursor-pointer"
                 >
                   {al.sku} ({al.name}) · {al.certNumber} ·{' '}
                   {al.isExpired ? (isId ? 'KEDALUWARSA' : 'EXPIRED') : `${al.daysUntilExpiry}d ${isId ? 'tersisa' : 'left'}`}
@@ -505,7 +505,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
 
       {/* QC Logs Table — Immediately Visible Above The Fold */}
       <div className={cardClass}>
-        <div className={`px-4 py-2.5 border-b ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#060D0B]'}`}>
+        <div className={`px-4 py-2.5 border-b ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#06100D]'}`}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <FileText className="w-4 h-4 text-[#0A4D3C] dark:text-emerald-400 shrink-0" />
@@ -526,7 +526,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder={isId ? 'Cari SKU atau batch...' : 'Search SKU or batch...'}
                   className={`pl-8 pr-3 py-1 text-xs rounded-lg border focus:outline-none focus:border-[#0A4D3C] ${
-                    isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0C1714] border-emerald-400/20 text-emerald-50 placeholder:text-emerald-100/40'
+                    isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0B1714] border-emerald-400/20 text-emerald-50 placeholder:text-emerald-100/40'
                   }`}
                 />
               </div>
@@ -556,7 +556,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs font-sans">
             <thead className={`border-b text-[10px] uppercase font-bold tracking-wider ${
-              isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+              isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
             }`}>
               <tr>
                 <th className="py-3 px-4">QC Report ID</th>
@@ -569,12 +569,12 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                 <th className="py-3 px-4">Inspector / Notes</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
               {filteredRecords.map((rec) => (
                 <tr
                   key={rec.id}
                   className={`transition-colors ${
-                    isLight ? 'hover:bg-gray-50/80' : 'hover:bg-slate-900/70'
+                    isLight ? 'hover:bg-gray-50/80' : 'hover:bg-[#0B1714]/70'
                   }`}
                 >
                   <td className="py-3.5 px-4 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
@@ -627,7 +627,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                   </td>
 
                   <td className="py-3.5 px-4 space-y-1">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-gray-100 dark:bg-[#090A0F] text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-slate-800/80 inline-block">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-gray-100 dark:bg-[#06100D] text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-[#1A312A]/80 inline-block">
                       {rec.actionTaken.replace(/_/g, ' ')}
                     </span>
                     {rec.putawayRackBinCode && (
@@ -648,7 +648,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
                           isLight
                             ? 'border-gray-200 text-indigo-700 hover:bg-indigo-50'
-                            : 'border-slate-800/80 text-indigo-300 hover:bg-slate-900/90'
+                            : 'border-[#1A312A]/80 text-indigo-300 hover:bg-[#0B1714]/90'
                         }`}
                         title="Email HACCP QC & RTV Report"
                       >
@@ -661,7 +661,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                         className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer ${
                           isLight
                             ? 'border-gray-200 text-emerald-700 hover:bg-emerald-50'
-                            : 'border-slate-800/80 text-emerald-400 hover:bg-slate-900/90'
+                            : 'border-[#1A312A]/80 text-emerald-400 hover:bg-[#0B1714]/90'
                         }`}
                         title="Send HACCP QC & RTV Report via WhatsApp"
                       >
@@ -727,11 +727,11 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
         >
           <div
             className={`w-full max-w-xl p-5 sm:p-6 rounded-2xl border shadow-2xl space-y-4 my-auto relative ${
-              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b pb-3 border-gray-100 dark:border-slate-800/80">
+            <div className="flex items-center justify-between border-b pb-3 border-gray-100 dark:border-[#1A312A]/80">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
                 <div>
@@ -762,11 +762,11 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                     value={selectedSku}
                     onChange={(e) => setSelectedSku(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     {inventory.map((i, idx) => (
-                      <option key={`${i.sku}-${idx}`} value={i.sku} className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">
+                      <option key={`${i.sku}-${idx}`} value={i.sku} className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">
                         {i.sku} - {i.productName}
                       </option>
                     ))}
@@ -782,7 +782,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                     value={batchNumber}
                     onChange={(e) => setBatchNumber(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -797,12 +797,12 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                     value={refType}
                     onChange={(e) => setRefType(e.target.value as any)}
                     className={`w-full px-3 py-2 rounded-xl border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
-                    <option value="INCOMING_PO" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Incoming PO Delivery</option>
-                    <option value="INTER_WAREHOUSE_TRANSFER" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Warehouse Transfer</option>
-                    <option value="PERIODIC_SPOILAGE_CHECK" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Periodic Shelf Spoilage</option>
+                    <option value="INCOMING_PO" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Incoming PO Delivery</option>
+                    <option value="INTER_WAREHOUSE_TRANSFER" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Warehouse Transfer</option>
+                    <option value="PERIODIC_SPOILAGE_CHECK" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Periodic Shelf Spoilage</option>
                   </select>
                 </div>
 
@@ -815,7 +815,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                     value={sampleQty}
                     onChange={(e) => setSampleQty(Number(e.target.value))}
                     className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -829,14 +829,14 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                     value={totalBatchQty}
                     onChange={(e) => setTotalBatchQty(Number(e.target.value))}
                     className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
               </div>
 
               {/* Physical Parameters Card */}
-              <div className="p-3.5 rounded-xl border border-gray-200 dark:border-slate-800/80 space-y-3 bg-gray-50/50 dark:bg-[#090A0F]">
+              <div className="p-3.5 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 space-y-3 bg-gray-50/50 dark:bg-[#06100D]">
                 <span className={`font-bold text-xs flex items-center gap-1.5 ${isLight ? 'text-teal-700' : 'text-teal-300'}`}>
                   <Sparkles className="w-3.5 h-3.5" />
                   Sensory &amp; Cold-Chain Physical Evaluation
@@ -851,12 +851,12 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                       value={visualFreshness}
                       onChange={(e) => handleVisualChange(e.target.value as any)}
                       className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${
-                        isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                       }`}
                     >
-                      <option value="Grade A (Pristine)" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Grade A (Pristine)</option>
-                      <option value="Grade B (Acceptable)" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Grade B (Acceptable)</option>
-                      <option value="Defective (Browning/Bruised)" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Defective (Browning/Bruised)</option>
+                      <option value="Grade A (Pristine)" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Grade A (Pristine)</option>
+                      <option value="Grade B (Acceptable)" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Grade B (Acceptable)</option>
+                      <option value="Defective (Browning/Bruised)" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Defective (Browning/Bruised)</option>
                     </select>
                   </div>
 
@@ -874,7 +874,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                           ? 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300 font-bold'
                           : isLight
                           ? 'bg-white border-gray-300 text-gray-900'
-                          : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                          : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
@@ -889,12 +889,12 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                       value={packagingIntegrity}
                       onChange={(e) => setPackagingIntegrity(e.target.value as any)}
                       className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${
-                        isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                       }`}
                     >
-                      <option value="Sealed & Intact" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Sealed &amp; Intact</option>
-                      <option value="Minor Scuff" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Minor Scuff</option>
-                      <option value="Damaged/Leaking" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Damaged / Leaking</option>
+                      <option value="Sealed & Intact" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Sealed &amp; Intact</option>
+                      <option value="Minor Scuff" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Minor Scuff</option>
+                      <option value="Damaged/Leaking" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Damaged / Leaking</option>
                     </select>
                   </div>
 
@@ -906,11 +906,11 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                       value={sensoryOdorCheck}
                       onChange={(e) => setSensoryOdorCheck(e.target.value as any)}
                       className={`w-full px-2.5 py-1.5 rounded-lg border text-xs ${
-                        isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                       }`}
                     >
-                      <option value="Normal & Fresh" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Normal &amp; Fresh</option>
-                      <option value="Off-Odor / Souring" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Off-Odor / Souring</option>
+                      <option value="Normal & Fresh" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Normal &amp; Fresh</option>
+                      <option value="Off-Odor / Souring" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Off-Odor / Souring</option>
                     </select>
                   </div>
                 </div>
@@ -926,12 +926,12 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                     value={disposition}
                     onChange={(e) => setDisposition(e.target.value as QCDisposition)}
                     className={`w-full px-3 py-2 rounded-xl border font-bold ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
-                    <option value="PASSED" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">PASSED (Food Grade OK)</option>
-                    <option value="QUARANTINED" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">QUARANTINED (Hold for 24h)</option>
-                    <option value="REJECTED" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">REJECTED (Non-Compliant)</option>
+                    <option value="PASSED" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">PASSED (Food Grade OK)</option>
+                    <option value="QUARANTINED" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">QUARANTINED (Hold for 24h)</option>
+                    <option value="REJECTED" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">REJECTED (Non-Compliant)</option>
                   </select>
                 </div>
 
@@ -943,13 +943,13 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                     value={actionTaken}
                     onChange={(e) => setActionTaken(e.target.value as QCDispositionAction)}
                     className={`w-full px-3 py-2 rounded-xl border font-bold ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
-                    <option value="RELEASE_TO_SHELF" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Release to Shelf Inventory</option>
-                    <option value="QUARANTINE_HOLD" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Quarantine Cold Cell</option>
-                    <option value="RETURN_TO_VENDOR" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Return to Vendor (Debit Note)</option>
-                    <option value="SCRAP_WASTE" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-200">Scrap to Waste Expense</option>
+                    <option value="RELEASE_TO_SHELF" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Release to Shelf Inventory</option>
+                    <option value="QUARANTINE_HOLD" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Quarantine Cold Cell</option>
+                    <option value="RETURN_TO_VENDOR" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Return to Vendor (Debit Note)</option>
+                    <option value="SCRAP_WASTE" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-200">Scrap to Waste Expense</option>
                   </select>
                 </div>
               </div>
@@ -988,7 +988,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                         </span>
                       )}
                       {putawaySuggestion.bpomRegNumber && (
-                        <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-[#090A0F] border border-slate-300/60 dark:border-slate-800/80">
+                        <span className="px-2 py-0.5 rounded bg-white/70 dark:bg-[#06100D] border border-slate-300/60 dark:border-[#1A312A]/80">
                           {putawaySuggestion.bpomRegNumber}
                         </span>
                       )}
@@ -997,7 +997,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                           className={`px-2 py-0.5 rounded border ${
                             putawaySuggestion.bpjphExpiringSoon
                               ? 'bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-500/40 font-bold'
-                              : 'bg-white/70 dark:bg-[#090A0F] border-slate-300/60 dark:border-slate-800/80'
+                              : 'bg-white/70 dark:bg-[#06100D] border-slate-300/60 dark:border-[#1A312A]/80'
                           }`}
                         >
                           BPJPH: {putawaySuggestion.bpjphCertNumber}
@@ -1030,7 +1030,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                           value={selectedPutawayRack}
                           onChange={(e) => setSelectedPutawayRack(e.target.value)}
                           className={`w-full px-2.5 py-1.5 rounded-lg border font-mono text-xs font-bold ${
-                            isLight ? 'bg-white border-emerald-300 text-gray-900' : 'bg-[#090A0F] border-emerald-700 text-slate-100'
+                            isLight ? 'bg-white border-emerald-300 text-gray-900' : 'bg-[#06100D] border-emerald-700 text-slate-100'
                           }`}
                         >
                           {[putawaySuggestion.recommendedRack, ...putawaySuggestion.alternatives].map((cand, idx) => (
@@ -1061,7 +1061,7 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Record sensory evaluation details, quarantine reasoning, or vendor credit references..."
                   className={`w-full px-3 py-2 rounded-xl border ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
                   }`}
                 />
                 <p className={`text-[10px] mt-1 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
@@ -1069,11 +1069,11 @@ export const InventoryQCModule: React.FC<InventoryQCModuleProps> = ({
                 </p>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-slate-800/80">
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-gray-200 dark:border-slate-800/80 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-900/90 transition-colors"
+                  className="px-4 py-2 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 text-xs font-semibold text-gray-700 dark:text-slate-200 hover:bg-gray-100 dark:hover:bg-[#0B1714]/90 transition-colors"
                 >
                   Cancel
                 </button>

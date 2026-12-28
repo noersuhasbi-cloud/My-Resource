@@ -43,21 +43,21 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
   handleSaveOutletHours,
 }) => {
   const cardClass =
-    'bg-white dark:bg-[#12141C] border border-gray-200/90 dark:border-slate-800/80 shadow-[0_4px_12px_rgba(0,0,0,0.03)] text-gray-900 dark:text-slate-100 rounded-2xl';
+    'bg-white dark:bg-[#0B1714] border border-gray-200/90 dark:border-[#1A312A]/80 shadow-[0_4px_12px_rgba(0,0,0,0.03)] text-gray-900 dark:text-slate-100 rounded-2xl';
   const subCardClass =
-    'bg-white dark:bg-[#090A0F]/80 border border-gray-200 dark:border-slate-800/80 text-gray-900 dark:text-slate-100 rounded-xl shadow-xs';
+    'bg-white dark:bg-[#0F1F1B]/80 border border-gray-200 dark:border-[#1A312A]/80 text-gray-900 dark:text-slate-100 rounded-xl shadow-xs';
   const textTitle = 'text-gray-900 dark:text-slate-100';
   const textMuted = 'text-gray-500 dark:text-slate-400';
   const inputClass =
-    'bg-white dark:bg-[#090A0F] border border-gray-300 dark:border-slate-800/80 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0F4C3A] dark:focus:border-emerald-500 focus:ring-1 focus:ring-[#0F4C3A]';
+    'bg-white dark:bg-[#06100D] border border-gray-300 dark:border-[#1A312A]/80 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0F4C3A] dark:focus:border-emerald-500 focus:ring-1 focus:ring-[#0F4C3A]';
   const modalClass =
-    'bg-white dark:bg-[#12141C] border border-gray-200 dark:border-slate-800/80 text-gray-900 dark:text-slate-100 shadow-2xl rounded-2xl';
+    'bg-white dark:bg-[#0B1714] border border-gray-200 dark:border-[#1A312A]/80 text-gray-900 dark:text-slate-100 shadow-2xl rounded-2xl';
 
   return (
     <div className="space-y-6">
       {/* Network Master Switch & Announcement Banner */}
       <div className={`${cardClass} p-4 sm:p-6`}>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200 dark:border-[#1A312A]/80">
           <div>
             <h2 className={`text-base font-bold ${textTitle} flex items-center gap-2`}>
               <Store className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400" />
@@ -157,7 +157,7 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
                   <div>
                     <div className="flex items-center gap-2">
                       <span className={`font-bold ${textTitle} text-sm`}>{outlet.storeName}</span>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#090A0F] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800/80">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#06100D] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#1A312A]/80">
                         {outlet.timezone}
                       </span>
                     </div>
@@ -198,7 +198,7 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
                 )}
 
                 {/* Action buttons */}
-                <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800/80 flex-wrap gap-2">
+                <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-[#1A312A]/80 flex-wrap gap-2">
                   <button
                     onClick={() => handleToggleOutletEmergency(outlet)}
                     className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
@@ -212,7 +212,7 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
 
                   <button
                     onClick={() => setEditingOutlet(outlet)}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 border bg-slate-50 dark:bg-[#090A0F] border-slate-200 dark:border-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer"
+                    className="text-xs font-semibold px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 border bg-slate-50 dark:bg-[#06100D] border-slate-200 dark:border-[#1A312A]/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#132822]/80 cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     Edit Schedule
@@ -228,11 +228,11 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
       {editingOutlet && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className={`${modalClass} w-full max-w-[95vw] sm:max-w-lg p-4 sm:p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto`}>
-            <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-slate-800/80">
+            <div className="flex items-center justify-between border-b pb-3 border-slate-200 dark:border-[#1A312A]/80">
               <h3 className={`text-base font-bold ${textTitle}`}>Edit Schedule: {editingOutlet.storeName}</h3>
               <button
                 onClick={() => setEditingOutlet(null)}
-                className="p-1.5 rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-slate-800/80 text-slate-500 dark:text-slate-300 cursor-pointer"
+                className="p-1.5 rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-[#132822]/80 text-slate-500 dark:text-slate-300 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -280,10 +280,10 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800/80">
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1A312A]/80">
               <button
                 onClick={() => setEditingOutlet(null)}
-                className="px-4 py-2 text-xs font-semibold rounded-xl border transition-colors bg-white dark:bg-[#090A0F] border-slate-300 dark:border-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold rounded-xl border transition-colors bg-white dark:bg-[#06100D] border-slate-300 dark:border-[#1A312A]/80 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132822]/80 cursor-pointer"
               >
                 Cancel
               </button>

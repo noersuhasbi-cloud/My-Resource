@@ -1489,7 +1489,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
       {/* 1. POS Top Bar: Store context, Cashier session, Multi-Currency, and Scanner */}
       <div
         className={`p-3.5 sm:p-4 rounded-2xl border transition-colors shadow-xs ${
-          isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80'
+          isLight ? 'bg-white border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80'
         }`}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -1500,10 +1500,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
               <span>{currentStoreInfo.storeName}</span>
             </div>
 
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#090A0F] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800/80 text-xs font-medium">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#06100D] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#1A312A]/80 text-xs font-medium">
               <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span className="font-bold">{activeStaffSession?.userName || 'Andi Wijaya'}</span>
-              <span className="text-[10px] uppercase font-mono px-1 py-0.2 rounded bg-slate-200 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300">
+              <span className="text-[10px] uppercase font-mono px-1 py-0.2 rounded bg-slate-200 dark:bg-[#0B1714]/90 text-slate-600 dark:text-slate-300">
                 {activeStaffSession?.userRole || 'cashier'}
               </span>
               <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
@@ -1542,7 +1542,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     ? 'bg-amber-500 text-slate-950 border-amber-600 animate-pulse shadow-xs'
                     : isLight
                     ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                    : 'bg-slate-900/90 text-slate-200 border-slate-800/80 hover:bg-slate-800'
+                    : 'bg-[#0B1714]/90 text-slate-200 border-[#1A312A]/80 hover:bg-[#132822]'
                 }`}
                 title="Setor Kas ke Brankas (Safe Drop)"
               >
@@ -1554,7 +1554,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
             )}
 
             {/* Indonesia IDR Currency Lock */}
-            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#090A0F] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-800/80">
+            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#06100D] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-[#1A312A]/80">
               <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
               <span className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold hidden sm:inline">Currency:</span>
               <span className="text-xs font-bold font-mono text-slate-800 dark:text-slate-200">
@@ -1605,7 +1605,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
             {/* History Toggle */}
             <button
               onClick={() => setIsHistoryDrawerOpen(!isHistoryDrawerOpen)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 hover:bg-slate-100 dark:hover:bg-[#132822] text-xs font-medium text-slate-700 dark:text-slate-300 transition-colors cursor-pointer"
             >
               <History className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
               <span className="hidden sm:inline">Receipts ({historyReceipts.length})</span>
@@ -1637,7 +1637,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
         {/* Barcode Scanner & Variable-Weight Controls (Active Only When Register Is Open) */}
         {isRegisterOpen && (
           <>
-            <form onSubmit={handleBarcodeSubmit} className="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800/80 flex items-center gap-2">
+            <form onSubmit={handleBarcodeSubmit} className="mt-3 pt-3 border-t border-slate-200 dark:border-[#1A312A]/80 flex items-center gap-2">
               <div className="relative flex-1">
                 <Scan className="w-4 h-4 text-emerald-600 dark:text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
@@ -1647,7 +1647,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   onChange={(e) => setBarcodeInput(e.target.value)}
                   placeholder="Barcode Scanner Ready — Scan SKU (e.g. SKU-PRD-001) or press Enter to add..."
                   className={`w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono ${
-                    isLight ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                    isLight ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                   }`}
                 />
               </div>
@@ -1818,7 +1818,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
               <div
                 className={`relative z-10 max-w-2xl mx-auto rounded-2xl border shadow-[0_12px_36px_-8px_rgba(10,77,60,0.12)] dark:shadow-[0_18px_48px_-8px_rgba(0,0,0,0.6)] overflow-hidden ${
-                  isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0C1714] border-emerald-400/20 text-emerald-50'
+                  isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0B1714] border-emerald-400/20 text-emerald-50'
                 }`}
               >
                 {/* Crisp 3px Emerald-to-Teal Top Brand Accent Bar */}
@@ -1832,7 +1832,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   className={`relative overflow-hidden p-5 sm:p-6 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                     isLight
                       ? 'border-[#DCEBE3] bg-gradient-to-r from-[#E6F4EE]/80 via-white to-[#F2F7F5]'
-                      : 'border-emerald-400/15 bg-gradient-to-r from-[#0C1714] via-[#0C1714] to-emerald-950/40'
+                      : 'border-emerald-400/15 bg-gradient-to-r from-[#0B1714] via-[#0B1714] to-emerald-950/40'
                   }`}
                 >
                   <ModularEcosystemPattern
@@ -1859,14 +1859,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   className={`mx-5 sm:mx-6 mt-5 p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     isLight
                       ? 'bg-[#EEF2F0]/70 border-emerald-200/80 text-[#18221D]'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <div className="flex items-center gap-3">
                     <Calendar className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
                     <span className="text-sm font-bold">{liveWibDateStr}</span>
                   </div>
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#12141C] border border-gray-200 dark:border-slate-800/80 font-mono font-extrabold text-sm text-[#0F4C3A] dark:text-emerald-400 tabular-nums self-start sm:self-auto">
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0B1714] border border-gray-200 dark:border-[#1A312A]/80 font-mono font-extrabold text-sm text-[#0F4C3A] dark:text-emerald-400 tabular-nums self-start sm:self-auto">
                     <Clock className="w-4 h-4" />
                     <span>{liveWibTimeStr}</span>
                   </div>
@@ -1902,7 +1902,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         value={openGateShiftName}
                         onChange={(e) => setOpenGateShiftName(e.target.value)}
                         className={`w-full px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] cursor-pointer ${
-                          isLight ? 'bg-white border-gray-300 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                          isLight ? 'bg-white border-gray-300 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                         }`}
                       >
                         <option value={POS_SHIFT_OPTIONS[0]}>{tShift.shiftMorning}</option>
@@ -1928,10 +1928,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
                             !canEditDevice
                               ? isLight
                                 ? 'bg-gray-100 border-gray-200 text-slate-600 cursor-not-allowed'
-                                : 'bg-[#090A0F] border-slate-800/80 text-slate-400 cursor-not-allowed'
+                                : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400 cursor-not-allowed'
                               : isLight
                               ? 'bg-white border-gray-300 text-slate-900'
-                              : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                              : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                           }`}
                         />
                         <input
@@ -1939,7 +1939,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                           readOnly
                           value={currentStoreInfo.storeName}
                           className={`flex-1 min-w-0 px-3 py-2.5 rounded-xl border text-xs sm:text-sm truncate cursor-not-allowed ${
-                            isLight ? 'bg-gray-100 border-gray-200 text-slate-600' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                            isLight ? 'bg-gray-100 border-gray-200 text-slate-600' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'
                           }`}
                         />
                       </div>
@@ -1970,7 +1970,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                           ? 'border-rose-500 bg-rose-50/40 dark:bg-rose-950/20'
                           : isLight
                           ? 'bg-white border-gray-300 text-slate-900'
-                          : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                          : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                     <div className="flex items-center justify-between gap-2 flex-wrap mt-2">
@@ -1988,7 +1988,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                                 ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                                 : isLight
                                 ? 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-slate-700'
-                                : 'bg-[#090A0F] hover:bg-slate-800 border-slate-800/80 text-slate-300'
+                                : 'bg-[#06100D] hover:bg-[#132822] border-[#1A312A]/80 text-slate-300'
                             }`}
                           >
                             {formatRp(preset)}
@@ -2001,7 +2001,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-gray-200 dark:border-slate-800/80 flex justify-end">
+                  <div className="pt-3 border-t border-gray-200 dark:border-[#1A312A]/80 flex justify-end">
                     <button
                       type="submit"
                       disabled={isOpeningRegister || !isValidPettyCash}
@@ -2033,7 +2033,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       ? 'bg-emerald-600 text-white shadow-xs'
                       : isLight
                       ? 'bg-white hover:bg-gray-100 text-gray-700 border border-gray-200'
-                      : 'bg-slate-900/90 hover:bg-slate-800 text-slate-300 border border-slate-800/80'
+                      : 'bg-[#0B1714]/90 hover:bg-[#132822] text-slate-300 border border-[#1A312A]/80'
                   }`}
                 >
                   {formatCategoryLabel(cat)}
@@ -2050,7 +2050,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter items..."
                 className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
-                  isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                  isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                 }`}
               />
             </div>
@@ -2065,7 +2065,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
           ) : filteredProducts.length === 0 ? (
             <div
               className={`p-10 rounded-2xl border text-center text-xs ${
-                isLight ? 'bg-white border-gray-200 text-gray-500' : 'bg-[#12141C] border-slate-800/80 text-slate-400'
+                isLight ? 'bg-white border-gray-200 text-gray-500' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-400'
               }`}
             >
               No products found matching "{searchQuery}"
@@ -2082,12 +2082,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     } ${
                       isLight
                         ? 'bg-white border-gray-200/80 hover:border-emerald-500/50'
-                        : 'bg-[#12141C] border-slate-800/80 hover:border-emerald-500/50'
+                        : 'bg-[#0B1714] border-[#1A312A]/80 hover:border-emerald-500/50'
                     }`}
                   >
                     <div>
                       {/* Product Image & FEFO Tag */}
-                      <div className="relative aspect-4/3 rounded-xl overflow-hidden bg-slate-100 dark:bg-[#090A0F] mb-2">
+                      <div className="relative aspect-4/3 rounded-xl overflow-hidden bg-slate-100 dark:bg-[#06100D] mb-2">
                         <img
                           src={prod.image}
                           alt={prod.name}
@@ -2140,7 +2140,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     </div>
 
                     {/* Price & Action Button */}
-                    <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-1">
+                    <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-[#1A312A]/80 flex items-center justify-between gap-1">
                       <div>
                         <div className="flex items-baseline gap-1.5 flex-wrap">
                           <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-400 block">
@@ -2192,12 +2192,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
         {/* Right Column: Register Bill Ticket & Tender CTA (5 cols) */}
         <div
           className={`lg:col-span-5 rounded-2xl border p-4 flex flex-col justify-between shadow-sm sticky top-4 ${
-            isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80'
+            isLight ? 'bg-white border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
           {/* Header Ticket Details */}
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800/80">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
               <div className="flex items-center gap-2">
                 <ReceiptText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
@@ -2223,7 +2223,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   type="button"
                   onClick={clearCart}
                   disabled={cart.length === 0}
-                  className="p-1 rounded-lg border border-slate-200 dark:border-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-red-500 transition-colors disabled:opacity-40 cursor-pointer"
+                  className="p-1 rounded-lg border border-slate-200 dark:border-[#1A312A]/80 hover:bg-slate-100 dark:hover:bg-[#132822] text-slate-400 hover:text-red-500 transition-colors disabled:opacity-40 cursor-pointer"
                   title="Clear register"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -2240,7 +2240,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder="Shopper / Member Name..."
                   className={`flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-xl border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
-                    isLight ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                    isLight ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                   }`}
                 />
                 <button
@@ -2273,7 +2273,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   className={`text-xs px-2 py-1.5 rounded-xl border font-semibold ${
                     canOverrideDiscount ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
                   } ${
-                    isLight ? 'bg-gray-50 border-gray-200 text-gray-800' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
+                    isLight ? 'bg-gray-50 border-gray-200 text-gray-800' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200'
                   }`}
                 >
                   <option value={0}>0% Disc</option>
@@ -2306,7 +2306,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                           onChange={(e) => setRedeemPointsInput(Math.max(0, Number(e.target.value)))}
                           placeholder="Redeem pts"
                           className={`w-20 px-2 py-0.5 rounded-lg border text-[11px] font-mono ${
-                            isLight ? 'bg-white border-emerald-300 text-slate-900' : 'bg-[#090A0F] border-emerald-700 text-slate-100'
+                            isLight ? 'bg-white border-emerald-300 text-slate-900' : 'bg-[#06100D] border-emerald-700 text-slate-100'
                           }`}
                         />
                         <button
@@ -2353,7 +2353,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       }}
                       placeholder="Promo / Voucher Code (e.g. VIPHEMAT20)..."
                       className={`w-full pl-8 pr-2.5 py-1.5 rounded-xl border text-xs font-mono uppercase focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
-                        isLight ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                        isLight ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                       }`}
                     />
                   </div>
@@ -2373,7 +2373,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         setAppliedPromoCode('');
                         setPromoStatusError('');
                       }}
-                      className="p-1.5 rounded-xl border border-slate-200 dark:border-slate-800/80 text-slate-400 hover:text-rose-500 cursor-pointer"
+                      className="p-1.5 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 text-slate-400 hover:text-rose-500 cursor-pointer"
                       title="Remove Voucher Code"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -2427,7 +2427,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
               {isMemberLookupOpen && (
                 <div
                   className={`absolute left-0 right-0 top-10 z-30 rounded-xl border p-2.5 shadow-xl space-y-2 ${
-                    isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <div className="flex items-center gap-1.5">
@@ -2448,7 +2448,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1A312A]/80">
                     {memberResults.length === 0 ? (
                       <p className="py-3 text-center text-[11px] text-slate-500 dark:text-slate-400">No CRM members matched.</p>
                     ) : (
@@ -2464,7 +2464,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                             setRedeemPointsInput(0);
                             setIsMemberLookupOpen(false);
                           }}
-                          className="w-full py-2 px-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-900/70 rounded-lg flex items-center justify-between gap-2 cursor-pointer"
+                          className="w-full py-2 px-1.5 text-left hover:bg-slate-50 dark:hover:bg-[#0B1714]/70 rounded-lg flex items-center justify-between gap-2 cursor-pointer"
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-bold truncate">{m.companyName || m.name}</p>
@@ -2484,7 +2484,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
             </div>
 
             {/* Itemized Cart Rows */}
-            <div className="mt-3 divide-y divide-slate-100 dark:divide-slate-800/80 max-h-[280px] overflow-y-auto pr-1">
+            <div className="mt-3 divide-y divide-slate-100 dark:divide-[#1A312A]/80 max-h-[280px] overflow-y-auto pr-1">
               {cart.length === 0 ? (
                 <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                   <ShoppingCart className="w-8 h-8 text-slate-300 dark:text-slate-700 mx-auto mb-2 stroke-1" />
@@ -2531,7 +2531,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.id, -1)}
-                        className="p-1 rounded-md bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+                        className="p-1 rounded-md bg-slate-100 dark:bg-[#0B1714]/90 hover:bg-slate-200 dark:hover:bg-[#132822] text-slate-700 dark:text-slate-200 cursor-pointer"
                       >
                         <Minus className="w-3 h-3" />
                       </button>
@@ -2551,7 +2551,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.id, 1)}
-                        className="p-1 rounded-md bg-slate-100 dark:bg-slate-900/90 hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+                        className="p-1 rounded-md bg-slate-100 dark:bg-[#0B1714]/90 hover:bg-slate-200 dark:hover:bg-[#132822] text-slate-700 dark:text-slate-200 cursor-pointer"
                       >
                         <Plus className="w-3 h-3" />
                       </button>
@@ -2575,7 +2575,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
           </div>
 
           {/* Bottom Financial Totals & Tender CTA */}
-          <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
+          <div className="mt-4 pt-3 border-t border-slate-200 dark:border-[#1A312A]/80 space-y-2">
             <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300 font-medium">
               <span>Subtotal:</span>
               <span className="font-mono">{formatCurrency(subtotal)}</span>
@@ -2604,7 +2604,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
               <span className="font-mono">{formatCurrency(taxAmount)}</span>
             </div>
 
-            <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between">
+            <div className="pt-2 border-t border-slate-200 dark:border-[#1A312A]/80 flex items-center justify-between">
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Due:</span>
                 {activeCurrency !== 'IDR' && (
@@ -2672,11 +2672,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
           >
             <div
               className={`w-full max-w-md rounded-2xl border p-5 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto gm-modal-pop ${
-                isLight ? 'bg-white border-gray-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-gray-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800/80">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
                 <div className="flex items-center gap-2">
                   <Scale className="w-5 h-5 text-blue-500" />
                   <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -2686,7 +2686,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setScalingProduct(null)}
-                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#132822] text-slate-400 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2697,7 +2697,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <img
                     src={scalingProduct.image}
                     alt={scalingProduct.name}
-                    className="w-14 h-14 rounded-xl object-cover bg-slate-100 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 shrink-0"
+                    className="w-14 h-14 rounded-xl object-cover bg-slate-100 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 shrink-0"
                   />
                   <div className="min-w-0">
                     <h4 className="font-bold text-sm truncate">{scalingProduct.name}</h4>
@@ -2709,7 +2709,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 </div>
 
                 {/* Digital Scale Readout Display */}
-                <div className="p-4 rounded-xl bg-[#090A0F] text-emerald-400 font-mono border border-emerald-500/30 text-center shadow-inner">
+                <div className="p-4 rounded-xl bg-[#06100D] text-emerald-400 font-mono border border-emerald-500/30 text-center shadow-inner">
                   <span className="text-[10px] text-slate-400 uppercase tracking-widest block">
                     Net Weight (Beban Bersih)
                   </span>
@@ -2742,7 +2742,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                           key={g}
                           type="button"
                           onClick={() => setScaleGrossGrams(g)}
-                          className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 text-[11px] font-mono hover:bg-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                          className="px-2 py-1 rounded bg-slate-100 dark:bg-[#0B1714]/90 border border-slate-200 dark:border-[#1A312A]/80 text-[11px] font-mono hover:bg-slate-200 dark:hover:bg-[#132822] cursor-pointer"
                         >
                           {g >= 1000 ? `${g / 1000}kg` : `${g}g`}
                         </button>
@@ -2757,14 +2757,14 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         type="number"
                         value={scaleTareGrams}
                         onChange={(e) => setScaleTareGrams(Number(e.target.value))}
-                        className="w-16 px-2 py-1 rounded border border-slate-300 text-right font-mono text-xs bg-white text-slate-900 dark:bg-[#090A0F] dark:border-slate-800/80 dark:text-slate-100"
+                        className="w-16 px-2 py-1 rounded border border-slate-300 text-right font-mono text-xs bg-white text-slate-900 dark:bg-[#06100D] dark:border-[#1A312A]/80 dark:text-slate-100"
                       />
                       <span>g</span>
                     </div>
                   </div>
 
                   {/* Line Price preview */}
-                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between">
+                  <div className="pt-2 border-t border-slate-200 dark:border-[#1A312A]/80 flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Calculated Line Total:</span>
                     <span className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 font-mono">
                       {formatCurrency(
@@ -2782,7 +2782,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setScalingProduct(null)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -2813,11 +2813,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
           >
             <div
               className={`w-full max-w-lg rounded-2xl border p-5 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto gm-modal-pop ${
-                isLight ? 'bg-white border-gray-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-gray-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800/80">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
                 <div className="flex items-center gap-2">
                   <CreditCard className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                   <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
@@ -2827,7 +2827,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsTenderModalOpen(false)}
-                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 cursor-pointer"
+                  className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#132822] text-slate-400 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2862,7 +2862,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   className={`p-3 rounded-xl border flex flex-col items-center gap-1 text-xs font-bold transition-all cursor-pointer ${
                     !isSplitMode && paymentMethod === 'cash'
                       ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-900/90 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800/80 hover:dark:bg-slate-800'
+                      : 'bg-slate-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#1A312A]/80 hover:dark:bg-[#0F1F1B]'
                   }`}
                 >
                   <Banknote className="w-4 h-4" />
@@ -2878,7 +2878,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   className={`p-3 rounded-xl border flex flex-col items-center gap-1 text-xs font-bold transition-all cursor-pointer ${
                     !isSplitMode && paymentMethod === 'qris'
                       ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-900/90 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800/80 hover:dark:bg-slate-800'
+                      : 'bg-slate-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#1A312A]/80 hover:dark:bg-[#0F1F1B]'
                   }`}
                 >
                   <QrCode className="w-4 h-4" />
@@ -2894,7 +2894,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   className={`p-3 rounded-xl border flex flex-col items-center gap-1 text-xs font-bold transition-all cursor-pointer ${
                     !isSplitMode && paymentMethod.includes('card')
                       ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-900/90 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800/80 hover:dark:bg-slate-800'
+                      : 'bg-slate-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#1A312A]/80 hover:dark:bg-[#0F1F1B]'
                   }`}
                 >
                   <CreditCard className="w-4 h-4" />
@@ -2918,7 +2918,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                       : isLight
                       ? 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                      : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                      : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
                   }`}
                 >
                   <span>Split Payment (2 Metode: Tunai + QRIS / EDC)</span>
@@ -2936,7 +2936,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       <select
                         value={splitLeg1Method}
                         onChange={(e) => setSplitLeg1Method(e.target.value as 'CASH' | 'QRIS' | 'CARD')}
-                        className="w-full px-2.5 py-2 rounded-lg border text-xs font-bold bg-white border-slate-300 text-slate-900 dark:bg-[#090A0F] dark:border-slate-800/80 dark:text-slate-100"
+                        className="w-full px-2.5 py-2 rounded-lg border text-xs font-bold bg-white border-slate-300 text-slate-900 dark:bg-[#06100D] dark:border-[#1A312A]/80 dark:text-slate-100"
                       >
                         <option value="CASH">Tunai (Laci Kasir)</option>
                         <option value="QRIS">QRIS Instan</option>
@@ -2951,7 +2951,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         max={Math.max(1, totalAmount - 1)}
                         value={splitLeg1Amount || ''}
                         onChange={(e) => setSplitLeg1Amount(Math.max(0, Math.round(Number(e.target.value) || 0)))}
-                        className="w-full px-2.5 py-2 rounded-lg border font-mono font-bold text-xs bg-white border-slate-300 text-slate-900 dark:bg-[#090A0F] dark:border-slate-800/80 dark:text-slate-100"
+                        className="w-full px-2.5 py-2 rounded-lg border font-mono font-bold text-xs bg-white border-slate-300 text-slate-900 dark:bg-[#06100D] dark:border-[#1A312A]/80 dark:text-slate-100"
                       />
                     </div>
                     <div>
@@ -2959,7 +2959,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       <select
                         value={splitLeg2Method}
                         onChange={(e) => setSplitLeg2Method(e.target.value as 'CASH' | 'QRIS' | 'CARD')}
-                        className="w-full px-2.5 py-2 rounded-lg border text-xs font-bold bg-white border-slate-300 text-slate-900 dark:bg-[#090A0F] dark:border-slate-800/80 dark:text-slate-100"
+                        className="w-full px-2.5 py-2 rounded-lg border text-xs font-bold bg-white border-slate-300 text-slate-900 dark:bg-[#06100D] dark:border-[#1A312A]/80 dark:text-slate-100"
                       >
                         <option value="CASH">Tunai (Laci Kasir)</option>
                         <option value="QRIS">QRIS Instan</option>
@@ -2968,7 +2968,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold mb-1">Nominal 2 (Sisa Otomatis)</label>
-                      <div className="px-2.5 py-2 rounded-lg border font-mono font-bold text-xs bg-slate-100 dark:bg-[#090A0F] border-slate-200 dark:border-slate-800/80 text-emerald-700 dark:text-emerald-300">
+                      <div className="px-2.5 py-2 rounded-lg border font-mono font-bold text-xs bg-slate-100 dark:bg-[#06100D] border-slate-200 dark:border-[#1A312A]/80 text-emerald-700 dark:text-emerald-300">
                         {formatIDR(splitLeg2Amount)}
                       </div>
                     </div>
@@ -2996,7 +2996,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         type="number"
                         value={cashTendered || ''}
                         onChange={(e) => setCashTendered(Number(e.target.value))}
-                        className="w-full pl-9 pr-3 py-2 text-base font-bold font-mono rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white border-slate-300 text-slate-900 dark:bg-[#090A0F] dark:border-slate-800/80 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+                        className="w-full pl-9 pr-3 py-2 text-base font-bold font-mono rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white border-slate-300 text-slate-900 dark:bg-[#06100D] dark:border-[#1A312A]/80 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                         placeholder="0"
                       />
                     </div>
@@ -3016,7 +3016,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                         key={amt}
                         type="button"
                         onClick={() => setCashTendered(amt)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-800 text-xs font-mono cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-[#0B1714]/90 border border-slate-200 dark:border-[#1A312A]/80 hover:bg-slate-200 dark:hover:bg-[#132822] text-xs font-mono cursor-pointer"
                       >
                         Rp {amt.toLocaleString()}
                       </button>
@@ -3024,7 +3024,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   </div>
 
                   {/* Change calculation */}
-                  <div className="p-3 rounded-xl bg-slate-100 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 flex items-center justify-between text-xs">
+                  <div className="p-3 rounded-xl bg-slate-100 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-700 dark:text-slate-200">Change Due (Kembalian):</span>
                     <span
                       className={`text-base font-black font-mono ${
@@ -3038,7 +3038,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
               )}
 
               {!isSplitMode && paymentMethod === 'qris' && (
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 text-center space-y-3">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 text-center space-y-3">
                   <div className="w-36 h-36 mx-auto bg-white p-2 rounded-xl border shadow-sm flex items-center justify-center">
                     <QRCodeSVG
                       value={`00020101021226670014ID.LINKAJA.WWW01189360091438201948250215ID10200392817440303UME520454115303360540${totalAmount}5802ID5913GroceMart SEN6007Jakarta61051211062070703A016304`}
@@ -3058,7 +3058,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
               )}
 
               {!isSplitMode && paymentMethod.includes('card') && (
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#090A0F] border border-slate-200 dark:border-slate-800/80 text-center space-y-2">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 text-center space-y-2">
                   <CreditCard className="w-8 h-8 text-blue-500 mx-auto" />
                   <div className="text-xs">
                     <span className="font-bold block">BCA EDC Register Terminal #04</span>
@@ -3074,7 +3074,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsTenderModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   Kembali
                 </button>
@@ -3408,11 +3408,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
           <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex justify-end gm-backdrop-fade">
             <div
               className={`w-full max-w-md h-full p-6 shadow-2xl flex flex-col justify-between overflow-y-auto gm-drawer-right ${
-                isLight ? 'bg-white text-slate-900' : 'bg-[#12141C] text-slate-100 border-l border-slate-800/80'
+                isLight ? 'bg-white text-slate-900' : 'bg-[#0B1714] text-slate-100 border-l border-[#1A312A]/80'
               }`}
             >
               <div>
-                <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800/80">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2">
                     <History className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                     <h3 className="font-bold text-base">Recent POS Receipts</h3>
@@ -3420,7 +3420,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsHistoryDrawerOpen(false)}
-                    className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 cursor-pointer"
+                    className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#132822] text-slate-400 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -3440,7 +3440,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                           key={rcp.receiptNumber}
                           onClick={() => setCompletedReceipt(rcp)}
                           className={`p-3.5 rounded-xl border text-xs cursor-pointer transition-all hover:border-emerald-500/50 ${
-                            isLight ? 'bg-gray-50 border-gray-200 hover:bg-white' : 'bg-[#090A0F] border-slate-800/80 hover:bg-slate-900/70'
+                            isLight ? 'bg-gray-50 border-gray-200 hover:bg-white' : 'bg-[#06100D] border-[#1A312A]/80 hover:bg-[#0B1714]/70'
                           }`}
                         >
                           <div className="flex items-center justify-between font-bold gap-2">
@@ -3482,7 +3482,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setIsHistoryDrawerOpen(false)}
-                className="w-full mt-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800/80 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="w-full mt-4 py-2.5 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
               >
                 Close History
               </button>
@@ -3594,11 +3594,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
           >
             <div
               className={`w-full max-w-md rounded-2xl border p-5 sm:p-6 shadow-2xl space-y-4 gm-modal-pop ${
-                isLight ? 'bg-white border-gray-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-gray-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800/80">
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400">
                     <Lock className="w-5 h-5" />
@@ -3613,7 +3613,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setMarginOverridePrompt(null)}
-                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-900 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#0B1714] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -3643,7 +3643,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     value={supervisorNameInput}
                     onChange={(e) => setSupervisorNameInput(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl border ${
-                      isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -3656,7 +3656,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     placeholder="Masukkan PIN Supervisor..."
                     autoFocus
                     className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                      isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -3669,7 +3669,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => setMarginOverridePrompt(null)}
-                    className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 font-semibold cursor-pointer"
+                    className="px-4 py-2 rounded-xl border border-gray-300 dark:border-[#1A312A]/80 font-semibold cursor-pointer"
                   >
                     Batal
                   </button>

@@ -182,7 +182,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
   const cardClass = `rounded-xl border transition-colors ${
     isLight
       ? 'bg-[#F8FAF9] border-[#CFDAD4]'
-      : 'bg-[#0C1714] border-emerald-950/90'
+      : 'bg-[#0B1714] border-[#1A312A]'
   }`;
 
   return (
@@ -211,7 +211,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                 aria-label={t('compactModules.reports.infoAria')}
                 title={t('compactModules.reports.infoTooltip')}
                 className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
-                  isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                  isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#132822] hover:text-slate-200'
                 }`}
               >
                 <HelpCircle className="w-3.5 h-3.5" />
@@ -221,7 +221,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                 className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
                   isLight
                     ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
-                    : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                    : 'bg-[#0F1F1B] border-emerald-900/80 text-slate-200'
                 }`}
               >
                 {t('compactModules.reports.infoTooltip')}
@@ -239,7 +239,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
               className={`h-8 w-8 rounded-lg border flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer shrink-0 ${
                 isLight
                   ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#2F443C] hover:bg-[#E6ECE9]'
-                  : 'bg-[#091210] border-emerald-950/90 text-slate-300 hover:bg-[#10211C]'
+                  : 'bg-[#0F1F1B] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -251,7 +251,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
               className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                 isLight
                   ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822] hover:bg-[#E6ECE9]'
-                  : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                  : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
               }`}
             >
               <Printer className="w-3.5 h-3.5 shrink-0" />
@@ -264,7 +264,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
         <div
           role="tablist"
           className={`px-3.5 flex items-center gap-4 border-t overflow-x-auto no-scrollbar flex-nowrap rounded-b-xl ${
-            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/60' : 'border-emerald-950/80 bg-[#091210]/70'
+            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/60' : 'border-[#1A312A] bg-[#0F1F1B]/70'
           }`}
         >
           <button
@@ -357,7 +357,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
           {/* SECTION 1: FIFO & BATCH EXPIRY INTELLIGENCE */}
           {(activeTab === 'all' || activeTab === 'fifo') && (
             <div className={`${cardClass} p-3.5 sm:p-4 space-y-3.5`}>
-              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-[#1A312A]'}`}>
                 <div className="flex items-center gap-2 min-w-0">
                   <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -385,7 +385,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                         ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
                         : isLight
                         ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822]'
-                        : 'bg-[#091210] border-emerald-950/90 text-slate-100'
+                        : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
                     }`}
                   >
                     <span className="text-[10.5px] font-semibold uppercase tracking-wide block opacity-75 truncate">
@@ -422,7 +422,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
           {/* SECTION 2: WASTE & SHRINKAGE DECOMPOSITION */}
           {(activeTab === 'all' || activeTab === 'waste') && (
             <div className={`${cardClass} p-3.5 sm:p-4 space-y-3.5`}>
-              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-[#1A312A]'}`}>
                 <div className="flex items-center gap-2 min-w-0">
                   <Trash2 className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                   <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -440,7 +440,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
 
               {/* Compact 4-Column Cause Breakdown */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
-                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'}`}>
                   <span className={`text-[10.5px] font-semibold block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
                     Natural Moisture Loss
                   </span>
@@ -450,7 +450,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                   <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Produce weight audit</span>
                 </div>
 
-                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'}`}>
                   <span className={`text-[10.5px] font-semibold block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
                     Trim, Wash &amp; Prep
                   </span>
@@ -460,7 +460,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                   <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Prep &amp; outer leaves</span>
                 </div>
 
-                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'}`}>
                   <span className={`text-[10.5px] font-semibold block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>
                     Handling Damage
                   </span>
@@ -491,7 +491,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                     <div
                       key={idx}
                       className={`px-3 py-2 rounded-lg border text-xs space-y-1 ${
-                        isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/70' : 'border-emerald-950/90 bg-[#091210]'
+                        isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/70' : 'border-[#1A312A] bg-[#0F1F1B]'
                       }`}
                     >
                       <div className="flex justify-between gap-2">
@@ -516,7 +516,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
           {/* SECTION 3: FULFILLMENT & PICKER SLA METRICS */}
           {(activeTab === 'all' || activeTab === 'fulfillment') && (
             <div className={`${cardClass} p-3.5 sm:p-4 space-y-3.5`}>
-              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-[#1A312A]'}`}>
                 <div className="flex items-center gap-2 min-w-0">
                   <Scan className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                   <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -530,7 +530,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'}`}>
                   <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>Average Pick Time</span>
                   <div className="text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 text-emerald-700 dark:text-emerald-400">
                     {reportData.fulfillmentMetrics.averagePickTimeMinutes} <span className="text-xs font-normal">mins</span>
@@ -538,7 +538,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                   <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Target &lt; 6.0 mins</span>
                 </div>
 
-                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'}`}>
                   <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>Catch-Weight Accuracy</span>
                   <div className="text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 text-sky-700 dark:text-sky-400">
                     {reportData.fulfillmentMetrics.catchWeightAccuracyPercent}%
@@ -546,7 +546,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                   <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>Within ±5% tolerance</span>
                 </div>
 
-                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'}`}>
                   <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>Substitutions Accepted</span>
                   <div className="text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 text-indigo-700 dark:text-indigo-400">
                     {reportData.fulfillmentMetrics.substitutionsAcceptedPercent}%
@@ -554,7 +554,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                   <span className={`text-[10.5px] block truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>WhatsApp approval</span>
                 </div>
 
-                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-emerald-950/90 bg-[#091210]'}`}>
+                <div className={`py-2.5 px-3.5 rounded-xl border ${isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]' : 'border-[#1A312A] bg-[#0F1F1B]'}`}>
                   <span className={`text-[11px] font-medium block truncate ${isLight ? 'text-[#4F635B]' : 'text-slate-400'}`}>Click &amp; Collect Rate</span>
                   <div className="text-base sm:text-lg font-bold font-mono tabular-nums whitespace-nowrap mt-0.5 text-teal-700 dark:text-teal-400">
                     {reportData.fulfillmentMetrics.clickAndCollectFulfillmentRatePercent}%
@@ -569,7 +569,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
           {(activeTab === 'all' || activeTab === 'recall') && (
             <div className={`${cardClass} p-3.5 sm:p-4 space-y-3.5 border-rose-500/30 dark:border-rose-500/30`}>
               {/* Slim Recall Header */}
-              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-emerald-950/80'}`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-[#1A312A]'}`}>
                 <div className="flex items-center gap-2 min-w-0">
                   <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                   <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
@@ -584,7 +584,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                       aria-label={t('compactModules.reports.recallTitle')}
                       title={t('compactModules.reports.recallTooltip')}
                       className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors cursor-help ${
-                        isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#10211C] hover:text-slate-200'
+                        isLight ? 'text-[#5C7269] hover:bg-[#EFF4F1] hover:text-[#1A2822]' : 'text-slate-400 hover:bg-[#132822] hover:text-slate-200'
                       }`}
                     >
                       <HelpCircle className="w-3.5 h-3.5" />
@@ -594,7 +594,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                       className={`pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 top-full mt-1.5 z-40 w-72 p-2.5 rounded-lg border text-[11px] leading-relaxed shadow-lg ${
                         isLight
                           ? 'bg-[#F8FAF9] border-[#C4D2CB] text-[#1A2822]'
-                          : 'bg-[#091210] border-emerald-900/80 text-slate-200'
+                          : 'bg-[#0F1F1B] border-emerald-900/80 text-slate-200'
                       }`}
                     >
                       {t('compactModules.reports.recallTooltip')}
@@ -651,7 +651,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                       className={`w-full h-8 pl-8 pr-3 rounded-lg text-xs font-mono font-medium border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
                         isLight
                           ? 'bg-[#F2F6F4] border-[#C4D2CB] text-[#1A2822] placeholder:text-[#5C7269]'
-                          : 'bg-[#091210] border-emerald-950/90 text-slate-100 placeholder:text-slate-500'
+                          : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
                       }`}
                     />
                   </div>
@@ -689,7 +689,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                           ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                           : isLight
                           ? 'bg-[#EFF4F1] hover:bg-[#E6ECE9] border-[#CFDAD4] text-[#2F443C]'
-                          : 'bg-[#091210] hover:bg-[#10211C] border-emerald-950/90 text-slate-300'
+                          : 'bg-[#0F1F1B] hover:bg-[#132822] border-[#1A312A] text-slate-300'
                       }`}
                     >
                       {chip.label}
@@ -763,8 +763,8 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                   {/* 4-Stage Traceability Pipeline */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {/* Stage 1: Upstream Supplier Origin */}
-                    <div className={`p-4 rounded-xl border ${isLight ? 'bg-white border-gray-200' : 'bg-[#090A0F] border-slate-800/80'} space-y-3`}>
-                      <div className="flex items-center justify-between border-b pb-2 border-gray-100 dark:border-slate-800/80">
+                    <div className={`p-4 rounded-xl border ${isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'} space-y-3`}>
+                      <div className="flex items-center justify-between border-b pb-2 border-gray-100 dark:border-[#1A312A]/80">
                         <div className="flex items-center gap-2">
                           <Truck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                           <h4 className="font-bold text-xs uppercase tracking-wider">
@@ -775,26 +775,26 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#12141C] border border-gray-200/60 dark:border-slate-800/80">
+                        <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#0B1714] border border-gray-200/60 dark:border-[#1A312A]/80">
                           <span className="text-[10px] text-gray-400 dark:text-slate-400 block">Supplier Name</span>
                           <span className="font-bold mt-0.5 block">{recallTraceResult.upstreamOrigin.supplierName}</span>
                           <span className="text-[10px] font-mono text-gray-400 dark:text-slate-400">{recallTraceResult.upstreamOrigin.supplierId}</span>
                         </div>
-                        <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#12141C] border border-gray-200/60 dark:border-slate-800/80">
+                        <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#0B1714] border border-gray-200/60 dark:border-[#1A312A]/80">
                           <span className="text-[10px] text-gray-400 dark:text-slate-400 block">Purchase Order &amp; Delivery Note</span>
                           <span className="font-mono font-bold mt-0.5 block">{recallTraceResult.upstreamOrigin.poId}</span>
                           <span className="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">
                             Surat Jalan: {recallTraceResult.upstreamOrigin.deliveryNoteNumber}
                           </span>
                         </div>
-                        <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#12141C] border border-gray-200/60 dark:border-slate-800/80">
+                        <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#0B1714] border border-gray-200/60 dark:border-[#1A312A]/80">
                           <span className="text-[10px] text-gray-400 dark:text-slate-400 block">Intake Cold-Chain Temp</span>
                           <span className="font-mono font-bold mt-0.5 flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                             <Thermometer className="w-3.5 h-3.5" />
                             {recallTraceResult.upstreamOrigin.intakeTempCelsius}°C (Chilled Intact)
                           </span>
                         </div>
-                        <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#12141C] border border-gray-200/60 dark:border-slate-800/80">
+                        <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#0B1714] border border-gray-200/60 dark:border-[#1A312A]/80">
                           <span className="text-[10px] text-gray-400 dark:text-slate-400 block">Intake QC Inspection</span>
                           <span className="font-bold mt-0.5 block text-emerald-700 dark:text-emerald-400">
                             {recallTraceResult.upstreamOrigin.intakeQualityStatus}
@@ -804,8 +804,8 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                     </div>
 
                     {/* Stage 2: Warehouse Storage Zones */}
-                    <div className={`p-4 rounded-xl border ${isLight ? 'bg-white border-gray-200' : 'bg-[#090A0F] border-slate-800/80'} space-y-3`}>
-                      <div className="flex items-center justify-between border-b pb-2 border-gray-100 dark:border-slate-800/80">
+                    <div className={`p-4 rounded-xl border ${isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'} space-y-3`}>
+                      <div className="flex items-center justify-between border-b pb-2 border-gray-100 dark:border-[#1A312A]/80">
                         <div className="flex items-center gap-2">
                           <Building2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                           <h4 className="font-bold text-xs uppercase tracking-wider">
@@ -821,7 +821,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                         {recallTraceResult.warehouseLocations.map((loc) => (
                           <div
                             key={`${loc.storeId}-${loc.warehouseZoneId}`}
-                            className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#12141C] border border-gray-200/60 dark:border-slate-800/80 flex items-center justify-between text-xs"
+                            className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#0B1714] border border-gray-200/60 dark:border-[#1A312A]/80 flex items-center justify-between text-xs"
                           >
                             <div>
                               <div className="font-bold">{loc.storeName}</div>
@@ -849,8 +849,8 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                     </div>
 
                     {/* Stage 3: Downstream POS Transactions */}
-                    <div className={`p-4 rounded-xl border ${isLight ? 'bg-white border-gray-200' : 'bg-[#090A0F] border-slate-800/80'} space-y-3`}>
-                      <div className="flex items-center justify-between border-b pb-2 border-gray-100 dark:border-slate-800/80">
+                    <div className={`p-4 rounded-xl border ${isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'} space-y-3`}>
+                      <div className="flex items-center justify-between border-b pb-2 border-gray-100 dark:border-[#1A312A]/80">
                         <div className="flex items-center gap-2">
                           <ShoppingCart className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                           <h4 className="font-bold text-xs uppercase tracking-wider">
@@ -871,7 +871,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                           recallTraceResult.posSales.map((pos) => (
                             <div
                               key={pos.transactionId}
-                              className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#12141C] border border-gray-200/60 dark:border-slate-800/80 flex items-center justify-between text-xs"
+                              className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#0B1714] border border-gray-200/60 dark:border-[#1A312A]/80 flex items-center justify-between text-xs"
                             >
                               <div>
                                 <div className="font-bold font-mono text-[#0F4C3A] dark:text-emerald-400">
@@ -892,8 +892,8 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                     </div>
 
                     {/* Stage 4: Downstream Online Customer Orders */}
-                    <div className={`p-4 rounded-xl border ${isLight ? 'bg-white border-gray-200' : 'bg-[#090A0F] border-slate-800/80'} space-y-3`}>
-                      <div className="flex items-center justify-between border-b pb-2 border-gray-100 dark:border-slate-800/80">
+                    <div className={`p-4 rounded-xl border ${isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'} space-y-3`}>
+                      <div className="flex items-center justify-between border-b pb-2 border-gray-100 dark:border-[#1A312A]/80">
                         <div className="flex items-center gap-2">
                           <Package className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
                           <h4 className="font-bold text-xs uppercase tracking-wider">
@@ -914,7 +914,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                           recallTraceResult.onlineOrders.map((ord) => (
                             <div
                               key={ord.orderId}
-                              className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#12141C] border border-gray-200/60 dark:border-slate-800/80 flex items-center justify-between text-xs"
+                              className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#0B1714] border border-gray-200/60 dark:border-[#1A312A]/80 flex items-center justify-between text-xs"
                             >
                               <div>
                                 <div className="font-bold">{ord.customerName}</div>
@@ -979,7 +979,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
       {isNotifyModalOpen && recallTraceResult && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className={`${cardClass} max-w-lg w-full p-6 space-y-4 shadow-2xl my-auto`}>
-            <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-800/80 pb-3">
+            <div className="flex items-center justify-between border-b border-gray-200 dark:border-[#1A312A]/80 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
                   <Send className="w-4 h-4" />
@@ -1016,7 +1016,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                           ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                           : isLight
                           ? 'bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-700'
-                          : 'bg-[#090A0F] hover:bg-slate-900/60 border-slate-800/80 text-slate-300'
+                          : 'bg-[#06100D] hover:bg-[#0B1714]/60 border-[#1A312A]/80 text-slate-300'
                       }`}
                     >
                       {ch}
@@ -1032,7 +1032,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                   rows={4}
                   value={`[URGENT FOOD SAFETY ADVISORY] Dear Customer, our quality assurance system detected that your order contains lot #${recallTraceResult.lotNumber} (${recallTraceResult.productName}). Under FDA/EU food safety protocols, please do not consume this item. You have been issued a 100% immediate refund. For questions, contact GroceMart Safety Desk at +62 21-5098-8888.`}
                   className={`w-full p-3 rounded-xl border text-xs font-mono ${
-                    isLight ? 'bg-gray-50 border-gray-200 text-gray-800' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
+                    isLight ? 'bg-gray-50 border-gray-200 text-gray-800' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200'
                   }`}
                 />
               </div>
@@ -1045,11 +1045,11 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-200 dark:border-slate-800/80">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-200 dark:border-[#1A312A]/80">
               <button
                 type="button"
                 onClick={() => setIsNotifyModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-gray-200 dark:border-slate-800/80 text-xs font-semibold dark:text-slate-300 hover:dark:bg-slate-900/60 cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 text-xs font-semibold dark:text-slate-300 hover:dark:bg-[#0B1714]/60 cursor-pointer"
               >
                 Cancel
               </button>

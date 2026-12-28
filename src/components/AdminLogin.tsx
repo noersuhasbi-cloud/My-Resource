@@ -116,7 +116,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   return (
     <div
       className={`${
-        theme === 'dark' ? 'dark bg-[#060D0B] text-emerald-50' : 'bg-[#F4F8F6] text-[#0F241D] gm-daylight-canvas'
+        theme === 'dark' ? 'dark bg-[#06100D] text-emerald-50' : 'bg-[#F4F8F6] text-[#0F241D] gm-daylight-canvas'
       } min-h-screen flex flex-col font-sans selection:bg-[#0A4D3C] selection:text-white relative overflow-hidden gm-surface`}
     >
       {/* Botanical Precision Hero Showcase Background Motifs (Zero-Layout-Shift Inline SVG) */}
@@ -133,7 +133,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
       />
 
       {/* Minimal Top Bar */}
-      <header className="relative h-16 border-b border-[#DCEBE3] dark:border-emerald-400/15 bg-white/90 dark:bg-[#0C1714]/90 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-4 z-10 gm-chrome-surface">
+      <header className="relative h-16 border-b border-[#DCEBE3] dark:border-emerald-400/15 bg-white/90 dark:bg-[#0B1714]/90 backdrop-blur-md px-4 sm:px-8 flex items-center justify-between gap-4 z-10 gm-chrome-surface">
         {enableB2BAndStorefrontPortal ? (
           <button
             type="button"
@@ -155,7 +155,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         <button
           type="button"
           onClick={toggleTheme}
-          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] text-[#0F241D] dark:text-amber-400 hover:bg-[#E6F4EE] dark:hover:bg-emerald-950/70 transition-colors cursor-pointer shrink-0"
+          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#06100D] text-[#0F241D] dark:text-amber-400 hover:bg-[#E6F4EE] dark:hover:bg-emerald-950/70 transition-colors cursor-pointer shrink-0"
           title={isLight ? 'Switch to Dark Mode' : 'Switch to Clean Light Mode'}
           aria-label="Toggle theme"
         >
@@ -166,7 +166,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
       {/* Centered Enterprise Sign-In Container */}
       <main className="relative flex-1 min-h-[calc(100vh-64px)] flex flex-col items-center justify-center px-4 sm:px-6 py-8 z-10">
         <div className="w-full max-w-[440px] mx-auto">
-          <div className="relative overflow-hidden bg-white/95 dark:bg-[#0C1714]/95 backdrop-blur-md border border-[#D8E8E0] dark:border-emerald-400/15 rounded-2xl shadow-[0_12px_36px_-8px_rgba(10,77,60,0.12)] dark:shadow-[0_18px_48px_-8px_rgba(0,0,0,0.65)] p-6 sm:p-8 gm-surface-card">
+          <div className="relative overflow-hidden bg-white/95 dark:bg-[#0B1714]/95 backdrop-blur-md border border-[#D8E8E0] dark:border-emerald-400/15 rounded-2xl shadow-[0_12px_36px_-8px_rgba(10,77,60,0.12)] dark:shadow-[0_18px_48px_-8px_rgba(0,0,0,0.65)] p-6 sm:p-8 gm-surface-card">
             {/* Crisp 3px Emerald-to-Teal Top Brand Accent Bar */}
             <div
               aria-hidden="true"
@@ -181,7 +181,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             {/* Company Identity Header */}
             <div className="relative z-10 flex items-center gap-3.5 pb-6 mb-6 border-b border-[#DCEBE3] dark:border-emerald-400/15">
               {safeLogoUrl && !logoLoadFailed ? (
-                <div className="w-11 h-11 rounded-xl border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#060D0B] p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+                <div className="w-11 h-11 rounded-xl border border-[#D8E8E0] dark:border-emerald-400/20 bg-white dark:bg-[#06100D] p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
                   <img
                     src={safeLogoUrl}
                     alt={activeCompanyName}
@@ -245,7 +245,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                   value={identifierInput}
                   onChange={(e) => setIdentifierInput(e.target.value)}
                   placeholder="Masukkan email atau username..."
-                  className="w-full h-11 rounded-lg bg-white dark:bg-[#060D0B] border border-[#C9DDD3] dark:border-emerald-400/20 px-3.5 text-[14px] text-[#0F241D] dark:text-emerald-50 placeholder-[#5F776F] dark:placeholder-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/25 dark:focus:ring-emerald-400/30 focus:border-[#0A4D3C] dark:focus:border-emerald-400 transition-colors"
+                  className="w-full h-11 rounded-lg bg-white dark:bg-[#06100D] border border-[#C9DDD3] dark:border-emerald-400/20 px-3.5 text-[14px] text-[#0F241D] dark:text-emerald-50 placeholder-[#5F776F] dark:placeholder-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/25 dark:focus:ring-emerald-400/30 focus:border-[#0A4D3C] dark:focus:border-emerald-400 transition-colors"
                 />
               </div>
 
@@ -265,7 +265,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                     value={passwordInput}
                     onChange={(e) => setPasswordInput(e.target.value)}
                     placeholder="Masukkan password..."
-                    className="w-full h-11 rounded-lg bg-white dark:bg-[#060D0B] border border-[#C9DDD3] dark:border-emerald-400/20 pl-3.5 pr-11 text-[14px] text-[#0F241D] dark:text-emerald-50 placeholder-[#5F776F] dark:placeholder-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/25 dark:focus:ring-emerald-400/30 focus:border-[#0A4D3C] dark:focus:border-emerald-400 transition-colors"
+                    className="w-full h-11 rounded-lg bg-white dark:bg-[#06100D] border border-[#C9DDD3] dark:border-emerald-400/20 pl-3.5 pr-11 text-[14px] text-[#0F241D] dark:text-emerald-50 placeholder-[#5F776F] dark:placeholder-emerald-200/40 focus:outline-none focus:ring-2 focus:ring-[#0A4D3C]/25 dark:focus:ring-emerald-400/30 focus:border-[#0A4D3C] dark:focus:border-emerald-400 transition-colors"
                   />
                   <button
                     type="button"

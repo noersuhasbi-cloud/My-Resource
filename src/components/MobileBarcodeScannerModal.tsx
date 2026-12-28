@@ -622,10 +622,10 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
 
   const surfaceClass = isLight
     ? 'bg-[#F7F9F8] border-[#D7E0DB] text-[#13221B]'
-    : 'bg-[#12141C] border-slate-800/90 text-[#ECFDF5]';
+    : 'bg-[#0B1714] border-[#1A312A]/90 text-[#ECFDF5]';
   const cardClass = isLight
     ? 'bg-white border-[#DDE5E0] text-[#13221B]'
-    : 'bg-[#090A0F] border-slate-800/80 text-[#ECFDF5]';
+    : 'bg-[#06100D] border-[#1A312A]/80 text-[#ECFDF5]';
   const mutedText = isLight ? 'text-[#4B6156]' : 'text-slate-400';
 
   const defaultTitle =
@@ -665,7 +665,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
         {/* Top Modal Bar */}
         <div
           className={`px-4 py-3.5 border-b flex items-center justify-between gap-3 shrink-0 ${
-            isLight ? 'bg-[#EEF2F0] border-[#D7E0DB]' : 'bg-[#090A0F] border-slate-800/90'
+            isLight ? 'bg-[#EEF2F0] border-[#D7E0DB]' : 'bg-[#06100D] border-[#1A312A]/90'
           }`}
         >
           <div className="min-w-0 flex items-center gap-2.5">
@@ -687,7 +687,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
               className={`min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
                 isLight
                   ? 'bg-white border-[#D5DFD9] text-[#13221B] hover:bg-[#E8EFEA]'
-                  : 'bg-[#12141C] border-slate-800 text-slate-200 hover:bg-slate-800'
+                  : 'bg-[#0B1714] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
               }`}
             >
               {audioEnabled ? (
@@ -707,7 +707,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
               className={`min-h-[44px] min-w-[44px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
                 isLight
                   ? 'bg-white border-[#D5DFD9] text-[#13221B] hover:bg-[#E8EFEA]'
-                  : 'bg-[#12141C] border-slate-800 text-slate-200 hover:bg-slate-800'
+                  : 'bg-[#0B1714] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
               }`}
             >
               <X className="w-5 h-5" />
@@ -721,7 +721,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
           {mode === 'stocktake' && (
             <div
               className={`grid grid-cols-2 gap-1.5 p-1 rounded-xl border ${
-                isLight ? 'bg-[#EAEFEA] border-[#D5DFD9]' : 'bg-[#090A0F] border-slate-800'
+                isLight ? 'bg-[#EAEFEA] border-[#D5DFD9]' : 'bg-[#06100D] border-[#1A312A]'
               }`}
             >
               <button
@@ -732,7 +732,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                     ? 'bg-[#0F4C3A] text-white shadow-xs'
                     : isLight
                     ? 'text-[#13221B] hover:bg-white/70'
-                    : 'text-slate-300 hover:bg-slate-900'
+                    : 'text-slate-300 hover:bg-[#0B1714]'
                 }`}
               >
                 <Keyboard className="w-3.5 h-3.5 shrink-0" />
@@ -746,7 +746,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                     ? 'bg-[#0F4C3A] text-white shadow-xs'
                     : isLight
                     ? 'text-[#13221B] hover:bg-white/70'
-                    : 'text-slate-300 hover:bg-slate-900'
+                    : 'text-slate-300 hover:bg-[#0B1714]'
                 }`}
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
@@ -770,7 +770,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
           )}
 
           {/* Camera Viewfinder */}
-          <div className="relative rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 aspect-[16/10] sm:aspect-video flex items-center justify-center">
+          <div className="relative rounded-2xl overflow-hidden border border-[#1A312A] bg-[#06100D] aspect-[16/10] sm:aspect-video flex items-center justify-center">
             <video
               ref={videoRef}
               muted
@@ -832,7 +832,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
 
             {/* HTTPS / Permission Fallback Overlay */}
             {cameraStatus === 'fallback' && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-slate-950/90 text-slate-100">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-[#06100D]/90 text-slate-100">
                 <CameraOff className="w-7 h-7 text-amber-400" />
                 <p className="text-xs font-bold text-amber-300 max-w-sm">
                   {cameraErrorMessage || 'Akses kamera memerlukan koneksi HTTPS atau izin kamera browser'}
@@ -931,7 +931,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                   className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer ${
                     isLight
                       ? 'bg-white border-[#D5DFD9] text-[#13221B] hover:bg-[#EEF2F0]'
-                      : 'bg-[#12141C] border-slate-700 text-slate-200 hover:bg-slate-800'
+                      : 'bg-[#0B1714] border-slate-700 text-slate-200 hover:bg-[#132822]'
                   }`}
                 >
                   Tutup &amp; Lihat Tabel
@@ -958,7 +958,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                 <button
                   type="button"
                   onClick={() => setPendingQtyDialog(null)}
-                  className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                   aria-label="Batalkan input qty"
                 >
                   <X className="w-4 h-4" />
@@ -975,7 +975,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                       ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                       : isLight
                       ? 'bg-[#F7F9F8] border-[#D5DFD9] text-[#13221B]'
-                      : 'bg-[#12141C] border-slate-800 text-slate-300'
+                      : 'bg-[#0B1714] border-[#1A312A] text-slate-300'
                   }`}
                 >
                   Tambah (+Qty)
@@ -988,7 +988,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                       ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
                       : isLight
                       ? 'bg-[#F7F9F8] border-[#D5DFD9] text-[#13221B]'
-                      : 'bg-[#12141C] border-slate-800 text-slate-300'
+                      : 'bg-[#0B1714] border-[#1A312A] text-slate-300'
                   }`}
                 >
                   Set Total (=Qty)
@@ -998,7 +998,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
               {/* Big Readout */}
               <div
                 className={`px-4 py-3 rounded-xl border flex items-center justify-between ${
-                  isLight ? 'bg-[#F7F9F8] border-[#D5DFD9]' : 'bg-[#12141C] border-slate-800'
+                  isLight ? 'bg-[#F7F9F8] border-[#D5DFD9]' : 'bg-[#0B1714] border-[#1A312A]'
                 }`}
               >
                 <span className={`text-xs font-semibold ${mutedText}`}>
@@ -1020,7 +1020,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                     className={`min-h-[48px] rounded-xl border font-mono text-base font-bold flex items-center justify-center active:scale-[0.97] transition-transform cursor-pointer ${
                       isLight
                         ? 'bg-white border-[#D5DFD9] text-[#13221B] hover:bg-[#EEF2F0]'
-                        : 'bg-[#12141C] border-slate-800 text-slate-100 hover:bg-slate-800'
+                        : 'bg-[#0B1714] border-[#1A312A] text-slate-100 hover:bg-[#132822]'
                     }`}
                   >
                     {k === 'BACK' ? <Delete className="w-5 h-5" /> : k}
@@ -1035,7 +1035,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                   className={`min-h-[48px] rounded-xl border text-xs font-bold cursor-pointer ${
                     isLight
                       ? 'bg-white border-[#D5DFD9] text-slate-700 hover:bg-slate-100'
-                      : 'bg-[#12141C] border-slate-800 text-slate-300 hover:bg-slate-800'
+                      : 'bg-[#0B1714] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
                   }`}
                 >
                   Clear (C)
@@ -1080,7 +1080,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                     className={`w-full min-h-[44px] pl-9 pr-3 py-2 text-xs font-mono rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
                       isLight
                         ? 'bg-white border-[#D5DFD9] text-[#13221B]'
-                        : 'bg-[#090A0F] border-slate-800 text-slate-100'
+                        : 'bg-[#06100D] border-[#1A312A] text-slate-100'
                     }`}
                   />
                 </div>
@@ -1106,7 +1106,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
                         className={`min-h-[36px] px-2.5 py-1 rounded-lg text-[10px] font-mono border transition-colors cursor-pointer ${
                           isLight
                             ? 'bg-white border-[#D5DFD9] text-[#0F4C3A] hover:bg-[#EEF2F0]'
-                            : 'bg-[#090A0F] border-slate-800 text-emerald-300 hover:bg-slate-900'
+                            : 'bg-[#06100D] border-[#1A312A] text-emerald-300 hover:bg-[#0B1714]'
                         }`}
                       >
                         {code}
@@ -1122,7 +1122,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
         {/* Bottom Sticky Action Footer (Thumb Zone) */}
         <div
           className={`px-4 py-3 border-t flex items-center justify-between gap-3 shrink-0 ${
-            isLight ? 'bg-white border-[#D7E0DB]' : 'bg-[#090A0F] border-slate-800/90'
+            isLight ? 'bg-white border-[#D7E0DB]' : 'bg-[#06100D] border-[#1A312A]/90'
           }`}
         >
           <span className={`text-[11px] font-mono tabular-nums ${mutedText}`}>
@@ -1139,7 +1139,7 @@ export const MobileBarcodeScannerModal: React.FC<MobileBarcodeScannerModalProps>
             className={`min-h-[44px] px-5 rounded-xl border text-xs font-bold cursor-pointer whitespace-nowrap ${
               isLight
                 ? 'bg-[#EEF2F0] border-[#D5DFD9] text-[#13221B] hover:bg-[#E2E9E5]'
-                : 'bg-[#12141C] border-slate-700 text-slate-200 hover:bg-slate-800'
+                : 'bg-[#0B1714] border-slate-700 text-slate-200 hover:bg-[#132822]'
             }`}
           >
             Selesai &amp; Tutup Kamera

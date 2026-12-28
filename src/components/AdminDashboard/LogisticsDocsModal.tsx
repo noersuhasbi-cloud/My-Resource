@@ -427,17 +427,17 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
       className={`w-full flex flex-col rounded-xl border transition-all overflow-hidden ${
         isStandalonePage ? 'shadow-xs min-h-[700px]' : 'max-w-6xl max-h-[94vh] shadow-2xl gm-modal-pop'
       } ${
-        isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+        isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
       }`}
     >
       {/* Compact Odoo Single-Row Header + Action Toolbar */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b flex-shrink-0 ${
-          isLight ? 'bg-slate-50/80 border-slate-200' : 'bg-[#090A0F]/80 border-slate-800/80'
+        className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b flex-shrink-0 ${
+          isLight ? 'bg-[#F0F5F2] border-[#CFDAD4]' : 'bg-[#0F1F1B] border-[#1A312A]'
         }`}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+          <div className="w-6 h-6 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
             <Truck className="w-3.5 h-3.5" />
           </div>
           <h2 className="text-sm font-bold truncate">
@@ -454,7 +454,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
               data-testid="sj-confirm-handover-btn"
               disabled={isConfirmingHandover}
               onClick={() => handleConfirmHandover(selectedSj)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#164E29] hover:bg-[#0F4C3A] text-white shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-bold bg-[#164E29] hover:bg-[#0F4C3A] text-white shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span>{tl.btnConfirmHandover}</span>
@@ -468,7 +468,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                   type="button"
                   data-testid="sj-complete-epod-btn"
                   onClick={() => openEpodModal(selectedSj)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
                   <span>{tl.btnCompleteEpod}</span>
@@ -478,10 +478,10 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                 type="button"
                 data-testid="sj-email-btn"
                 onClick={() => setDispatchSj({ sj: selectedSj, channel: 'email' })}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11.5px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isLight
-                    ? 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-800'
-                    : 'bg-[#090A0F] hover:bg-slate-900 border-slate-800 text-indigo-300'
+                    ? 'bg-sky-50 hover:bg-sky-100 border-sky-200 text-sky-800'
+                    : 'bg-[#0B1714] hover:bg-[#132822] border-[#1A312A] text-sky-300'
                 }`}
               >
                 <Mail className="w-3.5 h-3.5 shrink-0" />
@@ -491,10 +491,10 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                 type="button"
                 data-testid="sj-whatsapp-btn"
                 onClick={() => setDispatchSj({ sj: selectedSj, channel: 'whatsapp' })}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11.5px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isLight
                     ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-800'
-                    : 'bg-[#090A0F] hover:bg-slate-900 border-slate-800 text-emerald-400'
+                    : 'bg-[#0B1714] hover:bg-[#132822] border-[#1A312A] text-emerald-400'
                 }`}
               >
                 <MessageCircle className="w-3.5 h-3.5 shrink-0" />
@@ -507,10 +507,10 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
             type="button"
             data-testid="sj-print-btn"
             onClick={handlePrint}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11.5px] font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               isLight
-                ? 'bg-white hover:bg-slate-100 border-slate-300 text-slate-700'
-                : 'bg-[#090A0F] hover:bg-slate-900 border-slate-800 text-slate-200'
+                ? 'bg-[#F8FAF9] hover:bg-slate-100 border-[#CFDAD4] text-slate-700'
+                : 'bg-[#0B1714] hover:bg-[#132822] border-[#1A312A] text-slate-200'
             }`}
           >
             <Printer className="w-3.5 h-3.5 shrink-0" />
@@ -521,8 +521,8 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className={`p-1.5 rounded-lg transition-colors shrink-0 cursor-pointer ${
-                isLight ? 'hover:bg-slate-100 text-slate-500' : 'hover:bg-slate-900 text-slate-400'
+              className={`p-1 rounded-lg transition-colors shrink-0 cursor-pointer ${
+                isLight ? 'hover:bg-slate-100 text-slate-500' : 'hover:bg-[#132822] text-slate-400'
               }`}
             >
               <X className="w-4 h-4" />
@@ -533,21 +533,21 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
 
       {/* Compact Single-Row Sub-Navigation Tabs + Manager Dispatch Controls */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b flex-shrink-0 ${
-          isLight ? 'bg-white border-slate-200/80' : 'bg-[#12141C] border-slate-800/80'
+        className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-1.5 border-b flex-shrink-0 ${
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1 flex-wrap">
           <button
             type="button"
             data-testid="logistics-tab-sj"
             onClick={() => setActiveTab('surat_jalan')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'surat_jalan'
                 ? 'bg-[#0F4C3A] text-white shadow-2xs'
                 : isLight
                 ? 'text-slate-600 hover:bg-slate-100'
-                : 'text-slate-400 hover:bg-slate-900'
+                : 'text-slate-400 hover:bg-[#132822]'
             }`}
           >
             <FileText className="w-3.5 h-3.5 shrink-0" />
@@ -561,12 +561,12 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
             type="button"
             data-testid="logistics-tab-do"
             onClick={() => setActiveTab('delivery_orders')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
               activeTab === 'delivery_orders'
                 ? 'bg-[#0F4C3A] text-white shadow-2xs'
                 : isLight
                 ? 'text-slate-600 hover:bg-slate-100'
-                : 'text-slate-400 hover:bg-slate-900'
+                : 'text-slate-400 hover:bg-[#132822]'
             }`}
           >
             <PackageCheck className="w-3.5 h-3.5 shrink-0" />
@@ -581,12 +581,12 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
               type="button"
               data-testid="logistics-tab-fleet"
               onClick={() => setActiveTab('shipment_quota')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === 'shipment_quota'
                   ? 'bg-[#0F4C3A] text-white shadow-2xs'
                   : isLight
                   ? 'text-slate-600 hover:bg-slate-100'
-                  : 'text-slate-400 hover:bg-slate-900'
+                  : 'text-slate-400 hover:bg-[#132822]'
               }`}
             >
               <Truck className="w-3.5 h-3.5 shrink-0" />
@@ -604,7 +604,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
               type="button"
               data-testid="sj-consolidate-trip-btn"
               onClick={openTripBuilder}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isLight
                   ? 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
                   : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-300'
@@ -617,7 +617,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
               type="button"
               data-testid="sj-issue-new-btn"
               onClick={() => setIsCreatingSj(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>{tl.btnIssueSj}</span>
@@ -627,50 +627,50 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
       </div>
 
       {/* Modal Body */}
-      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-3.5 space-y-3">
         {/* ========================================================================= */}
         {/* TAB 1: SURAT JALAN (OFFICIAL WAYBILL / DELIVERY NOTE) */}
         {/* ========================================================================= */}
         {activeTab === 'surat_jalan' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
             {/* Document List Sidebar */}
-            <div className="lg:col-span-4 space-y-2.5">
+            <div className="lg:col-span-4 space-y-2 min-w-0">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder={tl.searchPlaceholder}
-                  className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
-                    isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                  className={`w-full pl-8 pr-2.5 py-1.5 text-xs rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
+                    isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-slate-900' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
                   }`}
                 />
               </div>
 
-              <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-[580px] overflow-y-auto pr-1">
                 {filteredSjList.map((sj) => {
                   const isSelected = selectedSj?.id === sj.id;
                   return (
                     <div
                       key={sj.id}
                       onClick={() => setSelectedSj(sj)}
-                      className={`p-3 rounded-xl border transition-all cursor-pointer ${
+                      className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-emerald-500/10 border-emerald-500 text-[#0F4C3A] dark:text-emerald-300 shadow-2xs'
+                          ? 'bg-emerald-500/10 dark:bg-[#132822] border-emerald-500 text-[#0F4C3A] dark:text-emerald-300 shadow-2xs'
                           : isLight
-                          ? 'bg-white border-slate-200/90 hover:bg-slate-50'
-                          : 'bg-[#090A0F] border-slate-800/80 hover:bg-slate-900/90'
+                          ? 'bg-[#F8FAF9] border-[#CFDAD4] hover:bg-slate-50'
+                          : 'bg-[#0F1F1B] border-[#1A312A] hover:bg-[#132822]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
                         <span className="font-mono text-xs font-bold truncate">{sj.documentNumber}</span>
                         <span
-                          className={`inline-flex items-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`inline-flex items-center whitespace-nowrap shrink-0 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold ${
                             sj.status === 'delivered' || sj.status === 'signed'
                               ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
                               : sj.status === 'in_transit'
-                              ? 'bg-blue-500/15 text-blue-800 dark:text-blue-300'
+                              ? 'bg-sky-500/15 text-sky-800 dark:text-sky-300'
                               : sj.status === 'partial_return'
                               ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                               : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
@@ -680,7 +680,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                         </span>
                       </div>
                       <p className="text-xs font-semibold truncate">{sj.recipientName}</p>
-                      <div className="flex items-center justify-between text-[11px] opacity-75 mt-1.5 font-mono">
+                      <div className="flex items-center justify-between text-[10.5px] opacity-75 mt-1 font-mono">
                         <span>{sj.issueDate}</span>
                         <span>{sj.vehiclePlateNumber}</span>
                       </div>
@@ -691,23 +691,23 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
             </div>
 
               {/* Document Printable View */}
-              <div className="lg:col-span-8">
+              <div className="lg:col-span-8 min-w-0">
                 {selectedSj ? (
                   <div
                     id="printable-surat-jalan"
-                    className={`p-6 sm:p-8 rounded-2xl border shadow-sm print:border-none print:shadow-none print:p-0 ${
-                      isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    className={`p-4 sm:p-5 rounded-xl border shadow-sm print:border-none print:shadow-none print:p-0 ${
+                      isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                     }`}
                   >
                     {/* Official Company Header */}
-                    <div className="border-b-2 border-slate-900 dark:border-slate-100 pb-4 mb-4">
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div className="border-b border-slate-900/20 dark:border-[#1A312A] pb-2.5 mb-3">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="px-2 py-1 rounded bg-[#0F4C3A] text-white font-mono font-black text-xs tracking-wider">
+                            <span className="px-2 py-0.5 rounded bg-[#0F4C3A] text-white font-mono font-black text-[11px] tracking-wider">
                               GROCEMART
                             </span>
-                            <span className="text-sm font-black tracking-wider uppercase">
+                            <span className="text-xs sm:text-sm font-black tracking-wider uppercase">
                               PT GROCEMART RETAIL INDONESIA
                             </span>
                           </div>
@@ -719,11 +719,11 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                           </p>
                         </div>
 
-                        <div className="text-right">
-                          <h3 className="text-lg font-black tracking-wider uppercase text-emerald-800 dark:text-emerald-400">
+                        <div className="text-right shrink-0">
+                          <h3 className="text-base font-black tracking-wider uppercase text-emerald-800 dark:text-emerald-400">
                             {tl.docTitleSuratJalan}
                           </h3>
-                          <p className="text-xs font-mono font-bold mt-0.5">{selectedSj.documentNumber}</p>
+                          <p className="text-xs font-mono font-bold">{selectedSj.documentNumber}</p>
                           <p className="text-[11px] text-gray-500 dark:text-slate-300">
                             {tl.dateLabel}: <strong className="font-mono">{selectedSj.issueDate}</strong>
                           </p>
@@ -734,7 +734,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     {selectedSj.warehouseHandoverConfirmedAt && (
                       <div
                         data-testid="sj-handover-confirmed-banner"
-                        className="mb-4 px-3 py-2 rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/30 text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2 flex-wrap"
+                        className="mb-3 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-950/30 text-xs text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2 flex-wrap"
                       >
                         <span className="inline-flex items-center gap-1.5 font-semibold">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -747,32 +747,32 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     )}
 
                     {/* Dual Info Block (Sender vs Recipient) */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs mb-6 p-3 rounded-xl bg-gray-50 dark:bg-[#12141C] border border-gray-200 dark:border-slate-800/80">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs mb-3 p-2.5 rounded-xl bg-slate-50/80 dark:bg-[#0F1F1B] border border-[#CFDAD4] dark:border-[#1A312A]">
                       <div>
-                        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+                        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">
                           {tl.senderLabel}:
                         </div>
                         <div className="font-bold">{selectedSj.senderStoreName}</div>
                         <div className="text-[11px] text-gray-600 dark:text-slate-300 mt-0.5">
                           {selectedSj.senderAddress}
                         </div>
-                        <div className="text-[11px] font-mono mt-1 text-gray-500">Telp: {selectedSj.senderPhone}</div>
+                        <div className="text-[11px] font-mono mt-0.5 text-gray-500">Telp: {selectedSj.senderPhone}</div>
                       </div>
 
                       <div>
-                        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
+                        <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">
                           {tl.recipientLabel}:
                         </div>
                         <div className="font-bold text-[#0F4C3A] dark:text-emerald-400">{selectedSj.recipientName}</div>
                         <div className="text-[11px] text-gray-600 dark:text-slate-300 mt-0.5">
                           {selectedSj.recipientAddress}
                         </div>
-                        <div className="text-[11px] font-mono mt-1 text-gray-500">Telp: {selectedSj.recipientPhone}</div>
+                        <div className="text-[11px] font-mono mt-0.5 text-gray-500">Telp: {selectedSj.recipientPhone}</div>
                       </div>
                     </div>
 
                     {/* Transport & Carrier Info */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs mb-6 py-2 px-3 rounded-lg border border-gray-200 dark:border-slate-800/80 font-mono">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs mb-3 py-1.5 px-2.5 rounded-lg bg-slate-50/50 dark:bg-[#0F1F1B]/80 border border-[#CFDAD4] dark:border-[#1A312A] font-mono">
                       <div>
                         <span className="text-[10px] text-gray-400 font-sans block">{tl.carrierLabel}:</span>
                         <span className="font-semibold">{selectedSj.carrierName}</span>
@@ -787,47 +787,47 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       </div>
                       <div>
                         <span className="text-[10px] text-gray-400 font-sans block">{tl.coldChainTempLabel}:</span>
-                        <span className="font-bold text-blue-600 dark:text-blue-400">{selectedSj.coldChainTempCelsius}°C</span>
+                        <span className="font-bold text-sky-600 dark:text-sky-400">{selectedSj.coldChainTempCelsius}°C</span>
                       </div>
                     </div>
 
                     {/* Item Table */}
-                    <div className="overflow-x-auto mb-6">
-                      <table className="w-full text-left text-xs border border-gray-300 dark:border-slate-800/80">
-                        <thead className="bg-gray-100 dark:bg-[#12141C] border-b border-gray-300 dark:border-slate-800/80 font-bold uppercase text-[10px]">
+                    <div className="overflow-x-auto mb-4">
+                      <table className="w-full text-left text-xs border border-[#CFDAD4] dark:border-[#1A312A]">
+                        <thead className="bg-slate-100/80 dark:bg-[#0F1F1B] border-b border-[#CFDAD4] dark:border-[#1A312A] font-bold uppercase text-[10px]">
                           <tr>
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80 text-center w-8">{tl.colNo}</th>
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">{tl.colSku}</th>
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">{tl.colProductSpec}</th>
+                            <th className="py-1.5 px-2.5 border-r border-[#CFDAD4] dark:border-[#1A312A] text-center w-8">{tl.colNo}</th>
+                            <th className="py-1.5 px-2.5 border-r border-[#CFDAD4] dark:border-[#1A312A]">{tl.colSku}</th>
+                            <th className="py-1.5 px-2.5 border-r border-[#CFDAD4] dark:border-[#1A312A]">{tl.colProductSpec}</th>
                             {showLots && (
-                              <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">{tl.colBatchLot}</th>
+                              <th className="py-1.5 px-2.5 border-r border-[#CFDAD4] dark:border-[#1A312A]">{tl.colBatchLot}</th>
                             )}
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80 text-center">{tl.colQty}</th>
-                            <th className="py-2 px-3 border-r border-gray-300 dark:border-slate-800/80">{tl.colPackaging}</th>
-                            <th className="py-2 px-3">{tl.colConditionNotes}</th>
+                            <th className="py-1.5 px-2.5 border-r border-[#CFDAD4] dark:border-[#1A312A] text-center">{tl.colQty}</th>
+                            <th className="py-1.5 px-2.5 border-r border-[#CFDAD4] dark:border-[#1A312A]">{tl.colPackaging}</th>
+                            <th className="py-1.5 px-2.5">{tl.colConditionNotes}</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-200 dark:divide-slate-800/80">
+                        <tbody className="divide-y divide-[#CFDAD4]/70 dark:divide-[#1A312A]">
                           {selectedSj.items.map((item, idx) => (
                             <tr key={idx}>
-                              <td className="py-2 px-3 border-r border-gray-200 dark:border-slate-800/80 text-center font-mono">
+                              <td className="py-2 px-3 border-r border-gray-200 dark:border-[#1A312A]/80 text-center font-mono">
                                 {idx + 1}
                               </td>
-                              <td className="py-2 px-3 border-r border-gray-200 dark:border-slate-800/80 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
+                              <td className="py-2 px-3 border-r border-gray-200 dark:border-[#1A312A]/80 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
                                 {item.sku}
                               </td>
-                              <td className="py-2 px-3 border-r border-gray-200 dark:border-slate-800/80 font-semibold">
+                              <td className="py-2 px-3 border-r border-gray-200 dark:border-[#1A312A]/80 font-semibold">
                                 {item.productName}
                               </td>
                               {showLots && (
-                                <td className="py-2 px-3 border-r border-gray-200 dark:border-slate-800/80 font-mono text-[11px]">
+                                <td className="py-2 px-3 border-r border-gray-200 dark:border-[#1A312A]/80 font-mono text-[11px]">
                                   {item.batchNumber}
                                 </td>
                               )}
-                              <td className="py-2 px-3 border-r border-gray-200 dark:border-slate-800/80 text-center font-bold">
+                              <td className="py-2 px-3 border-r border-gray-200 dark:border-[#1A312A]/80 text-center font-bold">
                                 {item.quantity} {item.unit}
                               </td>
-                              <td className="py-2 px-3 border-r border-gray-200 dark:border-slate-800/80">
+                              <td className="py-2 px-3 border-r border-gray-200 dark:border-[#1A312A]/80">
                                 {item.packagingType}
                               </td>
                               <td className="py-2 px-3 text-[11px] text-gray-600 dark:text-slate-300">
@@ -853,7 +853,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     </div>
 
                     {/* 3-Column Formal Sign-off Block */}
-                    <div className="grid grid-cols-3 gap-4 text-center text-xs pt-4 border-t border-gray-300 dark:border-slate-800/80">
+                    <div className="grid grid-cols-3 gap-4 text-center text-xs pt-4 border-t border-gray-300 dark:border-[#1A312A]/80">
                       <div className="space-y-12">
                         <span className="font-semibold text-gray-500">{tl.signSender}</span>
                         <div className="border-b border-gray-400 mx-4 pb-1 font-bold">
@@ -924,10 +924,10 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       key={doDoc.id}
                       data-testid="delivery-order-card"
                       className={`p-4 rounded-xl border space-y-2.5 ${
-                        isLight ? 'bg-white border-slate-200' : 'bg-[#090A0F] border-slate-800/80'
+                        isLight ? 'bg-white border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80'
                       }`}
                     >
-                      <div className="flex items-center justify-between border-b pb-2.5 border-slate-100 dark:border-slate-800/80">
+                      <div className="flex items-center justify-between border-b pb-2.5 border-slate-100 dark:border-[#1A312A]/80">
                         <div>
                           <span className="font-mono text-xs font-bold text-[#0F4C3A] dark:text-emerald-400">
                             {doDoc.doNumber}
@@ -945,7 +945,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                         <div>{tl.doAuthorizedLabel}: <strong>{doDoc.authorizedOfficer}</strong></div>
                       </div>
 
-                      <div className="border-t pt-2 border-slate-100 dark:border-slate-800/80 flex justify-between items-center text-xs">
+                      <div className="border-t pt-2 border-slate-100 dark:border-[#1A312A]/80 flex justify-between items-center text-xs">
                         {isWarehouseStaff ? (
                           <>
                             <span className="text-slate-500 dark:text-slate-400">{tl.doItemsCountLabel}:</span>
@@ -979,7 +979,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                   <div
                     key={shp.id}
                     className={`p-5 rounded-2xl border space-y-4 ${
-                      isLight ? 'bg-white border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+                      isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -1003,7 +1003,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                           {shp.currentPayloadKg} / {shp.maxPayloadKg} kg ({shp.quotaUtilizationPercent}%)
                         </strong>
                       </div>
-                      <div className="w-full bg-gray-200 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                      <div className="w-full bg-gray-200 dark:bg-[#0F1F1B] h-2.5 rounded-full overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all ${
                             shp.quotaUtilizationPercent > 90
@@ -1018,7 +1018,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     </div>
 
                     {/* Route & Temp */}
-                    <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-gray-50 dark:bg-[#12141C] border border-transparent dark:border-slate-800/80 text-xs">
+                    <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-gray-50 dark:bg-[#0B1714] border border-transparent dark:border-[#1A312A]/80 text-xs">
                       <div>
                         <span className="text-[10px] text-gray-400 block">Route:</span>
                         <span className="font-semibold">{shp.departureHub} → {shp.destinationHub}</span>
@@ -1046,9 +1046,9 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
         {!isWarehouseStaff && isCreatingSj && typeof document !== 'undefined' && createPortal(
           <div className="fixed inset-0 z-[110] bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto gm-backdrop-fade">
             <div className={`w-full max-w-lg p-6 rounded-2xl border shadow-xl space-y-4 my-auto gm-modal-pop ${
-              isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-300' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}>
-              <div className="flex justify-between items-center border-b border-gray-200 dark:border-slate-800/80 pb-3">
+              <div className="flex justify-between items-center border-b border-gray-200 dark:border-[#1A312A]/80 pb-3">
                 <h3 className="font-bold text-base">Issue Formal Surat Jalan</h3>
                 <button onClick={() => setIsCreatingSj(false)}><X className="w-5 h-5 text-slate-400" /></button>
               </div>
@@ -1061,7 +1061,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     value={newSjRecipient}
                     onChange={(e) => setNewSjRecipient(e.target.value)}
                     required
-                    className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"}`}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"}`}
                   />
                 </div>
                 <div>
@@ -1071,7 +1071,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     value={newSjAddress}
                     onChange={(e) => setNewSjAddress(e.target.value)}
                     required
-                    className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"}`}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"}`}
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -1082,7 +1082,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       value={newSjDriver}
                       onChange={(e) => setNewSjDriver(e.target.value)}
                       required
-                      className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"}`}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"}`}
                     />
                   </div>
                   <div>
@@ -1092,7 +1092,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       value={newSjVehiclePlate}
                       onChange={(e) => setNewSjVehiclePlate(e.target.value)}
                       required
-                      className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"}`}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"}`}
                     />
                   </div>
                 </div>
@@ -1104,7 +1104,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       step="0.1"
                       value={newSjTemp}
                       onChange={(e) => setNewSjTemp(Number(e.target.value))}
-                      className={`w-full px-3 py-2 rounded-xl border font-mono ${isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'}`}
+                      className={`w-full px-3 py-2 rounded-xl border font-mono ${isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'}`}
                     />
                   </div>
                   <div>
@@ -1113,16 +1113,16 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       type="text"
                       value={newSjNotes}
                       onChange={(e) => setNewSjNotes(e.target.value)}
-                      className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"}`}
+                      className={`w-full px-3 py-2 rounded-xl border text-xs ${isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"}`}
                     />
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-slate-800/80">
+                <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-[#1A312A]/80">
                   <button
                     type="button"
                     onClick={() => setIsCreatingSj(false)}
-                    className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-xs font-semibold"
+                    className="px-4 py-2 rounded-xl border border-gray-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] text-xs font-semibold"
                   >
                     Cancel
                   </button>
@@ -1159,9 +1159,9 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
       {!isWarehouseStaff && isTripBuilderOpen && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
           <div className={`w-full max-w-2xl p-5 sm:p-6 rounded-2xl border shadow-2xl space-y-4 my-auto max-h-[92vh] overflow-y-auto gm-modal-pop ${
-            isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+            isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
           }`}>
-            <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-800/80 pb-3">
+            <div className="flex items-center justify-between border-b border-gray-200 dark:border-[#1A312A]/80 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-[#0F4C3A] text-white">
                   <Layers className="w-4 h-4" />
@@ -1190,7 +1190,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     value={tripRouteZone}
                     onChange={(e) => setTripRouteZone(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="South Jakarta / SCBD-Senopati">South Jakarta / SCBD-Senopati</option>
@@ -1207,7 +1207,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     value={tripFleetPresetId}
                     onChange={(e) => setTripFleetPresetId(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     {FLEET_PRESETS.map((preset) => (
@@ -1220,7 +1220,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
               </div>
 
               {/* Payload Quota & Cold-Chain Validation Bar */}
-              <div className="p-3.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50 dark:bg-[#090A0F] space-y-2">
+              <div className="p-3.5 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 bg-gray-50 dark:bg-[#06100D] space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold">
                     Driver: {activeFleetPreset.driverName} ({activeFleetPreset.vehiclePlate})
@@ -1233,7 +1233,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     {selectedTripWeightKg} / {activeFleetPreset.maxPayloadKg} kg ({selectedTripUtilPct}%)
                   </span>
                 </div>
-                <div className="w-full h-2 rounded-full bg-gray-200 dark:bg-slate-800 overflow-hidden">
+                <div className="w-full h-2 rounded-full bg-gray-200 dark:bg-[#0F1F1B] overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all ${
                       selectedTripUtilPct > 100
@@ -1276,7 +1276,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
 
                 <div className="max-h-56 overflow-y-auto space-y-2 pr-1">
                   {readyToDispatchSjList.length === 0 ? (
-                    <div className="p-6 text-center rounded-xl border border-dashed border-gray-300 dark:border-slate-800/80 text-gray-500 dark:text-slate-400">
+                    <div className="p-6 text-center rounded-xl border border-dashed border-gray-300 dark:border-[#1A312A]/80 text-gray-500 dark:text-slate-400">
                       No READY_FOR_DISPATCH Surat Jalan documents pending consolidation. Complete a fulfillment order or issue a new Surat Jalan first.
                     </div>
                   ) : (
@@ -1290,7 +1290,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                               ? 'border-[#0F4C3A] bg-emerald-500/5'
                               : isLight
                               ? 'border-gray-200 hover:bg-gray-50'
-                              : 'border-slate-800/80 bg-[#090A0F] hover:bg-slate-900/90'
+                              : 'border-[#1A312A]/80 bg-[#06100D] hover:bg-[#0B1714]/90'
                           }`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -1321,7 +1321,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/70 dark:bg-[#090A0F]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 bg-gray-50/70 dark:bg-[#06100D]">
                 <div>
                   <label className="block font-semibold mb-1">
                     Uang Jalan, BBM &amp; Tol Sopir (IDR)
@@ -1334,7 +1334,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     placeholder="0"
                     onChange={(e) => setTripDriverAllowanceIDR(Math.max(0, Number(e.target.value) || 0))}
                     className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                   <span className="text-[10px] text-gray-500 dark:text-slate-400">
@@ -1347,7 +1347,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     value={tripAllowancePayerCoa}
                     onChange={(e) => setTripAllowancePayerCoa(e.target.value as '1011' | '1010')}
                     className={`w-full px-3 py-2 rounded-xl border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="1011">1011 · POS Cash Drawer / Petty Cash</option>
@@ -1356,7 +1356,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                 </div>
               </div>
 
-              <label className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-slate-800/80 cursor-pointer">
+              <label className="flex items-center gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={tripNotifyCustomers}
@@ -1366,11 +1366,11 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                 <span>Notify customers via WhatsApp &amp; Email Dispatch Gateway upon departure</span>
               </label>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-slate-800/80">
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => setIsTripBuilderOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl border border-gray-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] text-xs font-semibold"
                 >
                   Cancel
                 </button>
@@ -1397,9 +1397,9 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
       {!isWarehouseStaff && epodTargetSj && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[115] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
           <div className={`w-full max-w-2xl p-5 sm:p-6 rounded-2xl border shadow-2xl space-y-4 my-auto max-h-[92vh] overflow-y-auto gm-modal-pop ${
-            isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+            isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
           }`}>
-            <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-800/80 pb-3">
+            <div className="flex items-center justify-between border-b border-gray-200 dark:border-[#1A312A]/80 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-amber-500 text-white">
                   <ClipboardCheck className="w-4 h-4" />
@@ -1430,7 +1430,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     value={epodReceiverName}
                     onChange={(e) => setEpodReceiverName(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -1442,7 +1442,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     value={epodDeliveredAt}
                     onChange={(e) => setEpodDeliveredAt(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -1455,7 +1455,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     value={epodArrivalTemp}
                     onChange={(e) => setEpodArrivalTemp(Number(e.target.value))}
                     className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -1470,7 +1470,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       epodOutcome === 'DELIVERED_FULL'
                         ? 'border-emerald-600 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                        : 'border-gray-200 dark:border-slate-800/80 dark:bg-[#090A0F]'
+                        : 'border-gray-200 dark:border-[#1A312A]/80 dark:bg-[#06100D]'
                     }`}
                   >
                     <div className="font-bold">Full Delivery Signed</div>
@@ -1482,7 +1482,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       epodOutcome === 'PARTIAL_RETURN'
                         ? 'border-amber-600 bg-amber-500/10 text-amber-800 dark:text-amber-300'
-                        : 'border-gray-200 dark:border-slate-800/80 dark:bg-[#090A0F]'
+                        : 'border-gray-200 dark:border-[#1A312A]/80 dark:bg-[#06100D]'
                     }`}
                   >
                     <div className="font-bold">Partial Return / On-Site Rejection</div>
@@ -1507,7 +1507,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                         <div
                           key={item.sku}
                           className={`p-2.5 rounded-xl border grid grid-cols-1 sm:grid-cols-12 gap-2 items-center ${
-                            isLight ? 'bg-white border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+                            isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'
                           }`}
                         >
                           <div className="sm:col-span-4">
@@ -1531,7 +1531,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                                 }));
                               }}
                               className={`w-full px-2 py-1.5 rounded-lg border font-mono ${
-                                isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                                isLight ? 'bg-white border-gray-300' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                               }`}
                             />
                           </div>
@@ -1549,7 +1549,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                                 }))
                               }
                               className={`w-full px-2 py-1.5 rounded-lg border ${
-                                isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                                isLight ? 'bg-white border-gray-300' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                               }`}
                             >
                               <option value="GOOD_RESTOCK">Good (Restock Sellable)</option>
@@ -1569,7 +1569,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                                 }))
                               }
                               className={`w-full px-2 py-1.5 rounded-lg border ${
-                                isLight ? 'bg-white border-gray-300' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                                isLight ? 'bg-white border-gray-300' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                               }`}
                             />
                           </div>
@@ -1588,16 +1588,16 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                   onChange={(e) => setEpodNotes(e.target.value)}
                   placeholder="e.g. Received at loading dock #2, seal intact"
                   className={`w-full px-3 py-2 rounded-xl border ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-slate-800/80">
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => setEpodTargetSj(null)}
-                  className="px-4 py-2 rounded-xl border border-gray-300 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl border border-gray-300 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] text-xs font-semibold"
                 >
                   Cancel
                 </button>

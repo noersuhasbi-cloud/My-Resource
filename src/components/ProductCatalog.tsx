@@ -109,10 +109,10 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   };
 
   return (
-    <section id="catalog" className="py-14 sm:py-24 bg-stone-50 dark:bg-[#090A0F] border-t border-stone-200 dark:border-slate-800/80">
+    <section id="catalog" className="py-14 sm:py-24 bg-stone-50 dark:bg-[#06100D] border-t border-stone-200 dark:border-[#1A312A]/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-stone-200 dark:border-slate-800/80">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-6 border-b border-stone-200 dark:border-[#1A312A]/80">
           <div>
             <div className="text-xs font-semibold text-emerald-800 dark:text-emerald-400 tracking-wider uppercase mb-1">
               Online Grocery Order & Fulfillment
@@ -136,14 +136,14 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search groceries, farms..."
-                className="w-full pl-9 pr-3 py-2 bg-white dark:bg-[#12141C] border border-stone-200 dark:border-slate-800/80 rounded-xl text-xs sm:text-sm text-stone-900 dark:text-slate-100 placeholder:text-stone-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800 dark:focus:border-emerald-500 transition-all"
+                className="w-full pl-9 pr-3 py-2 bg-white dark:bg-[#0B1714] border border-stone-200 dark:border-[#1A312A]/80 rounded-xl text-xs sm:text-sm text-stone-900 dark:text-slate-100 placeholder:text-stone-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 focus:border-emerald-800 dark:focus:border-emerald-500 transition-all"
               />
             </div>
 
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="py-2 px-3 bg-white dark:bg-[#12141C] border border-stone-200 dark:border-slate-800/80 rounded-xl text-xs font-medium text-stone-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 transition-all"
+              className="py-2 px-3 bg-white dark:bg-[#0B1714] border border-stone-200 dark:border-[#1A312A]/80 rounded-xl text-xs font-medium text-stone-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-800/20 transition-all"
             >
               <option value="featured">Sort: Featured</option>
               <option value="price-asc">Price: Low to High</option>
@@ -156,7 +156,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         {/* Category Tabs & Filter Toggles */}
         <div className="mt-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
           {/* Interactive Category Segmented Control */}
-          <div className="flex items-center gap-1.5 p-1 bg-stone-200/70 dark:bg-[#12141C] rounded-xl overflow-x-auto pb-1 sm:pb-1 border border-transparent dark:border-slate-800/80">
+          <div className="flex items-center gap-1.5 p-1 bg-stone-200/70 dark:bg-[#0B1714] rounded-xl overflow-x-auto pb-1 sm:pb-1 border border-transparent dark:border-[#1A312A]/80">
             {categories.map((cat) => {
               const isSelected = selectedCategory === cat.id;
               return (
@@ -165,8 +165,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                   onClick={() => setSelectedCategory(cat.id)}
                   className={`px-3 sm:px-4 py-2 text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] ${
                     isSelected
-                      ? 'bg-white dark:bg-slate-900/90 text-stone-900 dark:text-slate-100 shadow-xs'
-                      : 'text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-100 hover:bg-white/40 dark:hover:bg-slate-900/50'
+                      ? 'bg-white dark:bg-[#0B1714]/90 text-stone-900 dark:text-slate-100 shadow-xs'
+                      : 'text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-100 hover:bg-white/40 dark:hover:bg-[#0B1714]/50'
                   }`}
                 >
                   {cat.label}
@@ -182,7 +182,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all cursor-pointer min-h-[36px] ${
                 filterOrganicOnly
                   ? 'bg-emerald-800 dark:bg-emerald-700 text-white border-emerald-800 dark:border-emerald-700'
-                  : 'bg-white dark:bg-[#12141C] text-stone-600 dark:text-slate-300 border-stone-200 dark:border-slate-800/80 hover:bg-stone-50 dark:hover:bg-slate-900/90'
+                  : 'bg-white dark:bg-[#0B1714] text-stone-600 dark:text-slate-300 border-stone-200 dark:border-[#1A312A]/80 hover:bg-stone-50 dark:hover:bg-[#0B1714]/90'
               }`}
             >
               Organic Only
@@ -192,7 +192,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all cursor-pointer min-h-[36px] ${
                 filterFarmDirectOnly
                   ? 'bg-emerald-800 dark:bg-emerald-700 text-white border-emerald-800 dark:border-emerald-700'
-                  : 'bg-white dark:bg-[#12141C] text-stone-600 dark:text-slate-300 border-stone-200 dark:border-slate-800/80 hover:bg-stone-50 dark:hover:bg-slate-900/90'
+                  : 'bg-white dark:bg-[#0B1714] text-stone-600 dark:text-slate-300 border-stone-200 dark:border-[#1A312A]/80 hover:bg-stone-50 dark:hover:bg-[#0B1714]/90'
               }`}
             >
               Farm Direct Only
@@ -211,11 +211,11 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
             return (
               <div
                 key={product.id}
-                className="group bg-white dark:bg-[#12141C] rounded-2xl border border-stone-200 dark:border-slate-800/80 overflow-hidden hover:border-stone-300 dark:hover:border-slate-700 hover:shadow-md hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between"
+                className="group bg-white dark:bg-[#0B1714] rounded-2xl border border-stone-200 dark:border-[#1A312A]/80 overflow-hidden hover:border-stone-300 dark:hover:border-slate-700 hover:shadow-md hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between"
               >
                 <div>
                   {/* Product Image Slot with SafeImage Fallback */}
-                  <div className="relative aspect-4/3 bg-stone-100 dark:bg-[#090A0F] overflow-hidden">
+                  <div className="relative aspect-4/3 bg-stone-100 dark:bg-[#06100D] overflow-hidden">
                     <SafeImage
                       src={product.image}
                       alt={product.name}
@@ -227,7 +227,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                     {/* Quick view button */}
                     <button
                       onClick={() => setQuickViewProduct(product)}
-                      className="absolute top-2 right-2 sm:top-3 sm:right-3 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 dark:bg-[#12141C]/90 backdrop-blur-xs text-stone-700 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-emerald-400 hover:bg-white dark:hover:bg-slate-800 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-xs cursor-pointer z-10 border border-transparent dark:border-slate-800/80"
+                      className="absolute top-2 right-2 sm:top-3 sm:right-3 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white/90 dark:bg-[#0B1714]/90 backdrop-blur-xs text-stone-700 dark:text-slate-200 hover:text-emerald-800 dark:hover:text-emerald-400 hover:bg-white dark:hover:bg-[#132822] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-xs cursor-pointer z-10 border border-transparent dark:border-[#1A312A]/80"
                       title="Quick View Details"
                     >
                       <Eye className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -294,7 +294,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
                 {/* Pricing & Add To Cart Module */}
                 <div className="p-3 sm:p-5 pt-0">
-                  <div className="pt-2 sm:pt-3 border-t border-stone-100 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
+                  <div className="pt-2 sm:pt-3 border-t border-stone-100 dark:border-[#1A312A]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
                     <div>
                       <span className="text-[10px] text-slate-400 block font-normal sm:hidden">Price</span>
                       {hasMarkdown ? (
@@ -322,10 +322,10 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                         <span>Add</span>
                       </button>
                     ) : (
-                      <div className="flex items-center justify-between sm:justify-start gap-1 sm:gap-2 bg-stone-100 dark:bg-[#090A0F] rounded-lg p-0.5 sm:p-1 border border-stone-200 dark:border-slate-800/80">
+                      <div className="flex items-center justify-between sm:justify-start gap-1 sm:gap-2 bg-stone-100 dark:bg-[#06100D] rounded-lg p-0.5 sm:p-1 border border-stone-200 dark:border-[#1A312A]/80">
                         <button
                           onClick={() => onUpdateQuantity(product.id, quantityInCart - 1)}
-                          className="w-6 h-6 rounded flex items-center justify-center text-stone-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="w-6 h-6 rounded flex items-center justify-center text-stone-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132822] transition-colors cursor-pointer"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
@@ -334,7 +334,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                         </span>
                         <button
                           onClick={() => handleAddWithFeedback(product)}
-                          className="w-6 h-6 rounded flex items-center justify-center text-stone-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                          className="w-6 h-6 rounded flex items-center justify-center text-stone-700 dark:text-slate-200 hover:bg-white dark:hover:bg-[#132822] transition-colors cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -348,7 +348,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         </div>
 
         {filteredProducts.length === 0 && (
-          <div className="text-center py-16 bg-white dark:bg-[#12141C] rounded-2xl border border-stone-200 dark:border-slate-800/80 mt-6">
+          <div className="text-center py-16 bg-white dark:bg-[#0B1714] rounded-2xl border border-stone-200 dark:border-[#1A312A]/80 mt-6">
             <ShoppingBag className="w-8 h-8 text-slate-400 mx-auto mb-2" />
             <p className="text-stone-900 dark:text-slate-100 font-semibold text-sm">No Products Found</p>
             <p className="text-stone-500 dark:text-slate-400 text-xs mt-1">
@@ -372,16 +372,16 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
       {/* Product Quick View Modal */}
       {quickViewProduct && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white dark:bg-[#12141C] rounded-2xl max-w-xl w-full p-6 shadow-xl border border-stone-200 dark:border-slate-800/80 relative animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] my-auto overflow-y-auto">
+          <div className="bg-white dark:bg-[#0B1714] rounded-2xl max-w-xl w-full p-6 shadow-xl border border-stone-200 dark:border-[#1A312A]/80 relative animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] my-auto overflow-y-auto">
             <button
               onClick={() => setQuickViewProduct(null)}
-              className="absolute top-4 right-4 p-2 text-stone-400 hover:text-stone-700 dark:text-slate-400 dark:hover:text-slate-200 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800/80 transition-colors"
+              className="absolute top-4 right-4 p-2 text-stone-400 hover:text-stone-700 dark:text-slate-400 dark:hover:text-slate-200 rounded-lg hover:bg-stone-100 dark:hover:bg-[#132822]/80 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center">
-              <div className="rounded-xl overflow-hidden aspect-square bg-stone-100 dark:bg-[#090A0F] border border-stone-200 dark:border-slate-800/80">
+              <div className="rounded-xl overflow-hidden aspect-square bg-stone-100 dark:bg-[#06100D] border border-stone-200 dark:border-[#1A312A]/80">
                 <SafeImage
                   src={quickViewProduct.image}
                   alt={quickViewProduct.name}
@@ -432,7 +432,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 </p>
 
                 {quickViewProduct.storageTip && (
-                  <div className="mt-4 p-3 bg-stone-50 dark:bg-[#090A0F] rounded-lg border border-stone-100 dark:border-slate-800/80 text-xs text-stone-600 dark:text-slate-300">
+                  <div className="mt-4 p-3 bg-stone-50 dark:bg-[#06100D] rounded-lg border border-stone-100 dark:border-[#1A312A]/80 text-xs text-stone-600 dark:text-slate-300">
                     <span className="font-semibold text-stone-800 dark:text-slate-100">Storage Tip: </span>
                     {quickViewProduct.storageTip}
                   </div>

@@ -103,10 +103,10 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
       className={`rounded-2xl border p-5 sm:p-6 space-y-4 lg:col-span-2 ${
         isLight
           ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-          : 'bg-[#12141C] border-slate-800/80'
+          : 'bg-[#0B1714] border-[#1A312A]/80'
       }`}
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
             <FileSpreadsheet className="w-5 h-5" />
@@ -131,7 +131,7 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
             className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border w-full sm:w-56 ${
               isLight
                 ? 'bg-white border-gray-300 text-gray-900'
-                : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
             }`}
           />
         </div>
@@ -141,7 +141,7 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
       <div
         data-testid="npwp-validator-row"
         className={`px-3.5 py-2.5 rounded-xl border flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 text-xs ${
-          isLight ? 'bg-gray-50/90 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+          isLight ? 'bg-gray-50/90 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'
         }`}
       >
         <span className="font-bold text-[11.5px] whitespace-nowrap shrink-0 text-gray-800 dark:text-slate-200">
@@ -155,7 +155,7 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
             onChange={(e) => setNpwpTestInput(e.target.value)}
             placeholder={ec.taxValidatorPlaceholder}
             className={`flex-1 min-w-[180px] px-3 py-1.5 rounded-lg border font-mono text-xs ${
-              isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+              isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
             }`}
           />
           <button
@@ -193,11 +193,11 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
       </div>
 
       {/* Per-SKU Classification Table — Sticky Header & Spacious Rows */}
-      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80 max-h-[380px] overflow-y-auto">
+      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-[#1A312A]/80 max-h-[380px] overflow-y-auto">
         <table className="w-full text-left text-xs">
           <thead
             className={`sticky top-0 z-10 border-b text-[10px] font-bold uppercase tracking-wider shadow-2xs ${
-              isLight ? 'bg-gray-50/95 backdrop-blur-xs text-gray-500 border-gray-200' : 'bg-[#090A0F]/95 backdrop-blur-xs text-slate-400 border-slate-800/80'
+              isLight ? 'bg-gray-50/95 backdrop-blur-xs text-gray-500 border-gray-200' : 'bg-[#0F1F1B]/95 backdrop-blur-xs text-slate-400 border-[#1A312A]/80'
             }`}
           >
             <tr>
@@ -208,9 +208,9 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
               {enableB2BFeatures && <th className="py-3 px-3.5 text-center">{ec.taxColB2bMode}</th>}
             </tr>
           </thead>
-          <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+          <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
             {filtered.slice(0, 20).map((rule) => (
-              <tr key={rule.sku} className={isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/60'}>
+              <tr key={rule.sku} className={isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/60'}>
                 <td className="py-3 px-3.5">
                   <span className="font-mono text-[10px] text-gray-400 block">{rule.sku}</span>
                   <span className="font-semibold">{rule.productName}</span>
@@ -223,7 +223,7 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
                       handleUpdateTax(rule, e.target.value as IndonesianTaxCategory)
                     }
                     className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold disabled:opacity-60 disabled:cursor-not-allowed ${
-                      isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="BKP_STANDARD">BKP Standar (PPN 11% / 12%)</option>
@@ -240,7 +240,7 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
                         handleUpdateTax(rule, rule.taxCategory, Number(e.target.value))
                       }
                       className={`px-2 py-1 rounded-lg border font-mono disabled:opacity-60 disabled:cursor-not-allowed ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     >
                       <option value={11}>11%</option>

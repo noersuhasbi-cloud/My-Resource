@@ -591,46 +591,68 @@ button:not(:disabled):active {
 }
 
 /* ========================================================================= */
-/* NOCTURNAL PINE & LUMINOUS EMERALD (DARK MODE DESIGN SYSTEM)               */
+/* NOCTURNAL EMERALD (UNIFIED DARK MODE DESIGN SYSTEM)                       */
+/* Canvas: #06100D | Card: #0B1714 | Elevated/Input: #0F1F1B                 */
+/* Hover/Active: #132822 | Borders: #1A312A                                  */
 /* ========================================================================= */
+:root.dark {
+  --gm-dark-canvas: #06100D;
+  --gm-dark-card: #0B1714;
+  --gm-dark-elevated: #0F1F1B;
+  --gm-dark-hover: #132822;
+  --gm-dark-border: #1A312A;
+}
+
 html.dark,
 .dark body {
-  background-color: #060D0B;
+  background-color: #06100D;
   color: #ECFDF5;
 }
 
 @media screen {
   html.dark .min-h-screen {
-    background-color: #060D0B;
+    background-color: #06100D;
   }
 
-  /* Nocturnal Obsidian-Pine Chrome: Sidebar, Top Header & Executive Ticker */
+  /* Nocturnal Emerald Chrome: Sidebar, Top Header & Executive Ticker */
   html.dark aside,
   html.dark header,
   html.dark .gm-chrome-surface,
   html.dark [aria-label="Executive Stock Ticker"] {
-    background-color: rgba(12, 23, 20, 0.92);
-    border-color: rgba(52, 211, 153, 0.14);
+    background-color: rgba(11, 23, 20, 0.96);
+    border-color: #1A312A;
   }
 
-  /* Elevated Nocturnal Cards & Panels with Subtle Luminous Emerald Rim */
+  /* Unified Primary Card / Panel Surface (#0B1714) & Borders (#1A312A) */
+  html.dark .dark\:bg-\[\#0B1714\]:not(#printable-document-root):not(#printable-document-root *):not(#gr-receipt-print-sheet):not(#gr-receipt-print-sheet *),
   html.dark .dark\:bg-\[\#12141C\]:not(#printable-document-root):not(#printable-document-root *):not(#gr-receipt-print-sheet):not(#gr-receipt-print-sheet *),
   html.dark .dark\:bg-\[\#161925\]:not(#printable-document-root):not(#printable-document-root *):not(#gr-receipt-print-sheet):not(#gr-receipt-print-sheet *) {
-    background-color: #0C1714;
-    border-color: rgba(52, 211, 153, 0.14);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    background-color: #0B1714;
+    border-color: #1A312A;
+    box-shadow: inset 0 1px 0 rgba(16, 185, 129, 0.05);
   }
 
   html.dark .dark\:bg-\[\#090A0F\]:not(#printable-document-root):not(#printable-document-root *) {
-    background-color: #060D0B;
+    background-color: #0F1F1B;
   }
 
   html.dark .dark\:bg-\[\#1E2130\] {
-    background-color: #101E1A;
+    background-color: #132822;
+  }
+
+  html.dark input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent):not(#printable-document-root *),
+  html.dark select:not(#printable-document-root *),
+  html.dark textarea:not(#printable-document-root *) {
+    background-color: #0F1F1B;
+    border-color: #1A312A;
+  }
+
+  html.dark tbody tr:hover:not(#printable-document-root *) {
+    background-color: #132822;
   }
 
   html.dark select option {
-    background-color: #0C1714;
+    background-color: #0B1714;
     color: #ECFDF5;
   }
 }

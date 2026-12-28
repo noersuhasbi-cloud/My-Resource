@@ -22,7 +22,7 @@ export const DarkModeToggle: React.FC<DarkModeToggleProps> = ({
       title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
       className={`inline-flex items-center justify-center gap-2 rounded-xl border transition-all duration-200 cursor-pointer active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
         isDarkMode
-          ? 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-amber-300 shadow-xs'
+          ? 'bg-[#0B1714] hover:bg-[#132822]/80 border-[#1A312A]/80 text-amber-300 shadow-xs'
           : 'bg-stone-100 hover:bg-stone-200 border-stone-200 text-stone-700'
       } ${showLabel ? 'px-3 py-2 text-xs font-semibold' : 'min-h-[38px] min-w-[38px] sm:min-h-[42px] sm:min-w-[42px] p-2'} ${className}`}
     >

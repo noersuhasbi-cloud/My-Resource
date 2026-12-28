@@ -96,19 +96,19 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
   const cardClass = `rounded-xl border transition-all ${
     isLight
       ? 'bg-white border-slate-200 shadow-xs hover:border-slate-300 text-slate-900'
-      : 'bg-[#12141C] border-slate-800/80 shadow-xs hover:border-slate-700 text-slate-100'
+      : 'bg-[#0B1714] border-[#1A312A]/80 shadow-xs hover:border-slate-700 text-slate-100'
   }`;
 
   const subCardClass = `rounded-xl border p-4 transition-all ${
     isLight
       ? 'bg-slate-50/80 border-slate-200 text-slate-900'
-      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
   }`;
 
   const inputClass = `w-full px-3.5 py-2 text-[13px] rounded-xl border font-normal transition-all ${
     isLight
       ? 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600'
-      : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
+      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
   } focus:outline-hidden`;
 
   const labelClass = `block text-[13px] font-semibold mb-1.5 ${isLight ? 'text-slate-700' : 'text-slate-200'} dark:text-slate-200`;
@@ -224,7 +224,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Cost Allocation Rules */}
         <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-          <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+          <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
             <div className="flex items-center gap-2.5">
               <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                 <Truck className="w-4 h-4" />
@@ -246,7 +246,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                 onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
                 className="sr-only peer"
               />
-              <div className="w-10 h-5.5 bg-gray-200 dark:bg-slate-800 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+              <div className="w-10 h-5.5 bg-gray-200 dark:bg-[#0F1F1B] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
             </label>
           </div>
 
@@ -259,10 +259,10 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                 onChange={(e) => setConfig({ ...config, defaultAllocationMethod: e.target.value as any })}
                 className={`${inputClass} disabled:opacity-60`}
               >
-                <option value="BY_QUANTITY" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">By Quantity (Equal cost per unit piece / pack)</option>
-                <option value="BY_VALUE" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">By Value (Proportional to line item invoice value)</option>
-                <option value="EQUAL" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">Equal Split (Equal amount per SKU line)</option>
-                <option value="BY_WEIGHT" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">By Weight (Based on gross kilogram weight)</option>
+                <option value="BY_QUANTITY" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">By Quantity (Equal cost per unit piece / pack)</option>
+                <option value="BY_VALUE" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">By Value (Proportional to line item invoice value)</option>
+                <option value="EQUAL" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">Equal Split (Equal amount per SKU line)</option>
+                <option value="BY_WEIGHT" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">By Weight (Based on gross kilogram weight)</option>
               </select>
               <p className="text-[11px] mt-1.5 text-gray-500 dark:text-slate-400">
                 Standard method applied when distributing inbound freight across PO line items.
@@ -277,9 +277,9 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                 onChange={(e) => setConfig({ ...config, defaultJournal: e.target.value })}
                 className={`${inputClass} disabled:opacity-60`}
               >
-                <option value="MISC_OPERATIONS" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">Operations &amp; Landed Costs Journal (MISC_OPERATIONS)</option>
-                <option value="GENERAL_JOURNAL" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">General Standard Journal (GENERAL_JOURNAL)</option>
-                <option value="PURCHASE_JOURNAL" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">Vendor Procurement Journal (PURCHASE_JOURNAL)</option>
+                <option value="MISC_OPERATIONS" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">Operations &amp; Landed Costs Journal (MISC_OPERATIONS)</option>
+                <option value="GENERAL_JOURNAL" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">General Standard Journal (GENERAL_JOURNAL)</option>
+                <option value="PURCHASE_JOURNAL" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">Vendor Procurement Journal (PURCHASE_JOURNAL)</option>
               </select>
             </div>
 
@@ -294,28 +294,28 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                 </span>
               </div>
               <div className="space-y-3">
-                <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white dark:bg-[#12141C] border border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white dark:bg-[#0B1714] border border-gray-100 dark:border-[#1A312A]/80">
                   <div>
                     <span className="font-bold block text-gray-900 dark:text-slate-100">Freight &amp; Cold Trucking</span>
                     <span className="text-[10px] text-gray-500 dark:text-slate-400">{config.freightExpenseAccountName}</span>
                   </div>
                   <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">#{config.freightExpenseAccountCode}</span>
                 </div>
-                <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white dark:bg-[#12141C] border border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white dark:bg-[#0B1714] border border-gray-100 dark:border-[#1A312A]/80">
                   <div>
                     <span className="font-bold block text-gray-900 dark:text-slate-100">Import Tariffs &amp; Duties</span>
                     <span className="text-[10px] text-gray-500 dark:text-slate-400">{config.customsDutyAccountName}</span>
                   </div>
                   <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">#{config.customsDutyAccountCode}</span>
                 </div>
-                <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white dark:bg-[#12141C] border border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white dark:bg-[#0B1714] border border-gray-100 dark:border-[#1A312A]/80">
                   <div>
                     <span className="font-bold block text-gray-900 dark:text-slate-100">Cold Gate Dock Handling</span>
                     <span className="text-[10px] text-gray-500 dark:text-slate-400">{config.handlingAccountName}</span>
                   </div>
                   <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">#{config.handlingAccountCode}</span>
                 </div>
-                <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white dark:bg-[#12141C] border border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-white dark:bg-[#0B1714] border border-gray-100 dark:border-[#1A312A]/80">
                   <div>
                     <span className="font-bold block text-gray-900 dark:text-slate-100">Accrued Landed Clearing</span>
                     <span className="text-[10px] text-gray-500 dark:text-slate-400">{config.clearingAccountName}</span>
@@ -336,7 +336,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
 
         {/* Invoice & Lot Tracking Rules */}
         <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-          <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+          <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
             <div className="flex items-center gap-2.5">
               <div className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400">
                 <Tag className="w-4 h-4" />
@@ -357,7 +357,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
 
           <div className="space-y-3">
             <div className={`p-4 rounded-xl border flex items-center justify-between gap-4 transition-all ${
-              isLight ? 'bg-gray-50/70 border-gray-200 hover:border-gray-300' : 'bg-[#090A0F] border-slate-800/80 hover:border-slate-700'
+              isLight ? 'bg-gray-50/70 border-gray-200 hover:border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 hover:border-slate-700'
             }`}>
               <div>
                 <h4 className="text-xs font-bold text-gray-900 dark:text-slate-100">Display Batch / Lot IDs on Customer Invoices</h4>
@@ -373,12 +373,12 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                   onChange={(e) => setInvoiceTracking({ ...invoiceTracking, displayLotsOnInvoices: e.target.checked })}
                   className="sr-only peer"
                 />
-                <div className="w-10 h-5.5 bg-gray-200 dark:bg-slate-800 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+                <div className="w-10 h-5.5 bg-gray-200 dark:bg-[#0F1F1B] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
               </label>
             </div>
 
             <div className={`p-4 rounded-xl border flex items-center justify-between gap-4 transition-all ${
-              isLight ? 'bg-gray-50/70 border-gray-200 hover:border-gray-300' : 'bg-[#090A0F] border-slate-800/80 hover:border-slate-700'
+              isLight ? 'bg-gray-50/70 border-gray-200 hover:border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 hover:border-slate-700'
             }`}>
               <div>
                 <h4 className="text-xs font-bold text-gray-900 dark:text-slate-100">Display Serial Expiry on Delivery Documents</h4>
@@ -394,12 +394,12 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                   onChange={(e) => setInvoiceTracking({ ...invoiceTracking, displaySerialExpiryOnDeliveryDocs: e.target.checked })}
                   className="sr-only peer"
                 />
-                <div className="w-10 h-5.5 bg-gray-200 dark:bg-slate-800 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+                <div className="w-10 h-5.5 bg-gray-200 dark:bg-[#0F1F1B] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
               </label>
             </div>
 
             <div className={`p-4 rounded-xl border flex items-center justify-between gap-4 transition-all ${
-              isLight ? 'bg-gray-50/70 border-gray-200 hover:border-gray-300' : 'bg-[#090A0F] border-slate-800/80 hover:border-slate-700'
+              isLight ? 'bg-gray-50/70 border-gray-200 hover:border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 hover:border-slate-700'
             }`}>
               <div>
                 <h4 className="text-xs font-bold text-gray-900 dark:text-slate-100">Require Lot Barcode Scan on Fulfillment</h4>
@@ -415,7 +415,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                   onChange={(e) => setInvoiceTracking({ ...invoiceTracking, requireLotScanOnFulfillment: e.target.checked })}
                   className="sr-only peer"
                 />
-                <div className="w-10 h-5.5 bg-gray-200 dark:bg-slate-800 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+                <div className="w-10 h-5.5 bg-gray-200 dark:bg-[#0F1F1B] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
               </label>
             </div>
 
@@ -431,7 +431,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
 
       {/* Historical Landed Costs Applied Log */}
       <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
           <div>
             <h3 className="text-sm font-bold flex items-center gap-2 text-gray-900 dark:text-slate-100">
               <ReceiptText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -441,7 +441,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
               Recent landed costs factored into merchandise asset accounts and General Ledger vouchers.
             </p>
           </div>
-          <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-[#090A0F] text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-slate-800/80">
+          <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-[#06100D] text-gray-600 dark:text-slate-300 border border-gray-200 dark:border-[#1A312A]/80">
             {landedCosts.length} Entries Recorded
           </span>
         </div>
@@ -451,9 +451,9 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
             No landed costs applied yet. Click &quot;Apply Landed Cost&quot; above to factor transport and customs into stock valuation.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-gray-100 dark:border-slate-800/80">
+          <div className="overflow-x-auto rounded-xl border border-gray-100 dark:border-[#1A312A]/80">
             <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50/70 dark:bg-[#090A0F] border-b border-gray-200 dark:border-slate-800/80 text-gray-600 dark:text-slate-400 uppercase text-[10px] font-bold">
+              <thead className="bg-gray-50/70 dark:bg-[#06100D] border-b border-gray-200 dark:border-[#1A312A]/80 text-gray-600 dark:text-slate-400 uppercase text-[10px] font-bold">
                 <tr>
                   <th className="py-3 px-3.5">Entry ID &amp; Date</th>
                   <th className="py-3 px-3.5">Description</th>
@@ -464,9 +464,9 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                   <th className="py-3 px-3.5">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80 font-medium">
+              <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80 font-medium">
                 {landedCosts.map((lc) => (
-                  <tr key={lc.id} className="hover:bg-gray-50/60 dark:hover:bg-slate-900/60 transition-colors">
+                  <tr key={lc.id} className="hover:bg-gray-50/60 dark:hover:bg-[#0B1714]/60 transition-colors">
                     <td className="py-3.5 px-3.5">
                       <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{lc.id}</div>
                       <div className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">{new Date(lc.timestamp).toLocaleDateString()}</div>
@@ -487,7 +487,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                         {lc.allocatedItems.map((it, idx) => (
                           <span
                             key={idx}
-                            className="inline-block px-1.5 py-0.5 rounded text-[10px] font-mono bg-gray-100 dark:bg-[#090A0F] text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-slate-800/80"
+                            className="inline-block px-1.5 py-0.5 rounded text-[10px] font-mono bg-gray-100 dark:bg-[#06100D] text-gray-700 dark:text-slate-300 border border-gray-200 dark:border-[#1A312A]/80"
                           >
                             {it.sku}: +{formatIDR(it.allocatedCostIDR)}/u
                           </span>
@@ -519,11 +519,11 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
           >
             <div
               className={`w-full max-w-xl p-5 sm:p-6 rounded-2xl border shadow-2xl space-y-4 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto ${
-                isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+              <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                   <Calculator className="w-5 h-5" />
@@ -535,7 +535,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
               </div>
               <button
                 onClick={() => setIsLandedModalOpen(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-800 text-sm font-bold transition-all"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-[#132822] text-sm font-bold transition-all"
               >
                 ✕
               </button>
@@ -581,7 +581,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                           }
                         }}
                         className={`w-28 px-2 text-[11px] rounded-xl border ${
-                          isLight ? 'bg-white border-slate-300 text-slate-800' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
+                          isLight ? 'bg-white border-slate-300 text-slate-800' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200'
                         }`}
                         title="Auto-load SKUs from Purchase Order"
                       >
@@ -608,7 +608,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
               </div>
 
               {/* Cost Inputs */}
-              <div className="grid grid-cols-2 gap-3.5 p-4 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/50 dark:bg-[#090A0F]">
+              <div className="grid grid-cols-2 gap-3.5 p-4 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 bg-gray-50/50 dark:bg-[#06100D]">
                 <div>
                   <label className={labelClass}>Freight Cost (IDR) *</label>
                   <input
@@ -649,7 +649,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                     className={`font-mono font-bold ${inputClass}`}
                   />
                 </div>
-                <div className="col-span-2 pt-2 border-t border-gray-200 dark:border-slate-800/80">
+                <div className="col-span-2 pt-2 border-t border-gray-200 dark:border-[#1A312A]/80">
                   <div className="flex items-center justify-between mb-1.5">
                     <label className={labelClass}>
                       Informal Labor / Kuli Bongkar &amp; Retribusi (IDR)
@@ -684,9 +684,9 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                   onChange={(e) => setLcAllocationMethod(e.target.value as any)}
                   className={inputClass}
                 >
-                  <option value="BY_QUANTITY" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">By Quantity (Proportional per unit)</option>
-                  <option value="EQUAL" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">Equal Split across line items</option>
-                  <option value="BY_VALUE" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">By Value Proportion</option>
+                  <option value="BY_QUANTITY" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">By Quantity (Proportional per unit)</option>
+                  <option value="EQUAL" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">Equal Split across line items</option>
+                  <option value="BY_VALUE" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">By Value Proportion</option>
                 </select>
               </div>
 
@@ -699,7 +699,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                       value={skuToAdd}
                       onChange={(e) => setSkuToAdd(e.target.value)}
                       className={`py-1 px-2 text-[11px] rounded-lg border font-mono ${
-                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     >
                       <option value="">+ Add SKU...</option>
@@ -725,9 +725,9 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                     </button>
                   </div>
                 </div>
-                <div className="border border-gray-200 dark:border-slate-800/80 rounded-xl overflow-hidden text-xs">
+                <div className="border border-gray-200 dark:border-[#1A312A]/80 rounded-xl overflow-hidden text-xs">
                   <table className="w-full text-left">
-                    <thead className="bg-gray-50 dark:bg-[#090A0F] border-b border-gray-200 dark:border-slate-800/80 uppercase text-[10px] font-bold text-gray-600 dark:text-slate-400">
+                    <thead className="bg-gray-50 dark:bg-[#06100D] border-b border-gray-200 dark:border-[#1A312A]/80 uppercase text-[10px] font-bold text-gray-600 dark:text-slate-400">
                       <tr>
                         <th className="p-2.5">SKU</th>
                         <th className="p-2.5">Quantity</th>
@@ -735,12 +735,12 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                         <th className="p-2.5 w-8"></th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80 font-mono">
+                    <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80 font-mono">
                       {selectedSkus.map((item, idx) => {
                         const estimatedShare = totalUnits > 0 ? Math.round((totalCalculatedLandedCost * item.quantity) / totalUnits) : 0;
                         const perUnit = item.quantity > 0 ? Math.round(estimatedShare / item.quantity) : 0;
                         return (
-                          <tr key={item.sku} className="hover:bg-gray-50/50 dark:hover:bg-slate-900/60">
+                          <tr key={item.sku} className="hover:bg-gray-50/50 dark:hover:bg-[#0B1714]/60">
                             <td className="p-2.5 font-bold text-[#0F4C3A] dark:text-emerald-400">{item.sku}</td>
                             <td className="p-2.5">
                               <input
@@ -754,7 +754,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                                   );
                                 }}
                                 className={`w-20 px-2 py-1 text-xs rounded border font-mono ${
-                                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                                 }`}
                               />
                             </td>
@@ -779,11 +779,11 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-3.5 border-t border-gray-100 dark:border-slate-800/80">
+              <div className="flex justify-end gap-2.5 pt-3.5 border-t border-gray-100 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => setIsLandedModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-800 transition-all"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-[#132822] transition-all"
                 >
                   Cancel
                 </button>

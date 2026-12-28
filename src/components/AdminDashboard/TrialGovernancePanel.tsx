@@ -301,7 +301,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
         className={`sticky top-[54px] z-20 -mx-5 sm:-mx-6 -mt-5 sm:-mt-6 px-5 sm:px-6 py-3.5 rounded-t-2xl border-b backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
           isLight
             ? 'bg-white/92 border-[#DCEBE3]'
-            : 'bg-[#0C1714]/92 border-emerald-400/15'
+            : 'bg-[#0B1714]/92 border-emerald-400/15'
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
@@ -329,7 +329,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           {!isSuperAdmin && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 dark:bg-[#0F1F1B] dark:text-slate-300 whitespace-nowrap">
               <Lock className="w-3.5 h-3.5" /> {ec.trialSuperAdminOnly}
             </span>
           )}
@@ -355,7 +355,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             ? 'bg-amber-50/80 border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-800/60 dark:text-amber-200'
             : isLight
             ? 'bg-slate-50 border-slate-200 text-slate-800'
-            : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
+            : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200'
         }`}
       >
         <div className="flex items-start gap-2.5">
@@ -375,7 +375,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             </p>
           </div>
         </div>
-        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700 shrink-0">
+        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white/70 dark:bg-[#0B1714]/70 border border-slate-200 dark:border-[#1A312A] shrink-0">
           {snapshot.isOperationalLocked
             ? 'Locked (Data Preserved)'
             : activeLicenseMode === 'ENTERPRISE_PRODUCTION'
@@ -558,7 +558,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                 className={`flex items-start gap-2.5 p-2 rounded-lg border cursor-pointer transition-colors ${
                   isLight
                     ? 'bg-white border-slate-200 hover:bg-slate-50'
-                    : 'bg-[#12141C] border-slate-800/80 hover:bg-slate-900'
+                    : 'bg-[#0B1714] border-[#1A312A]/80 hover:bg-[#0B1714]'
                 }`}
               >
                 <input
@@ -634,10 +634,10 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                   allEnabled
                     ? isLight
                       ? 'bg-white border-emerald-200/80 shadow-2xs'
-                      : 'bg-[#0C1714] border-emerald-500/25'
+                      : 'bg-[#0B1714] border-emerald-500/25'
                     : isLight
                     ? 'bg-white border-amber-200/80 shadow-2xs'
-                    : 'bg-[#0C1714] border-amber-500/25'
+                    : 'bg-[#0B1714] border-amber-500/25'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2 pb-2.5 mb-2.5 border-b border-slate-100 dark:border-emerald-400/15">
@@ -654,7 +654,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                     <button
                       type="button"
                       onClick={() => setGroupSubRoles(groupCodes, !allEnabled)}
-                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer shrink-0 whitespace-nowrap"
+                      className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-slate-200 dark:border-[#1A312A] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#132822] cursor-pointer shrink-0 whitespace-nowrap"
                     >
                       {allEnabled ? ec.trialRestrictAll : ec.trialEnableAll}
                     </button>
@@ -716,7 +716,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                       ).map((sub) => (
                         <label
                           key={sub.key}
-                          className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 dark:bg-[#060D0B] border border-slate-200 dark:border-emerald-400/15 cursor-pointer"
+                          className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-50 dark:bg-[#06100D] border border-slate-200 dark:border-emerald-400/15 cursor-pointer"
                         >
                           <input
                             type="checkbox"
@@ -755,7 +755,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                     isEnabled
                       ? isLight
                         ? 'bg-white border-emerald-200/80 text-slate-800 hover:border-emerald-400/70'
-                        : 'bg-[#0C1714] border-emerald-500/25 text-emerald-50 hover:border-emerald-400/50'
+                        : 'bg-[#0B1714] border-emerald-500/25 text-emerald-50 hover:border-emerald-400/50'
                       : 'bg-rose-50/70 border-rose-300 text-rose-900 dark:bg-rose-950/35 dark:border-rose-800/70 dark:text-rose-200'
                   }`}
                 >
@@ -791,7 +791,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">
             <FileWarning className="w-3.5 h-3.5" />
             <span>{ec.trialSection4Title}</span>
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-200/70 dark:bg-[#0F1F1B] text-slate-700 dark:text-slate-300">
               {diagnostics.length} {ec.trialReportsCount}
             </span>
           </div>
@@ -799,7 +799,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             type="button"
             onClick={refreshDiagnosticsOnly}
             disabled={isRefreshingDiag}
-            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132822] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3 h-3 ${isRefreshingDiag ? 'animate-spin' : ''}`} />
             <span>{ec.trialRefreshDiag}</span>
@@ -815,7 +815,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
             className={`p-4 rounded-xl border text-xs flex items-center gap-2 ${
               isLight
                 ? 'bg-white border-slate-200 text-slate-500'
-                : 'bg-[#12141C] border-slate-800/80 text-slate-400'
+                : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-400'
             }`}
           >
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -829,13 +829,13 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                 <div
                   key={rep.id}
                   className={`rounded-xl border text-xs overflow-hidden ${
-                    isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800/80'
+                    isLight ? 'bg-white border-slate-200' : 'bg-[#0B1714] border-[#1A312A]/80'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => setExpandedDiagId(isExpanded ? null : rep.id)}
-                    className="w-full px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-slate-900/60 cursor-pointer"
+                    className="w-full px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-slate-50 dark:hover:bg-[#0B1714]/60 cursor-pointer"
                   >
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <span
@@ -870,7 +870,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                   </button>
 
                   {isExpanded && (
-                    <div className="px-3.5 pb-3 pt-1 border-t border-slate-100 dark:border-slate-800/80 space-y-2 bg-slate-50/70 dark:bg-[#090A0F]">
+                    <div className="px-3.5 pb-3 pt-1 border-t border-slate-100 dark:border-[#1A312A]/80 space-y-2 bg-slate-50/70 dark:bg-[#06100D]">
                       {rep.issues.map((issue, idx) => (
                         <div
                           key={`${rep.id}-${idx}`}
@@ -881,7 +881,7 @@ export const TrialGovernancePanel: React.FC<TrialGovernancePanelProps> = ({
                           }`}
                         >
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900 text-rose-700 dark:text-rose-300">
+                            <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-white/80 dark:bg-[#0B1714] text-rose-700 dark:text-rose-300">
                               {issue.errorType}
                             </span>
                             <span className="font-semibold text-gray-900 dark:text-slate-100">

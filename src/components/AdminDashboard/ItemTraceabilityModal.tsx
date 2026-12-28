@@ -75,7 +75,7 @@ function getStatusPillClass(statusRaw: string, isLight: boolean): string {
   }
   return isLight
     ? 'bg-[#EEF2F0] text-[#13221B] border-[#D5DFD9]'
-    : 'bg-slate-900 text-slate-300 border-slate-700/80';
+    : 'bg-[#0B1714] text-slate-300 border-slate-700/80';
 }
 
 function formatShortDate(iso?: string): string {
@@ -129,13 +129,13 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
   // Smoked Sage-Stone Light Mode & Obsidian Dark Mode tokens
   const surfaceClass = isLight
     ? 'bg-[#F7F9F8] border-[#D7E0DB] text-[#13221B]'
-    : 'bg-[#12141C] border-slate-800/90 text-[#ECFDF5]';
+    : 'bg-[#0B1714] border-[#1A312A]/90 text-[#ECFDF5]';
   const headerClass = isLight
     ? 'bg-[#EEF2F0] border-[#D7E0DB]'
-    : 'bg-[#090A0F] border-slate-800/90';
+    : 'bg-[#06100D] border-[#1A312A]/90';
   const cardClass = isLight
     ? 'bg-white border-[#DDE5E0] text-[#13221B]'
-    : 'bg-[#090A0F] border-slate-800/80 text-[#ECFDF5]';
+    : 'bg-[#06100D] border-[#1A312A]/80 text-[#ECFDF5]';
   const mutedText = isLight ? 'text-[#4B6156]' : 'text-slate-400';
   const chipButtonClass = (tone: 'emerald' | 'sky' | 'amber' | 'indigo') => {
     if (tone === 'emerald') {
@@ -220,7 +220,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                 className={`font-mono text-xs font-bold px-2 py-0.5 rounded-md border ${
                   isLight
                     ? 'bg-white border-[#D5DFD9] text-[#0F4C3A]'
-                    : 'bg-[#12141C] border-slate-700/80 text-emerald-300'
+                    : 'bg-[#0B1714] border-slate-700/80 text-emerald-300'
                 }`}
               >
                 {data?.sku || sku}
@@ -254,7 +254,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
               className={`p-2 rounded-xl border transition-colors cursor-pointer ${
                 isLight
                   ? 'bg-white border-[#D5DFD9] text-[#13221B] hover:bg-[#E8EFEA]'
-                  : 'bg-[#12141C] border-slate-800 text-slate-300 hover:bg-slate-800'
+                  : 'bg-[#0B1714] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
               }`}
               title="Refresh Lineage"
             >
@@ -266,7 +266,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
               className={`p-2 rounded-xl border transition-colors cursor-pointer ${
                 isLight
                   ? 'bg-white border-[#D5DFD9] text-[#13221B] hover:bg-[#E8EFEA]'
-                  : 'bg-[#12141C] border-slate-800 text-slate-300 hover:bg-slate-800'
+                  : 'bg-[#0B1714] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
               }`}
               aria-label="Close traceability modal"
             >
@@ -314,7 +314,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                                   : 'bg-emerald-950/35 border-emerald-800/50'
                                 : isLight
                                 ? 'bg-[#F7F9F8] border-[#E3EAE6]'
-                                : 'bg-[#12141C] border-slate-800/80'
+                                : 'bg-[#0B1714] border-[#1A312A]/80'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-1.5">
@@ -358,7 +358,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                 {/* Physical Stock Strip */}
                 <div
                   className={`mt-3.5 pt-3 border-t flex flex-wrap items-center justify-between gap-3 text-xs ${
-                    isLight ? 'border-[#E3EAE6]' : 'border-slate-800/80'
+                    isLight ? 'border-[#E3EAE6]' : 'border-[#1A312A]/80'
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-4 tabular-nums">
@@ -412,7 +412,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                           className={`p-3.5 rounded-xl border space-y-2 ${
                             isLight
                               ? 'bg-[#F7F9F8] border-[#DFE7E2]'
-                              : 'bg-[#12141C] border-slate-800/80'
+                              : 'bg-[#0B1714] border-[#1A312A]/80'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -491,7 +491,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                           className={`p-3.5 rounded-xl border space-y-2 ${
                             isLight
                               ? 'bg-[#F7F9F8] border-[#DFE7E2]'
-                              : 'bg-[#12141C] border-slate-800/80'
+                              : 'bg-[#0B1714] border-[#1A312A]/80'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -592,7 +592,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                           className={`p-3.5 rounded-xl border space-y-2 ${
                             isLight
                               ? 'bg-[#F7F9F8] border-[#DFE7E2]'
-                              : 'bg-[#12141C] border-slate-800/80'
+                              : 'bg-[#0B1714] border-[#1A312A]/80'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -691,7 +691,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                           className={`p-3.5 rounded-xl border space-y-2 ${
                             isLight
                               ? 'bg-[#F7F9F8] border-[#DFE7E2]'
-                              : 'bg-[#12141C] border-slate-800/80'
+                              : 'bg-[#0B1714] border-[#1A312A]/80'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -703,7 +703,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-mono text-[10px] font-bold border ${
                                   isLight
                                     ? 'bg-white border-[#D5DFD9] text-[#13221B]'
-                                    : 'bg-[#090A0F] border-slate-700 text-slate-200'
+                                    : 'bg-[#06100D] border-slate-700 text-slate-200'
                                 }`}
                               >
                                 <MapPin className="w-3 h-3 text-[#0F4C3A] dark:text-emerald-400" />
@@ -796,7 +796,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                         className={`p-3.5 rounded-xl border space-y-2 ${
                           isLight
                             ? 'bg-[#F7F9F8] border-[#DFE7E2]'
-                            : 'bg-[#12141C] border-slate-800/80'
+                            : 'bg-[#0B1714] border-[#1A312A]/80'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -886,7 +886,7 @@ export const ItemTraceabilityModal: React.FC<ItemTraceabilityModalProps> = ({
                         className={`p-3.5 rounded-xl border space-y-2 ${
                           isLight
                             ? 'bg-[#F7F9F8] border-[#DFE7E2]'
-                            : 'bg-[#12141C] border-slate-800/80'
+                            : 'bg-[#0B1714] border-[#1A312A]/80'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 flex-wrap">

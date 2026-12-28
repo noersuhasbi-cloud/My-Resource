@@ -54,7 +54,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#090A0F]/95 backdrop-blur-md border-b border-stone-200/80 dark:border-slate-800/80 transition-all">
+    <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0F1F1B]/95 backdrop-blur-md border-b border-stone-200/80 dark:border-[#1A312A]/80 transition-all">
       {/* Dynamic Storefront Announcement / Closure Banner */}
       {storeStatus?.noticeBanner && (
         <div className="bg-amber-500 text-slate-950 font-semibold text-xs px-4 py-2 text-center flex items-center justify-center gap-2 shadow-xs border-b border-amber-600/30">
@@ -127,13 +127,13 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Single Source of Truth Mode Switcher (Visible on both Mobile and Desktop) */}
             {onToggleStorefrontMode && (
-              <div className="flex items-center p-0.5 sm:p-1 bg-stone-100 dark:bg-[#12141C] rounded-xl border border-stone-200 dark:border-slate-800/80 text-xs font-semibold">
+              <div className="flex items-center p-0.5 sm:p-1 bg-stone-100 dark:bg-[#0B1714] rounded-xl border border-stone-200 dark:border-[#1A312A]/80 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => onToggleStorefrontMode('b2c')}
                   className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg transition-all cursor-pointer text-[11px] sm:text-xs ${
                     storefrontMode === 'b2c'
-                      ? 'bg-white dark:bg-slate-900/90 text-emerald-900 dark:text-emerald-300 font-bold shadow-xs'
+                      ? 'bg-white dark:bg-[#0B1714]/90 text-emerald-900 dark:text-emerald-300 font-bold shadow-xs'
                       : 'text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-100'
                   }`}
                   title="Switch to B2C Retail Groceries"
@@ -176,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Unified Customer Portal Button */}
             <button
               onClick={onOpenPortal}
-              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-medium text-stone-700 dark:text-slate-200 bg-stone-100 dark:bg-[#12141C] hover:bg-stone-200 dark:hover:bg-slate-800/80 border border-transparent dark:border-slate-800/80 active:scale-98 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] sm:min-h-[42px]"
+              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs sm:text-sm font-medium text-stone-700 dark:text-slate-200 bg-stone-100 dark:bg-[#0B1714] hover:bg-stone-200 dark:hover:bg-[#132822]/80 border border-transparent dark:border-[#1A312A]/80 active:scale-98 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] sm:min-h-[42px]"
               title={isB2B ? 'Wholesale Account & Credit Facility' : 'Customer Account Portal'}
             >
               <User className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
@@ -223,7 +223,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Mobile Menu Toggle Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-slate-100 hover:bg-stone-100 dark:hover:bg-slate-900 rounded-xl transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
+              className="lg:hidden p-2 text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-slate-100 hover:bg-stone-100 dark:hover:bg-[#0B1714] rounded-xl transition-colors min-h-[38px] min-w-[38px] flex items-center justify-center cursor-pointer"
               aria-label="Toggle navigation menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -234,18 +234,18 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Mobile Slide-Down / Dropdown Navigation Menu */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-white dark:bg-[#090A0F] border-b border-stone-200 dark:border-slate-800/80 px-4 py-4 space-y-3 animate-in slide-in-from-top-3 duration-200">
+        <div className="lg:hidden bg-white dark:bg-[#06100D] border-b border-stone-200 dark:border-[#1A312A]/80 px-4 py-4 space-y-3 animate-in slide-in-from-top-3 duration-200">
           <div className="grid grid-cols-2 gap-2 pb-2">
             <button
               onClick={() => handleMobileNav('story')}
-              className="flex items-center gap-2 p-3 rounded-xl bg-stone-50 dark:bg-[#12141C] text-stone-800 dark:text-slate-200 border border-transparent dark:border-slate-800/80 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-slate-900 transition-colors text-left"
+              className="flex items-center gap-2 p-3 rounded-xl bg-stone-50 dark:bg-[#0B1714] text-stone-800 dark:text-slate-200 border border-transparent dark:border-[#1A312A]/80 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-[#0B1714] transition-colors text-left"
             >
               <BookOpen className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
               <span>Our Heritage</span>
             </button>
             <button
               onClick={() => handleMobileNav('stores')}
-              className="flex items-center gap-2 p-3 rounded-xl bg-stone-50 dark:bg-[#12141C] text-stone-800 dark:text-slate-200 border border-transparent dark:border-slate-800/80 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-slate-900 transition-colors text-left"
+              className="flex items-center gap-2 p-3 rounded-xl bg-stone-50 dark:bg-[#0B1714] text-stone-800 dark:text-slate-200 border border-transparent dark:border-[#1A312A]/80 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-[#0B1714] transition-colors text-left"
             >
               <Store className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
               <span>34 Locations</span>
@@ -259,20 +259,20 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
             <button
               onClick={() => handleMobileNav('tracking')}
-              className="flex items-center gap-2 p-3 rounded-xl bg-stone-50 dark:bg-[#12141C] text-stone-800 dark:text-slate-200 border border-transparent dark:border-slate-800/80 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-slate-900 transition-colors text-left"
+              className="flex items-center gap-2 p-3 rounded-xl bg-stone-50 dark:bg-[#0B1714] text-stone-800 dark:text-slate-200 border border-transparent dark:border-[#1A312A]/80 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-[#0B1714] transition-colors text-left"
             >
               <Truck className="w-4 h-4 text-emerald-800 dark:text-emerald-400" />
               <span>Live Tracking</span>
             </button>
           </div>
 
-          <div className="pt-2 border-t border-stone-100 dark:border-slate-800/80 space-y-2">
+          <div className="pt-2 border-t border-stone-100 dark:border-[#1A312A]/80 space-y-2">
             <button
               onClick={() => {
                 setMobileMenuOpen(false);
                 onOpenPortal();
               }}
-              className="w-full py-3 px-4 bg-stone-900 dark:bg-[#12141C] dark:border dark:border-slate-800/80 text-white dark:text-slate-100 rounded-xl text-xs font-semibold flex items-center justify-between"
+              className="w-full py-3 px-4 bg-stone-900 dark:bg-[#0B1714] dark:border dark:border-[#1A312A]/80 text-white dark:text-slate-100 rounded-xl text-xs font-semibold flex items-center justify-between"
             >
               <div className="flex items-center gap-2">
                 <User className="w-4 h-4 text-amber-300" />

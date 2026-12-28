@@ -214,11 +214,11 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
       className={`rounded-2xl border transition-all overflow-hidden ${
         isLight
           ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-          : 'bg-[#12141C] border-slate-800/80'
+          : 'bg-[#0B1714] border-[#1A312A]/80'
       }`}
     >
       {/* Header & Simulation Controls */}
-      <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+      <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -249,7 +249,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                 isLight
                   ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 shadow-2xs'
-                  : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                  : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -292,7 +292,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                     ? 'bg-[#0F4C3A] text-white border-[#0F4C3A] shadow-2xs'
                     : isLight
                     ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
-                    : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                 }`}
               >
                 {opt.label}
@@ -314,7 +314,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
                     : isLight
                     ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
-                    : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                 }`}
               >
                 {opt.label}
@@ -326,7 +326,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
         {/* Summary KPI Strip */}
         {forecast?.summary && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400 flex items-center justify-between">
                 <span>Stockout Imminent (≤ 2d)</span>
                 <Flame className="w-3.5 h-3.5" />
@@ -339,7 +339,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="text-[11px] font-medium text-amber-600 dark:text-amber-400 flex items-center justify-between">
                 <span>Reorder Soon (3–5d)</span>
                 <CalendarClock className="w-3.5 h-3.5" />
@@ -352,7 +352,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center justify-between">
                 <span>Healthy Coverage (&gt; 5d)</span>
                 <CheckCircle2 className="w-3.5 h-3.5" />
@@ -365,7 +365,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className={`text-[11px] font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
                 Suggested PO/PR Capital
               </div>
@@ -396,10 +396,10 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                 onClick={() => setUrgencyFilter(f.id)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                   urgencyFilter === f.id
-                    ? 'bg-slate-900 text-white border-slate-900 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50'
+                    ? 'bg-[#0B1714] text-white border-slate-900 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50'
                     : isLight
                     ? 'bg-white border-gray-200 text-gray-600 hover:bg-gray-100'
-                    : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                 }`}
               >
                 {f.label}
@@ -415,7 +415,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search SKU, product, vendor..."
               className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-[#0F4C3A] ${
-                isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
               }`}
             />
           </div>
@@ -428,7 +428,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
           <thead>
             <tr
               className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
               }`}
             >
               <th className="py-3 px-4 w-8">
@@ -450,7 +450,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               <th className="py-3 px-4 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
+          <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
             {isLoading && !forecast ? (
               <tr>
                 <td colSpan={9} className={`py-10 text-center text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
@@ -476,7 +476,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                           : 'bg-emerald-950/25'
                         : isLight
                         ? 'hover:bg-gray-50/80'
-                        : 'hover:bg-slate-900/60'
+                        : 'hover:bg-[#0B1714]/60'
                     }`}
                   >
                     <td className="py-3 px-4">
@@ -580,7 +580,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                               ? 'bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-2xs'
                               : isLight
                               ? 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                              : 'bg-slate-900/90 border border-slate-800/80 hover:bg-slate-800 text-slate-200'
+                              : 'bg-[#0B1714]/90 border border-[#1A312A]/80 hover:bg-[#132822] text-slate-200'
                           }`}
                         >
                           <PlusCircle className="w-3.5 h-3.5" />

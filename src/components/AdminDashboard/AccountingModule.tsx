@@ -68,6 +68,7 @@ import { AnalyticMarginModule } from './AnalyticMarginModule';
 import { ConsignmentSettlementPanel } from './ConsignmentSettlementPanel';
 import { usePrint } from '../../context/PrintContext';
 import { useTranslation } from '../../i18n/I18nContext';
+import { InfoTooltip } from '../InfoTooltip';
 import type { AccountingSubTab } from './AdminSidebar';
 import { isBranchScopedRole, normalizeEnterpriseRole } from '../../utils/rbac';
 
@@ -793,7 +794,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         className={`px-4 py-2 rounded-xl border transition-colors ${
           isLight
             ? 'bg-[#F8FAF9] border-[#CFDAD4]'
-            : 'bg-[#0C1714] border-emerald-950/80'
+            : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         {/* Row 1: Single-line title + (?) info popover & inline action controls */}
@@ -835,7 +836,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   className={`absolute left-0 top-full mt-1.5 w-80 max-w-[calc(100vw-2rem)] p-3 rounded-lg border shadow-lg z-40 text-left ${
                     isLight
                       ? 'bg-[#F8FAF9] border-[#CFDAD4] text-[#24342D]'
-                      : 'bg-[#0C1714] border-emerald-900/70 text-slate-200'
+                      : 'bg-[#0B1714] border-emerald-900/70 text-slate-200'
                   }`}
                 >
                   <div className="text-[11px] font-semibold text-[#0F4C3A] dark:text-emerald-400 mb-1">
@@ -874,7 +875,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 className={`h-8 px-2.5 text-xs font-medium rounded-lg border max-w-[230px] truncate focus:outline-none focus:border-[#0F4C3A] transition-colors disabled:opacity-65 disabled:cursor-not-allowed ${
                   isLight
                     ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#18221D] hover:bg-[#E6ECE9]'
-                    : 'bg-[#091210] border-emerald-950/90 text-slate-100 hover:bg-[#10211C]'
+                    : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100 hover:bg-[#132822]'
                 }`}
               >
                 {!isBranchLocked && (
@@ -915,7 +916,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isLight
                     ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1F3128] hover:bg-[#E6ECE9]'
-                    : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                    : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
                 }`}
                 title={t('accountingHeader.printStatementTitle')}
               >
@@ -946,7 +947,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               className={`inline-flex items-center justify-center h-8 w-8 rounded-lg border transition-colors cursor-pointer shrink-0 ${
                 isLight
                   ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1F3128] hover:bg-[#E6ECE9]'
-                  : 'bg-[#091210] border-emerald-950/90 text-slate-200 hover:bg-[#10211C]'
+                  : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
               }`}
             >
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
@@ -957,7 +958,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         {/* Row 2: Zero-Clipping Odoo-Style Underline Tab Bar */}
         <div
           className={`flex flex-nowrap items-center gap-0.5 mt-1.5 pt-1 border-t ${
-            isLight ? 'border-[#CFDAD4]' : 'border-emerald-950/80'
+            isLight ? 'border-[#CFDAD4]' : 'border-[#1A312A]'
           }`}
         >
           {primaryTabs.map((tab) => {
@@ -1021,7 +1022,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 className={`absolute right-0 top-full mt-1 w-64 rounded-xl border shadow-lg py-1.5 z-30 ${
                   isLight
                     ? 'bg-[#F8FAF9] border-[#CFDAD4]'
-                    : 'bg-[#0C1714] border-emerald-900/70'
+                    : 'bg-[#0B1714] border-emerald-900/70'
                 }`}
               >
                 {overflowTabs.map((item) => {
@@ -1067,10 +1068,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           className={`rounded-2xl border transition-all overflow-hidden ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
-          <div className={`p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+          <div className={`p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <h3 className={`text-[18px] font-semibold tracking-[-0.01em] ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
@@ -1082,15 +1083,15 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               </div>
 
               <div className="flex items-center gap-3 flex-wrap">
-                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[12px] font-medium ${isLight ? 'bg-white border-gray-200 text-gray-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-300'}`}>
+                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[12px] font-medium ${isLight ? 'bg-white border-gray-200 text-gray-700' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300'}`}>
                   <Globe2 className="w-3.5 h-3.5 text-emerald-600" />
                   <span>{selectedCurrency} · Indonesia GAAP</span>
                 </div>
-                <div className={`px-3 py-1.5 rounded-xl border text-[12px] font-sans tabular-nums ${isLight ? 'bg-white border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                <div className={`px-3 py-1.5 rounded-xl border text-[12px] font-sans tabular-nums ${isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                   <span className={isLight ? 'text-gray-500' : 'text-slate-400'}>Gross Margin </span>
                   <span className="font-semibold text-[#0F4C3A] dark:text-emerald-400">{pnlReport.grossMarginPercent}%</span>
                 </div>
-                <div className={`px-3 py-1.5 rounded-xl border text-[12px] font-sans tabular-nums ${isLight ? 'bg-white border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                <div className={`px-3 py-1.5 rounded-xl border text-[12px] font-sans tabular-nums ${isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                   <span className={isLight ? 'text-gray-500' : 'text-slate-400'}>Net Margin </span>
                   <span className="font-semibold text-emerald-600 dark:text-emerald-400">{pnlReport.netMarginPercent}%</span>
                 </div>
@@ -1104,7 +1105,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   className={`px-3 py-1.5 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer ${
                     isLight
                       ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700'
-                      : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800/80 text-slate-200'
+                      : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
                   }`}
                 >
                   {expandedPnlSections.size === 3 ? 'Collapse All' : 'Expand All'}
@@ -1117,14 +1118,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             <table className="w-full text-left text-[13px] font-sans tabular-nums border-collapse">
               <thead>
                 <tr className={`border-b text-[12px] font-semibold ${
-                  isLight ? 'border-gray-200 text-gray-600' : 'border-slate-800/80 text-slate-400'
+                  isLight ? 'border-gray-200 text-gray-600' : 'border-[#1A312A]/80 text-slate-400'
                 }`}>
                   <th className="py-3 px-6">Account / Statement Line</th>
                   <th className="py-3 px-4 gm-col-tint-partner">Scope / Basis</th>
                   <th className="py-3 px-6 text-right gm-col-tint-balance">Balance ({selectedCurrency})</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-200/80' : 'divide-slate-800/70'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-200/80' : 'divide-[#1A312A]/70'}`}>
                 {/* Section 1: Operating Sales Revenue */}
                 {(() => {
                   const isOpen = expandedPnlSections.has('revenue');
@@ -1132,7 +1133,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     <>
                       <tr
                         onClick={() => toggleSectionSet(setExpandedPnlSections, 'revenue')}
-                        className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/50'}`}
+                        className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/50'}`}
                       >
                         <td className="py-3 px-6">
                           <span className="inline-flex items-center gap-2">
@@ -1156,14 +1157,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       </tr>
                       {isOpen && (
                         <>
-                          <tr className={isLight ? 'bg-gray-50/30' : 'bg-slate-900/20'}>
+                          <tr className={isLight ? 'bg-gray-50/30' : 'bg-[#0B1714]/20'}>
                             <td className="py-2.5 pl-12 pr-6 text-gray-600 dark:text-slate-300">Gross Customer POS &amp; QRIS Revenue</td>
                             <td className="py-2.5 px-4 gm-col-tint-partner text-gray-500 dark:text-slate-400">COA 4010</td>
                             <td className="py-2.5 px-6 text-right gm-col-tint-balance text-gray-800 dark:text-slate-200">
                               {renderLedgerAmount(pnlReport.grossSalesRevenue)}
                             </td>
                           </tr>
-                          <tr className={isLight ? 'bg-gray-50/30' : 'bg-slate-900/20'}>
+                          <tr className={isLight ? 'bg-gray-50/30' : 'bg-[#0B1714]/20'}>
                             <td className="py-2.5 pl-12 pr-6 text-gray-600 dark:text-slate-300">Less: Loyalty Points, Vouchers &amp; Promo Markdowns</td>
                             <td className="py-2.5 px-4 gm-col-tint-partner text-gray-500 dark:text-slate-400">Sales Contra</td>
                             <td className="py-2.5 px-6 text-right gm-col-tint-balance">
@@ -1192,7 +1193,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     <>
                       <tr
                         onClick={() => toggleSectionSet(setExpandedPnlSections, 'cogs')}
-                        className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/50'}`}
+                        className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/50'}`}
                       >
                         <td className="py-3 px-6">
                           <span className="inline-flex items-center gap-2">
@@ -1216,7 +1217,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       </tr>
                       {isOpen && (
                         <>
-                          <tr className={isLight ? 'bg-gray-50/30' : 'bg-slate-900/20'}>
+                          <tr className={isLight ? 'bg-gray-50/30' : 'bg-[#0B1714]/20'}>
                             <td className="py-2.5 pl-12 pr-6 text-gray-600 dark:text-slate-300">Direct Farm Acquisition, Cold Chain &amp; Inventory HPP</td>
                             <td className="py-2.5 px-4 gm-col-tint-partner text-gray-500 dark:text-slate-400">COA 5010</td>
                             <td className="py-2.5 px-6 text-right gm-col-tint-balance">
@@ -1245,7 +1246,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     <>
                       <tr
                         onClick={() => toggleSectionSet(setExpandedPnlSections, 'opex')}
-                        className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/50'}`}
+                        className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/50'}`}
                       >
                         <td className="py-3 px-6">
                           <span className="inline-flex items-center gap-2">
@@ -1270,7 +1271,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       {isOpen && (
                         <>
                           {pnlReport.operatingExpenses.map((exp, idx) => (
-                            <tr key={idx} className={isLight ? 'bg-gray-50/30' : 'bg-slate-900/20'}>
+                            <tr key={idx} className={isLight ? 'bg-gray-50/30' : 'bg-[#0B1714]/20'}>
                               <td className="py-2.5 pl-12 pr-6 text-gray-600 dark:text-slate-300">{exp.category}</td>
                               <td className="py-2.5 px-4 gm-col-tint-partner text-gray-500 dark:text-slate-400">OPEX</td>
                               <td className="py-2.5 px-6 text-right gm-col-tint-balance">
@@ -1322,10 +1323,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           className={`rounded-2xl border transition-all overflow-hidden ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
-          <div className={`p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+          <div className={`p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <h3 className={`text-[18px] font-semibold tracking-[-0.01em] ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
@@ -1357,7 +1358,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   className={`px-3 py-1.5 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer ${
                     isLight
                       ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700'
-                      : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800/80 text-slate-200'
+                      : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
                   }`}
                 >
                   {expandedBsSections.size === 4 ? 'Collapse All' : 'Expand All'}
@@ -1370,14 +1371,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             <table className="w-full text-left text-[13px] font-sans tabular-nums border-collapse">
               <thead>
                 <tr className={`border-b text-[12px] font-semibold ${
-                  isLight ? 'border-gray-200 text-gray-600' : 'border-slate-800/80 text-slate-400'
+                  isLight ? 'border-gray-200 text-gray-600' : 'border-[#1A312A]/80 text-slate-400'
                 }`}>
                   <th className="py-3 px-6">Account Classification</th>
                   <th className="py-3 px-4 gm-col-tint-partner">Section</th>
                   <th className="py-3 px-6 text-right gm-col-tint-balance">Balance (IDR)</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-200/80' : 'divide-slate-800/70'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-200/80' : 'divide-[#1A312A]/70'}`}>
                 {[
                   {
                     key: 'current_assets',
@@ -1413,7 +1414,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     <React.Fragment key={grp.key}>
                       <tr
                         onClick={() => toggleSectionSet(setExpandedBsSections, grp.key)}
-                        className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/50'}`}
+                        className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/50'}`}
                       >
                         <td className="py-3 px-6">
                           <span className="inline-flex items-center gap-2">
@@ -1438,7 +1439,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       {isOpen && (
                         <>
                           {grp.items.map((item, idx) => (
-                            <tr key={idx} className={isLight ? 'bg-gray-50/30' : 'bg-slate-900/20'}>
+                            <tr key={idx} className={isLight ? 'bg-gray-50/30' : 'bg-[#0B1714]/20'}>
                               <td className="py-2.5 pl-12 pr-6 text-gray-600 dark:text-slate-300">{item.category}</td>
                               <td className="py-2.5 px-4 gm-col-tint-partner text-gray-500 dark:text-slate-400">{grp.sectionLabel}</td>
                               <td className="py-2.5 px-6 text-right gm-col-tint-balance">
@@ -1469,7 +1470,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     {renderLedgerAmount(balanceSheet.assets.totalAssets)}
                   </td>
                 </tr>
-                <tr className={`border-t ${isLight ? 'bg-blue-50/40 border-gray-200' : 'bg-blue-950/20 border-slate-800'}`}>
+                <tr className={`border-t ${isLight ? 'bg-blue-50/40 border-gray-200' : 'bg-blue-950/20 border-[#1A312A]'}`}>
                   <td className="py-3.5 px-6 font-bold text-blue-700 dark:text-blue-400">Total Liabilities &amp; Equity</td>
                   <td className="py-3.5 px-4 gm-col-tint-partner text-[12px] text-gray-500 dark:text-slate-400">Liabilities + Equity</td>
                   <td className="py-3.5 px-6 text-right gm-col-tint-balance font-bold text-[15px] text-blue-700 dark:text-blue-400">
@@ -1493,10 +1494,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             className={`rounded-2xl border transition-all overflow-hidden ${
               isLight
                 ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-                : 'bg-[#12141C] border-slate-800/80'
+                : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
-            <div className={`p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+            <div className={`p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                   <h3 className={`text-[18px] font-semibold tracking-[-0.01em] ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
@@ -1526,7 +1527,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     className={`px-3 py-1.5 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer ${
                       isLight
                         ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700'
-                        : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800/80 text-slate-200'
+                        : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
                     }`}
                   >
                     {allTbExpanded ? 'Collapse All' : 'Expand All'}
@@ -1539,7 +1540,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               <table className="w-full text-left text-[13px] font-sans tabular-nums border-collapse">
                 <thead>
                   <tr className={`border-b text-[12px] font-semibold ${
-                    isLight ? 'border-gray-200 text-gray-600' : 'border-slate-800/80 text-slate-400'
+                    isLight ? 'border-gray-200 text-gray-600' : 'border-[#1A312A]/80 text-slate-400'
                   }`}>
                     <th className="py-3 px-5">Account / Line Description</th>
                     <th className="py-3 px-4">Date</th>
@@ -1550,7 +1551,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     <th className="py-3 px-5 text-right gm-col-tint-balance">Balance</th>
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isLight ? 'divide-gray-200/80' : 'divide-slate-800/70'}`}>
+                <tbody className={`divide-y ${isLight ? 'divide-gray-200/80' : 'divide-[#1A312A]/70'}`}>
                   {trialBalanceGroups.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-10 text-center text-[13px] text-gray-500 dark:text-slate-400">
@@ -1564,7 +1565,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         <React.Fragment key={group.accountCode}>
                           <tr
                             onClick={() => toggleExpandedSet(setExpandedTbCodes, resolvedExpandedTbCodes, group.accountCode)}
-                            className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/50'}`}
+                            className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/50'}`}
                           >
                             <td className="py-3 px-5">
                               <span className="inline-flex items-center gap-2">
@@ -1600,14 +1601,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                           {isExpanded && (
                             <>
                               {group.entries.length === 0 ? (
-                                <tr className={isLight ? 'bg-gray-50/30' : 'bg-slate-900/20'}>
+                                <tr className={isLight ? 'bg-gray-50/30' : 'bg-[#0B1714]/20'}>
                                   <td colSpan={7} className="py-2.5 pl-10 pr-5 text-gray-400 dark:text-slate-500 text-[12.5px]">
                                     No individual journal movements recorded in this period.
                                   </td>
                                 </tr>
                               ) : (
                                 group.entries.map((entry) => (
-                                  <tr key={`tb-${group.accountCode}-${entry.id}`} className={isLight ? 'bg-gray-50/30 hover:bg-gray-50/80' : 'bg-slate-900/20 hover:bg-slate-900/50'}>
+                                  <tr key={`tb-${group.accountCode}-${entry.id}`} className={isLight ? 'bg-gray-50/30 hover:bg-gray-50/80' : 'bg-[#0B1714]/20 hover:bg-[#0B1714]/50'}>
                                     <td className="py-2.5 pl-8 pr-5 text-gray-700 dark:text-slate-300">
                                       <div className="font-medium text-gray-800 dark:text-slate-200">{entry.id}</div>
                                       <div className="text-[12px] text-gray-500 dark:text-slate-400 truncate max-w-md">{entry.description}</div>
@@ -1650,7 +1651,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 </tbody>
                 <tfoot>
                   <tr className={`border-t-2 border-b-[3px] border-double ${
-                    isLight ? 'bg-gray-50/90 border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-700 text-slate-100'
+                    isLight ? 'bg-gray-50/90 border-gray-300 text-gray-900' : 'bg-[#06100D] border-slate-700 text-slate-100'
                   }`}>
                     <td colSpan={4} className="py-3.5 px-5 font-bold text-[14px]">
                       Total Trial Balance
@@ -1672,10 +1673,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           className={`rounded-2xl border transition-all overflow-hidden ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
-          <div className={`p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+          <div className={`p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
             <h3 className={`text-[18px] font-semibold tracking-[-0.01em] ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
               Cash Flow Statement
             </h3>
@@ -1687,7 +1688,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           <div className="p-6 space-y-6 font-sans tabular-nums text-[13px]">
             <div className="space-y-2.5">
               <div className={`flex justify-between font-semibold pb-2 border-b ${
-                isLight ? 'border-gray-200 text-gray-800' : 'border-slate-800/80 text-slate-200'
+                isLight ? 'border-gray-200 text-gray-800' : 'border-[#1A312A]/80 text-slate-200'
               }`}>
                 <span>Cash Flows from Operating Activities</span>
                 <span className="text-[#0F4C3A] dark:text-emerald-400">{renderLedgerAmount(cashFlow.netOperatingCash)}</span>
@@ -1704,7 +1705,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
             <div className="space-y-2.5 pt-2">
               <div className={`flex justify-between font-semibold pb-2 border-b ${
-                isLight ? 'border-gray-200 text-gray-800' : 'border-slate-800/80 text-slate-200'
+                isLight ? 'border-gray-200 text-gray-800' : 'border-[#1A312A]/80 text-slate-200'
               }`}>
                 <span>Cash Flows from Investing Activities</span>
                 <span className="text-blue-600 dark:text-blue-400">{renderLedgerAmount(cashFlow.netInvestingCash)}</span>
@@ -1723,7 +1724,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               className={`p-4 rounded-xl border flex justify-between items-center ${
                 isLight
                   ? 'bg-white border-gray-200 shadow-xs text-gray-900'
-                  : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
               }`}
             >
               <span className="font-semibold text-[14px]">Ending Liquid Cash Balance</span>
@@ -1745,10 +1746,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           className={`rounded-2xl border transition-all overflow-hidden ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
-          <div className={`p-5 sm:p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+          <div className={`p-5 sm:p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -1776,7 +1777,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     className={`pl-8 pr-3 py-1.5 text-[13px] rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] w-56 ${
                       isLight
                         ? 'bg-white border-gray-300 text-gray-900'
-                        : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                        : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
                     }`}
                   />
                 </div>
@@ -1787,7 +1788,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   className={`px-3 py-1.5 text-[13px] rounded-xl border font-medium ${
                     isLight
                       ? 'bg-white border-gray-200 text-gray-800 focus:border-[#0F4C3A]'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <option value="ALL">All Ref Types</option>
@@ -1822,7 +1823,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   className={`px-3 py-1.5 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer ${
                     isLight
                       ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700'
-                      : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800/80 text-slate-200'
+                      : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
                   }`}
                 >
                   {allGlExpanded ? 'Collapse All' : 'Expand All'}
@@ -1835,7 +1836,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             <table className="w-full text-left text-[13px] font-sans tabular-nums border-collapse">
               <thead>
                 <tr className={`border-b text-[12px] font-semibold ${
-                  isLight ? 'border-gray-200 bg-gray-50/70 text-gray-600' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                  isLight ? 'border-gray-200 bg-gray-50/70 text-gray-600' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
                 }`}>
                   <th className="py-3 px-5">Line Description / Ref</th>
                   <th className="py-3 px-4">Date</th>
@@ -1847,7 +1848,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   <th className="py-3 px-4 text-right">Audit</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-200/80' : 'divide-slate-800/70'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-200/80' : 'divide-[#1A312A]/70'}`}>
                 {glAccountGroups.length === 0 ? (
                   <tr>
                     <td colSpan={8} className={`py-10 text-center text-[13px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
@@ -1862,7 +1863,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         {/* Expandable Account Tree Header Row */}
                         <tr
                           onClick={() => toggleExpandedSet(setExpandedGlCodes, resolvedExpandedGlCodes, group.accountCode)}
-                          className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-slate-900/50'}`}
+                          className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/50'}`}
                         >
                           <td className="py-3 px-5">
                             <span className="inline-flex items-center gap-2">
@@ -1912,10 +1913,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                                     : entry.isReversed
                                     ? isLight
                                       ? 'bg-gray-100/50 opacity-75'
-                                      : 'bg-slate-900/50 opacity-75'
+                                      : 'bg-[#0B1714]/50 opacity-75'
                                     : isLight
                                     ? 'bg-gray-50/30 hover:bg-gray-50/80'
-                                    : 'bg-slate-900/20 hover:bg-slate-900/50'
+                                    : 'bg-[#0B1714]/20 hover:bg-[#0B1714]/50'
                                 }`}
                               >
                                 <td className="py-2.5 pl-8 pr-5">
@@ -1928,7 +1929,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                                         ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30'
                                         : isLight
                                         ? 'bg-gray-100 text-gray-600 border-gray-200'
-                                        : 'bg-slate-900/90 text-slate-300 border-slate-800/80'
+                                        : 'bg-[#0B1714]/90 text-slate-300 border-[#1A312A]/80'
                                     }`}>
                                       {entry.referenceType}
                                     </span>
@@ -1979,7 +1980,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                                       className={`px-2.5 py-1 text-[12px] font-medium rounded-lg border transition-all cursor-pointer ${
                                         isLight
                                           ? 'bg-white hover:bg-gray-100 border-gray-300 text-gray-700 shadow-2xs'
-                                          : 'bg-slate-900/90 hover:bg-slate-800 border-slate-800/80 text-slate-200'
+                                          : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
                                       }`}
                                       title="Generate an audit-certified reversing counter-entry to correct this voucher"
                                     >
@@ -2013,7 +2014,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               {glAccountGroups.length > 0 && (
                 <tfoot>
                   <tr className={`border-t-2 border-b-[3px] border-double ${
-                    isLight ? 'bg-gray-50/90 border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-700 text-slate-100'
+                    isLight ? 'bg-gray-50/90 border-gray-300 text-gray-900' : 'bg-[#06100D] border-slate-700 text-slate-100'
                   }`}>
                     <td colSpan={4} className="py-3.5 px-5 font-bold text-[14px]">
                       Total General Ledger ({glAccountGroups.length} accounts · {filteredLedger.length} vouchers)
@@ -2037,10 +2038,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           className={`rounded-2xl border transition-all overflow-hidden ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
-          <div className={`p-5 sm:p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+          <div className={`p-5 sm:p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
                 <h3 className={`text-[18px] font-semibold tracking-[-0.01em] ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
@@ -2062,7 +2063,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         ? 'bg-[#0F4C3A] text-white font-semibold shadow-xs'
                         : isLight
                         ? 'text-gray-600 hover:bg-gray-100'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/90'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-[#0B1714]/90'
                     }`}
                   >
                     {cat}
@@ -2076,7 +2077,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             <table className="w-full text-left text-[13px] font-sans tabular-nums">
               <thead>
                 <tr className={`border-b text-[12px] font-semibold ${
-                  isLight ? 'border-gray-200 bg-gray-50/70 text-gray-600' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                  isLight ? 'border-gray-200 bg-gray-50/70 text-gray-600' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
                 }`}>
                   <th className="py-3 px-5">Code</th>
                   <th className="py-3 px-4">Account Title</th>
@@ -2086,12 +2087,12 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   <th className="py-3 px-5 text-right gm-col-tint-balance">Current Balance</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
                 {filteredCOA.map((acc) => (
                   <tr
                     key={`${acc.storeId}-${acc.accountCode}`}
                     className={`transition-colors ${
-                      isLight ? 'hover:bg-gray-50/80' : 'hover:bg-slate-900/60'
+                      isLight ? 'hover:bg-gray-50/80' : 'hover:bg-[#0B1714]/60'
                     }`}
                   >
                     <td className="py-3 px-5 font-semibold text-[#0F4C3A] dark:text-emerald-400">
@@ -2154,7 +2155,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         <div className="space-y-6">
           {/* Summary KPIs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className={`p-5 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-5 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
                 <span>Total Wholesale AR (COA #1200)</span>
                 <span className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -2167,7 +2168,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               <span className="text-[10px] text-gray-400 dark:text-slate-400 mt-1 block">Trade credit receivables from B2B buyers</span>
             </div>
 
-            <div className={`p-5 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-5 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
                 <span>Warkat Giro Belum Cair (#1210)</span>
                 <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -2186,7 +2187,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               </span>
             </div>
 
-            <div className={`p-5 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-5 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
                 <span>Overdue AR (&gt;7 Days Alert)</span>
                 <span className="p-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400">
@@ -2205,7 +2206,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               </span>
             </div>
 
-            <div className={`p-5 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'}`}>
+            <div className={`p-5 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
               <div className="flex items-center justify-between text-xs text-gray-500 dark:text-slate-400">
                 <span>Denda Tolakan Kliring (#4090)</span>
                 <span className="p-1.5 rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400">
@@ -2222,8 +2223,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           </div>
 
           {/* Table 1: Accounts Receivable Aging & Customer Limits */}
-          <div className={`p-5 sm:p-6 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'} space-y-4 font-sans`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-slate-800/80">
+          <div className={`p-5 sm:p-6 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#0B1714] border-[#1A312A]/80'} space-y-4 font-sans`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
               <div>
                 <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-gray-900 dark:text-slate-100 flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -2233,14 +2234,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   B2B customer credit limit monitoring, AR aging buckets, and auto-freeze enforcement
                 </p>
               </div>
-              <span className="text-[12px] tabular-nums font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-slate-900/90 text-gray-700 dark:text-slate-300 border border-transparent dark:border-slate-800/80">
+              <span className="text-[12px] tabular-nums font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-[#0B1714]/90 text-gray-700 dark:text-slate-300 border border-transparent dark:border-[#1A312A]/80">
                 {b2bCustomers.length} Wholesale Accounts
               </span>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80">
+            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-[#1A312A]/80">
               <table className="w-full text-left text-[13px] tabular-nums">
-                <thead className="bg-gray-50 dark:bg-[#090A0F] text-[12px] font-semibold text-gray-600 dark:text-slate-400 border-b border-gray-200 dark:border-slate-800/80">
+                <thead className="bg-gray-50 dark:bg-[#06100D] text-[12px] font-semibold text-gray-600 dark:text-slate-400 border-b border-gray-200 dark:border-[#1A312A]/80">
                   <tr>
                     <th className="py-3 px-4">Customer &amp; Tier</th>
                     <th className="py-3 px-4 text-right">Credit Plafond</th>
@@ -2252,11 +2253,11 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     <th className="py-3 px-4 text-right">Controller Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80 font-normal">
+                <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80 font-normal">
                   {b2bCustomers.map((cust) => {
                     const isLocked = cust.status === 'CREDIT_LOCKED';
                     return (
-                      <tr key={cust.id} className="hover:bg-gray-50/60 dark:hover:bg-slate-900/60 transition-colors">
+                      <tr key={cust.id} className="hover:bg-gray-50/60 dark:hover:bg-[#0B1714]/60 transition-colors">
                         <td className="py-3.5 px-3.5">
                           <div className="font-bold text-gray-900 dark:text-slate-100">{cust.companyName}</div>
                           <div className="text-[11px] text-gray-500 dark:text-slate-400">{cust.name} ({cust.tierLabel})</div>
@@ -2315,8 +2316,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           </div>
 
           {/* Table 2: Bilyet Giro (PDC) Clearing & Bounce Management */}
-          <div className={`p-5 sm:p-6 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'} space-y-4 font-sans`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-slate-800/80">
+          <div className={`p-5 sm:p-6 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#0B1714] border-[#1A312A]/80'} space-y-4 font-sans`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
               <div>
                 <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-gray-900 dark:text-slate-100 flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -2326,14 +2327,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   Warkat giro masuk, eksekusi kliring bank (COA #1020), atau proses tolak kliring dengan denda administratif
                 </p>
               </div>
-              <span className="text-[12px] tabular-nums font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-slate-900/90 text-gray-700 dark:text-slate-300 border border-transparent dark:border-slate-800/80">
+              <span className="text-[12px] tabular-nums font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-[#0B1714]/90 text-gray-700 dark:text-slate-300 border border-transparent dark:border-[#1A312A]/80">
                 {giroRecords.length} Giro Registers
               </span>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80">
+            <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-[#1A312A]/80">
               <table className="w-full text-left text-[13px] tabular-nums">
-                <thead className="bg-gray-50 dark:bg-[#090A0F] text-[12px] font-semibold text-gray-600 dark:text-slate-400 border-b border-gray-200 dark:border-slate-800/80">
+                <thead className="bg-gray-50 dark:bg-[#06100D] text-[12px] font-semibold text-gray-600 dark:text-slate-400 border-b border-gray-200 dark:border-[#1A312A]/80">
                   <tr>
                     <th className="py-3 px-4">Giro No &amp; Bank</th>
                     <th className="py-3 px-4">Customer / Drawer</th>
@@ -2344,9 +2345,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     <th className="py-3 px-4 text-right">Controller Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80 font-normal">
+                <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80 font-normal">
                   {giroRecords.map((giro) => (
-                    <tr key={giro.id} className="hover:bg-gray-50/60 dark:hover:bg-slate-900/60 transition-colors">
+                    <tr key={giro.id} className="hover:bg-gray-50/60 dark:hover:bg-[#0B1714]/60 transition-colors">
                       <td className="py-3.5 px-3.5">
                         <div className="font-bold font-mono text-emerald-800 dark:text-emerald-400">{giro.giroNumber}</div>
                         <div className="text-[11px] text-gray-500 dark:text-slate-400">{giro.issuingBank}</div>
@@ -2423,8 +2424,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           </div>
 
           {/* Card 3: Bank Mutation CSV Import & Auto-Matching (BCA / Mandiri) */}
-          <div className={`p-5 sm:p-6 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'} space-y-4`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-slate-800/80">
+          <div className={`p-5 sm:p-6 rounded-2xl border ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#0B1714] border-[#1A312A]/80'} space-y-4`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
               <div>
                 <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100 flex items-center gap-2">
                   <FileSpreadsheet className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
@@ -2436,7 +2437,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <label className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
-                  isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                  isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
                 }`}>
                   <Upload className="w-3.5 h-3.5" />
                   <span>Upload CSV</span>
@@ -2491,7 +2492,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   }}
                   placeholder={`Paste BCA or Mandiri CSV rows here, e.g.:\nTanggal,Keterangan,Jumlah,Tipe\n2026-11-15,TRANSFER MASUK B2B-1001 PT KULINER,8500000,CR`}
                   className={`w-full px-3 py-2 text-xs font-mono rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
-                    isLight ? 'bg-slate-50 border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                    isLight ? 'bg-slate-50 border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
                   }`}
                 />
               </div>
@@ -2504,7 +2505,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     value={bankAccountCode}
                     onChange={(e) => setBankAccountCode(e.target.value as '1020' | '1015' | '1010')}
                     className={`w-full px-3 py-2 rounded-xl text-xs border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="1020">Bank BCA / Mandiri Operasional (#1020)</option>
@@ -2533,7 +2534,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       }
                     }}
                     className={`flex-1 px-3 py-2 rounded-xl text-xs font-bold border transition-all disabled:opacity-50 cursor-pointer ${
-                      isLight ? 'bg-white border-gray-300 text-gray-800 hover:bg-gray-50' : 'bg-slate-900/90 border-slate-800/80 text-slate-100 hover:bg-slate-800'
+                      isLight ? 'bg-white border-gray-300 text-gray-800 hover:bg-gray-50' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-100 hover:bg-[#132822]'
                     }`}
                   >
                     Preview Matches
@@ -2578,14 +2579,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold">
                     Unmatched CR: {bankMatchResult.unmatchedCount}
                   </span>
-                  <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-900/90 text-gray-600 dark:text-slate-300 border border-transparent dark:border-slate-800/80">
+                  <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-[#0B1714]/90 text-gray-600 dark:text-slate-300 border border-transparent dark:border-[#1A312A]/80">
                     Skipped Debits: {bankMatchResult.matches.filter((m) => m.status === 'IGNORED_DEBIT').length}
                   </span>
                 </div>
                 {bankMatchResult.matches.length > 0 && (
-                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80">
+                  <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-[#1A312A]/80">
                     <table className="w-full text-left text-xs">
-                      <thead className={isLight ? 'bg-gray-50 text-gray-600' : 'bg-[#090A0F] text-slate-400'}>
+                      <thead className={isLight ? 'bg-gray-50 text-gray-600' : 'bg-[#06100D] text-slate-400'}>
                         <tr>
                           <th className="py-2 px-3">Date</th>
                           <th className="py-2 px-3">Mutation Description</th>
@@ -2594,7 +2595,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                           <th className="py-2 px-3">Matched Order / Buyer</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80">
+                      <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80">
                         {bankMatchResult.matches.map((m, idx) => (
                           <tr key={idx}>
                             <td className="py-2 px-3 font-mono">{m.mutationDate}</td>
@@ -2609,7 +2610,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                                     ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
                                     : m.status === 'UNMATCHED'
                                     ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                    : 'bg-gray-100 dark:bg-slate-900/90 text-gray-500 dark:text-slate-400'
+                                    : 'bg-gray-100 dark:bg-[#0B1714]/90 text-gray-500 dark:text-slate-400'
                                 }`}
                               >
                                 {m.status}
@@ -2667,48 +2668,56 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
       {/* ADDITIVE VIEW: 1-CLICK EXECUTIVE FINANCIAL HEALTH DASHBOARD */}
       {complianceSubView === 'executive_health' && (
-        <div className="space-y-5">
-          <div className={`p-5 sm:p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-            isLight ? 'bg-white border-gray-200/90 shadow-xs' : 'bg-[#12141C] border-slate-800/80'
-          }`}>
-            <div>
-              <h3 className={`text-[18px] font-semibold tracking-[-0.01em] flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                <Activity className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
+        <div className="space-y-3 min-w-0">
+          <div
+            className={`px-3.5 py-2 rounded-xl border flex items-center justify-between gap-2 ${
+              isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Activity className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+              <h3 className={`text-sm font-bold tracking-tight truncate ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                 Executive Summary — Real-Time Financial Health
               </h3>
-              <p className={`text-[13px] mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                1-click liquidity overview across Cash &amp; Bank balances, Aging Wholesale Receivables, and Upcoming Supplier Payables.
-              </p>
+              <InfoTooltip text="1-click liquidity overview across Cash & Bank balances, Aging Wholesale Receivables, and Upcoming Supplier Payables." />
             </div>
             <button
               type="button"
               onClick={() => void loadExecSummary()}
               disabled={isLoadingExecSummary}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
-                isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50' : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+              title="Refresh Financial Health"
+              aria-label="Refresh Financial Health"
+              className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                isLight
+                  ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-700 hover:bg-slate-100'
+                  : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
               }`}
             >
-              {isLoadingExecSummary ? 'Refreshing...' : 'Refresh Financial Health'}
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoadingExecSummary ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
           {execSummary ? (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
               {/* 1. Cash & Bank Balance Card */}
-              <div className={`p-5 rounded-2xl border space-y-3 ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'}`}>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
+              <div
+                className={`p-3.5 rounded-xl border space-y-2.5 min-w-0 ${
+                  isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400 truncate">
                     1. Cash &amp; Bank Balance
                   </span>
-                  <DollarSign className="w-4 h-4 text-emerald-600" />
+                  <DollarSign className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 </div>
-                <div className={`text-2xl font-bold font-mono ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                <div className={`text-xl font-bold font-mono tabular-nums truncate ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   {formatIDR(execSummary.cashAndBank.totalLiquidCashIDR)}
                 </div>
-                <div className="space-y-1.5 pt-2 border-t border-gray-100 dark:border-slate-800/80 text-xs font-mono">
-                  <div className="flex justify-between">
-                    <span className="font-sans text-gray-500 dark:text-slate-400">Cash &amp; Store Vault (#1010/#1015):</span>
-                    <span>
+                <div className="space-y-1.5 pt-2 border-t border-[#CFDAD4]/70 dark:border-[#1A312A] text-[11.5px] font-mono">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-sans text-gray-500 dark:text-slate-400 truncate">Cash &amp; Store Vault (#1010/#1015):</span>
+                    <span className="shrink-0 tabular-nums">
                       {formatIDR(
                         execSummary.cashAndBank.vaultAndRegistersIDR +
                           execSummary.cashAndBank.posDrawerIDR +
@@ -2716,74 +2725,82 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       )}
                     </span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="font-sans text-gray-500 dark:text-slate-400">Bank BCA / Operational (#1020):</span>
-                    <span>{formatIDR(execSummary.cashAndBank.bankBcaClearingIDR)}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-sans text-gray-500 dark:text-slate-400 truncate">Bank BCA / Operational (#1020):</span>
+                    <span className="shrink-0 tabular-nums">{formatIDR(execSummary.cashAndBank.bankBcaClearingIDR)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="font-sans text-gray-500 dark:text-slate-400">QRIS / In-Transit Clearing (#1030):</span>
-                    <span>{formatIDR(execSummary.cashAndBank.qrisReceivablePendingIDR)}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-sans text-gray-500 dark:text-slate-400 truncate">QRIS / In-Transit Clearing (#1030):</span>
+                    <span className="shrink-0 tabular-nums">{formatIDR(execSummary.cashAndBank.qrisReceivablePendingIDR)}</span>
                   </div>
                 </div>
               </div>
 
               {/* 2. Total Aging Receivables Card */}
-              <div className={`p-5 rounded-2xl border space-y-3 ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'}`}>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+              <div
+                className={`p-3.5 rounded-xl border space-y-2.5 min-w-0 ${
+                  isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 truncate">
                     2. Total Aging Receivables (AR)
                   </span>
-                  <CreditCard className="w-4 h-4 text-blue-600" />
+                  <CreditCard className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
                 </div>
-                <div className={`text-2xl font-bold font-mono ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                <div className={`text-xl font-bold font-mono tabular-nums truncate ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   {formatIDR(execSummary.receivablesAging.totalOutstandingArIDR)}
                 </div>
-                <div className="space-y-1.5 pt-2 border-t border-gray-100 dark:border-slate-800/80 text-xs font-mono">
-                  <div className="flex justify-between">
-                    <span className="font-sans text-gray-500 dark:text-slate-400">Current (0 - 30 Days):</span>
-                    <span className="text-emerald-600 dark:text-emerald-400">{formatIDR(execSummary.receivablesAging.current0To30IDR)}</span>
+                <div className="space-y-1.5 pt-2 border-t border-[#CFDAD4]/70 dark:border-[#1A312A] text-[11.5px] font-mono">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-sans text-gray-500 dark:text-slate-400 truncate">Current (0 - 30 Days):</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 shrink-0 tabular-nums">{formatIDR(execSummary.receivablesAging.current0To30IDR)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="font-sans text-gray-500 dark:text-slate-400">31 - 60 Days:</span>
-                    <span className="text-amber-600 dark:text-amber-400">{formatIDR(execSummary.receivablesAging.days31To60IDR)}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-sans text-gray-500 dark:text-slate-400 truncate">31 - 60 Days:</span>
+                    <span className="text-amber-600 dark:text-amber-400 shrink-0 tabular-nums">{formatIDR(execSummary.receivablesAging.days31To60IDR)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="font-sans text-gray-500 dark:text-slate-400">&gt; 60 Days ({execSummary.receivablesAging.lockedCustomersCount} locked / {execSummary.receivablesAging.unpaidB2bOrdersCount} unpaid):</span>
-                    <span className="text-rose-600 dark:text-rose-400 font-bold">{formatIDR(execSummary.receivablesAging.over60DaysIDR)}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-sans text-gray-500 dark:text-slate-400 truncate">&gt; 60 Days ({execSummary.receivablesAging.lockedCustomersCount} locked / {execSummary.receivablesAging.unpaidB2bOrdersCount} unpaid):</span>
+                    <span className="text-rose-600 dark:text-rose-400 font-bold shrink-0 tabular-nums">{formatIDR(execSummary.receivablesAging.over60DaysIDR)}</span>
                   </div>
                 </div>
               </div>
 
               {/* 3. Upcoming Supplier Payables Card */}
-              <div className={`p-5 rounded-2xl border space-y-3 ${isLight ? 'bg-white border-gray-200 shadow-xs' : 'bg-[#12141C] border-slate-800/80'}`}>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              <div
+                className={`p-3.5 rounded-xl border space-y-2.5 min-w-0 ${
+                  isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 truncate">
                     3. Upcoming Supplier Payables (AP)
                   </span>
-                  <FileCheck className="w-4 h-4 text-amber-600" />
+                  <FileCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 </div>
-                <div className={`text-2xl font-bold font-mono ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                <div className={`text-xl font-bold font-mono tabular-nums truncate ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   {formatIDR(execSummary.upcomingPayables.totalOpenApIDR)}
                 </div>
-                <div className="space-y-1.5 pt-2 border-t border-gray-100 dark:border-slate-800/80 text-xs font-mono">
-                  <div className="flex justify-between">
-                    <span className="font-sans text-gray-500 dark:text-slate-400">Overdue Unpaid Bills:</span>
-                    <span className="text-rose-600 dark:text-rose-400 font-bold">{formatIDR(execSummary.upcomingPayables.overduePayablesIDR)}</span>
+                <div className="space-y-1.5 pt-2 border-t border-[#CFDAD4]/70 dark:border-[#1A312A] text-[11.5px] font-mono">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-sans text-gray-500 dark:text-slate-400 truncate">Overdue Unpaid Bills:</span>
+                    <span className="text-rose-600 dark:text-rose-400 font-bold shrink-0 tabular-nums">{formatIDR(execSummary.upcomingPayables.overduePayablesIDR)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="font-sans text-gray-500 dark:text-slate-400">Due within 7 Days:</span>
-                    <span className="text-amber-600 dark:text-amber-400">{formatIDR(execSummary.upcomingPayables.dueWithin7DaysIDR)}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-sans text-gray-500 dark:text-slate-400 truncate">Due within 7 Days:</span>
+                    <span className="text-amber-600 dark:text-amber-400 shrink-0 tabular-nums">{formatIDR(execSummary.upcomingPayables.dueWithin7DaysIDR)}</span>
                   </div>
-                  <div className="flex justify-between">
-                    <span className="font-sans text-gray-500 dark:text-slate-400">Due 8 - 30 Days ({execSummary.upcomingPayables.openVendorBillsCount} bills):</span>
-                    <span>{formatIDR(execSummary.upcomingPayables.dueWithin30DaysIDR)}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-sans text-gray-500 dark:text-slate-400 truncate">Due 8 - 30 Days ({execSummary.upcomingPayables.openVendorBillsCount} bills):</span>
+                    <span className="shrink-0 tabular-nums">{formatIDR(execSummary.upcomingPayables.dueWithin30DaysIDR)}</span>
                   </div>
                 </div>
               </div>
             </div>
           ) : (
-            <div className={`p-8 rounded-2xl border text-center text-xs text-gray-500 dark:text-slate-400 ${isLight ? 'bg-white border-gray-200' : 'bg-[#12141C] border-slate-800/80'}`}>
-              {isLoadingExecSummary ? 'Computing executive financial summary...' : 'Click Refresh Financial Health to load real-time balances.'}
+            <div className={`p-6 rounded-xl border text-center text-xs text-gray-500 dark:text-slate-400 ${isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0B1714] border-[#1A312A]'}`}>
+              {isLoadingExecSummary ? 'Computing executive financial summary...' : 'Click Refresh to load real-time balances.'}
             </div>
           )}
         </div>
@@ -2791,49 +2808,51 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
       {/* ADDITIVE PRECISION PANEL: QRIS/EDC BATCH SETTLEMENT & POST-DATED BILYET GIRO CLEARING */}
       {complianceSubView === 'settlement_giro' && (
-        <div className="space-y-6">
+        <div className="space-y-3 min-w-0">
           {/* Card 1: QRIS / EDC Batch Settlement & MDR Auto-Reconciliation */}
           <div
-            className={`p-5 rounded-2xl border space-y-4 ${
-              isLight ? 'bg-white border-gray-200/90 shadow-xs' : 'bg-[#12141C] border-slate-800/80'
+            className={`p-3.5 rounded-xl border space-y-2.5 ${
+              isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]'
             }`}
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-200 dark:border-slate-800/80 pb-3">
-              <div>
-                <h3 className={`text-[16px] font-semibold tracking-[-0.01em] ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  QRIS / EDC Batch Settlement &amp; MDR Fee Auto-Reconciliation
+            <div className="flex items-center justify-between gap-2 border-b border-[#CFDAD4]/80 dark:border-[#1A312A] pb-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <h3 className={`text-sm font-bold tracking-tight truncate ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                  QRIS / EDC Batch Settlement &amp; MDR Auto-Reconciliation
                 </h3>
-                <p className={`text-[13px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Settle clearing balances cleanly: DR #{settlementDestCode} (Net Settled) + DR #6040 (MDR Fee Expense) / CR #{settlementChannel === 'QRIS' ? '1030' : '1020'} (Gross).
-                </p>
+                <InfoTooltip text={`Settle clearing balances cleanly: DR #${settlementDestCode} (Net Settled) + DR #6040 (MDR Fee Expense) / CR #${settlementChannel === 'QRIS' ? '1030' : '1020'} (Gross).`} />
               </div>
               <button
                 type="button"
                 onClick={loadSettlementData}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
-                  isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50' : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                title="Refresh Queue"
+                aria-label="Refresh Queue"
+                className={`h-8 w-8 rounded-lg border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                  isLight
+                    ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-700 hover:bg-slate-100'
+                    : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
                 }`}
               >
-                {isLoadingSettlement ? 'Refreshing...' : 'Refresh Queue'}
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSettlement ? 'animate-spin' : ''}`} />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
-                <div className="text-[11px] font-medium text-gray-500 dark:text-slate-400">QRIS Unsettled Balance (#1030)</div>
-                <div className="text-lg font-bold font-mono text-[#0F4C3A] dark:text-emerald-400 mt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className={`px-3 py-2 rounded-lg border ${isLight ? 'bg-slate-50/70 border-[#CFDAD4]' : 'bg-[#0F1F1B] border-[#1A312A]'}`}>
+                <div className="text-[10.5px] font-medium text-gray-500 dark:text-slate-400">QRIS Unsettled Balance (#1030)</div>
+                <div className="text-base font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400 leading-tight mt-0.5">
                   {formatIDR(settlementData?.qrisReceivableCoaBalanceIDR ?? 0)}
                 </div>
               </div>
-              <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
-                <div className="text-[11px] font-medium text-gray-500 dark:text-slate-400">EDC Bank Clearing (#1020)</div>
-                <div className="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400 mt-1">
+              <div className={`px-3 py-2 rounded-lg border ${isLight ? 'bg-slate-50/70 border-[#CFDAD4]' : 'bg-[#0F1F1B] border-[#1A312A]'}`}>
+                <div className="text-[10.5px] font-medium text-gray-500 dark:text-slate-400">EDC Bank Clearing (#1020)</div>
+                <div className="text-base font-bold font-mono tabular-nums text-sky-600 dark:text-sky-400 leading-tight mt-0.5">
                   {formatIDR(settlementData?.edcClearingPendingIDR ?? 0)}
                 </div>
               </div>
-              <div className={`p-3.5 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
-                <div className="text-[11px] font-medium text-gray-500 dark:text-slate-400">Pending Tender Receipts</div>
-                <div className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400 mt-1">
+              <div className={`px-3 py-2 rounded-lg border ${isLight ? 'bg-slate-50/70 border-[#CFDAD4]' : 'bg-[#0F1F1B] border-[#1A312A]'}`}>
+                <div className="text-[10.5px] font-medium text-gray-500 dark:text-slate-400">Pending Tender Receipts</div>
+                <div className="text-base font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 leading-tight mt-0.5">
                   {(settlementData?.unsettledQrisItems?.length ?? 0) + (settlementData?.unsettledEdcItems?.length ?? 0)} receipts
                 </div>
               </div>
@@ -2853,23 +2872,23 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               const estNet = Math.max(0, activeGross - estMdr);
 
               return (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {matchingTenders.length > 0 && (
-                    <div className="overflow-x-auto max-h-48 border rounded-xl border-gray-200 dark:border-slate-800/80">
+                    <div className="overflow-x-auto max-h-40 border rounded-lg border-[#CFDAD4] dark:border-[#1A312A]">
                       <table className="w-full text-left text-xs">
-                        <thead className={isLight ? 'bg-gray-50 text-gray-600' : 'bg-[#090A0F] text-slate-400'}>
+                        <thead className={isLight ? 'bg-[#EFF4F1] text-gray-600' : 'bg-[#0F1F1B] text-slate-400'}>
                           <tr>
-                            <th className="py-2 px-3 w-8">Pick</th>
-                            <th className="py-2 px-3">Receipt #</th>
-                            <th className="py-2 px-3">Channel</th>
-                            <th className="py-2 px-3">Amount (IDR)</th>
-                            <th className="py-2 px-3">Date</th>
+                            <th className="py-1.5 px-2.5 w-8">Pick</th>
+                            <th className="py-1.5 px-2.5">Receipt #</th>
+                            <th className="py-1.5 px-2.5">Channel</th>
+                            <th className="py-1.5 px-2.5">Amount (IDR)</th>
+                            <th className="py-1.5 px-2.5">Date</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80">
+                        <tbody className="divide-y divide-[#CFDAD4]/70 dark:divide-[#1A312A]">
                           {matchingTenders.map((t) => (
-                            <tr key={t.id}>
-                              <td className="py-2 px-3">
+                            <tr key={t.id} className={isLight ? 'hover:bg-slate-50' : 'hover:bg-[#132822]'}>
+                              <td className="py-1.5 px-2.5">
                                 <input
                                   type="checkbox"
                                   checked={selectedTenderIds.includes(t.id)}
@@ -2882,10 +2901,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                                   }}
                                 />
                               </td>
-                              <td className="py-2 px-3 font-mono font-semibold">{t.id}</td>
-                              <td className="py-2 px-3">{t.channel}</td>
-                              <td className="py-2 px-3 font-mono">{formatIDR(t.amountIDR)}</td>
-                              <td className="py-2 px-3 text-[11px]">{new Date(t.timestamp).toLocaleString()}</td>
+                              <td className="py-1.5 px-2.5 font-mono font-semibold">{t.id}</td>
+                              <td className="py-1.5 px-2.5">{t.channel}</td>
+                              <td className="py-1.5 px-2.5 font-mono">{formatIDR(t.amountIDR)}</td>
+                              <td className="py-1.5 px-2.5 text-[11px]">{new Date(t.timestamp).toLocaleString()}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -2893,9 +2912,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">Tender Channel</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-end">
+                    <div className="lg:col-span-3">
+                      <label className="block text-[10.5px] font-semibold mb-0.5">Tender Channel</label>
                       <select
                         value={settlementChannel}
                         onChange={(e) => {
@@ -2904,17 +2923,17 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                           setSelectedTenderIds([]);
                           setSettlementMdrPercent(ch === 'QRIS' ? 0.7 : 1.0);
                         }}
-                        className={`w-full px-2.5 py-2 rounded-lg text-xs border ${
-                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        className={`w-full h-8 px-2 rounded-lg text-xs border ${
+                          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
                         }`}
                       >
                         <option value="QRIS">QRIS (Default 0.7% MDR)</option>
                         <option value="EDC">EDC / Kartu Debit-Kredit (1.0%)</option>
                       </select>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">
-                        {selectedTenders.length > 0 ? 'Selected Gross (IDR)' : 'Batch Gross Amount (IDR)'}
+                    <div className="lg:col-span-2">
+                      <label className="block text-[10.5px] font-semibold mb-0.5 truncate">
+                        {selectedTenders.length > 0 ? 'Selected Gross (IDR)' : 'Batch Gross (IDR)'}
                       </label>
                       <input
                         type="number"
@@ -2922,13 +2941,13 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         disabled={selectedTenders.length > 0}
                         value={activeGross}
                         onChange={(e) => setSettlementGrossOverride(Math.max(1, Number(e.target.value) || 0))}
-                        className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono border disabled:opacity-70 ${
-                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        className={`w-full h-8 px-2 rounded-lg text-xs font-mono border disabled:opacity-70 ${
+                          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
                         }`}
                       />
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">MDR Fee %</label>
+                    <div className="lg:col-span-1">
+                      <label className="block text-[10.5px] font-semibold mb-0.5">MDR %</label>
                       <input
                         type="number"
                         min={0}
@@ -2936,18 +2955,18 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         step={0.1}
                         value={settlementMdrPercent}
                         onChange={(e) => setSettlementMdrPercent(Math.max(0, Number(e.target.value) || 0))}
-                        className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono border ${
-                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        className={`w-full h-8 px-2 rounded-lg text-xs font-mono border ${
+                          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
                         }`}
                       />
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold mb-1">Destination Bank/Cash</label>
+                    <div className="lg:col-span-2">
+                      <label className="block text-[10.5px] font-semibold mb-0.5 truncate">Destination Account</label>
                       <select
                         value={settlementDestCode}
                         onChange={(e) => setSettlementDestCode(e.target.value as '1020' | '1010')}
-                        className={`w-full px-2.5 py-2 rounded-lg text-xs border ${
-                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        className={`w-full h-8 px-2 rounded-lg text-xs border ${
+                          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
                         }`}
                       >
                         <option value="1020">1020 Bank BCA</option>
@@ -2981,7 +3000,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                           setIsPostingSettlement(false);
                         }
                       }}
-                      className="px-3 py-2 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer disabled:opacity-50"
+                      className="lg:col-span-4 h-8 px-3 rounded-lg text-[11.5px] font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer disabled:opacity-50 whitespace-nowrap truncate"
                     >
                       {isPostingSettlement
                         ? 'Reconciling...'
@@ -2993,27 +3012,27 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             })()}
 
             {(settlementData?.batches?.length ?? 0) > 0 && (
-              <div className="overflow-x-auto pt-2">
+              <div className="overflow-x-auto pt-1">
                 <table className="w-full text-left text-xs">
-                  <thead className={isLight ? 'bg-gray-50 text-gray-600' : 'bg-[#090A0F] text-slate-400'}>
+                  <thead className={isLight ? 'bg-[#EFF4F1] text-gray-600' : 'bg-[#0F1F1B] text-slate-400'}>
                     <tr>
-                      <th className="py-2.5 px-3">Batch ID</th>
-                      <th className="py-2.5 px-3">Channel</th>
-                      <th className="py-2.5 px-3">Gross</th>
-                      <th className="py-2.5 px-3">MDR Fee (#6040)</th>
-                      <th className="py-2.5 px-3">Net Settled</th>
-                      <th className="py-2.5 px-3">GL Refs</th>
+                      <th className="py-1.5 px-2.5">Batch ID</th>
+                      <th className="py-1.5 px-2.5">Channel</th>
+                      <th className="py-1.5 px-2.5">Gross</th>
+                      <th className="py-1.5 px-2.5">MDR Fee (#6040)</th>
+                      <th className="py-1.5 px-2.5">Net Settled</th>
+                      <th className="py-1.5 px-2.5">GL Refs</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80">
+                  <tbody className="divide-y divide-[#CFDAD4]/70 dark:divide-[#1A312A]">
                     {settlementData!.batches.map((b) => (
-                      <tr key={b.id}>
-                        <td className="py-2.5 px-3 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{b.id}</td>
-                        <td className="py-2.5 px-3">{b.channel} ({b.mdrPercent}%)</td>
-                        <td className="py-2.5 px-3 font-mono">{formatIDR(b.grossAmountIDR)}</td>
-                        <td className="py-2.5 px-3 font-mono text-rose-600 dark:text-rose-400">-{formatIDR(b.mdrFeeIDR)}</td>
-                        <td className="py-2.5 px-3 font-mono font-bold text-emerald-700 dark:text-emerald-400">{formatIDR(b.netSettledIDR)}</td>
-                        <td className="py-2.5 px-3 font-mono text-[11px]">{b.glEntryIds.join(', ')}</td>
+                      <tr key={b.id} className={isLight ? 'hover:bg-slate-50' : 'hover:bg-[#132822]'}>
+                        <td className="py-1.5 px-2.5 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{b.id}</td>
+                        <td className="py-1.5 px-2.5">{b.channel} ({b.mdrPercent}%)</td>
+                        <td className="py-1.5 px-2.5 font-mono">{formatIDR(b.grossAmountIDR)}</td>
+                        <td className="py-1.5 px-2.5 font-mono text-rose-600 dark:text-rose-400">-{formatIDR(b.mdrFeeIDR)}</td>
+                        <td className="py-1.5 px-2.5 font-mono font-bold text-emerald-700 dark:text-emerald-400">{formatIDR(b.netSettledIDR)}</td>
+                        <td className="py-1.5 px-2.5 font-mono text-[11px]">{b.glEntryIds.join(', ')}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -3024,17 +3043,15 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
           {/* Card 2: Post-Dated Bilyet Giro Clearing Ledger (COA #1030 & #2030) */}
           <div
-            className={`p-5 rounded-2xl border space-y-4 ${
-              isLight ? 'bg-white border-gray-200/90 shadow-xs' : 'bg-[#12141C] border-slate-800/80'
+            className={`p-3.5 rounded-xl border space-y-2.5 ${
+              isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]'
             }`}
           >
-            <div className="border-b border-gray-200 dark:border-slate-800/80 pb-3">
-              <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                Post-Dated Bilyet Giro Clearing Ledger (COA #1030 Incoming &amp; #2030 Outgoing)
+            <div className="flex items-center gap-1.5 border-b border-[#CFDAD4]/80 dark:border-[#1A312A] pb-2">
+              <h3 className={`text-sm font-bold truncate ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                Post-Dated Bilyet Giro Clearing Ledger (COA #1030 &amp; #2030)
               </h3>
-              <p className={`text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                Register incoming customer Bilyet Giro (DR #1030 / CR #1200) or outgoing vendor post-dated Giro (DR #2010 / CR #2030) and execute SKNBI Clear / Bounce actions.
-              </p>
+              <InfoTooltip text="Register incoming customer Bilyet Giro (DR #1030 / CR #1200) or outgoing vendor post-dated Giro (DR #2010 / CR #2030) and execute SKNBI Clear / Bounce actions." />
             </div>
 
             {canManageAccountingAndGiro && (
@@ -3068,106 +3085,106 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     setIsCreatingGiro(false);
                   }
                 }}
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end p-4 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/70 dark:bg-[#090A0F]"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 items-end p-2.5 rounded-xl border border-[#CFDAD4] dark:border-[#1A312A] bg-slate-50/70 dark:bg-[#0F1F1B]"
               >
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1">Giro Direction</label>
+                  <label className="block text-[10.5px] font-semibold mb-0.5">Giro Direction</label>
                   <select
                     value={giroDirection}
                     onChange={(e) => setGiroDirection(e.target.value as 'INCOMING' | 'OUTGOING')}
-                    className={`w-full px-2.5 py-2 rounded-lg text-xs border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    className={`w-full h-8 px-2 rounded-lg text-xs border ${
+                      isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                     }`}
                   >
-                    <option value="INCOMING">Incoming Customer Giro (#1030)</option>
-                    <option value="OUTGOING">Outgoing Vendor Giro (#2030)</option>
+                    <option value="INCOMING">Incoming Customer (#1030)</option>
+                    <option value="OUTGOING">Outgoing Vendor (#2030)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1">Counterparty Name</label>
+                  <label className="block text-[10.5px] font-semibold mb-0.5">Counterparty Name</label>
                   <input
                     type="text"
                     value={giroCounterparty}
                     onChange={(e) => setGiroCounterparty(e.target.value)}
                     placeholder="e.g. PT Sinar Jaya"
-                    className={`w-full px-2.5 py-2 rounded-lg text-xs border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                    className={`w-full h-8 px-2 rounded-lg text-xs border ${
+                      isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
                     }`}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1">Bilyet Giro Number</label>
+                  <label className="block text-[10.5px] font-semibold mb-0.5">Bilyet Giro Number</label>
                   <input
                     type="text"
                     value={giroNumber}
                     onChange={(e) => setGiroNumber(e.target.value)}
                     placeholder="BG-BCA-889012"
-                    className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                    className={`w-full h-8 px-2 rounded-lg text-xs font-mono border ${
+                      isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
                     }`}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1">Amount (IDR)</label>
+                  <label className="block text-[10.5px] font-semibold mb-0.5">Amount (IDR)</label>
                   <input
                     type="number"
                     min={1000}
                     step={1000}
                     value={giroAmount}
                     onChange={(e) => setGiroAmount(Math.max(1, Number(e.target.value) || 0))}
-                    className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    className={`w-full h-8 px-2 rounded-lg text-xs font-mono border ${
+                      isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                     }`}
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold mb-1">Due Date (Jatuh Tempo)</label>
+                  <label className="block text-[10.5px] font-semibold mb-0.5">Due Date</label>
                   <input
                     type="date"
                     value={giroDueDate}
                     onChange={(e) => setGiroDueDate(e.target.value)}
-                    className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    className={`w-full h-8 px-2 rounded-lg text-xs font-mono border ${
+                      isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                     }`}
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={isCreatingGiro}
-                  className="px-3 py-2 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer disabled:opacity-50"
+                  className="h-8 px-3 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   {isCreatingGiro ? 'Registering...' : 'Register Giro'}
                 </button>
               </form>
             )}
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-lg border border-[#CFDAD4] dark:border-[#1A312A]">
               <table className="w-full text-left text-xs">
-                <thead className={isLight ? 'bg-gray-50 text-gray-600' : 'bg-[#090A0F] text-slate-400'}>
+                <thead className={isLight ? 'bg-[#EFF4F1] text-gray-600' : 'bg-[#0F1F1B] text-slate-400'}>
                   <tr>
-                    <th className="py-3 px-3.5">Giro # / Bank</th>
-                    <th className="py-3 px-3.5">Direction &amp; COA</th>
-                    <th className="py-3 px-3.5">Counterparty</th>
-                    <th className="py-3 px-3.5">Due Date</th>
-                    <th className="py-3 px-3.5">Nominal</th>
-                    <th className="py-3 px-3.5">Status</th>
-                    <th className="py-3 px-3.5 text-right">SKNBI Actions</th>
+                    <th className="py-2 px-2.5">Giro # / Bank</th>
+                    <th className="py-2 px-2.5">Direction &amp; COA</th>
+                    <th className="py-2 px-2.5">Counterparty</th>
+                    <th className="py-2 px-2.5">Due Date</th>
+                    <th className="py-2 px-2.5">Nominal</th>
+                    <th className="py-2 px-2.5">Status</th>
+                    <th className="py-2 px-2.5 text-right">SKNBI Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80">
+                <tbody className="divide-y divide-[#CFDAD4]/70 dark:divide-[#1A312A]">
                   {giroRecords.map((giro) => (
-                    <tr key={giro.id}>
-                      <td className="py-3 px-3.5">
+                    <tr key={giro.id} className={isLight ? 'hover:bg-slate-50' : 'hover:bg-[#132822]'}>
+                      <td className="py-2 px-2.5">
                         <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{giro.giroNumber}</div>
-                        <div className="text-[11px] text-gray-500 dark:text-slate-400">{giro.issuingBank}</div>
+                        <div className="text-[10.5px] text-gray-500 dark:text-slate-400">{giro.issuingBank}</div>
                       </td>
-                      <td className="py-3 px-3.5 font-mono text-[11px]">
+                      <td className="py-2 px-2.5 font-mono text-[11px]">
                         {giro.direction === 'OUTGOING' ? 'OUTGOING (#2030)' : `INCOMING (#${giro.settlementCoaCode || '1210'})`}
                       </td>
-                      <td className="py-3 px-3.5 font-semibold">{giro.customerName}</td>
-                      <td className="py-3 px-3.5 font-mono">{new Date(giro.clearingDueDate).toLocaleDateString()}</td>
-                      <td className="py-3 px-3.5 font-mono font-bold">{formatIDR(giro.amountIDR)}</td>
-                      <td className="py-3 px-3.5">
+                      <td className="py-2 px-2.5 font-semibold">{giro.customerName}</td>
+                      <td className="py-2 px-2.5 font-mono">{new Date(giro.clearingDueDate).toLocaleDateString()}</td>
+                      <td className="py-2 px-2.5 font-mono font-bold">{formatIDR(giro.amountIDR)}</td>
+                      <td className="py-2 px-2.5">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             giro.status === 'CLEARED'
@@ -3219,10 +3236,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
           <div
             className={`border rounded-2xl w-full max-w-[95vw] sm:max-w-md p-4 sm:p-6 space-y-4 shadow-2xl my-auto gm-modal-pop ${
-              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <div>
                 <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   Post Reversing Journal Voucher
@@ -3233,7 +3250,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               </div>
               <button
                 onClick={() => setReversingEntry(null)}
-                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors ${
+                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] transition-colors ${
                   isLight ? 'text-gray-500' : 'text-slate-300'
                 }`}
               >
@@ -3254,7 +3271,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             </div>
 
             <div className={`p-3 rounded-xl border text-xs space-y-1.5 font-mono ${
-              isLight ? 'bg-white border-gray-200 text-gray-800 shadow-2xs' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
+              isLight ? 'bg-white border-gray-200 text-gray-800 shadow-2xs' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200'
             }`}>
               <div className="flex justify-between">
                 <span className="font-sans text-gray-500 dark:text-slate-400">Account:</span>
@@ -3264,7 +3281,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 <span className="font-sans text-gray-500 dark:text-slate-400">Original Debit / Credit:</span>
                 <span>Debit {formatIDR(reversingEntry.debit)} • Credit {formatIDR(reversingEntry.credit)}</span>
               </div>
-              <div className="flex justify-between text-purple-600 dark:text-purple-400 font-bold border-t pt-1 border-gray-200 dark:border-slate-800/80">
+              <div className="flex justify-between text-purple-600 dark:text-purple-400 font-bold border-t pt-1 border-gray-200 dark:border-[#1A312A]/80">
                 <span className="font-sans">Counter-Entry Will Post:</span>
                 <span>Debit {formatIDR(reversingEntry.credit)} • Credit {formatIDR(reversingEntry.debit)}</span>
               </div>
@@ -3282,7 +3299,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                   isLight
                     ? 'bg-white border-gray-300 text-gray-900'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
                 }`}
               />
               <p className={`text-[10px] mt-1 ${reversalReason.trim().length >= 5 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
@@ -3292,13 +3309,13 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               </p>
             </div>
 
-            <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+            <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <button
                 onClick={() => setReversingEntry(null)}
                 className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${
                   isLight
                     ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 shadow-2xs'
-                    : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
                 }`}
               >
                 Abort
@@ -3326,11 +3343,11 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           >
             <div
               className={`border rounded-2xl w-full max-w-lg p-5 sm:p-6 space-y-4 shadow-2xl my-auto gm-modal-pop ${
-                isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-start justify-between gap-3 pb-3 border-b border-gray-200 dark:border-slate-800/80">
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-gray-200 dark:border-[#1A312A]/80">
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-xl bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-400">
                     <WalletCards className="w-5 h-5" />
@@ -3345,7 +3362,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsOpeningBalancesOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -3372,7 +3389,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       value={obCash1010}
                       onChange={(e) => setObCash1010(Math.max(0, Number(e.target.value) || 0))}
                       className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
@@ -3385,7 +3402,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       value={obBank1020}
                       onChange={(e) => setObBank1020(Math.max(0, Number(e.target.value) || 0))}
                       className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
@@ -3398,7 +3415,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       value={obAr1110}
                       onChange={(e) => setObAr1110(Math.max(0, Number(e.target.value) || 0))}
                       className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
@@ -3411,7 +3428,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       value={obAp2010}
                       onChange={(e) => setObAp2010(Math.max(0, Number(e.target.value) || 0))}
                       className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
@@ -3426,7 +3443,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       value={obEffectiveDate}
                       onChange={(e) => setObEffectiveDate(e.target.value)}
                       className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
@@ -3437,7 +3454,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       value={obNotes}
                       onChange={(e) => setObNotes(e.target.value)}
                       className={`w-full px-3 py-2 rounded-xl border ${
-                        isLight ? 'bg-white border-gray-300' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
@@ -3476,12 +3493,12 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   );
                 })()}
 
-                <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-slate-800/80">
+                <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-[#1A312A]/80">
                   <button
                     type="button"
                     onClick={() => setIsOpeningBalancesOpen(false)}
                     className={`px-4 py-2 rounded-xl border font-semibold cursor-pointer ${
-                      isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-slate-900/90 border-slate-800/80 text-slate-300'
+                      isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300'
                     }`}
                   >
                     Cancel

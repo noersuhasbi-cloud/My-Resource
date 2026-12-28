@@ -665,7 +665,7 @@ function AppInner() {
 
   if (isRestoringSession && !adminSession && portalView !== 'customer') {
     return (
-      <div className="min-h-screen flex items-center justify-center font-sans bg-[#EEF2F0] dark:bg-[#090A0F] text-[#18221D] dark:text-slate-100 gm-surface gm-daylight-canvas">
+      <div className="min-h-screen flex items-center justify-center font-sans bg-[#EEF2F0] dark:bg-[#06100D] text-[#18221D] dark:text-slate-100 gm-surface gm-daylight-canvas">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-[#0F4C3A]/30 border-t-[#0F4C3A] dark:border-emerald-400/30 dark:border-t-emerald-400 rounded-full animate-spin" />
           <p className="text-[13px] font-medium text-gray-600 dark:text-slate-400">Memverifikasi sesi kerja...</p>
@@ -730,7 +730,7 @@ function AppInner() {
 
   // 3. PUBLIC CUSTOMER STOREFRONT
   return (
-    <div key="portal-customer" className="min-h-screen bg-stone-50 dark:bg-[#090A0F] text-stone-900 dark:text-slate-100 flex flex-col font-sans selection:bg-emerald-800 selection:text-white gm-surface gm-daylight-canvas gm-view-enter">
+    <div key="portal-customer" className="min-h-screen bg-stone-50 dark:bg-[#06100D] text-stone-900 dark:text-slate-100 flex flex-col font-sans selection:bg-emerald-800 selection:text-white gm-surface gm-daylight-canvas gm-view-enter">
       {/* Top Navigation - Customer only, completely removed Admin HQ shortcut */}
       <Header
         cartItems={cartItems}

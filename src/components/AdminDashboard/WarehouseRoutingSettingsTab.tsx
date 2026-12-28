@@ -77,13 +77,13 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
   const cardClass = `rounded-xl border transition-all ${
     isLight
       ? 'bg-white border-slate-200 shadow-xs hover:border-slate-300 text-slate-900'
-      : 'bg-[#12141C] border-slate-800/80 shadow-xs hover:border-slate-700/80 text-slate-100'
+      : 'bg-[#0B1714] border-[#1A312A]/80 shadow-xs hover:border-slate-700/80 text-slate-100'
   }`;
 
   const inputClass = `w-full px-3.5 py-2 text-xs rounded-xl border font-medium transition-all ${
     isLight
       ? 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600'
-      : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
+      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
   } focus:outline-hidden`;
 
   const labelClass = `block text-xs font-bold mb-1.5 ${isLight ? 'text-slate-800' : 'text-slate-200'} dark:text-slate-200`;
@@ -224,7 +224,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
 
       {/* Multi-Step Route Configurations */}
       <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-        <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+        <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
               <Layers className="w-4 h-4" />
@@ -247,7 +247,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
               onChange={(e) => setConfig({ ...config, multiStepRoutingEnabled: e.target.checked })}
               className="sr-only peer"
             />
-            <div className="w-10 h-5.5 bg-gray-200 dark:bg-slate-800 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+            <div className="w-10 h-5.5 bg-gray-200 dark:bg-[#0F1F1B] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
           </label>
         </div>
 
@@ -261,10 +261,10 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                 isActive
                   ? isLight
                     ? 'bg-gray-50/70 border-emerald-300/80 hover:border-emerald-400'
-                    : 'bg-[#090A0F] border-emerald-800/50 hover:border-emerald-700/70'
+                    : 'bg-[#06100D] border-emerald-800/50 hover:border-emerald-700/70'
                   : isLight
                   ? 'bg-gray-50/40 border-gray-200 opacity-75'
-                  : 'bg-[#090A0F]/60 border-slate-800/80 opacity-75'
+                  : 'bg-[#0F1F1B]/60 border-[#1A312A]/80 opacity-75'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -294,7 +294,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                 {rt.steps.map((st) => (
                   <div
                     key={st.stepNumber}
-                    className="flex items-center gap-2 text-[11px] p-2 rounded-lg bg-white dark:bg-[#12141C] border border-gray-200/80 dark:border-slate-800/80"
+                    className="flex items-center gap-2 text-[11px] p-2 rounded-lg bg-white dark:bg-[#0B1714] border border-gray-200/80 dark:border-[#1A312A]/80"
                   >
                     <span className="w-4.5 h-4.5 rounded-full bg-emerald-600 dark:bg-emerald-500 text-white flex items-center justify-center font-bold text-[10px] shrink-0">
                       {st.stepNumber}
@@ -316,7 +316,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
 
       {/* Storage Bins & Racks Management */}
       <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
           <div>
             <h3 className="text-sm font-bold flex items-center gap-2 text-gray-900 dark:text-slate-100">
               <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -344,10 +344,10 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
               onChange={(e) => setZoneFilter(e.target.value)}
               className={`py-1.5 px-3 text-xs rounded-xl ${inputClass} w-auto`}
             >
-              <option value="ALL" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">All Warehouse Zones</option>
-              <option value="WH-JKT-SEN-COLD" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Chilled Cold Room</option>
-              <option value="WH-JKT-SEN-DRY" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Ambient Dry Shelf</option>
-              <option value="WH-JKT-SEN-MEZZ" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Mezzanine &amp; Packaging</option>
+              <option value="ALL" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">All Warehouse Zones</option>
+              <option value="WH-JKT-SEN-COLD" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Chilled Cold Room</option>
+              <option value="WH-JKT-SEN-DRY" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Ambient Dry Shelf</option>
+              <option value="WH-JKT-SEN-MEZZ" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Mezzanine &amp; Packaging</option>
             </select>
 
             <select
@@ -355,10 +355,10 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
               onChange={(e) => setStatusFilter(e.target.value)}
               className={`py-1.5 px-3 text-xs rounded-xl ${inputClass} w-auto`}
             >
-              <option value="ALL" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">All Statuses</option>
-              <option value="AVAILABLE" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Available</option>
-              <option value="OCCUPIED" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Occupied</option>
-              <option value="MAINTENANCE" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Maintenance</option>
+              <option value="ALL" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">All Statuses</option>
+              <option value="AVAILABLE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Available</option>
+              <option value="OCCUPIED" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Occupied</option>
+              <option value="MAINTENANCE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Maintenance</option>
             </select>
           </div>
         </div>
@@ -368,9 +368,9 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
             No bin locations match your filter. Click &quot;Add Storage Bin&quot; to configure a new rack location.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-gray-100 dark:border-slate-800/80">
+          <div className="overflow-x-auto rounded-xl border border-gray-100 dark:border-[#1A312A]/80">
             <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50/70 dark:bg-[#090A0F] border-b border-gray-200 dark:border-slate-800/80 text-gray-600 dark:text-slate-400 uppercase text-[10px] font-bold">
+              <thead className="bg-gray-50/70 dark:bg-[#06100D] border-b border-gray-200 dark:border-[#1A312A]/80 text-gray-600 dark:text-slate-400 uppercase text-[10px] font-bold">
                 <tr>
                   <th className="py-3 px-3.5">Bin Code</th>
                   <th className="py-3 px-3.5">Zone &amp; Storage Type</th>
@@ -380,11 +380,11 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                   <th className="py-3 px-3.5">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80 font-medium">
+              <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80 font-medium">
                 {filteredBins.map((bin) => {
                   const pct = bin.capacityUnits > 0 ? Math.round((bin.occupancyUnits / bin.capacityUnits) * 100) : 0;
                   return (
-                    <tr key={bin.id} className="hover:bg-gray-50/60 dark:hover:bg-slate-900/60 transition-colors">
+                    <tr key={bin.id} className="hover:bg-gray-50/60 dark:hover:bg-[#0B1714]/60 transition-colors">
                       <td className="py-3.5 px-3.5 whitespace-nowrap">
                         <span className="inline-flex items-center whitespace-nowrap font-mono font-bold text-xs text-[#0F4C3A] dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800/60">
                           {bin.binCode}
@@ -414,7 +414,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                             <span>{bin.occupancyUnits} / {bin.capacityUnits} u</span>
                             <span className="font-bold">{pct}%</span>
                           </div>
-                          <div className="w-full bg-gray-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                          <div className="w-full bg-gray-200 dark:bg-[#0F1F1B] h-1.5 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all ${
                                 pct > 85 ? 'bg-amber-500' : 'bg-emerald-600 dark:bg-emerald-500'
@@ -437,9 +437,9 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                               : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/20'
                           }`}
                         >
-                          <option value="AVAILABLE" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">AVAILABLE</option>
-                          <option value="OCCUPIED" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">OCCUPIED</option>
-                          <option value="MAINTENANCE" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">MAINTENANCE</option>
+                          <option value="AVAILABLE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">AVAILABLE</option>
+                          <option value="OCCUPIED" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">OCCUPIED</option>
+                          <option value="MAINTENANCE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">MAINTENANCE</option>
                         </select>
                       </td>
                     </tr>
@@ -459,11 +459,11 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
         >
           <div 
             className={`w-full max-w-md p-5 sm:p-6 rounded-2xl border shadow-2xl space-y-4 my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto ${
-              isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+            <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                   <Plus className="w-5 h-5" />
@@ -475,7 +475,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
               </div>
               <button
                 onClick={() => setIsAddBinModalOpen(false)}
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-slate-900/90 text-sm font-bold transition-all"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 hover:bg-gray-100 dark:hover:bg-[#0B1714]/90 text-sm font-bold transition-all"
               >
                 ✕
               </button>
@@ -502,9 +502,9 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                     onChange={(e) => setNewZoneId(e.target.value)}
                     className={inputClass}
                   >
-                    <option value="WH-JKT-SEN-COLD" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Chilled Cold Room</option>
-                    <option value="WH-JKT-SEN-DRY" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Ambient Dry Room</option>
-                    <option value="WH-JKT-SEN-MEZZ" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Mezzanine &amp; Packaging</option>
+                    <option value="WH-JKT-SEN-COLD" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Chilled Cold Room</option>
+                    <option value="WH-JKT-SEN-DRY" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Ambient Dry Room</option>
+                    <option value="WH-JKT-SEN-MEZZ" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Mezzanine &amp; Packaging</option>
                   </select>
                 </div>
                 <div>
@@ -514,10 +514,10 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                     onChange={(e) => setNewBinType(e.target.value as any)}
                     className={inputClass}
                   >
-                    <option value="COLD_CHUTE" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Cold Chute</option>
-                    <option value="AMBIENT_SHELF" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Ambient Shelf</option>
-                    <option value="RECEIVING_DOCK" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">QA Staging Dock</option>
-                    <option value="SECURE_CAGE" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">Secure Cage</option>
+                    <option value="COLD_CHUTE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Cold Chute</option>
+                    <option value="AMBIENT_SHELF" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Ambient Shelf</option>
+                    <option value="RECEIVING_DOCK" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">QA Staging Dock</option>
+                    <option value="SECURE_CAGE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Secure Cage</option>
                   </select>
                 </div>
               </div>
@@ -563,9 +563,9 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                     onChange={(e) => setNewSku(e.target.value)}
                     className={`font-mono ${inputClass}`}
                   >
-                    <option value="" className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">-- None (Empty) --</option>
+                    <option value="" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">-- None (Empty) --</option>
                     {Array.from(new Map(inventoryTiers.map((t) => [t.sku, t])).values()).map((t) => (
-                      <option key={t.sku} value={t.sku} className="bg-white dark:bg-[#12141C] text-gray-900 dark:text-slate-100">
+                      <option key={t.sku} value={t.sku} className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">
                         {t.sku} ({t.productName.slice(0, 24)})
                       </option>
                     ))}
@@ -573,11 +573,11 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-3.5 border-t border-gray-100 dark:border-slate-800/80">
+              <div className="flex justify-end gap-2.5 pt-3.5 border-t border-gray-100 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => setIsAddBinModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-900/90 transition-all"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-[#0B1714]/90 transition-all"
                 >
                   Cancel
                 </button>

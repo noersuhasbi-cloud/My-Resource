@@ -418,10 +418,10 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
   return (
     <div
       data-testid="fefo-rack-heatmap"
-      className="space-y-4 rounded-2xl p-4 sm:p-5 border transition-colors bg-slate-50 dark:bg-[#090A0F] border-slate-200 dark:border-slate-800/80 text-slate-900 dark:text-slate-100"
+      className="space-y-4 rounded-2xl p-4 sm:p-5 border transition-colors bg-slate-50 dark:bg-[#06100D] border-slate-200 dark:border-[#1A312A]/80 text-slate-900 dark:text-slate-100"
     >
       {/* 1. SUMMARY HEADER (3-SECOND AUDIT BAR) */}
-      <div className="rounded-xl p-4 border bg-white dark:bg-[#12141C] border-slate-200 dark:border-slate-800/80 shadow-xs">
+      <div className="rounded-xl p-4 border bg-white dark:bg-[#0B1714] border-slate-200 dark:border-[#1A312A]/80 shadow-xs">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -507,7 +507,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
         {/* Filter Toolbar */}
         <div
           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mt-3.5 pt-3 border-t ${
-            isLight ? 'border-slate-100' : 'border-slate-800/80'
+            isLight ? 'border-slate-100' : 'border-[#1A312A]/80'
           }`}
         >
           <div className="flex items-center gap-2 flex-wrap">
@@ -525,7 +525,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                 className={`pl-8 pr-3 py-1.5 rounded-lg text-xs border w-60 focus:outline-none focus:border-[#164E29] ${
                   isLight
                     ? 'bg-[#F8FAFC] border-slate-200 text-[#1E293B]'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500'
+                    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
                 }`}
               />
             </div>
@@ -536,7 +536,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
               className={`px-3 py-1.5 rounded-lg text-xs border focus:outline-none focus:border-[#164E29] ${
                 isLight
                   ? 'bg-[#F8FAFC] border-slate-200 text-[#1E293B]'
-                  : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
               }`}
             >
               <option value="ALL">
@@ -580,7 +580,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
             <button
               type="button"
               onClick={() => void loadVisualizerData()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-800/80 bg-white dark:bg-[#090A0F] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#1A312A]/80 bg-white dark:bg-[#06100D] text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-[#0B1714]/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 ${isLoading ? 'animate-spin' : ''}`} />
               {locale === 'id' ? 'Sinkronkan Rak' : 'Sync Racks'}
@@ -591,7 +591,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
 
       {/* 2. INTERACTIVE 2D/3D-STYLED RACK HEATMAP GRID */}
       {rackColumns.length === 0 ? (
-        <div className="rounded-xl p-10 text-center border bg-white dark:bg-[#12141C] border-slate-200 dark:border-slate-800/80">
+        <div className="rounded-xl p-10 text-center border bg-white dark:bg-[#0B1714] border-slate-200 dark:border-[#1A312A]/80">
           <Boxes className="w-9 h-9 mx-auto text-[#164E29] dark:text-emerald-400 opacity-75 mb-2" />
           <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
             {locale === 'id' ? 'Tidak ada batch pada filter rak ini' : 'No batches match this rack filter'}
@@ -614,10 +614,10 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
             return (
               <div
                 key={`${rack.storeId}::${rack.rackBinCode}`}
-                className="rounded-xl border border-b-4 transition-all flex flex-col bg-white dark:bg-[#12141C] border-slate-200 dark:border-slate-800/80 border-b-slate-300 dark:border-b-slate-700/80 shadow-xs"
+                className="rounded-xl border border-b-4 transition-all flex flex-col bg-white dark:bg-[#0B1714] border-slate-200 dark:border-[#1A312A]/80 border-b-slate-300 dark:border-b-slate-700/80 shadow-xs"
               >
                 {/* Rack Bay Header */}
-                <div className="px-3.5 py-3 border-b rounded-t-xl flex items-start justify-between gap-2 bg-slate-50/90 dark:bg-[#090A0F] border-slate-200 dark:border-slate-800/80">
+                <div className="px-3.5 py-3 border-b rounded-t-xl flex items-start justify-between gap-2 bg-slate-50/90 dark:bg-[#06100D] border-slate-200 dark:border-[#1A312A]/80">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="font-mono text-xs font-extrabold tracking-tight text-[#164E29] dark:text-[#22C55E]">
@@ -660,7 +660,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                 </div>
 
                 {/* Rack Occupancy Meter */}
-                <div className="h-1 w-full bg-slate-200 dark:bg-[#090A0F] overflow-hidden">
+                <div className="h-1 w-full bg-slate-200 dark:bg-[#06100D] overflow-hidden">
                   <div
                     className="h-full bg-[#164E29] dark:bg-[#22C55E] transition-all duration-300"
                     style={{ width: `${utilPct}%` }}
@@ -674,7 +674,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                       className={`sm:col-span-2 py-6 rounded-lg border border-dashed text-center text-xs ${
                         isLight
                           ? 'border-slate-200 text-slate-400 bg-[#F8FAFC]'
-                          : 'border-slate-800/80 text-slate-400 bg-[#090A0F]'
+                          : 'border-[#1A312A]/80 text-slate-400 bg-[#06100D]'
                       }`}
                     >
                       {tf.heatmapEmptyRack}
@@ -783,10 +783,10 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                               className={`absolute z-30 left-0 right-0 sm:w-72 sm:left-1/2 sm:-translate-x-1/2 bottom-full mb-2 p-3 rounded-xl border shadow-xl ${
                                 isLight
                                   ? 'bg-[#FFFFFF] border-slate-200 text-[#1E293B]'
-                                  : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                                  : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                               }`}
                             >
-                              <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800/80">
+                              <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-200 dark:border-[#1A312A]/80">
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5">
                                     <span
@@ -886,7 +886,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                     e.stopPropagation();
                                     void handleMoveToFrontRack(batch);
                                   }}
-                                  className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-slate-800/80 bg-slate-50 dark:bg-[#090A0F] text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-900/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                  className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50 dark:bg-[#06100D] text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#0B1714]/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                 >
                                   <ArrowRightLeft className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400" />
                                   {isBusy
@@ -899,7 +899,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                 </button>
                               </div>
 
-                              <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                              <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-[#1A312A]/80 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                                 <span className="inline-flex items-center gap-1">
                                   <MapPin className="w-3 h-3" />
                                   {locale === 'id' ? 'Rak' : 'Rack'}: {rack.rackBinCode}

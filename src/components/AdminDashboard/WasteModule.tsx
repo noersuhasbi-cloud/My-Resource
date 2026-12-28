@@ -575,25 +575,25 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
   });
 
   const activeFilterCount = (reasonFilter !== 'ALL' ? 1 : 0) + (statusFilter !== 'ALL' ? 1 : 0);
-  const cellPadY = density === 'compact' ? 'py-2' : 'py-3';
+  const cellPadY = density === 'compact' ? 'py-1.5' : 'py-2';
 
   return (
-    <div className="space-y-3" data-testid="waste-module-workspace">
+    <div className="space-y-2.5" data-testid="waste-module-workspace">
       {/* =====================================================================
           COMPACT 2-STRIP ODOO WORKSPACE HEADER (NO DUPLICATE REFRESH, SINGLE '+')
          ===================================================================== */}
       <div
         className={`rounded-xl border transition-colors ${
-          isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+          isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]'
         }`}
       >
         {/* Strip 1: Underline Tabs + Primary CTA */}
-        <div className="px-3 sm:px-4 pt-2 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div className="px-3 pt-1.5 flex items-center justify-between gap-2 border-b border-[#CFDAD4]/80 dark:border-[#1A312A]">
           <div className="flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setActiveView('spoilage')}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 activeView === 'spoilage'
                   ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
                   : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -601,7 +601,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>{tw.tabSpoilage}</span>
-              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
                 {wasteRecords.length}
               </span>
             </button>
@@ -609,7 +609,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             <button
               type="button"
               onClick={() => setActiveView('pending_approval')}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 activeView === 'pending_approval'
                   ? 'border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300'
                   : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -630,7 +630,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 type="button"
                 data-testid="waste-tab-rtv"
                 onClick={() => setActiveView('rtv')}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                   activeView === 'rtv'
                     ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
                     : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -638,7 +638,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               >
                 <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                 <span>{tw.tabRtv}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
                   {vendorCreditNotes.length}
                 </span>
               </button>
@@ -647,7 +647,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             <button
               type="button"
               onClick={() => setActiveView('natural_shrinkage')}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                 activeView === 'natural_shrinkage'
                   ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
                   : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -662,7 +662,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pb-2 shrink-0">
+          <div className="flex items-center gap-2 pb-1.5 shrink-0">
             <button
               type="button"
               data-testid="waste-primary-cta"
@@ -671,7 +671,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 setModalValidationError('');
                 setIsModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
               <span>{tw.primaryCta}</span>
@@ -679,8 +679,8 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
           </div>
         </div>
 
-        {/* Strip 2: Role-Aware Compact Interactive KPI Strip */}
-        <div className="px-3 sm:px-4 py-2 grid grid-cols-2 lg:grid-cols-4 gap-2">
+        {/* Strip 2: Compact Interactive KPI Strip (~54px height) */}
+        <div className="px-3 py-1.5 grid grid-cols-2 lg:grid-cols-4 gap-2">
           {/* KPI 1: Realized Loss (Authorized) OR Operational Total Logs (Warehouse) */}
           {canViewFinancialLoss ? (
             <button
@@ -690,17 +690,17 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 setActiveView('spoilage');
                 setStatusFilter('ALL');
               }}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-rose-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              className={`text-left px-2.5 py-1.5 rounded-lg border border-l-[3px] border-l-rose-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
                 isLight
-                  ? 'bg-slate-50/60 hover:bg-rose-50/40 border-slate-200/80'
-                  : 'bg-[#090A0F]/60 hover:bg-rose-950/20 border-slate-800/80'
+                  ? 'bg-slate-50/70 hover:bg-rose-50/40 border-[#CFDAD4]'
+                  : 'bg-[#0F1F1B] hover:bg-[#132822] border-[#1A312A]'
               }`}
             >
               <div className="min-w-0">
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                <div className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
                   {tw.kpiRealizedLoss}
                 </div>
-                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight mt-0.5 truncate">
+                <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight truncate">
                   {formatRp(metrics.totalShrinkageCost)}
                 </div>
               </div>
@@ -714,17 +714,17 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 setActiveView('spoilage');
                 setStatusFilter('ALL');
               }}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              className={`text-left px-2.5 py-1.5 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
                 isLight
-                  ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80'
-                  : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+                  ? 'bg-slate-50/70 hover:bg-emerald-50/40 border-[#CFDAD4]'
+                  : 'bg-[#0F1F1B] hover:bg-[#132822] border-[#1A312A]'
               }`}
             >
               <div className="min-w-0">
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                <div className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
                   {tw.kpiTotalLogs}
                 </div>
-                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight">
                   {formatNumber(wasteRecords.length)}
                 </div>
               </div>
@@ -739,22 +739,22 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               setActiveView('spoilage');
               setStatusFilter((prev) => (prev === 'PENDING_APPROVAL' ? 'ALL' : 'PENDING_APPROVAL'));
             }}
-            className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+            className={`text-left px-2.5 py-1.5 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
               statusFilter === 'PENDING_APPROVAL' && activeView === 'spoilage'
                 ? isLight
                   ? 'bg-amber-50 border-amber-300 border-l-amber-600'
                   : 'bg-amber-950/40 border-amber-800 border-l-amber-500'
                 : isLight
-                ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80 border-l-amber-500'
-                : 'bg-[#090A0F]/60 hover:bg-amber-950/20 border-slate-800/80 border-l-amber-500'
+                ? 'bg-slate-50/70 hover:bg-amber-50/40 border-[#CFDAD4] border-l-amber-500'
+                : 'bg-[#0F1F1B] hover:bg-[#132822] border-[#1A312A] border-l-amber-500'
             }`}
           >
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              <div className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
                 {tw.kpiPendingApproval}
               </div>
-              <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-base sm:text-lg font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
+              <div className="flex items-baseline gap-2">
+                <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
                   {formatNumber(pendingRecords.length)}
                 </span>
                 {canViewFinancialLoss && (
@@ -777,21 +777,21 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               setActiveView('spoilage');
               setStatusFilter((prev) => (prev === 'APPROVED' ? 'ALL' : 'APPROVED'));
             }}
-            className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+            className={`text-left px-2.5 py-1.5 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
               statusFilter === 'APPROVED' && activeView === 'spoilage'
                 ? isLight
                   ? 'bg-emerald-50 border-emerald-300 border-l-[#0F4C3A]'
-                  : 'bg-emerald-950/40 border-emerald-800 border-l-emerald-400'
+                  : 'bg-[#132822] border-emerald-700 border-l-emerald-400'
                 : isLight
-                ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80 border-l-emerald-500'
-                : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80 border-l-emerald-500'
+                ? 'bg-slate-50/70 hover:bg-emerald-50/40 border-[#CFDAD4] border-l-emerald-500'
+                : 'bg-[#0F1F1B] hover:bg-[#132822] border-[#1A312A] border-l-emerald-500'
             }`}
           >
             <div className="min-w-0">
-              <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+              <div className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
                 {tw.kpiApprovedCount}
               </div>
-              <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+              <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight">
                 {formatNumber(approvedRecords.length)}
               </div>
             </div>
@@ -804,17 +804,17 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               type="button"
               data-testid="waste-kpi-rtv-credits"
               onClick={() => setActiveView('rtv')}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              className={`text-left px-2.5 py-1.5 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
                 isLight
-                  ? 'bg-slate-50/60 hover:bg-emerald-50/50 border-slate-200/80'
-                  : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+                  ? 'bg-slate-50/70 hover:bg-emerald-50/50 border-[#CFDAD4]'
+                  : 'bg-[#0F1F1B] hover:bg-[#132822] border-[#1A312A]'
               }`}
             >
               <div className="min-w-0">
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                <div className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
                   {tw.kpiRtvCredits}
                 </div>
-                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400 leading-tight mt-0.5 truncate">
+                <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400 leading-tight truncate">
                   {formatRp(vendorCreditNotes.reduce((acc, c) => acc + c.totalCreditIDR, 0))}
                 </div>
               </div>
@@ -825,17 +825,17 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               type="button"
               data-testid="waste-kpi-wh-photo-audit"
               onClick={() => setActiveView('pending_approval')}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-sky-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              className={`text-left px-2.5 py-1.5 rounded-lg border border-l-[3px] border-l-sky-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
                 isLight
-                  ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80'
-                  : 'bg-[#090A0F]/60 hover:bg-sky-950/20 border-slate-800/80'
+                  ? 'bg-slate-50/70 hover:bg-sky-50/40 border-[#CFDAD4]'
+                  : 'bg-[#0F1F1B] hover:bg-[#132822] border-[#1A312A]'
               }`}
             >
               <div className="min-w-0">
-                <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                <div className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
                   {tw.kpiNeedsPhotoAudit}
                 </div>
-                <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight mt-0.5">
+                <div className="text-sm sm:text-base font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 leading-tight">
                   {formatNumber(needsPhotoAuditCount)}
                 </div>
               </div>
@@ -849,21 +849,21 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
           VIEW 1: GENERAL SPOILAGE TABLE (STICKY OMNI-SEARCH + ZERO HORIZONTAL SCROLL)
          ===================================================================== */}
       {activeView === 'spoilage' && (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {/* Sticky Unified Control Panel */}
           <div
-            className={`sticky top-[54px] z-20 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
+            className={`sticky top-[54px] z-20 px-3 py-1.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
               isLight
-                ? 'bg-white/95 border-slate-200/90 backdrop-blur-md shadow-2xs'
-                : 'bg-[#12141C]/95 border-slate-800/80 backdrop-blur-md'
+                ? 'bg-[#F8FAF9]/95 border-[#CFDAD4] backdrop-blur-md shadow-2xs'
+                : 'bg-[#0B1714]/95 border-[#1A312A] backdrop-blur-md'
             }`}
           >
             <div className="flex items-center gap-1.5 flex-1 min-w-[240px] flex-wrap">
               <div
                 className={`flex items-center gap-1.5 flex-1 min-w-[200px] px-2.5 py-1 rounded-lg border transition-colors ${
                   isLight
-                    ? 'bg-slate-50 border-slate-200 focus-within:bg-white focus-within:border-[#0F4C3A]'
-                    : 'bg-[#090A0F] border-slate-800/80 focus-within:border-emerald-500'
+                    ? 'bg-slate-50 border-[#CFDAD4] focus-within:bg-[#F8FAF9] focus-within:border-[#0F4C3A]'
+                    : 'bg-[#0F1F1B] border-[#1A312A] focus-within:border-emerald-500'
                 }`}
               >
                 <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -929,7 +929,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                       ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/30 text-[#0F4C3A] dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300'
                       : isLight
                       ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-300 hover:bg-slate-900'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300 hover:bg-[#0B1714]'
                   }`}
                 >
                   <Filter className="w-3.5 h-3.5" />
@@ -945,7 +945,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 {isFilterOpen && (
                   <div
                     className={`absolute left-0 mt-1.5 w-64 rounded-xl border p-3 shadow-xl z-40 space-y-3 ${
-                      isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800'
+                      isLight ? 'bg-white border-slate-200' : 'bg-[#0B1714] border-[#1A312A]'
                     }`}
                   >
                     <div className="space-y-1">
@@ -956,7 +956,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
                         className={`w-full px-2.5 py-1.5 rounded-lg text-xs border ${
-                          isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#090A0F] border-slate-800 text-slate-100'
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#06100D] border-[#1A312A] text-slate-100'
                         }`}
                       >
                         <option value="ALL">{tw.filterAllStatuses}</option>
@@ -974,7 +974,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         value={reasonFilter}
                         onChange={(e) => setReasonFilter(e.target.value)}
                         className={`w-full px-2.5 py-1.5 rounded-lg text-xs border ${
-                          isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#090A0F] border-slate-800 text-slate-100'
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-800' : 'bg-[#06100D] border-[#1A312A] text-slate-100'
                         }`}
                       >
                         <option value="ALL">{tw.filterAllReasons}</option>
@@ -1008,7 +1008,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               <div
                 className={`inline-flex items-center rounded-lg border p-0.5 ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'
                 }`}
               >
                 <button
@@ -1044,7 +1044,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1 rounded-md border border-slate-200 dark:border-[#1A312A] disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
@@ -1052,7 +1052,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   type="button"
                   disabled={safePage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1 rounded-md border border-slate-200 dark:border-[#1A312A] disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
@@ -1063,13 +1063,13 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
           {/* Zero-Horizontal-Scroll Spoilage Table */}
           <div
             className={`rounded-xl border overflow-hidden ${
-              isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+              isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
             <table className="w-full table-fixed text-left text-xs border-collapse" data-testid="waste-records-table">
               <thead
                 className={`border-b text-[11px] uppercase tracking-wider ${
-                  isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                  isLight ? 'bg-slate-50 border-slate-200 text-slate-500' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'
                 }`}
               >
                 <tr>
@@ -1096,7 +1096,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   )}
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
                 {paginatedRecords.length === 0 ? (
                   <tr>
                     <td
@@ -1123,7 +1123,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         key={r.id}
                         onClick={() => setInspectedRecord(r)}
                         className={`border-l-[3px] ${edgeColor} cursor-pointer transition-colors ${
-                          isLight ? 'hover:bg-slate-50/90' : 'hover:bg-slate-900/60'
+                          isLight ? 'hover:bg-slate-50/90' : 'hover:bg-[#0B1714]/60'
                         }`}
                       >
                         <td className={`${cellPadY} px-3 align-middle overflow-hidden`}>
@@ -1164,7 +1164,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="inline-flex max-w-full truncate items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700">
+                            <span className="inline-flex max-w-full truncate items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200 dark:bg-[#0F1F1B] dark:text-slate-200 dark:border-[#1A312A]">
                               {tw.reasons[reasonCode]}
                             </span>
                             {r.evidencePhotoUrl && (
@@ -1254,10 +1254,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
       {activeView === 'pending_approval' && (
         <div
           className={`rounded-xl border overflow-hidden ${
-            isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+            isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
-          <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+          <div className="px-4 py-3 border-b border-slate-200/80 dark:border-[#1A312A]/80 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 {tw.approvalQueueTitle}
@@ -1270,7 +1270,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             </div>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+          <div className="divide-y divide-slate-100 dark:divide-[#1A312A]/80">
             {pendingRecords.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
                 {tw.approvalQueueEmpty}
@@ -1281,14 +1281,14 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 return (
                   <div
                     key={r.id}
-                    className="p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-900/50"
+                    className="p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#0B1714]/50"
                   >
                     <div className="flex items-start gap-3">
                       {r.evidencePhotoUrl && (
                         <button
                           type="button"
                           onClick={() => setPreviewPhotoRecord(r)}
-                          className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 shrink-0 cursor-pointer"
+                          className="w-12 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-[#1A312A] shrink-0 cursor-pointer"
                         >
                           <img
                             src={r.evidencePhotoUrl}
@@ -1303,7 +1303,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
                             {tw.statuses.PENDING_APPROVAL}
                           </span>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-[#0F1F1B] dark:text-slate-200">
                             {tw.reasons[reasonCode]}
                           </span>
                         </div>
@@ -1334,7 +1334,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         <button
                           type="button"
                           onClick={() => setPreviewPhotoRecord(r)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#1A312A] text-xs font-semibold cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           {tw.viewPhoto}
@@ -1378,7 +1378,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <div
               className={`p-3 rounded-xl border ${
-                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -1392,7 +1392,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
             <div
               className={`p-3 rounded-xl border ${
-                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -1406,7 +1406,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
             <div
               className={`p-3 rounded-xl border ${
-                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -1420,7 +1420,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
 
             <div
               className={`p-3 rounded-xl border ${
-                isLight ? 'bg-white border-slate-200/90' : 'bg-[#12141C] border-slate-800/80'
+                isLight ? 'bg-white border-slate-200/90' : 'bg-[#0B1714] border-[#1A312A]/80'
               }`}
             >
               <div className="flex items-center justify-between">
@@ -1442,10 +1442,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             className={`rounded-2xl border overflow-hidden transition-all ${
               isLight
                 ? 'bg-white border-slate-200/80 shadow-[0_4px_20px_rgba(0,0,0,0.03)]'
-                : 'bg-[#12141C] border-slate-800/80'
+                : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
-            <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-[#1A312A]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className={`text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   Return-to-Vendor (RTV) &amp; Vendor Credit Notes Ledger
@@ -1473,7 +1473,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               <table className="w-full text-left text-xs">
                 <thead
                   className={`border-b ${
-                    isLight ? 'bg-slate-50 border-slate-200 text-zinc-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                    isLight ? 'bg-slate-50 border-slate-200 text-zinc-500' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'
                   }`}
                 >
                   <tr>
@@ -1487,7 +1487,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     <th className="py-3 px-4 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+                <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
                   {vendorCreditNotes.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="py-8 text-center text-slate-600 dark:text-slate-400 font-medium">
@@ -1500,7 +1500,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                       const isVerified = note.status === 'verified_by_vendor';
 
                       return (
-                        <tr key={note.creditNoteId} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/70 transition-colors">
+                        <tr key={note.creditNoteId} className="hover:bg-slate-50/70 dark:hover:bg-[#0B1714]/70 transition-colors">
                           <td className="py-3 px-4">
                             <div className="font-semibold text-amber-600 dark:text-amber-400 font-mono">
                               {note.creditNoteId}
@@ -1554,7 +1554,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                           <td className="py-3 px-4 text-right">
                             <button
                               onClick={() => setSelectedRmaForDetail(note)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-[#090A0F] dark:border dark:border-slate-800/80 dark:hover:bg-slate-900/90 text-slate-800 dark:text-slate-200 transition-all"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-[#06100D] dark:border dark:border-[#1A312A]/80 dark:hover:bg-[#0B1714]/90 text-slate-800 dark:text-slate-200 transition-all"
                             >
                               <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                               RMA Slip
@@ -1577,7 +1577,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
           {/* Configurable Category Tolerances Grid */}
           <div
             className={`p-5 rounded-2xl border ${
-              isLight ? 'bg-white border-gray-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+              isLight ? 'bg-white border-gray-200 shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
             <div className="flex items-center justify-between mb-4">
@@ -1594,7 +1594,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 <div
                   key={tol.category}
                   className={`p-3.5 rounded-xl border flex flex-col justify-between ${
-                    isLight ? 'bg-gray-50/80 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
+                    isLight ? 'bg-gray-50/80 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'
                   }`}
                 >
                   <div>
@@ -1611,7 +1611,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     </p>
                   </div>
 
-                  <div className="mt-3 pt-2 border-t border-gray-200 dark:border-slate-800/80 flex items-center justify-between text-[10px]">
+                  <div className="mt-3 pt-2 border-t border-gray-200 dark:border-[#1A312A]/80 flex items-center justify-between text-[10px]">
                     <span className="text-slate-400">Audit: Every {tol.auditIntervalHours}h</span>
                     <button
                       onClick={() => {
@@ -1631,10 +1631,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
           {/* Natural Shrinkage Adjustments Ledger Table */}
           <div
             className={`rounded-2xl border overflow-hidden ${
-              isLight ? 'bg-white border-gray-200 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+              isLight ? 'bg-white border-gray-200 shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
-            <div className="px-4 py-3 border-b border-gray-200 dark:border-slate-800/80 flex items-center justify-between gap-2">
+            <div className="px-4 py-3 border-b border-gray-200 dark:border-[#1A312A]/80 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <h3 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   {tw.tabNaturalShrinkage}
@@ -1655,7 +1655,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             <table className="w-full table-fixed text-left text-xs border-collapse">
               <thead
                 className={`border-b text-[11px] uppercase tracking-wider ${
-                  isLight ? 'bg-gray-50/70 border-gray-200 text-gray-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                  isLight ? 'bg-gray-50/70 border-gray-200 text-gray-500' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'
                 }`}
               >
                 <tr>
@@ -1672,7 +1672,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   )}
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
                 {filteredNaturalAdjustments.length === 0 ? (
                   <tr>
                     <td colSpan={canViewFinancialLoss ? 7 : 6} className="py-8 text-center text-slate-400">
@@ -1681,7 +1681,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   </tr>
                 ) : (
                   filteredNaturalAdjustments.map((adj) => (
-                    <tr key={adj.id} className="hover:bg-gray-50/50 dark:hover:bg-slate-900/70 transition-colors">
+                    <tr key={adj.id} className="hover:bg-gray-50/50 dark:hover:bg-[#0B1714]/70 transition-colors">
                       <td className="py-2.5 px-3 font-mono font-bold text-sky-600 truncate">{adj.id}</td>
                       <td className="py-2.5 px-2.5 overflow-hidden">
                         <div className="font-semibold text-gray-900 dark:text-slate-100 truncate">{adj.productName}</div>
@@ -1729,10 +1729,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs overflow-y-auto">
           <div
             className={`w-full max-w-[95vw] sm:max-w-lg rounded-2xl border shadow-2xl p-4 sm:p-5 my-auto max-h-[90vh] overflow-y-auto ${
-              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80 mb-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#1A312A]/80 mb-4">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-[#0F4C3A] text-white">
                   <Scale className="w-4 h-4" />
@@ -1754,7 +1754,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   value={naturalSku}
                   onChange={(e) => setNaturalSku(e.target.value)}
                   className={`w-full p-2.5 rounded-xl border ${
-                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"
+                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"
                   }`}
                 >
                   {inventory.map((item, idx) => (
@@ -1774,7 +1774,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     value={recordedGrossWeight}
                     onChange={(e) => setRecordedGrossWeight(Number(e.target.value))}
                     className={`w-full p-2.5 rounded-xl border ${
-                      isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"
+                      isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"
                     }`}
                   />
                 </div>
@@ -1787,7 +1787,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     value={actualScaleWeight}
                     onChange={(e) => setActualScaleWeight(Number(e.target.value))}
                     className={`w-full p-2.5 rounded-xl border ${
-                      isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"
+                      isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"
                     }`}
                   />
                 </div>
@@ -1800,7 +1800,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     value={naturalStoreId}
                     onChange={(e) => setNaturalStoreId(e.target.value)}
                     className={`w-full p-2.5 rounded-xl border ${
-                      isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"
+                      isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"
                     }`}
                   >
                     {storeOutlets.length > 0 ? (
@@ -1827,7 +1827,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     value={naturalBatchId}
                     onChange={(e) => setNaturalBatchId(e.target.value)}
                     className={`w-full p-2.5 rounded-xl border ${
-                      isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"
+                      isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"
                     }`}
                   />
                 </div>
@@ -1867,7 +1867,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   value={naturalNotes}
                   onChange={(e) => setNaturalNotes(e.target.value)}
                   className={`w-full p-2.5 rounded-xl border ${
-                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"
+                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"
                   }`}
                 />
               </div>
@@ -1876,7 +1876,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsNaturalModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800/80 text-xs font-semibold text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-slate-100"
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 text-xs font-semibold text-gray-500 dark:text-slate-300 hover:text-gray-700 dark:hover:text-slate-100"
                 >
                   {dict.common.cancel}
                 </button>
@@ -1900,7 +1900,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs overflow-y-auto">
           <div
             className={`w-full max-w-[95vw] sm:max-w-sm rounded-2xl border shadow-2xl p-4 sm:p-5 my-auto ${
-              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
             <h3 className="font-bold text-sm mb-1">
@@ -1919,7 +1919,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   value={editTolerancePercent}
                   onChange={(e) => setEditTolerancePercent(Number(e.target.value))}
                   className={`w-full p-2.5 rounded-xl border ${
-                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#090A0F] border-slate-800/80 text-slate-100"
+                    isLight ? "bg-white border-slate-300 text-slate-900" : "bg-[#06100D] border-[#1A312A]/80 text-slate-100"
                   }`}
                 />
               </div>
@@ -1928,7 +1928,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setEditingCategory(null)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800/80 text-xs font-semibold text-gray-500 dark:text-slate-300"
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-[#1A312A]/80 text-xs font-semibold text-gray-500 dark:text-slate-300"
                 >
                   Cancel
                 </button>
@@ -1951,10 +1951,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs overflow-y-auto">
           <div
             className={`w-full max-w-[95vw] sm:max-w-lg rounded-2xl border shadow-2xl overflow-hidden my-auto max-h-[90vh] overflow-y-auto transition-all ${
-              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className="p-5 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between">
+            <div className="p-5 border-b border-slate-200 dark:border-[#1A312A]/80 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-[#0F4C3A] text-white">
                   <Trash2 className="w-4 h-4" />
@@ -1965,7 +1965,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-900 cursor-pointer"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-[#0B1714] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1997,7 +1997,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         ? 'border-[#0F4C3A] bg-emerald-50/70 dark:bg-emerald-950/30 ring-1 ring-[#0F4C3A]'
                         : isLight
                         ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
-                        : 'border-slate-800/80 bg-[#090A0F] hover:bg-slate-900/90 text-slate-300'
+                        : 'border-[#1A312A]/80 bg-[#06100D] hover:bg-[#0B1714]/90 text-slate-300'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 font-bold text-xs text-[#0F4C3A] dark:text-emerald-400">
@@ -2021,7 +2021,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500'
                         : isLight
                         ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
-                        : 'border-slate-800/80 bg-[#090A0F] hover:bg-slate-900/90 text-slate-300'
+                        : 'border-[#1A312A]/80 bg-[#06100D] hover:bg-[#0B1714]/90 text-slate-300'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-600 dark:text-emerald-400">
@@ -2046,7 +2046,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                           ? 'border-amber-500 bg-amber-500/10 ring-1 ring-amber-500'
                           : isLight
                           ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
-                          : 'border-slate-800/80 bg-[#090A0F] hover:bg-slate-900/90 text-slate-300'
+                          : 'border-[#1A312A]/80 bg-[#06100D] hover:bg-[#0B1714]/90 text-slate-300'
                       }`}
                     >
                       <div className="flex items-center gap-1.5 font-bold text-xs text-amber-600 dark:text-amber-400">
@@ -2072,7 +2072,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     setModalBatchId('');
                   }}
                   className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
-                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   {inventory.map((item, idx) => (
@@ -2094,7 +2094,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     value={modalBatchId}
                     onChange={(e) => setModalBatchId(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl text-xs border transition-colors ${
-                      isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     <option value="">{tw.autoFefoBatch}</option>
@@ -2120,7 +2120,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     value={modalQty}
                     onChange={(e) => setModalQty(Number(e.target.value))}
                     className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors font-mono ${
-                      isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -2133,7 +2133,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     value={modalStoreId}
                     onChange={(e) => setModalStoreId(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
-                      isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     {storeOutlets.length > 0 ? (
@@ -2166,7 +2166,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         value={modalSupplierName}
                         onChange={(e) => setModalSupplierName(e.target.value)}
                         className={`w-full px-3 py-1.5 rounded-lg text-xs border ${
-                          isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                          isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                         }`}
                       >
                         <option value="PT Agro Fresh Nusantara">PT Agro Fresh Nusantara</option>
@@ -2185,7 +2185,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         value={modalRtvReason}
                         onChange={(e) => setModalRtvReason(e.target.value as any)}
                         className={`w-full px-3 py-1.5 rounded-lg text-xs border ${
-                          isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                          isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                         }`}
                       >
                         <option value="spoiled_on_delivery">Spoiled on Delivery</option>
@@ -2216,7 +2216,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                           setModalValidationError('');
                         }}
                         className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
-                          isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                         }`}
                       >
                         <option value="">{tw.reasonPlaceholder}</option>
@@ -2236,7 +2236,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                         value={modalAction}
                         onChange={(e) => setModalAction(e.target.value as WasteAction)}
                         className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
-                          isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                          isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                         }`}
                       >
                         <option value="bio_compost">{tw.actionCompost}</option>
@@ -2257,7 +2257,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                       accept="image/jpeg,image/png,image/webp"
                       onChange={handlePhotoFileChange}
                       className={`w-full px-3 py-2 rounded-xl text-xs border cursor-pointer ${
-                        isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                     <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">{tw.evidencePhotoHint}</p>
@@ -2319,7 +2319,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   value={modalReporter}
                   onChange={(e) => setModalReporter(e.target.value)}
                   className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
-                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -2334,7 +2334,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   onChange={(e) => setModalNotes(e.target.value)}
                   placeholder={tw.notesPlaceholder}
                   className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors ${
-                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -2342,7 +2342,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               {canViewFinancialLoss && (
                 <div
                   className={`p-3 rounded-xl border text-xs flex items-center justify-between ${
-                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <div>
@@ -2357,12 +2357,12 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800/80">
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
                   className={`px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
-                    isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800/80 text-slate-200'
+                    isLight ? 'bg-white border-slate-200 text-slate-700' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200'
                   }`}
                 >
                   {dict.common.cancel}
@@ -2394,11 +2394,11 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         >
           <div
             className={`max-w-lg w-full rounded-2xl border overflow-hidden shadow-2xl ${
-              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <div className="p-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between">
               <div className="text-xs">
                 <div className="font-bold">{previewPhotoRecord.productName}</div>
                 <div className="font-mono text-slate-500">
@@ -2408,12 +2408,12 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setPreviewPhotoRecord(null)}
-                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 flex justify-center bg-slate-50 dark:bg-[#090A0F]">
+            <div className="p-4 flex justify-center bg-slate-50 dark:bg-[#06100D]">
               <img
                 src={previewPhotoRecord.evidencePhotoUrl}
                 alt={previewPhotoRecord.productName}
@@ -2430,10 +2430,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs overflow-y-auto">
           <div
             className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden my-auto transition-all ${
-              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className="p-5 border-b border-slate-200 dark:border-slate-800/80 flex items-center justify-between">
+            <div className="p-5 border-b border-slate-200 dark:border-[#1A312A]/80 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-amber-500/15 text-amber-600">
                   <RotateCcw className="w-4 h-4" />
@@ -2447,7 +2447,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               </div>
               <button
                 onClick={() => setSelectedRmaForDetail(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-900"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-[#0B1714]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2456,7 +2456,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             <div className="p-6 space-y-4 text-xs">
               <div
                 className={`p-4 rounded-xl border flex items-center justify-between ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800/80'
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]/80'
                 }`}
               >
                 <div>
@@ -2477,7 +2477,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 </div>
               </div>
 
-              <div className="border border-slate-200 dark:border-slate-800/80 rounded-xl p-3.5 space-y-2">
+              <div className="border border-slate-200 dark:border-[#1A312A]/80 rounded-xl p-3.5 space-y-2">
                 <div className="flex justify-between">
                   <span className="text-slate-500 dark:text-slate-400">Returned Item:</span>
                   <span className="font-bold text-slate-800 dark:text-slate-200">{selectedRmaForDetail.productName}</span>
@@ -2505,19 +2505,19 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
               </div>
 
               {/* Driver Sign-Off Slip Area */}
-              <div className="p-3.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-800/80 bg-slate-50/50 dark:bg-[#090A0F]">
+              <div className="p-3.5 rounded-xl border border-dashed border-slate-300 dark:border-[#1A312A]/80 bg-slate-50/50 dark:bg-[#06100D]">
                 <div className="text-[10px] text-slate-400 uppercase font-bold mb-2">Driver Pickup Verification</div>
                 <div className="grid grid-cols-2 gap-4 text-[11px]">
-                  <div className="border-t border-slate-300 dark:border-slate-800/80 pt-1 mt-6 text-center text-slate-600 dark:text-slate-400">
+                  <div className="border-t border-slate-300 dark:border-[#1A312A]/80 pt-1 mt-6 text-center text-slate-600 dark:text-slate-400">
                     Store Receiving Clerk Signature
                   </div>
-                  <div className="border-t border-slate-300 dark:border-slate-800/80 pt-1 mt-6 text-center text-slate-600 dark:text-slate-400">
+                  <div className="border-t border-slate-300 dark:border-[#1A312A]/80 pt-1 mt-6 text-center text-slate-600 dark:text-slate-400">
                     Vendor Logistics Driver Signature
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800/80">
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-[#1A312A]/80">
                 <button
                   type="button"
                   onClick={() => {
@@ -2527,7 +2527,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                       rma: selectedRmaForDetail,
                     });
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 font-semibold"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-[#1A312A]/80 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#0B1714] font-semibold"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   Print RMA Slip
@@ -2555,10 +2555,10 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
             <div
               data-testid="waste-slideover-inspector"
               className={`w-full max-w-md h-full flex flex-col border-l shadow-2xl ${
-                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
               }`}
             >
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[11px] font-mono uppercase tracking-wider text-rose-600 dark:text-rose-400">
                     {tw.inspectorTitle} · {inspectedRecord.id}
@@ -2568,14 +2568,14 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setInspectedRecord(null)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <X className="w-4 h-4 text-slate-400" />
                 </button>
               </div>
 
               <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-                <div className={`p-3.5 rounded-xl border space-y-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                <div className={`p-3.5 rounded-xl border space-y-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'}`}>
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {tw.inspectorDetailsSection}
                   </div>
@@ -2606,7 +2606,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     <span className="font-bold">{tw.statuses[resolveApprovalStatus(inspectedRecord)]}</span>
                   </div>
                   {canViewFinancialLoss && (
-                    <div className="flex justify-between pt-1.5 border-t border-slate-200 dark:border-slate-800 font-mono">
+                    <div className="flex justify-between pt-1.5 border-t border-slate-200 dark:border-[#1A312A] font-mono">
                       <span className="text-slate-500">{tw.colLossValue}</span>
                       <span className="font-bold text-rose-600 dark:text-rose-400">
                         {formatRp(inspectedRecord.totalShrinkageCost)}
@@ -2624,7 +2624,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     <button
                       type="button"
                       onClick={() => setPreviewPhotoRecord(inspectedRecord)}
-                      className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 cursor-pointer block"
+                      className="w-full rounded-xl overflow-hidden border border-slate-200 dark:border-[#1A312A] cursor-pointer block"
                     >
                       <img
                         src={inspectedRecord.evidencePhotoUrl}
@@ -2633,14 +2633,14 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                       />
                     </button>
                   ) : (
-                    <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-slate-400">
+                    <div className="p-4 rounded-xl border border-dashed border-slate-300 dark:border-[#1A312A] text-center text-slate-400">
                       {tw.inspectorNoPhoto}
                     </div>
                   )}
                 </div>
 
                 {/* Audit Timeline */}
-                <div className={`p-3.5 rounded-xl border space-y-1.5 ${isLight ? 'bg-white border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                <div className={`p-3.5 rounded-xl border space-y-1.5 ${isLight ? 'bg-white border-slate-200' : 'bg-[#06100D] border-[#1A312A]'}`}>
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {tw.inspectorTimelineSection}
                   </div>
@@ -2667,7 +2667,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                       {tw.inspectorNotesSection}
                     </div>
-                    <p className={`p-3 rounded-xl border text-xs ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#090A0F] border-slate-800 text-slate-300'}`}>
+                    <p className={`p-3 rounded-xl border text-xs ${isLight ? 'bg-slate-50 border-slate-200 text-slate-700' : 'bg-[#06100D] border-[#1A312A] text-slate-300'}`}>
                       {inspectedRecord.notes}
                     </p>
                   </div>

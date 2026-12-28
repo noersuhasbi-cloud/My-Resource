@@ -344,11 +344,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
-      <div className="bg-white dark:bg-[#12141C] rounded-2xl w-full max-w-[95vw] sm:max-w-2xl shadow-2xl border border-stone-200 dark:border-slate-800/80 overflow-hidden relative animate-in fade-in zoom-in-95 duration-200 my-auto">
+      <div className="bg-white dark:bg-[#0B1714] rounded-2xl w-full max-w-[95vw] sm:max-w-2xl shadow-2xl border border-stone-200 dark:border-[#1A312A]/80 overflow-hidden relative animate-in fade-in zoom-in-95 duration-200 my-auto">
         {/* Modal Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 transition-colors z-10"
+          className="absolute top-4 right-4 p-2 text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 rounded-lg hover:bg-stone-100 dark:hover:bg-[#132822] transition-colors z-10"
         >
           <X className="w-5 h-5" />
         </button>
@@ -384,7 +384,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             )}
 
             {/* Customer Details */}
-            <div className="space-y-4 pt-2 border-t border-stone-200 dark:border-slate-800/80">
+            <div className="space-y-4 pt-2 border-t border-stone-200 dark:border-[#1A312A]/80">
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-slate-300">
                 1. Recipient Information
               </h3>
@@ -398,7 +398,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     required
                     value={recipientName}
                     onChange={(e) => setRecipientName(e.target.value)}
-                    className="w-full px-3 py-2 bg-stone-50 dark:bg-[#090A0F] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs font-medium text-stone-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
+                    className="w-full px-3 py-2 bg-stone-50 dark:bg-[#06100D] border border-stone-200 dark:border-[#1A312A]/80 rounded-lg text-xs font-medium text-stone-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
                   />
                 </div>
                 <div>
@@ -410,7 +410,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     required
                     value={recipientPhone}
                     onChange={(e) => setRecipientPhone(e.target.value)}
-                    className="w-full px-3 py-2 bg-stone-50 dark:bg-[#090A0F] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs font-medium text-stone-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
+                    className="w-full px-3 py-2 bg-stone-50 dark:bg-[#06100D] border border-stone-200 dark:border-[#1A312A]/80 rounded-lg text-xs font-medium text-stone-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -422,19 +422,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     required
                     value={recipientEmail}
                     onChange={(e) => setRecipientEmail(e.target.value)}
-                    className="w-full px-3 py-2 bg-stone-50 dark:bg-[#090A0F] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs font-medium text-stone-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
+                    className="w-full px-3 py-2 bg-stone-50 dark:bg-[#06100D] border border-stone-200 dark:border-[#1A312A]/80 rounded-lg text-xs font-medium text-stone-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
                   />
                 </div>
               </div>
             </div>
 
             {/* Delivery or Pickup Address */}
-            <div className="space-y-3 pt-2 border-t border-stone-200 dark:border-slate-800/80">
+            <div className="space-y-3 pt-2 border-t border-stone-200 dark:border-[#1A312A]/80">
               <h3 className="text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-slate-300">
                 2. {deliveryMethod === 'pickup' ? 'Store Pickup Location' : 'Delivery Destination'}
               </h3>
               {deliveryMethod === 'pickup' ? (
-                <div className="p-3 bg-stone-50 dark:bg-[#090A0F] rounded-xl border border-stone-200 dark:border-slate-800/80 text-xs">
+                <div className="p-3 bg-stone-50 dark:bg-[#06100D] rounded-xl border border-stone-200 dark:border-[#1A312A]/80 text-xs">
                   <p className="font-semibold text-stone-900 dark:text-slate-100">{selectedPickupStore?.name}</p>
                   <p className="text-stone-600 dark:text-slate-400 mt-0.5">{selectedPickupStore?.address}</p>
                   <p className="text-emerald-800 dark:text-emerald-400 font-medium mt-1">Ready for pickup in 30 minutes after QRIS payment</p>
@@ -450,7 +450,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       rows={2}
                       value={addressLine}
                       onChange={(e) => setAddressLine(e.target.value)}
-                      className="w-full px-3 py-2 bg-stone-50 dark:bg-[#090A0F] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs font-medium text-stone-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
+                      className="w-full px-3 py-2 bg-stone-50 dark:bg-[#06100D] border border-stone-200 dark:border-[#1A312A]/80 rounded-lg text-xs font-medium text-stone-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
                     />
                   </div>
                   <div>
@@ -462,7 +462,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       value={deliveryNotes}
                       onChange={(e) => setDeliveryNotes(e.target.value)}
                       placeholder="e.g. Leave with security / gate passcode"
-                      className="w-full px-3 py-2 bg-stone-50 dark:bg-[#090A0F] border border-stone-200 dark:border-slate-800/80 rounded-lg text-xs text-stone-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
+                      className="w-full px-3 py-2 bg-stone-50 dark:bg-[#06100D] border border-stone-200 dark:border-[#1A312A]/80 rounded-lg text-xs text-stone-900 dark:text-slate-100 dark:placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-emerald-800 dark:focus:ring-emerald-500"
                     />
                   </div>
                 </div>
@@ -485,7 +485,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             )}
 
             {/* Exclusive QRIS Payment Method Card */}
-            <div className="space-y-3 pt-2 border-t border-stone-200 dark:border-slate-800/80">
+            <div className="space-y-3 pt-2 border-t border-stone-200 dark:border-[#1A312A]/80">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-slate-300">
                   3. Payment Method: National QRIS
@@ -525,7 +525,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
 
             {/* Optional: Langganan Mingguan / Seasonal Pre-Order DP */}
-            <div className="p-3.5 rounded-xl border border-stone-200 dark:border-slate-800/80 bg-stone-50/70 dark:bg-[#090A0F] space-y-2.5">
+            <div className="p-3.5 rounded-xl border border-stone-200 dark:border-[#1A312A]/80 bg-stone-50/70 dark:bg-[#06100D] space-y-2.5">
               <label className="flex items-center justify-between gap-2 cursor-pointer">
                 <div>
                   <span className="text-xs font-bold text-stone-900 dark:text-slate-100 block">
@@ -544,7 +544,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </label>
 
               {enableStandingOrder && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-stone-200 dark:border-slate-800/80 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-stone-200 dark:border-[#1A312A]/80 text-xs">
                   <div>
                     <label className="block text-[11px] font-semibold text-stone-600 dark:text-slate-400 mb-1">
                       Mode Jadwal
@@ -552,7 +552,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <select
                       value={standingOrderType}
                       onChange={(e) => setStandingOrderType(e.target.value as any)}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-[#12141C] text-stone-900 dark:text-slate-100"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] text-stone-900 dark:text-slate-100"
                     >
                       <option value="WEEKLY_SUBSCRIPTION">Langganan Mingguan (Standing Order)</option>
                       <option value="SEASONAL_PREORDER">Seasonal Pre-Order (dengan DP)</option>
@@ -569,7 +569,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         value={standingScheduleDays}
                         onChange={(e) => setStandingScheduleDays(e.target.value)}
                         placeholder="Monday, Thursday"
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-[#12141C] text-stone-900 dark:text-slate-100"
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] text-stone-900 dark:text-slate-100"
                       />
                     </div>
                   ) : (
@@ -582,7 +582,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           type="date"
                           value={standingTargetDate}
                           onChange={(e) => setStandingTargetDate(e.target.value)}
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-[#12141C] text-stone-900 dark:text-slate-100"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] text-stone-900 dark:text-slate-100"
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -595,7 +595,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           value={standingDpAmountIDR}
                           onChange={(e) => setStandingDpAmountIDR(Math.max(0, Number(e.target.value) || 0))}
                           placeholder="e.g. 150000"
-                          className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-slate-800 bg-white dark:bg-[#12141C] text-stone-900 dark:text-slate-100 font-mono"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] text-stone-900 dark:text-slate-100 font-mono"
                         />
                       </div>
                     </>
@@ -605,7 +605,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
 
             {/* Total breakdown & submit */}
-            <div className="p-4 bg-stone-50 dark:bg-[#090A0F] rounded-xl border border-stone-200 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-4 bg-stone-50 dark:bg-[#06100D] rounded-xl border border-stone-200 dark:border-[#1A312A]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <span className="text-xs text-stone-500 dark:text-slate-400 block">Total Payment (IDR)</span>
                 <span className="text-xl font-bold text-stone-900 dark:text-slate-100 font-mono tabular-nums">
@@ -634,7 +634,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         {step === 'qris_payment' && (
           <div className="p-4 sm:p-8 space-y-5 sm:space-y-6">
             {/* Official QRIS Header */}
-            <div className="flex items-center justify-between pb-4 border-b border-stone-200 dark:border-slate-800/80">
+            <div className="flex items-center justify-between pb-4 border-b border-stone-200 dark:border-[#1A312A]/80">
               <div className="flex items-center gap-3">
                 <div className="px-3 py-1 bg-red-600 text-white font-black text-sm tracking-wider rounded">
                   QRIS
@@ -659,7 +659,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
 
             {/* Merchant Details Box */}
-            <div className="p-4 bg-stone-50 dark:bg-[#090A0F] rounded-xl border border-stone-200 dark:border-slate-800/80 text-center space-y-1">
+            <div className="p-4 bg-stone-50 dark:bg-[#06100D] rounded-xl border border-stone-200 dark:border-[#1A312A]/80 text-center space-y-1">
               <p className="text-[11px] text-stone-500 dark:text-slate-400 uppercase tracking-widest font-semibold">
                 Merchant Name
               </p>
@@ -712,7 +712,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             )}
 
             {/* Simulator Action Button */}
-            <div className="pt-4 border-t border-stone-200 dark:border-slate-800/80 flex flex-col sm:flex-row items-center gap-3">
+            <div className="pt-4 border-t border-stone-200 dark:border-[#1A312A]/80 flex flex-col sm:flex-row items-center gap-3">
               <button
                 type="button"
                 onClick={handleSimulateQRISPayment}
@@ -764,7 +764,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
 
             {/* Summary Box */}
-            <div className="p-4 bg-stone-50 dark:bg-[#090A0F] rounded-xl border border-stone-200 dark:border-slate-800/80 text-left text-xs space-y-2 max-w-md mx-auto">
+            <div className="p-4 bg-stone-50 dark:bg-[#06100D] rounded-xl border border-stone-200 dark:border-[#1A312A]/80 text-left text-xs space-y-2 max-w-md mx-auto">
               <div className="flex justify-between">
                 <span className="text-stone-500 dark:text-slate-400">Order Reference</span>
                 <span className="font-mono font-bold text-stone-900 dark:text-slate-100">{completedOrder.id}</span>
@@ -804,7 +804,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full sm:w-auto py-3 px-6 bg-stone-100 dark:bg-slate-900/90 hover:bg-stone-200 dark:hover:bg-slate-800 border border-transparent dark:border-slate-800/80 text-stone-800 dark:text-slate-200 font-semibold text-xs sm:text-sm rounded-xl transition-all cursor-pointer"
+                className="w-full sm:w-auto py-3 px-6 bg-stone-100 dark:bg-[#0B1714]/90 hover:bg-stone-200 dark:hover:bg-[#132822] border border-transparent dark:border-[#1A312A]/80 text-stone-800 dark:text-slate-200 font-semibold text-xs sm:text-sm rounded-xl transition-all cursor-pointer"
               >
                 Continue Browsing
               </button>

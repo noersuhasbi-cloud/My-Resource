@@ -119,7 +119,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ theme 
       : 'bg-amber-950/60 hover:bg-amber-950/90 border-amber-700/60 text-amber-300'
     : isLight
     ? 'bg-[#F8FAF9] hover:bg-[#EBF4EF] border-[#CFDAD4] text-[#1A2822]'
-    : 'bg-[#12141C] hover:bg-slate-800/80 border-slate-800/80 text-emerald-300';
+    : 'bg-[#0B1714] hover:bg-[#132822]/80 border-[#1A312A]/80 text-emerald-300';
 
   const entityLabels = language === 'id' ? ENTITY_LABELS_ID : ENTITY_LABELS_EN;
   const showCompactCounter = !isOnline || totalQueued > 0 || isSyncing;
@@ -191,13 +191,13 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ theme 
             className={`fixed z-[85] w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border shadow-xl overflow-hidden ${
               isLight
                 ? 'bg-[#F8FAF9] border-[#D1DCD6] text-[#1A2822]'
-                : 'dark bg-[#0C1714] border-emerald-400/20 text-emerald-50'
+                : 'dark bg-[#0B1714] border-emerald-400/20 text-emerald-50'
             }`}
           >
             {/* Header */}
             <div
               className={`px-3.5 py-3 border-b flex items-center justify-between gap-2 ${
-                isLight ? 'bg-[#ECF1EE] border-[#D1DCD6]' : 'bg-[#060D0B]/80 border-emerald-400/15'
+                isLight ? 'bg-[#ECF1EE] border-[#D1DCD6]' : 'bg-[#06100D]/80 border-emerald-400/15'
               }`}
             >
               <div className="min-w-0">
@@ -262,7 +262,7 @@ export const SyncStatusIndicator: React.FC<SyncStatusIndicatorProps> = ({ theme 
                             : 'bg-rose-950/35 border-rose-800/50'
                           : isLight
                           ? 'bg-[#ECF1EE]/70 border-[#D1DCD6]'
-                          : 'bg-[#101E1A] border-emerald-400/15'
+                          : 'bg-[#132822] border-emerald-400/15'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">

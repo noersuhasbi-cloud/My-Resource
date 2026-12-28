@@ -2306,19 +2306,19 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
   const cardClass = `rounded-xl border transition-all ${
     isLight
       ? 'bg-white border-slate-200 shadow-xs hover:border-slate-300 text-slate-900'
-      : 'bg-[#12141C] border-slate-800/80 shadow-xs hover:border-slate-700/80 text-slate-100'
+      : 'bg-[#0B1714] border-[#1A312A]/80 shadow-xs hover:border-slate-700/80 text-slate-100'
   }`;
 
   const subCardClass = `rounded-xl border p-3.5 transition-all ${
     isLight
       ? 'bg-slate-50/80 border-slate-200 text-slate-900'
-      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
   }`;
 
   const inputClass = `w-full h-9 px-3 py-1.5 text-[12.5px] rounded-lg font-normal transition-all ${
     isLight
       ? 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600'
-      : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
+      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
   } focus:outline-hidden`;
 
   const labelClass = `block text-[12px] font-semibold mb-1 ${isLight ? 'text-slate-700' : 'text-slate-200'} dark:text-slate-200`;
@@ -2494,7 +2494,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           className={`rounded-xl border overflow-hidden ${
             isLight
               ? 'bg-white border-slate-200 shadow-2xs'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
           {/* Slim single-row settings header (~46px tall) */}
@@ -2511,7 +2511,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 ${
                 isLight
                   ? 'bg-slate-50 border-slate-200 text-slate-600'
-                  : 'bg-[#090A0F] border-slate-800/80 text-slate-300'
+                  : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -2524,7 +2524,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             <div
               role="tablist"
               className={`px-4 flex items-center gap-5 border-t overflow-x-auto no-scrollbar flex-nowrap ${
-                isLight ? 'border-slate-100 bg-slate-50/50' : 'border-slate-800/70 bg-[#0D0F16]/60'
+                isLight ? 'border-slate-100 bg-slate-50/50' : 'border-[#1A312A]/70 bg-[#0F1F1B]/60'
               }`}
             >
               {groupMeta.tabs.map((tab) => (
@@ -2548,7 +2548,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${
                         tab.active
                           ? 'bg-[#0F4C3A]/10 text-[#0F4C3A] dark:bg-emerald-500/20 dark:text-emerald-300'
-                          : 'bg-slate-200/70 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                          : 'bg-slate-200/70 text-slate-600 dark:bg-[#0F1F1B] dark:text-slate-400'
                       }`}
                     >
                       {tab.badge}
@@ -2582,7 +2582,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* SECTION 1: VALUATION & LANDED COST */}
             {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'VALUATION') && (
               <div className={`${cardClass} p-4 space-y-3 ${activeEnterprisePolicyFilter === 'VALUATION' ? 'lg:col-span-2' : ''}`}>
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
                       <Scale className="w-5 h-5" />
@@ -2608,7 +2608,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       }
                       className="sr-only peer"
                     />
-                    <div className="w-10 h-5.5 bg-gray-200 dark:bg-slate-800 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+                    <div className="w-10 h-5.5 bg-gray-200 dark:bg-[#0F1F1B] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
                   </label>
                 </div>
 
@@ -2629,10 +2629,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         }
                         className={`${inputClass} disabled:opacity-60`}
                       >
-                        <option value="BY_QUANTITY" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">By Quantity (Per piece)</option>
-                        <option value="BY_VALUE" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">By Value (Invoice proportion)</option>
-                        <option value="EQUAL" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">Equal Line Split</option>
-                        <option value="BY_WEIGHT" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">By Weight (Kilograms)</option>
+                        <option value="BY_QUANTITY" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">By Quantity (Per piece)</option>
+                        <option value="BY_VALUE" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">By Value (Invoice proportion)</option>
+                        <option value="EQUAL" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">Equal Line Split</option>
+                        <option value="BY_WEIGHT" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">By Weight (Kilograms)</option>
                       </select>
                     </div>
                     <div>
@@ -2650,14 +2650,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         }
                         className={`${inputClass} disabled:opacity-60`}
                       >
-                        <option value="MISC_OPERATIONS" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">Operations &amp; Landed Costs</option>
-                        <option value="GENERAL_JOURNAL" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">General Standard Journal</option>
-                        <option value="PURCHASE_JOURNAL" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">Vendor Procurement Journal</option>
+                        <option value="MISC_OPERATIONS" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">Operations &amp; Landed Costs</option>
+                        <option value="GENERAL_JOURNAL" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">General Standard Journal</option>
+                        <option value="PURCHASE_JOURNAL" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">Vendor Procurement Journal</option>
                       </select>
                     </div>
                   </div>
 
-                  <div className="p-3.5 rounded-xl bg-gray-50/70 dark:bg-[#090A0F] border border-gray-200 dark:border-slate-800/80 text-xs space-y-2">
+                  <div className="p-3.5 rounded-xl bg-gray-50/70 dark:bg-[#06100D] border border-gray-200 dark:border-[#1A312A]/80 text-xs space-y-2">
                     <div className="flex justify-between items-center text-[11px]">
                       <span className="text-gray-500 dark:text-slate-400">Inbound Freight Account:</span>
                       <span className="font-mono font-bold text-gray-900 dark:text-slate-100">
@@ -2691,7 +2691,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* SECTION 2: WAREHOUSE MULTI-STEP LOGISTICS */}
             {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'WAREHOUSE') && (
               <div className={`${cardClass} p-4 space-y-3 ${activeEnterprisePolicyFilter === 'WAREHOUSE' ? 'lg:col-span-2' : ''}`}>
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-400">
                       <Warehouse className="w-5 h-5" />
@@ -2720,7 +2720,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       }
                       className="sr-only peer"
                     />
-                    <div className="w-10 h-5.5 bg-gray-200 dark:bg-slate-800 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+                    <div className="w-10 h-5.5 bg-gray-200 dark:bg-[#0F1F1B] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
                   </label>
                 </div>
 
@@ -2741,13 +2741,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         }
                         className={`${inputClass} disabled:opacity-60`}
                       >
-                        <option value="THREE_STEP" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">3-Step (Intake &rarr; QC &rarr; Chilled Putaway)</option>
-                        <option value="TWO_STEP" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">2-Step (Pallet Scan &rarr; Shelf Putaway)</option>
-                        <option value="DIRECT" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">1-Step Direct Dock-to-Shelf</option>
+                        <option value="THREE_STEP" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">3-Step (Intake &rarr; QC &rarr; Chilled Putaway)</option>
+                        <option value="TWO_STEP" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">2-Step (Pallet Scan &rarr; Shelf Putaway)</option>
+                        <option value="DIRECT" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">1-Step Direct Dock-to-Shelf</option>
                       </select>
                     </div>
                     <div className="flex flex-col justify-end">
-                      <div className="flex items-center justify-between p-2.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/50 dark:bg-[#090A0F]">
+                      <div className="flex items-center justify-between p-2.5 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 bg-gray-50/50 dark:bg-[#06100D]">
                         <span className="text-xs font-semibold text-gray-700 dark:text-slate-400">Auto Putaway Bins</span>
                         <input
                           type="checkbox"
@@ -2769,7 +2769,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                   <div className="grid grid-cols-3 gap-2 text-center text-xs">
                     {enterpriseSettings.warehouseRouting.zones.map((z) => (
-                      <div key={z.zoneId} className="p-2.5 rounded-xl bg-gray-50/70 dark:bg-[#090A0F] border border-gray-200 dark:border-slate-800/80">
+                      <div key={z.zoneId} className="p-2.5 rounded-xl bg-gray-50/70 dark:bg-[#06100D] border border-gray-200 dark:border-[#1A312A]/80">
                         <span className="text-[10px] text-gray-500 dark:text-slate-400 block font-mono">{z.routeType}</span>
                         <span className="font-bold text-xs text-gray-900 dark:text-slate-100 block mt-0.5 truncate">{z.zoneName.split(' ')[0]}</span>
                         <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">{z.activeBinsCount} Bins Active</span>
@@ -2796,7 +2796,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* SECTION 3: COST CENTERS & ANALYTIC ACCOUNTING */}
             {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'ANALYTICS') && (
               <div className={`${cardClass} p-4 space-y-3 ${effectiveEnterpriseFilter === 'ANALYTICS' ? 'lg:col-span-2' : ''}`}>
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400">
                       <BarChart3 className="w-5 h-5" />
@@ -2825,7 +2825,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       }
                       className="sr-only peer"
                     />
-                    <div className="w-10 h-5.5 bg-gray-200 dark:bg-slate-800 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+                    <div className="w-10 h-5.5 bg-gray-200 dark:bg-[#0F1F1B] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
                   </label>
                 </div>
 
@@ -2847,7 +2847,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         className={`${inputClass} disabled:opacity-60`}
                       >
                         {enterpriseSettings.analyticAccounting.departments.map((dept) => (
-                          <option key={dept.id} value={dept.id} className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">
+                          <option key={dept.id} value={dept.id} className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">
                             {dept.code} - {dept.name} ({dept.manager})
                           </option>
                         ))}
@@ -2878,18 +2878,18 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </div>
 
                   {/* Department Budgets List */}
-                  <div className="space-y-2 border border-gray-200 dark:border-slate-800/80 rounded-xl p-3 bg-gray-50/50 dark:bg-[#090A0F] text-xs">
+                  <div className="space-y-2 border border-gray-200 dark:border-[#1A312A]/80 rounded-xl p-3 bg-gray-50/50 dark:bg-[#06100D] text-xs">
                     {enterpriseSettings.analyticAccounting.departments.map((dept) => {
                       const utilPct = dept.annualBudgetIDR > 0 ? Math.round((dept.actualCostIDR / dept.annualBudgetIDR) * 100) : 0;
                       return (
-                        <div key={dept.id} className="space-y-1 pb-1.5 border-b border-gray-100 dark:border-slate-800/80 last:border-b-0 last:pb-0">
+                        <div key={dept.id} className="space-y-1 pb-1.5 border-b border-gray-100 dark:border-[#1A312A]/80 last:border-b-0 last:pb-0">
                           <div className="flex justify-between items-center">
                             <span className="font-semibold text-gray-900 dark:text-slate-100">{dept.name}</span>
                             <span className="font-mono text-[11px] text-gray-500 dark:text-slate-400">
                               {formatIDR(dept.actualCostIDR)} / {formatIDR(dept.annualBudgetIDR)} ({utilPct}%)
                             </span>
                           </div>
-                          <div className="w-full bg-gray-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                          <div className="w-full bg-gray-200 dark:bg-[#0F1F1B] h-1.5 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all ${
                                 utilPct > 85 ? 'bg-rose-500' : 'bg-purple-600 dark:bg-purple-500'
@@ -2903,7 +2903,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </div>
 
                   {(onNavigateToAnalytic || onNavigateToMargin) && (
-                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-slate-800/80">
+                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-[#1A312A]/80">
                       {onNavigateToAnalytic && (
                         <button
                           type="button"
@@ -2933,7 +2933,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* SECTION 4: QUOTATIONS & SALES POLICIES */}
             {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'QUOTATIONS') && (
               <div className={`${cardClass} p-4 space-y-3 ${effectiveEnterpriseFilter === 'QUOTATIONS' ? 'lg:col-span-2' : ''}`}>
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400">
                       <FileSpreadsheet className="w-5 h-5" />
@@ -2962,7 +2962,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       }
                       className="sr-only peer"
                     />
-                    <div className="w-10 h-5.5 bg-gray-200 dark:bg-slate-800 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
+                    <div className="w-10 h-5.5 bg-gray-200 dark:bg-[#0F1F1B] peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all after:shadow-xs peer-checked:bg-[#0F4C3A] dark:peer-checked:bg-emerald-600 peer-disabled:opacity-50"></div>
                   </label>
                 </div>
 
@@ -2983,9 +2983,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         }
                         className={`${inputClass} disabled:opacity-60`}
                       >
-                        <option value="DEPOSIT_50" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">50% Deposit Required</option>
-                        <option value="FULL_100" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">100% Full Payment Upfront</option>
-                        <option value="PAY_ON_DELIVERY" className="bg-white dark:bg-[#090A0F] text-gray-900 dark:text-slate-100">Pay on Delivery (COD / Net 7)</option>
+                        <option value="DEPOSIT_50" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">50% Deposit Required</option>
+                        <option value="FULL_100" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">100% Full Payment Upfront</option>
+                        <option value="PAY_ON_DELIVERY" className="bg-white dark:bg-[#06100D] text-gray-900 dark:text-slate-100">Pay on Delivery (COD / Net 7)</option>
                       </select>
                     </div>
                     <div>
@@ -3010,12 +3010,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </div>
 
                   {/* Mandatory Packaging Rules */}
-                  <div className="space-y-2 p-3.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/50 dark:bg-[#090A0F] text-xs">
+                  <div className="space-y-2 p-3.5 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 bg-gray-50/50 dark:bg-[#06100D] text-xs">
                     <span className="font-semibold text-gray-900 dark:text-slate-100 block text-[11px]">
                       Mandatory HACCP Packaging Add-Ons:
                     </span>
                     {enterpriseSettings.quotationsAndSales.mandatoryRules.map((rule) => (
-                      <div key={rule.id} className="flex justify-between items-start gap-2 pt-1 border-t border-gray-100 dark:border-slate-800/80">
+                      <div key={rule.id} className="flex justify-between items-start gap-2 pt-1 border-t border-gray-100 dark:border-[#1A312A]/80">
                         <div>
                           <span className="font-bold text-gray-900 dark:text-slate-100">{rule.mandatoryProductName}</span>
                           <span className="text-[10px] text-gray-500 dark:text-slate-400 block">{rule.reason}</span>
@@ -3065,7 +3065,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </div>
 
                   {onNavigateToQuotations && (
-                    <div className="flex items-center justify-end pt-2 border-t border-gray-100 dark:border-slate-800/80">
+                    <div className="flex items-center justify-end pt-2 border-t border-gray-100 dark:border-[#1A312A]/80">
                       <button
                         type="button"
                         onClick={onNavigateToQuotations}
@@ -3083,7 +3083,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* SECTION 5: 3-WAY MATCHING CONTROLS */}
             {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'MATCHING') && (
               <div className={`${cardClass} p-4 space-y-3 lg:col-span-2`}>
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
                       <ShieldCheck className="w-5 h-5" />
@@ -3127,7 +3127,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-[#1A312A]/80">
                   <span className="text-xs text-gray-500 dark:text-slate-400">
                     {vendorBills.length} AP Bills evaluated
                   </span>
@@ -3160,7 +3160,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* SECTION 7: RETAIL & WHOLESALE ERP PARAMETERS (TAX, TREASURY, COLD-CHAIN, LOYALTY & PERIOD LOCK) */}
             {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'ERP_CONFIG') && (
               <div className={`${cardClass} p-4 space-y-4 lg:col-span-2`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-gray-100 dark:border-slate-800/80">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2.5">
                     <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
                       <Sliders className="w-5 h-5" />
@@ -3197,7 +3197,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           <span>Active PPN (%)</span>
                           <span
                             title="Standard Indonesian VAT/PPN rate applied to BKP Standard SKUs across POS & B2B Invoices"
-                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-help"
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300 cursor-help"
                           >
                             ?
                           </span>
@@ -3275,7 +3275,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           <span>Safe Drop Threshold (IDR)</span>
                           <span
                             title="Triggers mandatory Brankas Safe Drop cash transfer alert when POS cash drawer exceeds this limit"
-                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-help"
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300 cursor-help"
                           >
                             ?
                           </span>
@@ -3337,7 +3337,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           <span>Dynamic Margin Floor Min (%) Above WAC</span>
                           <span
                             title="Blocks manual POS or B2B price discounts that fall below Weighted Average Cost plus this margin floor"
-                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-help"
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300 cursor-help"
                           >
                             ?
                           </span>
@@ -3503,7 +3503,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           <span>Susut Timbang Cap (%)</span>
                           <span
                             title="Maximum natural moisture shrinkage allowed on fresh produce stocktake without triggering supervisor approval"
-                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-help"
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300 cursor-help"
                           >
                             ?
                           </span>
@@ -3547,7 +3547,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           <span>3-Way Tolerance (%)</span>
                           <span
                             title="Allowed PO vs GR vs Vendor Bill price/qty variance tolerance before automatic payment lock"
-                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-help"
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300 cursor-help"
                           >
                             ?
                           </span>
@@ -3616,7 +3616,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           <span>Period Lock Before</span>
                           <span
                             title="Blocks backdated journal postings or reversals prior to this closed accounting period cutoff"
-                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-help"
+                            className="inline-flex items-center justify-center w-4 h-4 rounded-full text-[10px] font-semibold bg-slate-200/80 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300 cursor-help"
                           >
                             ?
                           </span>
@@ -3727,10 +3727,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-500/25">
                       IDR (Rp)
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-200/70 dark:bg-[#0F1F1B] text-slate-700 dark:text-slate-300">
                       WIB · WITA · WIT
                     </span>
-                    <span className="px-2.5 py-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-200/70 dark:bg-[#0F1F1B] text-slate-700 dark:text-slate-300">
                       PPN · PPh · Coretax
                     </span>
                   </div>
@@ -3762,7 +3762,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           enableB2BAndStorefrontPortal: checked,
                         }));
                       }}
-                      className="w-4 h-4 text-[#0F4C3A] rounded border-gray-300 dark:border-slate-700 disabled:opacity-50"
+                      className="w-4 h-4 text-[#0F4C3A] rounded border-gray-300 dark:border-[#1A312A] disabled:opacity-50"
                     />
                     <span>Enable B2B Module &amp; Portal (CRM B2B, Corporate Quotations &amp; Storefront)</span>
                   </label>
@@ -3773,9 +3773,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* Off-Site Backup, Restore & Store Mode Initialization (Super Admin) */}
             {(effectiveEnterpriseFilter === 'ALL' || effectiveEnterpriseFilter === 'ERP_CONFIG') && (
               <div className={`${cardClass} p-4 lg:col-span-2`}>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800/80">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800/80 dark:text-slate-200">
+                    <div className="p-2 rounded-xl bg-slate-100 text-slate-700 dark:bg-[#0F1F1B]/80 dark:text-slate-200">
                       <ShieldCheck className="w-4 h-4" />
                     </div>
                     <div>
@@ -3788,7 +3788,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     </div>
                   </div>
                   {!isSuperAdmin && (
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 dark:bg-[#0F1F1B] dark:text-slate-300">
                       <Lock className="w-3.5 h-3.5" /> Super Admin Only
                     </span>
                   )}
@@ -3898,7 +3898,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         type="button"
                         disabled={!isSuperAdmin || isRestoringSnapshot}
                         onClick={() => restoreFileInputRef.current?.click()}
-                        className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition-all"
+                        className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#132822] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition-all"
                       >
                         <Upload className="w-3.5 h-3.5" />
                         <span>{isRestoringSnapshot ? 'Validating & Restoring...' : 'Restore Snapshot (.JSON)'}</span>
@@ -3953,7 +3953,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           <button
                             type="button"
                             onClick={() => setConfirmSystemAction(null)}
-                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] text-slate-700 dark:text-slate-200 cursor-pointer"
                           >
                             Cancel
                           </button>
@@ -4013,7 +4013,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           type="button"
                           disabled={!isSuperAdmin || isResettingDemo}
                           onClick={() => setConfirmSystemAction('reset_demo')}
-                          className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition-all"
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#132822] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition-all"
                         >
                           <RefreshCw className={`w-3.5 h-3.5 ${isResettingDemo ? 'animate-spin' : ''}`} />
                           <span>{isResettingDemo ? 'Resetting...' : 'Reset Demo Data'}</span>
@@ -4050,7 +4050,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         <div className="space-y-4 animate-fadeIn">
           {/* Header & Refresh Bar */}
           <div className={`${cardClass} p-4`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800/80">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-[#1A312A]/80">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#0F4C3A] text-white">
@@ -4101,7 +4101,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                     isLight
                       ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                      : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
                   }`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMonitor ? 'animate-spin' : ''}`} />
@@ -4188,12 +4188,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     className={`${subCardClass} p-4 flex flex-col justify-between gap-3 border ${
                       comp.isPrimary
                         ? 'border-emerald-500/40 dark:border-emerald-500/30'
-                        : 'border-slate-200 dark:border-slate-800/80'
+                        : 'border-slate-200 dark:border-[#1A312A]/80'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#12141C] flex items-center justify-center overflow-hidden shrink-0">
+                        <div className="w-11 h-11 rounded-xl border border-slate-200 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] flex items-center justify-center overflow-hidden shrink-0">
                           {safeLogo ? (
                             <img
                               src={safeLogo}
@@ -4231,7 +4231,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer shrink-0 ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                              : 'bg-[#12141C] border-slate-700 text-slate-200 hover:bg-slate-800'
+                              : 'bg-[#0B1714] border-slate-700 text-slate-200 hover:bg-[#132822]'
                           }`}
                         >
                           <Edit3 className="w-3 h-3" />
@@ -4240,7 +4240,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-2 border-t border-slate-200/80 dark:border-[#1A312A]/80">
                       <div className="flex items-start gap-1.5 text-slate-600 dark:text-slate-300">
                         <MapPin className="w-3.5 h-3.5 mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                         <span>
@@ -4273,7 +4273,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 font-bold">
                           {comp.currency} (Rp)
                         </span>
-                        <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                        <span className="px-2 py-0.5 rounded bg-slate-200/70 dark:bg-[#0F1F1B] text-slate-700 dark:text-slate-300">
                           {tzLabel}
                         </span>
                       </div>
@@ -4317,11 +4317,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </span>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#1A312A]/80">
               <table className="w-full text-left text-xs min-w-[760px]">
                 <thead>
                   <tr className={`border-b text-[10px] font-bold uppercase tracking-wider ${
-                    isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                    isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                   }`}>
                     <th className="py-3 px-3.5">Branch Code &amp; Name</th>
                     <th className="py-3 px-3">Hub Type</th>
@@ -4333,12 +4333,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     {isSuperAdmin && <th className="py-3 px-3 text-right">Profil</th>}
                   </tr>
                 </thead>
-                <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+                <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
                   {(branchMonitorData?.branches || []).map((branch) => (
-                    <tr key={branch.storeId} className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-slate-900/60'}>
+                    <tr key={branch.storeId} className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}>
                       <td className="py-3 px-3.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900/90 text-slate-700 dark:text-slate-300">
+                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300">
                             {branch.branchCode}
                           </span>
                           <span className="font-bold">{branch.storeName}</span>
@@ -4405,7 +4405,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                                 isLight
                                   ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                  : 'bg-[#090A0F] border-slate-700 text-slate-200 hover:bg-slate-800'
+                                  : 'bg-[#06100D] border-slate-700 text-slate-200 hover:bg-[#132822]'
                               }`}
                             >
                               <Edit3 className="w-3 h-3" />
@@ -4419,7 +4419,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-all cursor-pointer ${
                                 isLight
                                   ? 'bg-white border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
-                                  : 'bg-[#090A0F] border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10'
+                                  : 'bg-[#06100D] border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10'
                               }`}
                             >
                               {branch.isActive === false ? (
@@ -4494,7 +4494,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         {confirmingArrivalId === `PO:${po.poId}` ? 'Receiving...' : 'Confirm Arrival'}
                       </button>
                     ) : (
-                      <span className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-200/70 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
+                      <span className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-200/70 dark:bg-[#0B1714]/90 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
                         Read-Only
                       </span>
                     )}
@@ -4531,7 +4531,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-mono font-bold text-xs text-sky-700 dark:text-sky-400">{tr.transferId}</span>
-                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-900/90">
+                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-[#0B1714]/90">
                           {tr.waybillNumber}
                         </span>
                       </div>
@@ -4556,7 +4556,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         {confirmingArrivalId === `TRANSFER:${tr.transferId}` ? 'Stocking...' : 'Confirm Arrival'}
                       </button>
                     ) : (
-                      <span className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-200/70 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
+                      <span className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-200/70 dark:bg-[#0B1714]/90 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
                         Read-Only
                       </span>
                     )}
@@ -4575,7 +4575,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           <div className={`${cardClass} p-5 sm:p-6 space-y-5`}>
             {userViewMode === 'list' ? (
               <>
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800/80">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
                   <div className="min-w-0 flex-1">
                     <h3 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                       <Users className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
@@ -4643,12 +4643,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 </div>
 
                 {/* Unified 15-User List Table */}
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80">
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#1A312A]/80">
                   <table className="w-full text-left text-xs min-w-[960px]">
                     <thead>
                       <tr
                         className={`border-b text-[10px] font-bold uppercase tracking-wider ${
-                          isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                          isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                         }`}
                       >
                         <th className="py-3 px-3.5">Nama Lengkap</th>
@@ -4660,7 +4660,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <th className="py-3 px-3.5 text-right">Aksi</th>
                       </tr>
                     </thead>
-                    <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+                    <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
                       {systemUsersList
                         .filter((u) => {
                           if (userDivisionFilter !== 'ALL' && u.roleCode !== userDivisionFilter) return false;
@@ -4689,7 +4689,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               onClick={() => isSuperAdmin && openEditSystemUserForm(u)}
                               className={`${
                                 isSuperAdmin ? 'cursor-pointer' : ''
-                              } ${isLight ? 'hover:bg-slate-50/90' : 'hover:bg-slate-900/60'}`}
+                              } ${isLight ? 'hover:bg-slate-50/90' : 'hover:bg-[#0B1714]/60'}`}
                             >
                               <td className="py-3 px-3.5">
                                 <div className="font-bold text-slate-900 dark:text-slate-100">{u.fullName}</div>
@@ -4760,7 +4760,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all ${
                                     isSuperAdmin
                                       ? 'bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer shadow-2xs'
-                                      : 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-slate-800 text-slate-400'
+                                      : 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-[#0F1F1B] text-slate-400'
                                   }`}
                                   title={isSuperAdmin ? 'Buka Detail & Atur Hak Akses User' : 'Owner / Super Admin Only'}
                                 >
@@ -4778,7 +4778,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             ) : (
               /* Master-Detail View: Structured ERP User Access Control Form */
               <form onSubmit={handleSaveSystemUser} className="space-y-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800/80">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-3 min-w-0">
                     <button
                       type="button"
@@ -4790,7 +4790,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer shrink-0 ${
                         isLight
                           ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                          : 'bg-[#090A0F] border-slate-700 text-slate-200 hover:bg-slate-800'
+                          : 'bg-[#06100D] border-slate-700 text-slate-200 hover:bg-[#132822]'
                       }`}
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
@@ -4829,7 +4829,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                 {/* Section A: Identitas & Kredensial Login */}
                 <div className={`${subCardClass} space-y-4`}>
-                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-[#1A312A]/80">
                     <div>
                       <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400 flex items-center gap-1.5">
                         <KeyRound className="w-3.5 h-3.5" />
@@ -4957,7 +4957,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                 {/* Section B: Pengaturan Hak Akses Per Divisi */}
                 <div className={`${subCardClass} space-y-4`}>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-slate-800/80">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-[#1A312A]/80">
                     <div>
                       <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400 flex items-center gap-1.5">
                         <ShieldCheck className="w-3.5 h-3.5" />
@@ -4973,7 +4973,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer shrink-0 ${
                         isLight
                           ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700'
-                          : 'bg-[#090A0F] hover:bg-slate-800 border-slate-700 text-slate-200'
+                          : 'bg-[#06100D] hover:bg-[#132822] border-slate-700 text-slate-200'
                       }`}
                     >
                       Terapkan / Reset Preset Role
@@ -4999,7 +4999,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         ))}
                       </select>
                     </div>
-                    <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-white/60 dark:bg-[#090A0F]/60 text-xs">
+                    <div className="p-3 rounded-xl border border-slate-200/80 dark:border-[#1A312A]/80 bg-white/60 dark:bg-[#0F1F1B]/60 text-xs">
                       <span className="font-bold block text-slate-800 dark:text-slate-200">
                         {DIVISION_ROLE_PRESETS[userFormRoleCode]?.divisionLabel} ({userFormRoleCode})
                       </span>
@@ -5010,12 +5010,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </div>
 
                   {/* Granular 19-Module Matrix */}
-                  <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800/80">
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#1A312A]/80">
                     <table className="w-full text-left text-xs min-w-[700px]">
                       <thead>
                         <tr
                           className={`border-b text-[10px] font-bold uppercase tracking-wider ${
-                            isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                            isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                           }`}
                         >
                           <th className="py-3 px-3.5">Modul ERP ({MODULE_PERMISSION_META.length} Modul)</th>
@@ -5026,7 +5026,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           <th className="py-3 px-3 text-center">Export</th>
                         </tr>
                       </thead>
-                      <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+                      <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
                         {MODULE_PERMISSION_META.map((mod) => {
                           const p = userFormPermissions[mod.key] || {
                             view: false,
@@ -5037,11 +5037,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           };
                           return (
                             <React.Fragment key={mod.key}>
-                              <tr className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-slate-900/60'}>
+                              <tr className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}>
                                 <td className="py-2.5 px-3.5">
                                   <div className="flex items-center gap-2">
                                     <span className="font-bold text-slate-900 dark:text-slate-100">{mod.label}</span>
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 font-semibold">
+                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#0F1F1B] text-slate-500 dark:text-slate-400 font-semibold">
                                       {mod.category}
                                     </span>
                                   </div>
@@ -5094,7 +5094,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 </div>
 
                 {/* Form Footer Actions */}
-                <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div className="pt-3 border-t border-slate-200 dark:border-[#1A312A] flex flex-wrap items-center justify-between gap-3">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     Seluruh perubahan kredensial &amp; hak akses langsung aktif di middleware RBAC dan tercatat ke Immutable Audit Trail.
                   </span>
@@ -5109,7 +5109,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       className={`px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                         isLight
                           ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                          : 'bg-[#090A0F] border-slate-700 text-slate-300 hover:bg-slate-800'
+                          : 'bg-[#06100D] border-slate-700 text-slate-300 hover:bg-[#132822]'
                       }`}
                     >
                       Batal
@@ -5134,10 +5134,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
                 <div
                   className={`w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${
-                    isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+                    isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                   }`}
                 >
-                  <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                  <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-bold flex items-center gap-2">
                         <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
@@ -5339,14 +5339,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       <span>Outlet Aktif Beroperasi (Diblokir otomatis jika masih ada Shift POS OPEN)</span>
                     </label>
 
-                    <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1A312A]">
                       <button
                         type="button"
                         onClick={() => setIsOutletModalOpen(false)}
                         className={`px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                           isLight
                             ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                            : 'bg-[#090A0F] border-slate-700 text-slate-300 hover:bg-slate-800'
+                            : 'bg-[#06100D] border-slate-700 text-slate-300 hover:bg-[#132822]'
                         }`}
                       >
                         Batal
@@ -5372,10 +5372,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
                 <div
                   className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col ${
-                    isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+                    isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                   }`}
                 >
-                  <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                  <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                       {deleteOutletConflict ? (
                         <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
@@ -5406,7 +5406,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </div>
 
                   <div className="p-5 space-y-4 text-xs">
-                    <div className={`p-3 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                    <div className={`p-3 rounded-xl border ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'}`}>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                           {deleteOutletTarget.branchCode}
@@ -5443,7 +5443,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               <div
                                 key={key}
                                 className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border font-mono text-[11px] ${
-                                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'
                                 }`}
                               >
                                 <span className="text-slate-500 dark:text-slate-400 truncate pr-2">{key}</span>
@@ -5466,7 +5466,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       </div>
                     )}
 
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-[#1A312A]">
                       <button
                         type="button"
                         onClick={() => {
@@ -5477,7 +5477,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                           isLight
                             ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                            : 'bg-[#090A0F] border-slate-700 text-slate-200 hover:bg-slate-800'
+                            : 'bg-[#06100D] border-slate-700 text-slate-200 hover:bg-[#132822]'
                         }`}
                       >
                         {isEn ? 'Cancel' : 'Batal'}
@@ -5537,10 +5537,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
                 <div
                   className={`w-full max-w-2xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] ${
-                    isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+                    isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                   }`}
                 >
-                  <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                  <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-sm font-bold flex items-center gap-2">
                         <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
@@ -5599,7 +5599,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           className={`${inputClass} border font-mono text-[11px]`}
                         />
                         <div className="mt-2 flex items-center gap-2">
-                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-semibold cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+                          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#1A312A] text-[11px] font-semibold cursor-pointer hover:bg-slate-50 dark:hover:bg-[#132822]">
                             <Upload className="w-3 h-3" />
                             <span>Upload Logo (PNG/JPG/WEBP)</span>
                             <input
@@ -5623,7 +5623,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       <div>
                         <label className={labelClass}>Preview Logo &amp; NPWP (16 Digit)</label>
                         <div className="flex items-center gap-2.5">
-                          <div className="w-11 h-11 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#090A0F] flex items-center justify-center overflow-hidden shrink-0">
+                          <div className="w-11 h-11 rounded-xl border border-slate-200 dark:border-[#1A312A] bg-slate-50 dark:bg-[#06100D] flex items-center justify-center overflow-hidden shrink-0">
                             {isSafeLogoUrl(compFormLogoUrl) ? (
                               <img
                                 src={isSafeLogoUrl(compFormLogoUrl)!}
@@ -5807,14 +5807,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       <span>Jadikan Perusahaan Utama (Primary Brand untuk Login, Sidebar &amp; Struk/A4 Print)</span>
                     </label>
 
-                    <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+                    <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1A312A]">
                       <button
                         type="button"
                         onClick={() => setIsCompanyModalOpen(false)}
                         className={`px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
                           isLight
                             ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                            : 'bg-[#090A0F] border-slate-700 text-slate-300 hover:bg-slate-800'
+                            : 'bg-[#06100D] border-slate-700 text-slate-300 hover:bg-[#132822]'
                         }`}
                       >
                         Batal
@@ -5897,7 +5897,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         <div className="space-y-4 animate-fadeIn">
           {/* View Mode Switcher Header */}
           <div className={`${cardClass} p-4 space-y-3`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-slate-800/80">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-[#1A312A]/80">
               <div>
                 <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
                   <Building2 className="w-5 h-5 text-teal-600 dark:text-teal-400" />
@@ -5909,7 +5909,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
 
               <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                <div className={`p-1 rounded-xl border flex items-center gap-1 ${isLight ? 'bg-gray-100 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                <div className={`p-1 rounded-xl border flex items-center gap-1 ${isLight ? 'bg-gray-100 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                   <button
                     onClick={() => setCoaViewMode('directory')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
@@ -5971,11 +5971,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </span>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-gray-200/90 dark:border-slate-800/80">
+                <div className="overflow-x-auto rounded-xl border border-gray-200/90 dark:border-[#1A312A]/80">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className={`border-b text-[11px] font-bold tracking-wider uppercase ${
-                        isLight ? 'bg-gray-50/80 text-gray-500 border-gray-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                        isLight ? 'bg-gray-50/80 text-gray-500 border-gray-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                       }`}>
                         <th className="py-3 px-3.5">Code</th>
                         <th className="py-3 px-3.5">Account Name</th>
@@ -5986,12 +5986,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <th className="py-3 px-3 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+                    <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
                       {chartOfAccounts.map((acc) => (
                         <tr
                           key={acc.accountCode}
                           className={`transition-colors ${
-                            isLight ? 'hover:bg-gray-50/80' : 'hover:bg-slate-900/60'
+                            isLight ? 'hover:bg-gray-50/80' : 'hover:bg-[#0B1714]/60'
                           }`}
                         >
                           <td className="py-3 px-3.5 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
@@ -6030,7 +6030,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
                                 isLight
                                   ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
-                                  : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                                  : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                               }`}
                             >
                               <Edit3 className="w-3 h-3" />
@@ -6204,7 +6204,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             </div>
 
             {/* Clearing Accounts for Payment Channels */}
-            <div className="pt-4 border-t border-gray-100 dark:border-slate-800/80">
+            <div className="pt-4 border-t border-gray-100 dark:border-[#1A312A]/80">
               <h3 className={`text-sm font-bold mb-3 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                 Frontline Tender &amp; Clearing Accounts
               </h3>
@@ -6298,12 +6298,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
-                <div className="p-3 bg-white dark:bg-[#090A0F] rounded-lg border border-gray-200 dark:border-slate-800/80 space-y-1">
+                <div className="p-3 bg-white dark:bg-[#06100D] rounded-lg border border-gray-200 dark:border-[#1A312A]/80 space-y-1">
                   <div className="text-[11px] font-bold text-gray-500 dark:text-slate-400 uppercase">1. Revenue Recognition:</div>
                   <div className="text-emerald-700 dark:text-emerald-400">Debit [{coaConfig.cashClearingAccountCode}] {coaConfig.cashClearingAccountName}: Rp 100.000</div>
                   <div className="text-teal-700 dark:text-teal-400 pl-4">Credit [{coaConfig.posRevenueAccountCode}] {coaConfig.posRevenueAccountName}: Rp 100.000</div>
                 </div>
-                <div className="p-3 bg-white dark:bg-[#090A0F] rounded-lg border border-gray-200 dark:border-slate-800/80 space-y-1">
+                <div className="p-3 bg-white dark:bg-[#06100D] rounded-lg border border-gray-200 dark:border-[#1A312A]/80 space-y-1">
                   <div className="text-[11px] font-bold text-gray-500 dark:text-slate-400 uppercase">2. Cost of Goods Sold (COGS):</div>
                   <div className="text-amber-700 dark:text-amber-400">Debit [{coaConfig.cogsAccountCode}] {coaConfig.cogsAccountName}: Rp 62.000</div>
                   <div className="text-blue-700 dark:text-blue-400 pl-4">Credit [{coaConfig.inventoryAssetAccountCode}] {coaConfig.inventoryAssetAccountName}: Rp 62.000</div>
@@ -6327,7 +6327,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             className={`${cardClass} max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto gm-modal-pop`}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <div className="flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-teal-600 dark:text-teal-400" />
                 <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
@@ -6340,7 +6340,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   setIsAddingCoa(false);
                   setEditingCoa(null);
                 }}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${isLight ? 'hover:bg-gray-100 text-gray-500' : 'hover:bg-slate-800 text-slate-400'}`}
+                className={`p-1.5 rounded-lg transition-colors cursor-pointer ${isLight ? 'hover:bg-gray-100 text-gray-500' : 'hover:bg-[#132822] text-slate-400'}`}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -6438,7 +6438,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 />
               </div>
 
-              <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+              <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
                 <button
                   type="button"
                   onClick={() => {
@@ -6446,7 +6446,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     setEditingCoa(null);
                   }}
                   className={`px-4 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
-                    isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-100' : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                    isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-100' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                   }`}
                 >
                   Cancel
@@ -6483,7 +6483,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             </div>
           )}
           <div className={`${cardClass} p-5 sm:p-6 space-y-6`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-slate-800/80">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-[#1A312A]/80">
               <div>
                 <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
                   <CreditCard className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
@@ -6696,7 +6696,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         <div className="space-y-6 animate-fadeIn">
           {/* Header Card */}
           <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-slate-800/80">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100 dark:border-[#1A312A]/80">
               <div>
                 <div className="flex items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 uppercase tracking-wide">
@@ -6777,7 +6777,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         ? 'bg-[#0F4C3A] text-white shadow-xs'
                         : isLight
                         ? 'text-gray-600 hover:bg-gray-100'
-                        : 'text-slate-400 hover:bg-slate-900/90'
+                        : 'text-slate-400 hover:bg-[#0B1714]/90'
                     }`}
                   >
                     {t === 'ALL'
@@ -6814,7 +6814,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className={`border-b text-[10px] uppercase font-bold tracking-wider ${
-                    isLight ? 'bg-gray-50 border-gray-200 text-gray-500' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'
+                    isLight ? 'bg-gray-50 border-gray-200 text-gray-500' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'
                   }`}>
                     <th className="py-3 px-4">Coupon Code &amp; Rule</th>
                     <th className="py-3 px-4">Rule Type</th>
@@ -6826,7 +6826,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-slate-800/80">
+                <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80">
                   {promotions
                     .filter((r) => (promoTypeFilter === 'ALL' ? true : r.type === promoTypeFilter))
                     .filter((r) =>
@@ -6838,10 +6838,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     )
                     .map((rule) => {
                       return (
-                        <tr key={rule.id} className={`hover:bg-gray-50/50 dark:hover:bg-slate-900/60 transition-colors ${!rule.active ? 'opacity-60' : ''}`}>
+                        <tr key={rule.id} className={`hover:bg-gray-50/50 dark:hover:bg-[#0B1714]/60 transition-colors ${!rule.active ? 'opacity-60' : ''}`}>
                           <td className="py-3.5 px-4">
                             <div className="flex items-center gap-2">
-                              <span className="inline-flex items-center whitespace-nowrap font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800/80 text-[#0F4C3A] dark:text-emerald-400">
+                              <span className="inline-flex items-center whitespace-nowrap font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#0B1714]/90 border border-slate-200 dark:border-[#1A312A]/80 text-[#0F4C3A] dark:text-emerald-400">
                                 {rule.code}
                               </span>
                               <div className="font-semibold text-gray-900 dark:text-slate-100">
@@ -6906,7 +6906,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                                 rule.active
                                   ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                                  : 'bg-slate-200 dark:bg-slate-900/90 text-slate-600 dark:text-slate-300'
+                                  : 'bg-slate-200 dark:bg-[#0B1714]/90 text-slate-600 dark:text-slate-300'
                               }`}
                             >
                               {rule.active ? 'ACTIVE' : 'PAUSED'}
@@ -6942,7 +6942,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 className={`${cardClass} max-w-xl w-full p-5 sm:p-6 space-y-4 shadow-2xl my-auto relative max-h-[calc(100vh-2rem)] overflow-y-auto gm-modal-pop`}
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="flex items-center justify-between border-b border-gray-200 dark:border-slate-800/80 pb-3">
+                <div className="flex items-center justify-between border-b border-gray-200 dark:border-[#1A312A]/80 pb-3">
                   <div className="flex items-center gap-2">
                     <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                       <Sparkles className="w-4 h-4" />
@@ -7145,11 +7145,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     />
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100 dark:border-slate-800/80">
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100 dark:border-[#1A312A]/80">
                     <button
                       type="button"
                       onClick={() => setIsCreatingPromo(false)}
-                      className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                      className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-[#132822] cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -7177,7 +7177,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         <div className="space-y-3 animate-fadeIn">
           {/* Inner Tab Pill Toggle (hidden when rendered via direct opnameSectionMode to prevent nested tab bloat) */}
           {!opnameSectionMode && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 dark:border-slate-800/80 pb-3">
+          <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 dark:border-[#1A312A]/80 pb-3">
             <button
               onClick={() => setOpnameSubTab('stocktake')}
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
@@ -7185,7 +7185,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   ? 'bg-[#0F4C3A] text-white shadow-2xs'
                   : isLight
                   ? 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
-                  : 'bg-slate-900/90 text-slate-300 border border-slate-800/80 hover:bg-slate-800'
+                  : 'bg-[#0B1714]/90 text-slate-300 border border-[#1A312A]/80 hover:bg-[#132822]'
               }`}
             >
               <FileCheck2 className="w-4 h-4" />
@@ -7201,7 +7201,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     ? 'bg-[#0F4C3A] text-white shadow-2xs'
                     : isLight
                     ? 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
-                    : 'bg-slate-900/90 text-slate-300 border border-slate-800/80 hover:bg-slate-800'
+                    : 'bg-[#0B1714]/90 text-slate-300 border border-[#1A312A]/80 hover:bg-[#132822]'
                 }`}
               >
                 <FileSpreadsheet className="w-4 h-4" />
@@ -7216,7 +7216,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             <div className="space-y-6">
               {/* Audit Mode Switcher: Standard Reconciliation vs Blind Cycle Count (Anti-Fraud) */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 flex-wrap">
-                <div className={`inline-flex items-center gap-1 p-1 rounded-xl border w-fit ${isLight ? 'bg-gray-100/80 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'}`}>
+                <div className={`inline-flex items-center gap-1 p-1 rounded-xl border w-fit ${isLight ? 'bg-gray-100/80 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
                   {!isWarehouseStaff && (
                     <button
                       type="button"
@@ -7444,7 +7444,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 })()}
 
                 {/* Search, Zone/Category Partition & Barcode Scanner Toolbar */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-gray-100 dark:border-slate-800/80">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-gray-100 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2 flex-wrap">
                     <div className="relative">
                       <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
@@ -7483,7 +7483,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       ))}
                     </select>
 
-                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-slate-800/80 text-[11px] font-semibold cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 text-[11px] font-semibold cursor-pointer">
                       <input
                         type="checkbox"
                         checked={isPartialCycleMode}
@@ -7499,7 +7499,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
                         isLight
                           ? 'bg-white border-[#0F4C3A] text-[#0F4C3A] hover:bg-emerald-50'
-                          : 'bg-slate-900/90 border-emerald-700/70 text-emerald-300 hover:bg-slate-800'
+                          : 'bg-[#0B1714]/90 border-emerald-700/70 text-emerald-300 hover:bg-[#132822]'
                       }`}
                     >
                       <Camera className="w-3.5 h-3.5" />
@@ -7514,7 +7514,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           ? 'bg-emerald-600 border-emerald-600 text-white'
                           : isLight
                           ? 'bg-white border-emerald-300 text-[#0F4C3A] hover:bg-emerald-50'
-                          : 'bg-slate-900/90 border-emerald-700 text-emerald-300 hover:bg-slate-800'
+                          : 'bg-[#0B1714]/90 border-emerald-700 text-emerald-300 hover:bg-[#132822]'
                       }`}
                     >
                       <Barcode className="w-3.5 h-3.5" />
@@ -7535,7 +7535,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                         isLight
                           ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                          : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                          : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                       }`}
                     >
                       {inv.opnameMatchAllBtn}
@@ -7599,11 +7599,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 )}
 
                 {/* Stocktake Itemized Table with Live Surplus/Deficit Calculations */}
-                <div className="overflow-x-auto rounded-xl border border-gray-200/90 dark:border-slate-800/80">
+                <div className="overflow-x-auto rounded-xl border border-gray-200/90 dark:border-[#1A312A]/80">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className={`border-b text-[11px] font-bold tracking-wider uppercase ${
-                        isLight ? 'bg-gray-50/80 text-gray-500 border-gray-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                        isLight ? 'bg-gray-50/80 text-gray-500 border-gray-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                       }`}>
                         <th className="py-3 px-3.5">{inv.opnameColSkuProduct}</th>
                         <th className="py-3 px-3">{inv.opnameColZone}</th>
@@ -7617,7 +7617,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <th className="py-3 px-3">{inv.opnameColNotes}</th>
                       </tr>
                     </thead>
-                    <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+                    <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
                       {filteredOpnameTiers.map((tier) => {
                         const counted = opnameItems[tier.sku] !== undefined ? opnameItems[tier.sku] : tier.physicalStock;
                         const variance = safeZero(Number((counted - tier.physicalStock).toFixed(2)));
@@ -7635,7 +7635,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 ? 'bg-blue-500/5'
                                 : isLight
                                 ? 'hover:bg-gray-50/60'
-                                : 'hover:bg-slate-900/60'
+                                : 'hover:bg-[#0B1714]/60'
                             }`}
                           >
                             <td className="py-3 px-3.5">
@@ -7690,7 +7690,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 </span>
                               )}
                               {!isSurplus && !isShortage && (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-700 dark:bg-slate-900/90 dark:text-slate-300 border border-gray-200 dark:border-slate-800/80">
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-700 dark:bg-[#0B1714]/90 dark:text-slate-300 border border-gray-200 dark:border-[#1A312A]/80">
                                   <Check className="w-3 h-3 text-emerald-500" />
                                   {inv.opnameStatusMatched}
                                 </span>
@@ -7772,20 +7772,18 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
           {/* 3B: DRAFT-FIRST BULK INVENTORY IMPORT (CSV / EXCEL -> REVIEW & EDIT -> APPLY) */}
           {canBulkImportStock && opnameSubTab === 'bulk_import' && (
-            <div className="space-y-6">
-              <div className={`${cardClass} p-5 sm:p-6 space-y-5`}>
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-slate-800/80">
-                  <div className="min-w-0">
-                    <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
-                      <FileSpreadsheet className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <span>{inv.opnameBulkTitle}</span>
+            <div className="space-y-3">
+              <div className={`${cardClass} p-3.5 sm:p-4 space-y-3`}>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-gray-100 dark:border-[#1A312A]">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <FileSpreadsheet className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <h3 className={`text-sm font-bold truncate ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                      {inv.opnameBulkTitle}
                     </h3>
-                    <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                      {inv.opnameBulkSubtitle}
-                    </p>
+                    <InfoTooltip text={inv.opnameBulkSubtitle} />
                   </div>
 
-                  <div className="flex items-center gap-2 flex-nowrap shrink-0">
+                  <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
                     <input
                       ref={bulkImportFileInputRef}
                       type="file"
@@ -7798,7 +7796,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       data-testid="bulk-import-upload-btn"
                       onClick={() => bulkImportFileInputRef.current?.click()}
                       disabled={isStagingDraft || !canMutateStock}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
                     >
                       <Upload className="w-3.5 h-3.5 shrink-0" />
                       <span>{inv.opnameUploadFileBtn}</span>
@@ -7808,10 +7806,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       data-testid="bulk-import-sample-btn"
                       onClick={handleLoadSampleCsv}
                       disabled={isStagingDraft}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
                         isLight
-                          ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                          : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                          ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-700 hover:bg-gray-50'
+                          : 'bg-[#0F1F1B] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
                       }`}
                     >
                       <Download className="w-3.5 h-3.5 shrink-0" />
@@ -7820,10 +7818,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </div>
                 </div>
 
-                {/* Outlet Target Selector */}
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className={labelClass}>{inv.opnameTargetReceivingOutlet}</label>
+                {/* Inline Outlet Target Selector + Staged Drafts */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      {inv.opnameTargetReceivingOutlet}
+                    </label>
                     <select
                       disabled={isBranchScoped}
                       value={isBranchScoped ? lockedBranchId : importTargetStoreId}
@@ -7832,7 +7832,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         setImportTargetStoreId(e.target.value);
                         if (csvText) handleParseCsv(csvText);
                       }}
-                      className={`px-3 py-1.5 text-xs rounded-xl font-bold ${inputClass} ${
+                      className={`h-8 px-2.5 text-xs rounded-lg font-bold ${inputClass} ${
                         isBranchScoped ? 'opacity-75 cursor-not-allowed' : ''
                       }`}
                     >
@@ -7858,7 +7858,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           syncActiveDraftState(found);
                           if (found) setImportTargetStoreId(found.storeId);
                         }}
-                        className={`px-2.5 py-1 text-xs rounded-lg font-mono ${inputClass}`}
+                        className={`h-8 px-2.5 text-xs rounded-lg font-mono ${inputClass}`}
                       >
                         <option value="">-- Select Draft --</option>
                         {importDraftsList
@@ -7873,18 +7873,21 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   )}
                 </div>
 
-                {/* CSV Paste Textarea */}
-                <div className="space-y-2">
+                {/* Compact CSV Paste Textarea */}
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className={labelClass}>
-                      Paste CSV Content (Columns: SKU, Product Name, Category, Stock, Unit Cost, Selling Price, Min Threshold, Unit, Supplier, Rack Location, Lot Number, Expiry Date, Serial Numbers)
-                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Paste CSV Content
+                      </label>
+                      <InfoTooltip text="Columns: SKU, Product Name, Category, Stock, Unit Cost, Selling Price, Min Threshold, Unit, Supplier, Rack Location, Lot Number, Expiry Date, Serial Numbers" />
+                    </div>
                     {parsedImportRows.length > 0 && (
                       <button
                         type="button"
                         onClick={handleStagePastedCsvAsDraft}
                         disabled={isStagingDraft || !canMutateStock}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all disabled:opacity-50 cursor-pointer"
                       >
                         {isStagingDraft ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FileCheck2 className="w-3.5 h-3.5" />}
                         <span>Stage {parsedImportRows.length} Row(s) as Draft</span>
@@ -7892,11 +7895,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     )}
                   </div>
                   <textarea
-                    rows={5}
+                    rows={3}
                     value={csvText}
                     onChange={(e) => handleParseCsv(e.target.value)}
                     placeholder="SKU,Product Name,Category,Physical Stock,Unit Cost,Selling Price,Min Threshold,Unit,Supplier,Rack Location,Lot Number,Expiry Date,Serial Numbers (SN)&#10;SKU-PRD-001,Organic Lettuce,produce,50,11000,18500,20,head,Kebun Lembang,CHILL-A1,LOT-IMP-20261120-01,2026-12-04,SN-001;SN-002"
-                    className={`w-full font-mono text-xs p-3 rounded-xl ${inputClass}`}
+                    className={`w-full h-20 font-mono text-xs p-2.5 rounded-lg resize-y ${inputClass}`}
                   />
                 </div>
 
@@ -7936,7 +7939,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   );
 
                   return (
-                    <div className="space-y-3 pt-2 border-t border-gray-200 dark:border-slate-800/80">
+                    <div className="space-y-3 pt-2 border-t border-gray-200 dark:border-[#1A312A]/80">
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
@@ -7977,7 +7980,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all disabled:opacity-50 cursor-pointer ${
                               isLight
                                 ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                                : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                                : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
                             }`}
                           >
                             {isSavingDraft ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
@@ -8040,10 +8043,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         </div>
                       )}
 
-                      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-slate-800/80">
+                      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-[#1A312A]/80">
                         <table className="w-full text-left text-xs">
                           <thead className={`border-b text-[10px] uppercase font-bold ${
-                            isLight ? 'bg-gray-50 text-gray-500' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                            isLight ? 'bg-gray-50 text-gray-500' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                           }`}>
                             <tr>
                               <th className="py-2.5 px-2.5">Status</th>
@@ -8059,7 +8062,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               <th className="py-2.5 px-2.5 text-center">Del</th>
                             </tr>
                           </thead>
-                          <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+                          <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
                             {draftEditableRows.map((row) => (
                               <tr
                                 key={row.rowId}
@@ -8068,7 +8071,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     ? 'bg-rose-50/60 dark:bg-rose-950/20'
                                     : isLight
                                     ? 'hover:bg-gray-50'
-                                    : 'hover:bg-slate-900/60'
+                                    : 'hover:bg-[#0B1714]/60'
                                 }
                               >
                                 <td className="py-2 px-2.5 align-top whitespace-nowrap">
@@ -8214,37 +8217,33 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   );
                 })()}
 
-                {/* Recent Applied Drafts History */}
+                {/* Recent Applied Drafts History (Compact 1-Line Chips) */}
                 {importDraftsList.some((d) => d.status === 'APPLIED') && (
-                  <div className="pt-3 border-t border-gray-100 dark:border-slate-800/80 space-y-2">
-                    <div className={`text-[11px] font-bold uppercase tracking-wider ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                      Recently Applied Import Batches
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      {importDraftsList
-                        .filter((d) => d.status === 'APPLIED')
-                        .slice(0, 4)
-                        .map((d) => (
-                          <div
-                            key={d.id}
-                            className={`px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 ${
-                              isLight ? 'bg-gray-50 border-gray-200' : 'bg-[#090A0F] border-slate-800/80'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 truncate">
-                                {d.id} · {d.storeName}
-                              </div>
-                              <div className={`text-[11px] ${isLight ? 'text-gray-600' : 'text-slate-400'}`}>
-                                {d.summary.totalRows} rows · {d.appliedMeta?.createdBatchesCount ?? d.summary.totalRows} lots · {formatIDR(d.appliedMeta?.totalValuationIDR ?? d.summary.totalValuationIDR)}
-                              </div>
-                            </div>
-                            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 shrink-0">
-                              APPLIED
-                            </span>
-                          </div>
-                        ))}
-                    </div>
+                  <div className="pt-2.5 border-t border-gray-100 dark:border-[#1A312A] flex flex-wrap items-center gap-1.5">
+                    <span className={`text-[10.5px] font-bold uppercase tracking-wider mr-1 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                      Recently Applied:
+                    </span>
+                    {importDraftsList
+                      .filter((d) => d.status === 'APPLIED')
+                      .slice(0, 4)
+                      .map((d) => (
+                        <div
+                          key={d.id}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] max-w-full ${
+                            isLight ? 'bg-[#F8FAF9] border-[#CFDAD4]' : 'bg-[#0F1F1B] border-[#1A312A]'
+                          }`}
+                        >
+                          <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 truncate max-w-[160px]">
+                            {d.id}
+                          </span>
+                          <span className={`truncate max-w-[150px] ${isLight ? 'text-gray-600' : 'text-slate-400'}`}>
+                            {d.storeName} · {d.summary.totalRows}r · {formatIDR(d.appliedMeta?.totalValuationIDR ?? d.summary.totalValuationIDR)}
+                          </span>
+                          <span className="px-1.5 py-0.2 rounded text-[9.5px] font-bold uppercase bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 shrink-0">
+                            APPLIED
+                          </span>
+                        </div>
+                      ))}
                   </div>
                 )}
               </div>
@@ -8359,7 +8358,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     ? 'border-[#164E29] dark:border-emerald-500/70 bg-emerald-50/40 dark:bg-emerald-950/20'
                     : isLight
                     ? 'bg-white border-slate-200 hover:border-slate-300'
-                    : 'bg-[#12141C] border-slate-800/80 hover:border-slate-700'
+                    : 'bg-[#0B1714] border-[#1A312A]/80 hover:border-slate-700'
                 }`}
               >
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
@@ -8370,7 +8369,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 </span>
               </button>
 
-              <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800/80'}`}>
+              <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
                   {tt.kpiTotalUnits}
                 </span>
@@ -8389,7 +8388,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       ? 'border-amber-500 bg-amber-50/50 dark:bg-amber-950/25'
                       : isLight
                       ? 'bg-white border-slate-200 hover:border-amber-300'
-                      : 'bg-[#12141C] border-slate-800/80 hover:border-amber-700/60'
+                      : 'bg-[#0B1714] border-[#1A312A]/80 hover:border-amber-700/60'
                   }`}
                 >
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
@@ -8402,7 +8401,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               ) : (
                 <div
                   data-testid="kpi-reallocated-value"
-                  className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800/80'}`}
+                  className={`p-3 rounded-xl border ${isLight ? 'bg-white border-slate-200' : 'bg-[#0B1714] border-[#1A312A]/80'}`}
                 >
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
                     {tt.kpiReallocatedValue}
@@ -8421,7 +8420,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/25'
                     : isLight
                     ? 'bg-white border-slate-200 hover:border-slate-300'
-                    : 'bg-[#12141C] border-slate-800/80 hover:border-slate-700'
+                    : 'bg-[#0B1714] border-[#1A312A]/80 hover:border-slate-700'
                 }`}
               >
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold block truncate">
@@ -8440,7 +8439,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             <div className={`${cardClass} overflow-hidden`}>
               <div
                 className={`px-3.5 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
-                  isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#090A0F]/60 border-slate-800/80'
+                  isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#0F1F1B]/60 border-[#1A312A]/80'
                 }`}
               >
                 <div className="relative flex-1 min-w-[210px] max-w-sm">
@@ -8453,7 +8452,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border focus:outline-none focus:border-[#164E29] ${
                       isLight
                         ? 'bg-white border-slate-300 text-slate-900 placeholder:text-slate-400'
-                        : 'bg-[#12141C] border-slate-800 text-slate-100 placeholder:text-slate-500'
+                        : 'bg-[#0B1714] border-[#1A312A] text-slate-100 placeholder:text-slate-500'
                     }`}
                   />
                 </div>
@@ -8477,7 +8476,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           ? 'bg-[#164E29] text-white shadow-2xs'
                           : isLight
                           ? 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
-                          : 'bg-[#12141C] border border-slate-800 text-slate-300 hover:bg-slate-800'
+                          : 'bg-[#0B1714] border border-[#1A312A] text-slate-300 hover:bg-[#132822]'
                       }`}
                     >
                       {st.label}
@@ -8496,7 +8495,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <thead>
                       <tr
                         className={`border-b text-[11px] font-bold tracking-wider uppercase ${
-                          isLight ? 'bg-slate-50/80 text-slate-500 border-slate-200' : 'bg-[#090A0F] text-slate-400 border-slate-800/80'
+                          isLight ? 'bg-slate-50/80 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                         }`}
                       >
                         <th className="py-2.5 px-3.5">{tt.colRef}</th>
@@ -8511,11 +8510,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <th className="py-2.5 px-3 text-center">{tt.colStatusAction}</th>
                       </tr>
                     </thead>
-                    <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+                    <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
                       {filteredTransfers.map((t) => (
                         <tr
                           key={t.id}
-                          className={`transition-colors ${isLight ? 'hover:bg-slate-50/80' : 'hover:bg-slate-900/60'}`}
+                          className={`transition-colors ${isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}`}
                         >
                           <td className="py-2.5 px-3.5 font-mono font-bold text-[#164E29] dark:text-emerald-400 whitespace-nowrap">
                             {t.id}
@@ -8660,12 +8659,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     className={`w-full max-w-lg h-full flex flex-col border-l shadow-2xl overflow-hidden ${
                       isLight
                         ? 'bg-white border-slate-200 text-slate-900'
-                        : 'bg-[#12141C] border-slate-800 text-slate-100'
+                        : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                     }`}
                   >
                     <div
                       className={`px-5 py-3.5 border-b flex items-center justify-between ${
-                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -8680,7 +8679,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         type="button"
                         onClick={() => setIsTransferDrawerOpen(false)}
                         className={`p-1.5 rounded-lg cursor-pointer ${
-                          isLight ? 'hover:bg-slate-200 text-slate-500' : 'hover:bg-slate-800 text-slate-400'
+                          isLight ? 'hover:bg-slate-200 text-slate-500' : 'hover:bg-[#132822] text-slate-400'
                         }`}
                       >
                         <X className="w-4 h-4" />
@@ -8771,7 +8770,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
 
-                      <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                      <div className="pt-3 border-t border-slate-200 dark:border-[#1A312A] space-y-3">
                         <div>
                           <label className={labelClass}>{tt.fieldAssetType}</label>
                           <select
@@ -8830,7 +8829,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div
                       className={`px-5 py-3.5 border-t flex items-center justify-end gap-2 ${
-                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'
                       }`}
                     >
                       <button
@@ -8839,7 +8838,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         className={`px-3.5 py-2 rounded-lg text-xs font-semibold border cursor-pointer ${
                           isLight
                             ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100'
-                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                            : 'bg-[#0B1714] border-slate-700 text-slate-300 hover:bg-[#132822]'
                         }`}
                       >
                         {dict.common.cancel}

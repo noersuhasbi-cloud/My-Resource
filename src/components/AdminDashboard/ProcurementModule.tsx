@@ -1207,17 +1207,17 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
          ===================================================================== */}
       <div
         className={`rounded-xl border transition-colors ${
-          isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+          isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]/80'
         }`}
       >
         {/* Strip 1: Single-Row Underline Tabs + Contextual Primary CTA (Zero Horizontal Scrollbar, No Duplicate Sync) */}
-        <div className="px-3 sm:px-4 pt-2 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800/80">
+        <div className="px-3 sm:px-4 pt-2 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-[#1A312A]/80">
           {isWarehouseRole ? (
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300 whitespace-nowrap">
                 <Truck className="w-3.5 h-3.5 shrink-0" />
                 <span>{tp.warehouseTitle}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
                   {goodsReceipts.length}
                 </span>
               </div>
@@ -1238,7 +1238,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               >
                 <Clock className="w-3.5 h-3.5 shrink-0" />
                 <span>{tp.tabPr}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
                   {pendingPRCount}
                 </span>
               </button>
@@ -1254,7 +1254,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               >
                 <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
                 <span>{tp.tabPo}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
                   {purchaseOrders.length}
                 </span>
               </button>
@@ -1270,7 +1270,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               >
                 <Truck className="w-3.5 h-3.5 shrink-0" />
                 <span>{tp.tabGr}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
                   {goodsReceipts.length}
                 </span>
               </button>
@@ -1314,7 +1314,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 {isMoreMenuOpen && (
                   <div
                     className={`absolute left-0 mt-1 w-60 rounded-xl border p-1.5 shadow-xl z-40 space-y-0.5 ${
-                      isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800'
+                      isLight ? 'bg-white border-slate-200' : 'bg-[#0B1714] border-[#1A312A]'
                     }`}
                   >
                     <button
@@ -1328,7 +1328,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           ? 'bg-[#0F4C3A] text-white'
                           : isLight
                           ? 'text-slate-700 hover:bg-slate-100'
-                          : 'text-slate-200 hover:bg-slate-800'
+                          : 'text-slate-200 hover:bg-[#132822]'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2">
@@ -1353,7 +1353,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           ? 'bg-[#0F4C3A] text-white'
                           : isLight
                           ? 'text-slate-700 hover:bg-slate-100'
-                          : 'text-slate-200 hover:bg-slate-800'
+                          : 'text-slate-200 hover:bg-[#132822]'
                       }`}
                     >
                       <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
@@ -1373,7 +1373,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           ? 'bg-[#0F4C3A] text-white'
                           : isLight
                           ? 'text-slate-700 hover:bg-slate-100'
-                          : 'text-slate-200 hover:bg-slate-800'
+                          : 'text-slate-200 hover:bg-[#132822]'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2">
@@ -1398,7 +1398,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           ? 'bg-[#0F4C3A] text-white'
                           : isLight
                           ? 'text-slate-700 hover:bg-slate-100'
-                          : 'text-slate-200 hover:bg-slate-800'
+                          : 'text-slate-200 hover:bg-[#132822]'
                       }`}
                     >
                       <Receipt className="w-3.5 h-3.5 text-rose-500" />
@@ -1435,7 +1435,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                       isLight
                         ? 'bg-white border-[#0F4C3A]/30 text-[#0F4C3A] hover:bg-emerald-50'
-                        : 'bg-[#090A0F] border-emerald-500/40 text-emerald-300 hover:bg-slate-800'
+                        : 'bg-[#06100D] border-emerald-500/40 text-emerald-300 hover:bg-[#132822]'
                     }`}
                   >
                     <Plus className="w-3.5 h-3.5 shrink-0" />
@@ -1462,7 +1462,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               type="button"
               onClick={() => setIsPoPickerOpen(true)}
               className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80'
               }`}
             >
               <div className="min-w-0">
@@ -1486,7 +1486,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     : 'bg-amber-950/40 border-amber-800 border-l-amber-500'
                   : isLight
                   ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80 border-l-amber-500'
-                  : 'bg-[#090A0F]/60 hover:bg-amber-950/20 border-slate-800/80 border-l-amber-500'
+                  : 'bg-[#0F1F1B]/60 hover:bg-amber-950/20 border-[#1A312A]/80 border-l-amber-500'
               }`}
             >
               <div className="min-w-0">
@@ -1504,7 +1504,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               type="button"
               onClick={() => setGrShipmentFilter('ALL')}
               className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-emerald-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80'
               }`}
             >
               <div className="min-w-0">
@@ -1528,7 +1528,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     : 'bg-sky-950/40 border-sky-800 border-l-sky-500'
                   : isLight
                   ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80 border-l-sky-500'
-                  : 'bg-[#090A0F]/60 hover:bg-sky-950/20 border-slate-800/80 border-l-sky-500'
+                  : 'bg-[#0F1F1B]/60 hover:bg-sky-950/20 border-[#1A312A]/80 border-l-sky-500'
               }`}
             >
               <div className="min-w-0">
@@ -1548,7 +1548,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               type="button"
               onClick={() => setActiveTab('pr')}
               className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-amber-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-amber-950/20 border-slate-800/80'
+                isLight ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-amber-950/20 border-[#1A312A]/80'
               }`}
             >
               <div className="min-w-0">
@@ -1567,7 +1567,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               data-testid="proc-kpi-po-value"
               onClick={() => setActiveTab('po')}
               className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80'
               }`}
             >
               <div className="min-w-0">
@@ -1588,7 +1588,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 setPoFilter('Partially Received');
               }}
               className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-sky-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-sky-950/20 border-slate-800/80'
+                isLight ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-sky-950/20 border-[#1A312A]/80'
               }`}
             >
               <div className="min-w-0">
@@ -1606,7 +1606,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               type="button"
               onClick={() => setActiveTab('gr')}
               className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-emerald-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#090A0F]/60 hover:bg-emerald-950/20 border-slate-800/80'
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80'
               }`}
             >
               <div className="min-w-0">
@@ -1630,11 +1630,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           className={`rounded-xl border transition-all overflow-hidden ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-2xs'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
           {/* Header */}
-          <div className={`px-4 py-3 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+          <div className={`px-4 py-3 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
@@ -1653,7 +1653,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   onClick={loadReplenishmentPlan}
                   disabled={isLoadingPlan}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                    isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100' : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                    isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
                   }`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPlan ? 'animate-spin' : ''}`} />
@@ -1664,7 +1664,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   type="button"
                   onClick={handleSelectAllReorder}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                    isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100' : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                    isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
                   }`}
                 >
                   <Check className="w-3.5 h-3.5" />
@@ -1693,8 +1693,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
             {/* KPI Summary Cards */}
             {replenishmentPlan && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-gray-200 dark:border-slate-800/80">
-                <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-gray-200 dark:border-[#1A312A]/80">
+                <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
                   <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Evaluated Catalog SKUs</div>
                   <div className={`text-lg font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} mt-0.5`}>
                     {replenishmentPlan.totalSkusEvaluated} Items
@@ -1705,7 +1705,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <div className={`p-3 rounded-xl border ${
                   replenishmentPlan.skusNeedingRestockCount > 0
                     ? 'bg-rose-500/10 border-rose-500/30'
-                    : isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'
+                    : isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'
                 }`}>
                   <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400 flex items-center justify-between">
                     <span>Reorder Triggered</span>
@@ -1720,7 +1720,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <div className={`p-3 rounded-xl border ${
                   replenishmentPlan.criticalSkusCount > 0
                     ? 'bg-amber-500/10 border-amber-500/30'
-                    : isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'
+                    : isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'
                 }`}>
                   <div className="text-[11px] font-medium text-amber-600 dark:text-amber-400 flex items-center justify-between">
                     <span>Critical Out of Stock</span>
@@ -1732,7 +1732,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   <div className="text-[10px] text-amber-500">Available stock = 0</div>
                 </div>
 
-                <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#12141C] border-slate-800/80'}`}>
+                <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
                   <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Total Suggested Restock</div>
                   <div className={`text-lg font-bold text-[#0F4C3A] dark:text-emerald-400 font-mono mt-0.5`}>
                     {formatIDR(replenishmentPlan.totalSuggestedCostIDR)}
@@ -1744,7 +1744,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
             {/* Supplier Consolidation Previews */}
             {replenishmentPlan && replenishmentPlan.bySupplier.length > 0 && (
-              <div className="mt-3 pt-3 border-t border-gray-200/60 dark:border-slate-800/80">
+              <div className="mt-3 pt-3 border-t border-gray-200/60 dark:border-[#1A312A]/80">
                 <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-2">
                   Draft PO Vendor Grouping Preview ({replenishmentPlan.bySupplier.length} Vendors):
                 </span>
@@ -1755,7 +1755,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       <div
                         key={sup.suggestedPoId || `${sup.supplierId}-${sup.supplierName}`}
                         className={`p-2.5 rounded-lg border text-xs flex items-center justify-between gap-2 ${
-                          isLight ? 'bg-white/80 border-gray-200' : 'bg-[#12141C] border-slate-800/80'
+                          isLight ? 'bg-white/80 border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80'
                         }`}
                       >
                         <div className="min-w-0">
@@ -1790,7 +1790,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             )}
 
             {/* Filter bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4 pt-3 border-t border-gray-200 dark:border-slate-800/80">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4 pt-3 border-t border-gray-200 dark:border-[#1A312A]/80">
               <div className="flex items-center gap-1.5 flex-wrap">
                 {(
                   [
@@ -1810,7 +1810,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         ? 'bg-[#0F4C3A] text-white shadow-xs'
                         : isLight
                         ? 'text-gray-600 hover:bg-gray-100'
-                        : 'text-slate-400 hover:bg-slate-800'
+                        : 'text-slate-400 hover:bg-[#132822]'
                     }`}
                   >
                     {u.label}
@@ -1828,7 +1828,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none ${
                     isLight
                       ? 'bg-white border-gray-200 text-gray-900 focus:border-[#0F4C3A]'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
                   }`}
                 />
               </div>
@@ -1840,7 +1840,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <table className="w-full min-w-[850px] text-left text-xs">
               <thead>
                 <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                  isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                  isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
                 }`}>
                   <th className="py-3 px-3 text-center w-10">Select</th>
                   <th className="py-3 px-4">SKU &amp; Product Details</th>
@@ -1853,7 +1853,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   <th className="py-3 px-3 text-center">Urgency</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
                 {filteredReplenishmentItems.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-12 text-center text-slate-400">
@@ -1871,7 +1871,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             ? isLight ? 'bg-emerald-50/70' : 'bg-emerald-950/20'
                             : item.isReorderTriggered
                             ? isLight ? 'bg-rose-50/30 hover:bg-rose-50/60' : 'bg-rose-950/10 hover:bg-rose-950/20'
-                            : isLight ? 'hover:bg-gray-50' : 'hover:bg-slate-900/60'
+                            : isLight ? 'hover:bg-gray-50' : 'hover:bg-[#0B1714]/60'
                         }`}
                       >
                         <td className="py-3 px-3 text-center">
@@ -1911,7 +1911,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           <div className="text-[10px] text-slate-400">Lead: {item.supplierLeadTimeDays}d</div>
                         </td>
                         <td className="py-3 px-3 text-center">
-                          <span className="font-mono font-bold px-2 py-0.5 rounded bg-gray-100 dark:bg-slate-900/90 text-slate-700 dark:text-slate-300">
+                          <span className="font-mono font-bold px-2 py-0.5 rounded bg-gray-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300">
                             {item.reorderPoint}
                           </span>
                         </td>
@@ -2032,7 +2032,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     type="button"
                     onClick={() => setShowReorderWidget((v) => !v)}
                     className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer ${
-                      isLight ? 'bg-white border-amber-200 text-gray-700' : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                      isLight ? 'bg-white border-amber-200 text-gray-700' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
                     }`}
                   >
                     {showReorderWidget ? 'Collapse' : 'Show'}
@@ -2046,7 +2046,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     <div
                       key={item.sku}
                       className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
-                        isLight ? 'bg-white border-amber-200/80' : 'bg-[#12141C] border-slate-800/80'
+                        isLight ? 'bg-white border-amber-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'
                       }`}
                     >
                       <div className="min-w-0">
@@ -2101,10 +2101,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         className={`rounded-2xl border transition-all overflow-hidden ${
           isLight
             ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-            : 'bg-[#12141C] border-slate-800/80'
+            : 'bg-[#0B1714] border-[#1A312A]/80'
         }`}
       >
-        <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+        <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
@@ -2127,7 +2127,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         ? 'bg-[#0F4C3A] text-white shadow-xs'
                         : isLight
                         ? 'text-gray-600 hover:bg-gray-100'
-                        : 'text-slate-400 hover:bg-slate-900/90'
+                        : 'text-slate-400 hover:bg-[#0B1714]/90'
                     }`}
                   >
                     {status}
@@ -2142,7 +2142,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           <table className="w-full min-w-[700px] text-left text-xs">
             <thead>
               <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
               }`}>
                 <th className="py-3 px-4">PR Number</th>
                 <th className="py-3 px-4">Outlet Hub</th>
@@ -2153,7 +2153,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <th className="py-3 px-4 text-right">Status / Action</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
               {filteredPRs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className={`py-8 text-center text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
@@ -2177,7 +2177,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           : 'bg-emerald-950/35 ring-1 ring-inset ring-emerald-500/60'
                         : isLight
                         ? 'hover:bg-gray-50/80'
-                        : 'hover:bg-slate-900/60'
+                        : 'hover:bg-[#0B1714]/60'
                     }`}
                   >
                     <td className="py-3.5 px-4 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
@@ -2240,7 +2240,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
                             : isLight
                             ? 'bg-gray-100 text-gray-700'
-                            : 'bg-slate-900/90 text-slate-300 border border-slate-800/80'
+                            : 'bg-[#0B1714]/90 text-slate-300 border border-[#1A312A]/80'
                         }`}>
                           {pr.priority}
                         </span>
@@ -2293,7 +2293,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             })
                           }
                           className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                            isLight ? 'border-gray-200 text-indigo-700 hover:bg-indigo-50' : 'border-slate-800/80 text-indigo-300 hover:bg-slate-800'
+                            isLight ? 'border-gray-200 text-indigo-700 hover:bg-indigo-50' : 'border-[#1A312A]/80 text-indigo-300 hover:bg-[#132822]'
                           }`}
                           title="Email Purchase Request"
                         >
@@ -2313,7 +2313,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             })
                           }
                           className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                            isLight ? 'border-gray-200 text-emerald-700 hover:bg-emerald-50' : 'border-slate-800/80 text-emerald-400 hover:bg-slate-800'
+                            isLight ? 'border-gray-200 text-emerald-700 hover:bg-emerald-50' : 'border-[#1A312A]/80 text-emerald-400 hover:bg-[#132822]'
                           }`}
                           title="Send Purchase Request via WhatsApp"
                         >
@@ -2338,10 +2338,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         className={`rounded-2xl border transition-all overflow-hidden ${
           isLight
             ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-            : 'bg-[#12141C] border-slate-800/80'
+            : 'bg-[#0B1714] border-[#1A312A]/80'
         }`}
       >
-        <div className={`px-4 py-3 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-slate-800/80 bg-[#090A0F]'}`}>
+        <div className={`px-4 py-3 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <h3 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
               <FileCheck2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
@@ -2358,7 +2358,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       ? 'bg-[#0F4C3A] text-white shadow-xs'
                       : isLight
                       ? 'text-gray-600 hover:bg-gray-100'
-                      : 'text-slate-400 hover:bg-slate-900/90'
+                      : 'text-slate-400 hover:bg-[#0B1714]/90'
                   }`}
                 >
                   {status === 'ALL' ? tp.filterAll : status}
@@ -2372,7 +2372,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           <table className="w-full text-left text-xs">
             <thead>
               <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
               }`}>
                 <th className="py-3 px-4">PO Number</th>
                 <th className="py-3 px-4">Vendor &amp; Destination</th>
@@ -2383,7 +2383,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-slate-800/80'}`}>
+            <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
               {filteredPOs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className={`py-8 text-center text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
@@ -2427,7 +2427,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             : 'bg-emerald-950/35 ring-1 ring-inset ring-emerald-500/60'
                           : isLight
                           ? 'hover:bg-gray-50/80'
-                          : 'hover:bg-slate-900/60'
+                          : 'hover:bg-[#0B1714]/60'
                       }`}
                     >
                       <td className="py-3.5 px-4">
@@ -2446,7 +2446,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                 className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer ${
                                   isLight
                                     ? 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
-                                    : 'bg-slate-900/90 border-slate-700/80 text-slate-300 hover:bg-slate-800'
+                                    : 'bg-[#0B1714]/90 border-slate-700/80 text-slate-300 hover:bg-[#132822]'
                                 }`}
                                 title={`Jump to PR ${poPrId}`}
                               >
@@ -2553,7 +2553,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
                               : isLight
                               ? 'bg-gray-100 text-gray-700 border-gray-300'
-                              : 'bg-slate-900/90 text-slate-300 border-slate-800/80'
+                              : 'bg-[#0B1714]/90 text-slate-300 border-[#1A312A]/80'
                           }`}
                         >
                           {po.status}
@@ -2614,7 +2614,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                 className={`px-2 py-1 text-xs font-semibold rounded-lg border transition-all ${
                                   isLight
                                     ? 'bg-white hover:bg-gray-100 text-gray-700 border-gray-300 shadow-2xs'
-                                    : 'bg-slate-900/90 hover:bg-slate-800 text-slate-300 border-slate-800/80'
+                                    : 'bg-[#0B1714]/90 hover:bg-[#132822] text-slate-300 border-[#1A312A]/80'
                                 }`}
                                 title="Close unfulfilled backorder balance with written adjustment notes"
                               >
@@ -2636,7 +2636,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                 })
                               }
                               className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                isLight ? 'border-gray-200 text-indigo-700 hover:bg-indigo-50' : 'border-slate-800/80 text-indigo-300 hover:bg-slate-800'
+                                isLight ? 'border-gray-200 text-indigo-700 hover:bg-indigo-50' : 'border-[#1A312A]/80 text-indigo-300 hover:bg-[#132822]'
                               }`}
                               title="Email Purchase Order to Supplier"
                             >
@@ -2657,7 +2657,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                 })
                               }
                               className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                isLight ? 'border-gray-200 text-emerald-700 hover:bg-emerald-50' : 'border-slate-800/80 text-emerald-400 hover:bg-slate-800'
+                                isLight ? 'border-gray-200 text-emerald-700 hover:bg-emerald-50' : 'border-[#1A312A]/80 text-emerald-400 hover:bg-[#132822]'
                               }`}
                               title="Send Purchase Order via WhatsApp"
                             >
@@ -2718,7 +2718,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                 })
                               }
                               className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                isLight ? 'border-gray-200 text-indigo-700 hover:bg-indigo-50' : 'border-slate-800/80 text-indigo-300 hover:bg-slate-800'
+                                isLight ? 'border-gray-200 text-indigo-700 hover:bg-indigo-50' : 'border-[#1A312A]/80 text-indigo-300 hover:bg-[#132822]'
                               }`}
                               title="Email Purchase Order"
                             >
@@ -2739,7 +2739,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                 })
                               }
                               className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                isLight ? 'border-gray-200 text-emerald-700 hover:bg-emerald-50' : 'border-slate-800/80 text-emerald-400 hover:bg-slate-800'
+                                isLight ? 'border-gray-200 text-emerald-700 hover:bg-emerald-50' : 'border-[#1A312A]/80 text-emerald-400 hover:bg-[#132822]'
                               }`}
                               title="Send Purchase Order via WhatsApp"
                             >
@@ -2766,7 +2766,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             className={`sticky top-[54px] z-20 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
               isLight
                 ? 'bg-white/95 border-slate-200/90 backdrop-blur-md shadow-2xs'
-                : 'bg-[#12141C]/95 border-slate-800/80 backdrop-blur-md'
+                : 'bg-[#0B1714]/95 border-[#1A312A]/80 backdrop-blur-md'
             }`}
           >
             <div className="flex items-center gap-1.5 flex-1 min-w-[240px] flex-wrap">
@@ -2774,7 +2774,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 className={`flex items-center gap-1.5 flex-1 min-w-[200px] px-2.5 py-1 rounded-lg border transition-colors ${
                   isLight
                     ? 'bg-slate-50 border-slate-200 focus-within:bg-white focus-within:border-[#0F4C3A]'
-                    : 'bg-[#090A0F] border-slate-800/80 focus-within:border-emerald-500'
+                    : 'bg-[#06100D] border-[#1A312A]/80 focus-within:border-emerald-500'
                 }`}
               >
                 <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -2827,7 +2827,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/30 text-[#0F4C3A] dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300'
                       : isLight
                       ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-300 hover:bg-slate-900'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300 hover:bg-[#0B1714]'
                   }`}
                 >
                   <Filter className="w-3.5 h-3.5" />
@@ -2838,7 +2838,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 {isGrFilterOpen && (
                   <div
                     className={`absolute left-0 mt-1.5 w-56 rounded-xl border p-2 shadow-xl z-40 space-y-1 ${
-                      isLight ? 'bg-white border-slate-200' : 'bg-[#12141C] border-slate-800'
+                      isLight ? 'bg-white border-slate-200' : 'bg-[#0B1714] border-[#1A312A]'
                     }`}
                   >
                     {(
@@ -2861,7 +2861,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             ? 'bg-[#0F4C3A] text-white'
                             : isLight
                             ? 'text-slate-700 hover:bg-slate-100'
-                            : 'text-slate-200 hover:bg-slate-800'
+                            : 'text-slate-200 hover:bg-[#132822]'
                         }`}
                       >
                         {label}
@@ -2875,7 +2875,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               <div
                 className={`inline-flex items-center rounded-lg border p-0.5 ${
-                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'
+                  isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'
                 }`}
               >
                 <button
@@ -2911,7 +2911,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   type="button"
                   disabled={safeGrPage <= 1}
                   onClick={() => setGrPage((p) => Math.max(1, p - 1))}
-                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1 rounded-md border border-slate-200 dark:border-[#1A312A] disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
@@ -2919,7 +2919,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   type="button"
                   disabled={safeGrPage >= grTotalPages}
                   onClick={() => setGrPage((p) => Math.min(grTotalPages, p + 1))}
-                  className="p-1 rounded-md border border-slate-200 dark:border-slate-800 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1 rounded-md border border-slate-200 dark:border-[#1A312A] disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>
@@ -2930,14 +2930,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           {/* Zero-Horizontal-Scroll Goods Receipts Table */}
           <div
             className={`rounded-xl border overflow-hidden ${
-              isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#12141C] border-slate-800/80'
+              isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
             <table className="w-full table-fixed text-left text-xs border-collapse" data-testid="proc-gr-table">
               <thead>
                 <tr
                   className={`border-b text-[11px] uppercase font-semibold tracking-wider ${
-                    isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-slate-800/80 bg-[#090A0F] text-slate-400'
+                    isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
                   }`}
                 >
                   <th className="py-2.5 px-3 w-[13%]">{tp.colGrNumber}</th>
@@ -2959,7 +2959,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   )}
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
                 {paginatedGRs.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -3007,7 +3007,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               : 'bg-emerald-950/35 ring-1 ring-inset ring-emerald-500/60'
                             : isLight
                             ? 'hover:bg-slate-50/90'
-                            : 'hover:bg-slate-900/60'
+                            : 'hover:bg-[#0B1714]/60'
                         }`}
                       >
                         {/* GR Number */}
@@ -3135,7 +3135,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                   className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                                     isLight
                                       ? 'border-slate-200 text-slate-700 hover:bg-slate-100'
-                                      : 'border-slate-800 text-slate-300 hover:bg-slate-800'
+                                      : 'border-[#1A312A] text-slate-300 hover:bg-[#132822]'
                                   }`}
                                 >
                                   <Printer className="w-3.5 h-3.5" />
@@ -3208,7 +3208,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                     })
                                   }
                                   className={`p-1 rounded-md border transition-colors cursor-pointer ${
-                                    isLight ? 'border-slate-200 text-indigo-700 hover:bg-indigo-50' : 'border-slate-800 text-indigo-300 hover:bg-slate-800'
+                                    isLight ? 'border-slate-200 text-indigo-700 hover:bg-indigo-50' : 'border-[#1A312A] text-indigo-300 hover:bg-[#132822]'
                                   }`}
                                   title="Email GR"
                                 >
@@ -3219,7 +3219,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                   data-testid={`gr-print-btn-${gr.id}`}
                                   onClick={() => handlePrintGrSlip(gr)}
                                   className={`p-1 rounded-md border transition-colors cursor-pointer ${
-                                    isLight ? 'border-slate-200 text-slate-700 hover:bg-slate-100' : 'border-slate-800 text-slate-300 hover:bg-slate-800'
+                                    isLight ? 'border-slate-200 text-slate-700 hover:bg-slate-100' : 'border-[#1A312A] text-slate-300 hover:bg-[#132822]'
                                   }`}
                                   title={tp.actionPrintGr}
                                 >
@@ -3239,7 +3239,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                     })
                                   }
                                   className={`p-1 rounded-md border transition-colors cursor-pointer ${
-                                    isLight ? 'border-slate-200 text-emerald-700 hover:bg-emerald-50' : 'border-slate-800 text-emerald-400 hover:bg-slate-800'
+                                    isLight ? 'border-slate-200 text-emerald-700 hover:bg-emerald-50' : 'border-[#1A312A] text-emerald-400 hover:bg-[#132822]'
                                   }`}
                                   title="WhatsApp GR"
                                 >
@@ -3308,10 +3308,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           className={`rounded-2xl border p-5 space-y-5 ${
             isLight
               ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#12141C] border-slate-800/80'
+              : 'bg-[#0B1714] border-[#1A312A]/80'
           }`}
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-200 dark:border-slate-800/80 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-200 dark:border-[#1A312A]/80 pb-4">
             <div>
               <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                 Supplier Rafaksi &amp; Trading Term Debit Notes (Nota Debet)
@@ -3324,7 +3324,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               type="button"
               onClick={loadDebitNotes}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
-                isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50' : 'bg-slate-900/90 border-slate-800/80 text-slate-200 hover:bg-slate-800'
+                isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
               }`}
             >
               {isLoadingDebitNotes ? 'Syncing...' : 'Refresh Nota Debet'}
@@ -3363,7 +3363,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   setIsSubmittingDebitNote(false);
                 }
               }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end p-4 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/70 dark:bg-[#090A0F]"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end p-4 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 bg-gray-50/70 dark:bg-[#06100D]"
             >
               <div>
                 <label className={`block text-[11px] font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
@@ -3373,7 +3373,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   value={dnSupplierName || supplierOptions[0] || ''}
                   onChange={(e) => setDnSupplierName(e.target.value)}
                   className={`w-full px-2.5 py-2 rounded-lg text-xs border ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   {supplierOptions.map((s) => (
@@ -3389,7 +3389,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   value={dnCategory}
                   onChange={(e) => setDnCategory(e.target.value as SupplierDebitNoteCategory)}
                   className={`w-full px-2.5 py-2 rounded-lg text-xs border ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <option value="RAFAKSI_HARGA">Rafaksi Harga (Potongan HPP)</option>
@@ -3404,7 +3404,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   value={dnVendorBillId}
                   onChange={(e) => setDnVendorBillId(e.target.value)}
                   className={`w-full px-2.5 py-2 rounded-lg text-xs border ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <option value="">-- Open AP General --</option>
@@ -3428,7 +3428,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   value={dnAmountIDR}
                   onChange={(e) => setDnAmountIDR(Math.max(1, Number(e.target.value) || 0))}
                   className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono border ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -3442,7 +3442,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   onChange={(e) => setDnDescription(e.target.value)}
                   placeholder="e.g. Rafaksi harga promo minyak Q2"
                   className={`w-full px-2.5 py-2 rounded-lg text-xs border ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                   }`}
                 />
               </div>
@@ -3458,7 +3458,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className={`border-b ${isLight ? 'bg-gray-50 border-gray-200 text-gray-600' : 'bg-[#090A0F] border-slate-800/80 text-slate-400'}`}>
+              <thead className={`border-b ${isLight ? 'bg-gray-50 border-gray-200 text-gray-600' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'}`}>
                 <tr>
                   <th className="py-3 px-4 font-semibold">Nota Debet #</th>
                   <th className="py-3 px-4 font-semibold">Supplier</th>
@@ -3469,7 +3469,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   <th className="py-3 px-4 font-semibold">Audit &amp; Memo</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-slate-800/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
                 {debitNotesList.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-xs text-gray-500 dark:text-slate-400">
@@ -3478,7 +3478,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   </tr>
                 ) : (
                   debitNotesList.map((dn) => (
-                    <tr key={dn.id} className="hover:bg-slate-900/40">
+                    <tr key={dn.id} className="hover:bg-[#0B1714]/40">
                       <td className="py-3 px-4 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{dn.id}</td>
                       <td className="py-3 px-4 font-semibold">{dn.supplierName}</td>
                       <td className="py-3 px-4">
@@ -3509,11 +3509,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           <div
             data-testid="receive-goods-modal"
             className={`border rounded-2xl w-full max-w-4xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden my-auto gm-modal-pop ${
-              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
             {/* Sticky Header */}
-            <div className={`px-5 sm:px-6 py-4 flex items-center justify-between border-b shrink-0 ${isLight ? 'border-gray-200 bg-white' : 'border-slate-800/80 bg-[#12141C]'}`}>
+            <div className={`px-5 sm:px-6 py-4 flex items-center justify-between border-b shrink-0 ${isLight ? 'border-gray-200 bg-white' : 'border-[#1A312A]/80 bg-[#0B1714]'}`}>
               <div className="min-w-0">
                 <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   <Truck className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
@@ -3526,7 +3526,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveReceivingPO(null)}
-                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 ${
+                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] transition-colors cursor-pointer shrink-0 ${
                   isLight ? 'text-gray-500' : 'text-slate-400'
                 }`}
                 aria-label={dict.common.close}
@@ -3538,7 +3538,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             {/* Smooth Internal Vertical Scroll Body */}
             <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4 sm:space-y-5">
               {/* Receiving Mode Switcher */}
-              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-slate-800/80 bg-gray-50/70 dark:bg-[#090A0F]">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl border border-gray-200 dark:border-[#1A312A]/80 bg-gray-50/70 dark:bg-[#06100D]">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <button
                     type="button"
@@ -3548,7 +3548,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         ? 'bg-[#0F4C3A] text-white shadow-xs'
                         : isLight
                         ? 'bg-white text-gray-700 border border-gray-200'
-                        : 'bg-slate-900/90 text-slate-300 border border-slate-800/80'
+                        : 'bg-[#0B1714]/90 text-slate-300 border border-[#1A312A]/80'
                     }`}
                   >
                     {tp.receiveModeStandard}
@@ -3561,7 +3561,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         ? 'bg-indigo-600 text-white shadow-xs'
                         : isLight
                         ? 'bg-white text-gray-700 border border-gray-200'
-                        : 'bg-slate-900/90 text-slate-300 border border-slate-800/80'
+                        : 'bg-[#0B1714]/90 text-slate-300 border border-[#1A312A]/80'
                     }`}
                   >
                     <Zap className="w-3.5 h-3.5" />
@@ -3586,7 +3586,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       value={crossDockDriver}
                       onChange={(e) => setCrossDockDriver(e.target.value)}
                       className={`w-full px-3 py-1.5 text-xs rounded-lg border ${
-                        isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
@@ -3599,7 +3599,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       value={crossDockPlate}
                       onChange={(e) => setCrossDockPlate(e.target.value)}
                       className={`w-full px-3 py-1.5 text-xs rounded-lg border font-mono ${
-                        isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
@@ -3620,7 +3620,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                       isLight
                         ? 'bg-white border-gray-300 text-gray-900'
-                        : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                        : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                     }`}
                   />
                 </div>
@@ -3636,7 +3636,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                       isLight
                         ? 'bg-white border-gray-300 text-gray-900'
-                        : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                        : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -3658,7 +3658,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                           isLight
                             ? 'bg-white border-[#0F4C3A] text-[#0F4C3A] hover:bg-emerald-50'
-                            : 'bg-[#090A0F] border-emerald-700/70 text-emerald-300 hover:bg-slate-900'
+                            : 'bg-[#06100D] border-emerald-700/70 text-emerald-300 hover:bg-[#0B1714]'
                         }`}
                       >
                         <Camera className="w-3.5 h-3.5" />
@@ -3673,7 +3673,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             ? 'bg-emerald-600 border-emerald-600 text-white'
                             : isLight
                             ? 'bg-white border-emerald-300 text-[#0F4C3A] hover:bg-emerald-50'
-                            : 'bg-slate-900/90 border-emerald-800/50 text-emerald-300 hover:bg-slate-800'
+                            : 'bg-[#0B1714]/90 border-emerald-800/50 text-emerald-300 hover:bg-[#132822]'
                         }`}
                       >
                         <Barcode className="w-3.5 h-3.5" />
@@ -3768,11 +3768,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           ? 'ring-2 ring-[#0F4C3A] dark:ring-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20 border-[#0F4C3A] dark:border-emerald-500'
                           : isLight
                           ? 'bg-slate-50/50 border-gray-200 shadow-2xs'
-                          : 'bg-[#090A0F] border-slate-800/80'
+                          : 'bg-[#06100D] border-[#1A312A]/80'
                       }`}
                     >
                       {/* Item Header Row */}
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-slate-800/80">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2.5 border-b border-slate-200/80 dark:border-[#1A312A]/80">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
                             <h5 className={`font-bold text-xs sm:text-[13px] ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
@@ -3823,7 +3823,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               className={`w-full px-3 py-2 text-xs font-mono font-bold rounded-lg border text-[#0F4C3A] dark:text-emerald-400 ${
                                 isLight
                                   ? 'bg-white border-slate-300 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                                  : 'bg-[#12141C] border-slate-800/80'
+                                  : 'bg-[#0B1714] border-[#1A312A]/80'
                               }`}
                             />
                           </div>
@@ -3846,7 +3846,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               className={`w-full px-3 py-2 text-xs font-mono font-bold rounded-lg border text-emerald-700 dark:text-emerald-300 ${
                                 isLight
                                   ? 'bg-white border-slate-300 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                                  : 'bg-[#12141C] border-slate-800/80'
+                                  : 'bg-[#0B1714] border-[#1A312A]/80'
                               }`}
                             />
                           </div>
@@ -3868,7 +3868,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               className={`w-full px-3 py-2 text-xs font-mono rounded-lg border ${
                                 isLight
                                   ? 'bg-white border-slate-300 text-slate-900 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                                  : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                                  : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                               }`}
                             />
                           </div>
@@ -3893,7 +3893,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               className={`w-full min-w-[165px] px-3 py-2 text-xs font-mono rounded-lg border ${
                                 isLight
                                   ? 'bg-white border-slate-300 text-slate-900 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                                  : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                                  : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                               }`}
                             />
                           </div>
@@ -3916,7 +3916,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               className={`w-full px-3 py-2 text-xs font-mono rounded-lg border text-sky-700 dark:text-sky-300 ${
                                 isLight
                                   ? 'bg-white border-slate-300 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                                  : 'bg-[#12141C] border-slate-800/80'
+                                  : 'bg-[#0B1714] border-[#1A312A]/80'
                               }`}
                             />
                           </div>
@@ -3937,7 +3937,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               className={`w-full px-3 py-2 text-xs rounded-lg border ${
                                 isLight
                                   ? 'bg-white border-slate-300 text-slate-900 focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A]'
-                                  : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                                  : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                               }`}
                             >
                               <option value="Cold-Chain Verified">{tp.receiveQcColdVerified}</option>
@@ -3950,7 +3950,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       </div>
 
                       {receiveMode === 'cross_dock' && (
-                        <div className="pt-2 border-t border-indigo-200/70 dark:border-slate-800/80 space-y-2">
+                        <div className="pt-2 border-t border-indigo-200/70 dark:border-[#1A312A]/80 space-y-2">
                           <div className="flex items-center justify-between text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
                             <span>{tp.receiveItemsHeadingCrossDock}:</span>
                             <span className="font-mono">
@@ -3981,7 +3981,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                     }));
                                   }}
                                   className={`w-full px-2 py-1 text-xs font-mono font-bold rounded-lg border ${
-                                    isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                                    isLight ? 'bg-white border-indigo-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                                   }`}
                                 />
                               </div>
@@ -3990,7 +3990,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/60 dark:border-slate-800/60">
+                      <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/60 dark:border-[#1A312A]/60">
                         <span className={isLight ? 'text-gray-500' : 'text-slate-400'}>
                           {tp.receiveResultingBackorder}:
                         </span>
@@ -4028,7 +4028,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     className={`p-3.5 rounded-xl border space-y-3 ${
                       isLight
                         ? 'bg-slate-50/90 border-slate-200'
-                        : 'bg-[#090A0F] border-slate-800/80'
+                        : 'bg-[#06100D] border-[#1A312A]/80'
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -4047,7 +4047,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border ${
                           isLight
                             ? 'bg-white border-slate-300 text-slate-800'
-                            : 'bg-[#12141C] border-slate-800/80 text-slate-200'
+                            : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-200'
                         }`}
                       >
                         <option value="BY_QUANTITY">Allocate by Quantity</option>
@@ -4070,7 +4070,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
-                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                              : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                           }`}
                         />
                       </div>
@@ -4088,7 +4088,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
-                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                              : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                           }`}
                         />
                       </div>
@@ -4106,7 +4106,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
-                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                              : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                           }`}
                         />
                       </div>
@@ -4124,14 +4124,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
-                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                              : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                           }`}
                         />
                       </div>
                     </div>
 
                     {/* Biaya Bongkar Muat SPSI */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-800/80 items-end">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-200/70 dark:border-[#1A312A]/80 items-end">
                       <div>
                         <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                           Biaya Bongkar Muat SPSI (IDR)
@@ -4146,7 +4146,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
-                              : 'bg-[#12141C] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                              : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                           }`}
                         />
                       </div>
@@ -4160,7 +4160,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           className={`w-full px-2.5 py-1.5 text-xs rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
-                              : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                              : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                           }`}
                         >
                           <option value="1011">Kas Kecil / Laci Kasir</option>
@@ -4182,7 +4182,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     {totalLandedExtras > 0 && (
                       <div
                         className={`pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono ${
-                          isLight ? 'border-slate-200 text-slate-700' : 'border-slate-800/80 text-slate-300'
+                          isLight ? 'border-slate-200 text-slate-700' : 'border-[#1A312A]/80 text-slate-300'
                         }`}
                       >
                         <span>
@@ -4219,7 +4219,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                     isLight
                       ? 'bg-white border-gray-300 text-gray-900'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                   }`}
                 />
               </div>
@@ -4258,14 +4258,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             </div>
 
             {/* Sticky Footer */}
-            <div className={`px-5 sm:px-6 py-3.5 flex justify-end gap-2 border-t shrink-0 ${isLight ? 'border-gray-200 bg-white' : 'border-slate-800/80 bg-[#12141C]'}`}>
+            <div className={`px-5 sm:px-6 py-3.5 flex justify-end gap-2 border-t shrink-0 ${isLight ? 'border-gray-200 bg-white' : 'border-[#1A312A]/80 bg-[#0B1714]'}`}>
               <button
                 type="button"
                 onClick={() => setActiveReceivingPO(null)}
                 className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
                   isLight
                     ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 shadow-2xs'
-                    : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                 }`}
               >
                 {dict.common.cancel}
@@ -4298,16 +4298,16 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
           <div
             className={`border rounded-2xl w-full max-w-[95vw] sm:max-w-md p-4 sm:p-6 space-y-4 shadow-2xl my-auto gm-modal-pop ${
-              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                 New Purchase Request (PR)
               </h3>
               <button
                 onClick={() => setIsCreatingPR(false)}
-                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors ${
+                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] transition-colors ${
                   isLight ? 'text-gray-500' : 'text-slate-400'
                 }`}
               >
@@ -4325,7 +4325,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                   isLight
                     ? 'bg-white border-gray-300 text-gray-900'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               >
                 {storeOutlets.length > 0 ? (
@@ -4356,7 +4356,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                   isLight
                     ? 'bg-white border-gray-300 text-gray-900'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               >
                 <option value="">-- Choose Item from Inventory --</option>
@@ -4400,7 +4400,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] font-mono ${
                     isLight
                       ? 'bg-white border-gray-300 text-gray-900'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -4415,7 +4415,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                     isLight
                       ? 'bg-white border-gray-300 text-gray-900'
-                      : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <option value="normal">Normal</option>
@@ -4435,7 +4435,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
                   isLight
                     ? 'bg-white border-gray-300 text-gray-900'
-                    : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               >
                 <option value="manual_request">Manual Store Manager Request</option>
@@ -4444,13 +4444,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </select>
             </div>
 
-            <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+            <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <button
                 onClick={() => setIsCreatingPR(false)}
                 className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${
                   isLight
                     ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 shadow-2xs'
-                    : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                 }`}
               >
                 Cancel
@@ -4473,17 +4473,17 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
           <div
             className={`border rounded-2xl w-full max-w-[95vw] sm:max-w-lg p-4 sm:p-6 space-y-4 shadow-2xl my-auto gm-modal-pop ${
-              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+              isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                 <FileCheck2 className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400" />
                 Create Direct Purchase Order (PO)
               </h3>
               <button
                 onClick={() => setIsCreatingDirectPO(false)}
-                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 transition-colors ${
+                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] transition-colors ${
                   isLight ? 'text-gray-500' : 'text-slate-400'
                 }`}
               >
@@ -4499,7 +4499,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 value={directPoStoreId}
                 onChange={(e) => setDirectPoStoreId(e.target.value)}
                 className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
-                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               >
                 {storeOutlets.length > 0 ? (
@@ -4528,7 +4528,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 value={directPoSupplier}
                 onChange={(e) => setDirectPoSupplier(e.target.value)}
                 className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
-                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               >
                 <option value="">-- Select Registered Supplier --</option>
@@ -4580,7 +4580,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   }
                 }}
                 className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] ${
-                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               >
                 <option value="">-- Choose Product SKU --</option>
@@ -4679,7 +4679,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   value={directPoQty}
                   onChange={(e) => setDirectPoQty(Math.max(1, Number(e.target.value) || 1))}
                   className={`w-full px-3 py-2 text-xs font-mono rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -4693,7 +4693,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   value={directPoBonusQty}
                   onChange={(e) => setDirectPoBonusQty(Math.max(0, Number(e.target.value) || 0))}
                   className={`w-full px-3 py-2 text-xs font-mono rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                   title="Free-of-charge bonus units dilute Moving Average Cost cleanly"
                 />
@@ -4707,7 +4707,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   value={directPoExpectedDate}
                   onChange={(e) => setDirectPoExpectedDate(e.target.value)}
                   className={`w-full px-3 py-2 text-xs font-mono rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 />
               </div>
@@ -4719,7 +4719,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   value={directPoPaymentTerms}
                   onChange={(e) => setDirectPoPaymentTerms(e.target.value as 'Net 30' | 'COD' | 'Advance Payment')}
                   className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <option value="Net 30">Net 30</option>
@@ -4751,7 +4751,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   className={`rounded-xl border p-3 space-y-2 ${
                     isLight
                       ? 'bg-emerald-50/40 border-emerald-200/70'
-                      : 'bg-[#090A0F] border-slate-800/80'
+                      : 'bg-[#06100D] border-[#1A312A]/80'
                   }`}
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -4766,7 +4766,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         onChange={(e) => setDirectPoPurchaseUom(e.target.value)}
                         placeholder={baseUomLabel}
                         className={`w-full px-2.5 py-1.5 text-xs rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
-                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-700/80 text-slate-100'
+                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-slate-700/80 text-slate-100'
                         }`}
                       />
                       <datalist id="direct-po-uom-options">
@@ -4791,7 +4791,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         value={directPoUomFactor}
                         onChange={(e) => setDirectPoUomFactor(Math.max(0.01, Number(e.target.value) || 1))}
                         className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
-                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-700/80 text-slate-100'
+                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-slate-700/80 text-slate-100'
                         }`}
                       />
                     </div>
@@ -4806,7 +4806,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         onChange={(e) => setDirectPoPackPrice(e.target.value)}
                         placeholder={String(Math.round(defaultBaseCost * factor))}
                         className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
-                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#12141C] border-slate-700/80 text-slate-100'
+                          isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-slate-700/80 text-slate-100'
                         }`}
                       />
                     </div>
@@ -4846,7 +4846,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     : 'bg-teal-950/25 border-teal-800/50'
                   : isLight
                   ? 'bg-slate-50/70 border-gray-200'
-                  : 'bg-[#090A0F] border-slate-800/80'
+                  : 'bg-[#06100D] border-[#1A312A]/80'
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4873,7 +4873,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       value={directPoCommissionPct}
                       onChange={(e) => setDirectPoCommissionPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))}
                       className={`w-20 px-2 py-1 text-xs font-mono rounded-lg border focus:outline-none focus:border-teal-600 ${
-                        isLight ? 'bg-white border-teal-300 text-gray-900' : 'bg-[#12141C] border-teal-800/70 text-slate-100'
+                        isLight ? 'bg-white border-teal-300 text-gray-900' : 'bg-[#0B1714] border-teal-800/70 text-slate-100'
                       }`}
                     />
                   </div>
@@ -4896,17 +4896,17 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 onChange={(e) => setDirectPoNotes(e.target.value)}
                 placeholder="e.g. Maintain cold chain ≤4°C on arrival"
                 className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
-                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100 dark:placeholder:text-slate-500'
+                  isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                 }`}
               />
             </div>
 
-            <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+            <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <button
                 type="button"
                 onClick={() => setIsCreatingDirectPO(false)}
                 className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${
-                  isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-slate-900/90 border-slate-800/80 text-slate-300 hover:bg-slate-800'
+                  isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                 }`}
               >
                 Cancel
@@ -4951,11 +4951,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           >
             <div
               className={`border rounded-2xl w-full max-w-lg p-5 sm:p-6 space-y-4 shadow-2xl my-auto gm-modal-pop ${
-                isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#12141C] border-slate-800/80 text-slate-100'
+                isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
               }`}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className={`flex items-start justify-between gap-3 border-b pb-3 ${isLight ? 'border-gray-200' : 'border-slate-800/80'}`}>
+              <div className={`flex items-start justify-between gap-3 border-b pb-3 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400">
                     <RotateCcw className="w-5 h-5" />
@@ -4970,7 +4970,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setReturnTargetGr(null)}
-                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -4991,7 +4991,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       }
                     }}
                     className={`w-full px-3 py-2 rounded-xl border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
                     {returnTargetGr.items.map((it) => (
@@ -5020,7 +5020,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           value={returnQty}
                           onChange={(e) => setReturnQty(Math.max(0, Number(e.target.value) || 0))}
                           className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
-                            isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                            isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                           }`}
                         />
                       </div>
@@ -5032,7 +5032,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           onChange={(e) => setReturnLot(e.target.value)}
                           placeholder="Batch / Lot #"
                           className={`w-full px-3 py-2 rounded-xl border font-mono ${
-                            isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                            isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                           }`}
                         />
                       </div>
@@ -5048,7 +5048,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     value={returnReason}
                     onChange={(e) => setReturnReason(e.target.value)}
                     className={`w-full px-3 py-2 rounded-xl border ${
-                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#090A0F] border-slate-800/80 text-slate-100'
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   />
                 </div>
@@ -5061,12 +5061,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   Mengurangi stok persediaan &amp; PPN Masukan serta memotong tagihan pemasok (atau mencatat uang muka pemasok bila tagihan sudah lunas) dan menerbitkan Nota Retur Pembelian (<span className="font-mono font-bold">NRP-*</span>).
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-slate-800/80">
+                <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-[#1A312A]/80">
                   <button
                     type="button"
                     onClick={() => setReturnTargetGr(null)}
                     className={`px-4 py-2 rounded-xl border font-semibold cursor-pointer ${
-                      isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-slate-900/90 border-slate-800/80 text-slate-300'
+                      isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300'
                     }`}
                   >
                     Cancel
@@ -5168,10 +5168,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <div
               data-testid="wh-open-po-picker-modal"
               className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden ${
-                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
               }`}
             >
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold">{tp.selectPoModalTitle}</h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{tp.selectPoModalSubtitle}</p>
@@ -5179,12 +5179,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsPoPickerOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <X className="w-4 h-4 text-slate-400" />
                 </button>
               </div>
-              <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100 dark:divide-[#1A312A]">
                 {openDeliverablePOs.length === 0 ? (
                   <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
                     {tp.emptyOpenPo}
@@ -5198,7 +5198,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     return (
                       <div
                         key={po.id}
-                        className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-900/50"
+                        className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-[#0B1714]/50"
                       >
                         <div className="min-w-0 text-xs">
                           <div className="flex items-center gap-2">
@@ -5244,10 +5244,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <div
               data-testid="proc-gr-inspector"
               className={`w-full max-w-md h-full flex flex-col border-l shadow-2xl ${
-                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#12141C] border-slate-800 text-slate-100'
+                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
               }`}
             >
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[11px] font-mono uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
                     {tp.inspectorTitle} · {inspectedGr.id}
@@ -5257,14 +5257,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setInspectedGr(null)}
-                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
                 >
                   <X className="w-4 h-4 text-slate-400" />
                 </button>
               </div>
 
               <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-                <div className={`p-3.5 rounded-xl border space-y-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}>
+                <div className={`p-3.5 rounded-xl border space-y-2 ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'}`}>
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                     {tp.inspectorDeliverySection}
                   </div>
@@ -5299,7 +5299,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     {inspectedGr.items.map((item, idx) => (
                       <div
                         key={`${item.sku}-${idx}`}
-                        className={`p-3 rounded-xl border space-y-1 ${isLight ? 'bg-white border-slate-200' : 'bg-[#090A0F] border-slate-800'}`}
+                        className={`p-3 rounded-xl border space-y-1 ${isLight ? 'bg-white border-slate-200' : 'bg-[#06100D] border-[#1A312A]'}`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
@@ -5354,7 +5354,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
       {/* POST-GR INSTANT PRINT RECEIPT BAR (FOR IMMEDIATE DRIVER SIGN-OFF) */}
       {lastRecordedGr && typeof document !== 'undefined' && createPortal(
-        <div className="fixed bottom-4 right-4 z-[95] max-w-md w-[calc(100vw-2rem)] rounded-2xl border border-emerald-300 dark:border-emerald-700/70 bg-white dark:bg-[#12141C] shadow-2xl p-4 flex items-center justify-between gap-3 gm-toast-enter">
+        <div className="fixed bottom-4 right-4 z-[95] max-w-md w-[calc(100vw-2rem)] rounded-2xl border border-emerald-300 dark:border-emerald-700/70 bg-white dark:bg-[#0B1714] shadow-2xl p-4 flex items-center justify-between gap-3 gm-toast-enter">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F4C3A] dark:text-emerald-400">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -5380,7 +5380,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <button
               type="button"
               onClick={() => setLastRecordedGr(null)}
-              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-[#132822] cursor-pointer"
               aria-label={dict.common.close}
             >
               <X className="w-4 h-4" />
