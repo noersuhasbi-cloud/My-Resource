@@ -198,7 +198,9 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
       onShowToast(isId ? 'Keputusan Persetujuan Diproses' : 'Approval Action Executed', res.message);
       setActiveActionRequest(null);
       await loadApprovalData(true);
-      if (onRefreshData) onRefreshData();
+      if (onRefreshData) {
+        await Promise.resolve(onRefreshData());
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       onShowToast(isId ? 'Gagal Memproses' : 'Action Failed', msg);

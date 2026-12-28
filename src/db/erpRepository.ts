@@ -7,7 +7,7 @@
  */
 
 import type { PoolClient } from 'pg';
-import { getDbMode, getPgPool, withTransaction } from './pool.ts';
+import { getDbMode, getPgPool, markLocalRuntimeStateVersion, withTransaction } from './pool.ts';
 
 export interface StockLedgerInsertInput {
   entryId: string;
@@ -298,9 +298,77 @@ export async function appendAuditLogTx(
   );
 }
 
+// Incremental relational sync watermarks to prevent 150-300 N+1 query storms on every POST.
+let lastSyncedSettingsHash = '';
+let lastSyncedUsersHash = '';
+const syncedStockLedgerIds = new Set<string>();
+const syncedGeneralLedgerIds = new Set<string>();
+const syncedAuditLogIds = new Set<string>();
+const syncedConsignmentSignatures = new Map<string, string>();
+
+function buildConsignmentSignature(ce: Record<string, unknown>): string {
+  return [
+    String(ce.status || 'UNSETTLED'),
+    String(ce.vendorBillId || ''),
+    String(ce.settledAt || ''),
+    JSON.stringify(ce.glVoucherIds || []),
+  ].join('|');
+}
+
+export function resetRelationalSyncWatermarks(): void {
+  lastSyncedSettingsHash = '';
+  lastSyncedUsersHash = '';
+  syncedStockLedgerIds.clear();
+  syncedGeneralLedgerIds.clear();
+  syncedAuditLogIds.clear();
+  syncedConsignmentSignatures.clear();
+}
+
+export function primeRelationalSyncWatermarks(snapshot: {
+  systemSettings?: Record<string, unknown>;
+  users?: Array<Record<string, unknown>>;
+  stockLedgerIds?: string[];
+  generalLedgerIds?: string[];
+  auditLogIds?: string[];
+  consignmentLedger?: Array<Record<string, unknown>>;
+}): void {
+  if (snapshot.systemSettings) {
+    lastSyncedSettingsHash = JSON.stringify(snapshot.systemSettings);
+  }
+  if (snapshot.users) {
+    lastSyncedUsersHash = JSON.stringify(snapshot.users);
+  }
+  if (snapshot.stockLedgerIds) {
+    syncedStockLedgerIds.clear();
+    for (const id of snapshot.stockLedgerIds) {
+      if (id) syncedStockLedgerIds.add(id);
+    }
+  }
+  if (snapshot.generalLedgerIds) {
+    syncedGeneralLedgerIds.clear();
+    for (const id of snapshot.generalLedgerIds) {
+      if (id) syncedGeneralLedgerIds.add(id);
+    }
+  }
+  if (snapshot.auditLogIds) {
+    syncedAuditLogIds.clear();
+    for (const id of snapshot.auditLogIds) {
+      if (id) syncedAuditLogIds.add(id);
+    }
+  }
+  if (snapshot.consignmentLedger) {
+    syncedConsignmentSignatures.clear();
+    for (const ce of snapshot.consignmentLedger) {
+      const id = ce?.id ? String(ce.id) : '';
+      if (id) syncedConsignmentSignatures.set(id, buildConsignmentSignature(ce));
+    }
+  }
+}
+
 /**
  * Full untruncated relational synchronization of runtime ERP state inside one ACID transaction.
- * Replaces the legacy partial .slice(0, 25) blob writer.
+ * Uses incremental delta detection + single-statement UNNEST / jsonb_to_recordset batching so
+ * every mutation executes in 1–4 parameterized SQL queries instead of 150–300 N+1 round-trips.
  */
 export async function syncFullErpStateRelational(
   payload: Record<string, unknown>,
@@ -325,19 +393,52 @@ export async function syncFullErpStateRelational(
   }
 ): Promise<boolean> {
   if (getDbMode() !== 'cloud_sql' || !getPgPool()) return false;
+
+  const nextSettingsHash = relational?.systemSettings ? JSON.stringify(relational.systemSettings) : '';
+  const shouldSyncSettings = Boolean(
+    relational?.systemSettings && relational.tenantId && nextSettingsHash !== lastSyncedSettingsHash
+  );
+
+  const validUsers = (relational?.users || []).filter((u) => u.id && u.username && u.email);
+  const nextUsersHash = validUsers.length > 0 ? JSON.stringify(validUsers) : '';
+  const shouldSyncUsers = Boolean(validUsers.length > 0 && nextUsersHash !== lastSyncedUsersHash);
+
+  const newStockLedger = (relational?.ledgerEntries || []).filter(
+    (le) => le.entryId && !syncedStockLedgerIds.has(le.entryId)
+  );
+  const newGlEntries = (relational?.generalLedgerEntries || []).filter(
+    (gl) => gl.id && !syncedGeneralLedgerIds.has(gl.id)
+  );
+  const newAuditLogs = (relational?.auditLogs || []).filter(
+    (al) => al.id && !syncedAuditLogIds.has(al.id)
+  );
+  const changedConsignment = (relational?.consignmentLedger || []).filter((ce) => {
+    const id = ce?.id ? String(ce.id) : '';
+    if (!id) return false;
+    return syncedConsignmentSignatures.get(id) !== buildConsignmentSignature(ce);
+  });
+
+  let committedVersion = 0;
+  let committedUpdatedAt: string | null = null;
+
   await withTransaction(async (client) => {
-    await client.query(
+    const stateRes = await client.query(
       `INSERT INTO erp_runtime_state (state_key, payload, version, updated_at)
        VALUES ($1, $2::jsonb, 1, NOW())
        ON CONFLICT (state_key)
        DO UPDATE SET
          payload = EXCLUDED.payload,
          version = erp_runtime_state.version + 1,
-         updated_at = NOW()`,
+         updated_at = NOW()
+       RETURNING version, updated_at`,
       ['primary_erp_state', JSON.stringify(payload)]
     );
+    if (stateRes.rows.length > 0) {
+      committedVersion = Number(stateRes.rows[0].version || 0);
+      committedUpdatedAt = stateRes.rows[0].updated_at ? String(stateRes.rows[0].updated_at) : null;
+    }
 
-    if (relational?.systemSettings && relational.tenantId) {
+    if (shouldSyncSettings && relational?.systemSettings && relational.tenantId) {
       const s = relational.systemSettings;
       await client.query(
         `UPDATE system_settings
@@ -360,75 +461,173 @@ export async function syncFullErpStateRelational(
       );
     }
 
-    if (relational?.users?.length) {
-      for (const u of relational.users) {
-        if (!u.id || !u.username || !u.email) continue;
+    if (shouldSyncUsers) {
+      const tenantId = String(relational?.tenantId || 'TENANT-GROCEMART-ID');
+      const userRowsJson = JSON.stringify(
+        validUsers.map((u) => ({
+          id: String(u.id),
+          tenant_id: tenantId,
+          branch_id: String(u.branchId || 'ALL'),
+          username: String(u.username),
+          email: String(u.email),
+          full_name: String(u.fullName || u.username),
+          password_hash: String(u.passwordHash || ''),
+          supervisor_pin_hash: u.supervisorPinHash ? String(u.supervisorPinHash) : null,
+          role: String(u.role || 'cashier'),
+          role_code: String(u.roleCode || 'POS_CASHIER'),
+          division_label: String(u.divisionLabel || u.roleCode || 'POS Cashier'),
+          is_active: u.isActive !== false,
+          hide_financial_cost: Boolean(u.hideFinancialCost),
+          module_permissions: u.modulePermissions || {},
+        }))
+      );
+      await client.query(
+        `INSERT INTO users (
+           id, tenant_id, branch_id, username, email, full_name,
+           password_hash, supervisor_pin_hash, role, role_code,
+           division_label, is_active, hide_financial_cost, module_permissions
+         )
+         SELECT
+           id, tenant_id, branch_id, username, email, full_name,
+           password_hash, supervisor_pin_hash, role, role_code,
+           division_label, is_active, hide_financial_cost, module_permissions
+         FROM jsonb_to_recordset($1::jsonb) AS x(
+           id TEXT,
+           tenant_id TEXT,
+           branch_id TEXT,
+           username TEXT,
+           email TEXT,
+           full_name TEXT,
+           password_hash TEXT,
+           supervisor_pin_hash TEXT,
+           role TEXT,
+           role_code TEXT,
+           division_label TEXT,
+           is_active BOOLEAN,
+           hide_financial_cost BOOLEAN,
+           module_permissions JSONB
+         )
+         ON CONFLICT (id) DO UPDATE SET
+           branch_id = EXCLUDED.branch_id,
+           full_name = EXCLUDED.full_name,
+           password_hash = EXCLUDED.password_hash,
+           supervisor_pin_hash = EXCLUDED.supervisor_pin_hash,
+           role = EXCLUDED.role,
+           role_code = EXCLUDED.role_code,
+           division_label = EXCLUDED.division_label,
+           is_active = EXCLUDED.is_active,
+           hide_financial_cost = EXCLUDED.hide_financial_cost,
+           module_permissions = EXCLUDED.module_permissions,
+           version = users.version + 1,
+           updated_at = NOW()`,
+        [userRowsJson]
+      );
+    }
+
+    if (newStockLedger.length > 0) {
+      await client.query(
+        `INSERT INTO stock_ledger (
+           entry_id, branch_id, sku, batch_id, lot_number, movement_type,
+           delta_base_qty, balance_after_qty, unit_cost_idr, reference_doc, operator_name, notes
+         )
+         SELECT * FROM UNNEST(
+           $1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
+           $7::numeric[], $8::numeric[], $9::numeric[], $10::text[], $11::text[], $12::text[]
+         )
+         ON CONFLICT (entry_id) DO NOTHING`,
+        [
+          newStockLedger.map((le) => le.entryId),
+          newStockLedger.map((le) => le.branchId),
+          newStockLedger.map((le) => le.sku),
+          newStockLedger.map((le) => le.batchId || null),
+          newStockLedger.map((le) => le.lotNumber || null),
+          newStockLedger.map((le) => le.movementType),
+          newStockLedger.map((le) => le.deltaBaseQty),
+          newStockLedger.map((le) => le.balanceAfterQty),
+          newStockLedger.map((le) => le.unitCostIdr),
+          newStockLedger.map((le) => le.referenceDoc),
+          newStockLedger.map((le) => le.operatorName),
+          newStockLedger.map((le) => le.notes || null),
+        ]
+      );
+    }
+
+    if (newGlEntries.length > 0) {
+      const grouped = new Map<string, GeneralLedgerInsertInput[]>();
+      for (const gl of newGlEntries) {
+        const list = grouped.get(gl.voucherNumber) || [];
+        list.push(gl);
+        grouped.set(gl.voucherNumber, list);
+      }
+      const balancedRows: GeneralLedgerInsertInput[] = [];
+      for (const [voucher, lines] of grouped.entries()) {
+        const totalDebit = lines.reduce((sum, l) => sum + Number(l.debitIdr || 0), 0);
+        const totalCredit = lines.reduce((sum, l) => sum + Number(l.creditIdr || 0), 0);
+        if (Math.abs(totalDebit - totalCredit) > 0.01) {
+          throw new Error(
+            `UNBALANCED_GL_VOUCHER: Voucher ${voucher} failed double-entry balance (Debit=${totalDebit}, Credit=${totalCredit}).`
+          );
+        }
+        balancedRows.push(...lines);
+      }
+      if (balancedRows.length > 0) {
         await client.query(
-          `INSERT INTO users (
-             id, tenant_id, branch_id, username, email, full_name,
-             password_hash, supervisor_pin_hash, role, role_code,
-             division_label, is_active, hide_financial_cost, module_permissions
+          `INSERT INTO general_ledger (
+             id, voucher_number, branch_id, account_code, account_name, category,
+             debit_idr, credit_idr, reference_type, reference_id, description, posted_by
            )
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)
-           ON CONFLICT (id) DO UPDATE SET
-             branch_id = EXCLUDED.branch_id,
-             full_name = EXCLUDED.full_name,
-             password_hash = EXCLUDED.password_hash,
-             supervisor_pin_hash = EXCLUDED.supervisor_pin_hash,
-             role = EXCLUDED.role,
-             role_code = EXCLUDED.role_code,
-             division_label = EXCLUDED.division_label,
-             is_active = EXCLUDED.is_active,
-             hide_financial_cost = EXCLUDED.hide_financial_cost,
-             module_permissions = EXCLUDED.module_permissions,
-             version = users.version + 1,
-             updated_at = NOW()`,
+           SELECT * FROM UNNEST(
+             $1::text[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[],
+             $7::numeric[], $8::numeric[], $9::text[], $10::text[], $11::text[], $12::text[]
+           )
+           ON CONFLICT (id) DO NOTHING`,
           [
-            String(u.id),
-            String(relational.tenantId || 'TENANT-GROCEMART-ID'),
-            String(u.branchId || 'ALL'),
-            String(u.username),
-            String(u.email),
-            String(u.fullName || u.username),
-            String(u.passwordHash || ''),
-            u.supervisorPinHash ? String(u.supervisorPinHash) : null,
-            String(u.role || 'cashier'),
-            String(u.roleCode || 'POS_CASHIER'),
-            String(u.divisionLabel || u.roleCode || 'POS Cashier'),
-            u.isActive !== false,
-            Boolean(u.hideFinancialCost),
-            JSON.stringify(u.modulePermissions || {}),
+            balancedRows.map((l) => l.id),
+            balancedRows.map((l) => l.voucherNumber),
+            balancedRows.map((l) => l.branchId),
+            balancedRows.map((l) => l.accountCode),
+            balancedRows.map((l) => l.accountName),
+            balancedRows.map((l) => l.category || 'GENERAL'),
+            balancedRows.map((l) => Number(l.debitIdr || 0)),
+            balancedRows.map((l) => Number(l.creditIdr || 0)),
+            balancedRows.map((l) => l.referenceType),
+            balancedRows.map((l) => l.referenceId),
+            balancedRows.map((l) => l.description || null),
+            balancedRows.map((l) => l.postedBy || null),
           ]
         );
       }
     }
 
-    if (relational?.ledgerEntries?.length) {
-      for (const le of relational.ledgerEntries) {
-        await appendStockLedgerRowTx(client, le);
-      }
+    if (newAuditLogs.length > 0) {
+      await client.query(
+        `INSERT INTO audit_logs (
+           id, branch_id, module, action, reference_id, actor_id, actor_name, actor_role, summary, metadata_json
+         )
+         SELECT
+           u.id, u.branch_id, u.module, u.action, u.reference_id, u.actor_id,
+           u.actor_name, u.actor_role, u.summary, '{}'::jsonb
+         FROM UNNEST(
+           $1::text[], $2::text[], $3::text[], $4::text[], $5::text[],
+           $6::text[], $7::text[], $8::text[], $9::text[]
+         ) AS u(id, branch_id, module, action, reference_id, actor_id, actor_name, actor_role, summary)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          newAuditLogs.map((al) => al.id),
+          newAuditLogs.map((al) => al.branchId),
+          newAuditLogs.map((al) => al.module),
+          newAuditLogs.map((al) => al.action),
+          newAuditLogs.map((al) => al.referenceId || null),
+          newAuditLogs.map((al) => al.actorId || null),
+          newAuditLogs.map((al) => al.actorName),
+          newAuditLogs.map((al) => al.actorRole || null),
+          newAuditLogs.map((al) => al.summary),
+        ]
+      );
     }
 
-    if (relational?.generalLedgerEntries?.length) {
-      const grouped = new Map<string, GeneralLedgerInsertInput[]>();
-      for (const gl of relational.generalLedgerEntries) {
-        const list = grouped.get(gl.voucherNumber) || [];
-        list.push(gl);
-        grouped.set(gl.voucherNumber, list);
-      }
-      for (const [voucher, lines] of grouped.entries()) {
-        await appendBalancedGeneralLedgerBatchTx(client, voucher, lines);
-      }
-    }
-
-    if (relational?.auditLogs?.length) {
-      for (const al of relational.auditLogs) {
-        await appendAuditLogTx(client, al);
-      }
-    }
-
-    if (relational?.consignmentLedger?.length) {
-      for (const ce of relational.consignmentLedger) {
+    if (changedConsignment.length > 0) {
+      for (const ce of changedConsignment) {
         await client.query(
           `INSERT INTO consignment_ledger (
              id, branch_id, store_name, channel, reference_id, sku, product_name,
@@ -473,6 +672,21 @@ export async function syncFullErpStateRelational(
       }
     }
   });
+
+  // Update watermarks strictly AFTER ACID transaction commits
+  if (committedVersion > 0) {
+    markLocalRuntimeStateVersion(committedVersion, committedUpdatedAt);
+  }
+  if (shouldSyncSettings) lastSyncedSettingsHash = nextSettingsHash;
+  if (shouldSyncUsers) lastSyncedUsersHash = nextUsersHash;
+  for (const le of newStockLedger) syncedStockLedgerIds.add(le.entryId);
+  for (const gl of newGlEntries) syncedGeneralLedgerIds.add(gl.id);
+  for (const al of newAuditLogs) syncedAuditLogIds.add(al.id);
+  for (const ce of changedConsignment) {
+    const id = ce?.id ? String(ce.id) : '';
+    if (id) syncedConsignmentSignatures.set(id, buildConsignmentSignature(ce));
+  }
+
   return true;
 }
 

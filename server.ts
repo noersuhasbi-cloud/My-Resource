@@ -280,6 +280,7 @@ import {
   getBpjphExpiryInfo,
 } from './src/utils/indonesianCompliance.ts';
 import {
+  ensureLatestRuntimeStateFromDb,
   ensureSchemaAndSeed,
   getDbMode,
   getPgPool,
@@ -292,6 +293,8 @@ import {
   appendBalancedGeneralLedgerBatchTx,
   appendStockLedgerRowTx,
   deductBatchesFefoForUpdate,
+  primeRelationalSyncWatermarks,
+  resetRelationalSyncWatermarks,
   syncFullErpStateRelational,
   upsertApprovalQueueItemTx,
   upsertDestinationTransferStockTx,
@@ -7068,12 +7071,23 @@ function evaluateSystemUserModulePermission(
   }
 
   // 13. Stock Opname Approval & Blind Opname Approval (Critical Inventory Approve Guard)
+  if (urlPath.startsWith('/admin/compliance/blind-opname/') && urlPath.endsWith('/approve')) {
+    return mp.inventory.approve === true ? { allowed: true } : deny('inventory', 'approve');
+  }
   if (
     urlPath === '/admin/inventory/stock-opname/reconcile' ||
-    urlPath === '/admin/inventory/stocktake/commit' ||
-    (urlPath.startsWith('/admin/compliance/blind-opname/') && urlPath.endsWith('/approve'))
+    urlPath === '/admin/inventory/stocktake/commit'
   ) {
-    return mp.inventory.approve === true ? { allowed: true } : deny('inventory', 'approve');
+    if (mp.inventory.approve === true) {
+      return { allowed: true };
+    }
+    if (
+      Boolean(getErpSettings().allowWarehouseStockOpname) &&
+      (mp.inventory.create === true || mp.inventory.edit === true)
+    ) {
+      return { allowed: true };
+    }
+    return deny('inventory', 'approve');
   }
 
   if (urlPath === '/admin/compliance/blind-opname' || urlPath.startsWith('/admin/compliance/blind-opname/')) {
@@ -9645,21 +9659,55 @@ function shouldSkipLocalDiskSnapshot(): boolean {
   return Boolean(process.env.VERCEL || isDatabaseConfigured());
 }
 
+function primeCurrentStateWatermarks() {
+  primeRelationalSyncWatermarks({
+    systemSettings: {
+      activeModules: getActiveModulesFlags() as unknown as Record<string, unknown>,
+      coaMapping: coaMappingConfig as unknown as Record<string, unknown>,
+      businessRules: getBusinessRules() as unknown as Record<string, unknown>,
+      governancePolicy: trialGovernanceConfig as unknown as Record<string, unknown>,
+      erpConfig: getErpSettings() as unknown as Record<string, unknown>,
+    },
+    users: systemUsers.map((u) => ({
+      id: u.id,
+      branchId: u.branchId || 'ALL',
+      username: u.username,
+      email: u.email,
+      fullName: u.fullName,
+      passwordHash: u.password || '',
+      supervisorPinHash: u.supervisorPin || undefined,
+      role: divisionRoleToCanonicalRole(u.roleCode),
+      roleCode: u.roleCode,
+      divisionLabel: u.divisionLabel || u.roleCode,
+      isActive: u.isActive !== false,
+      hideFinancialCost: Boolean(u.hideFinancialCost),
+      modulePermissions: u.modulePermissions || {},
+    })),
+    stockLedgerIds: stockLedger.map((le) => le.id),
+    generalLedgerIds: generalLedger.map((gl) => gl.id),
+    auditLogIds: auditTrailLogs.map((al) => al.id),
+    consignmentLedger: consignmentLedger as unknown as Array<Record<string, unknown>>,
+  });
+}
+
+function applyHydratedRuntimePayloadFromDb(payload: Record<string, unknown>) {
+  applyServerState(payload);
+  ensureRegulatoryCoaAccounts();
+  ensureHalalComplianceMetadata();
+  if (!isCleanProductionMode) {
+    ensurePromoGimmickRuleSeeded();
+    ensureConsignmentSeedItems();
+  }
+  syncAllBatchesExpiryStatus(Date.now());
+  syncWarehouseRackOccupancy();
+  backfillProcurementRelationalLinks();
+  primeCurrentStateWatermarks();
+}
+
 function buildErpSeedSource() {
   return {
     getInitialStatePayload: () => captureServerState({ includeAuthTokens: false }) as Record<string, unknown>,
-    applyHydratedStatePayload: (payload: Record<string, unknown>) => {
-      applyServerState(payload);
-      ensureRegulatoryCoaAccounts();
-      ensureHalalComplianceMetadata();
-      if (!isCleanProductionMode) {
-        ensurePromoGimmickRuleSeeded();
-        ensureConsignmentSeedItems();
-      }
-      syncAllBatchesExpiryStatus(Date.now());
-      syncWarehouseRackOccupancy();
-      backfillProcurementRelationalLinks();
-    },
+    applyHydratedStatePayload: applyHydratedRuntimePayloadFromDb,
     getSeedEntities: () => {
       const erpCfg = getErpSettings();
       return {
@@ -9890,10 +9938,10 @@ function flushSnapshotAtomic(force: boolean = false): Promise<void> {
 function scheduleStateSave() {
   if (isResettingState) return;
   if (shouldSkipLocalDiskSnapshot() && getDbMode() !== 'cloud_sql') return;
-  // On Vercel Serverless with Cloud SQL, never rely on fire-and-forget setTimeout(250):
-  // kick off flushSnapshotAtomic() immediately so the response middleware awaits completion.
+  // On Vercel Serverless with Cloud SQL, the /api response interceptor already awaits a single
+  // authoritative flushSnapshotAtomic() right before sending JSON. Avoid firing a duplicate
+  // concurrent flush inside route handlers (prevents 2x DB sync overhead per click).
   if (Boolean(process.env.VERCEL) && isDatabaseConfigured()) {
-    void flushSnapshotAtomic();
     return;
   }
   if (snapshotSaveTimer) clearTimeout(snapshotSaveTimer);
@@ -9950,6 +9998,7 @@ async function resetDemoStateToBaseline() {
   }
   try {
     await snapshotWriteQueue.catch(() => {});
+    resetRelationalSyncWatermarks();
     const baseline = JSON.parse(INITIAL_STATE_BASELINE_JSON);
     applyServerState(baseline);
     PRODUCTS.splice(0, PRODUCTS.length, ...JSON.parse(JSON.stringify(INITIAL_PRODUCTS_BASELINE)));
@@ -10021,6 +10070,7 @@ async function initializeCleanProductionStore(
   }
   try {
     await snapshotWriteQueue.catch(() => {});
+    resetRelationalSyncWatermarks();
 
     // Preserve enterpriseSettings (Coretax/PPN/MDR/Margin Floor), COA mapping, POS config, RBAC & warehouse structure
     const preservedEnterpriseSettings = JSON.parse(JSON.stringify(enterpriseSettings));
@@ -10312,6 +10362,23 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.use((req: Request, _res: Response, next) => {
     if (req.body === undefined || req.body === null) {
       req.body = {};
+    }
+    next();
+  });
+
+  // Cross-Instance Serverless Freshness Synchronizer:
+  // Ensures warm Vercel Lambda containers always pull newer commits from Neon PostgreSQL
+  // before evaluating RBAC or executing reads/writes (eliminates split-brain stale KPIs).
+  app.use('/api', async (req: Request, _res: Response, next) => {
+    const urlPath = req.path || req.originalUrl.split('?')[0];
+    const skipFreshnessSync =
+      urlPath === '/health' ||
+      urlPath === '/company/public' ||
+      urlPath === '/auth/demo-accounts';
+
+    if (!skipFreshnessSync && isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+      const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
+      await ensureLatestRuntimeStateFromDb(applyHydratedRuntimePayloadFromDb, { force: isMutating });
     }
     next();
   });
@@ -10936,10 +11003,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // - In local dev: use debounced scheduleStateSave() after finish.
   app.use('/api', (req: Request, res: Response, next) => {
     const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
+    const urlPath = req.path || req.originalUrl.split('?')[0];
     const skipAutoPersist =
       req.originalUrl.includes('reset-demo-data') ||
       req.originalUrl.includes('init-production') ||
-      req.originalUrl.includes('/admin/system/restore');
+      req.originalUrl.includes('/admin/system/restore') ||
+      urlPath === '/auth/login' ||
+      urlPath === '/admin/auth/login' ||
+      urlPath === '/auth/logout' ||
+      urlPath === '/admin/auth/logout' ||
+      urlPath === '/customer/login' ||
+      urlPath === '/customer/logout';
 
     if (isMutating && !skipAutoPersist) {
       if (Boolean(process.env.VERCEL) && isDatabaseConfigured()) {
@@ -12788,7 +12862,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json({
       warehouseZones: scopedZones,
       storeInventoryTiers: hideCost
-        ? scopedTiers.map((t) => ({ ...t, unitCost: 0, costMasked: true }))
+        ? scopedTiers.map((t) => ({ ...t, unitCost: 0, totalValuation: 0, costMasked: true }))
         : scopedTiers,
       outlets: enrichedOutlets,
     });
@@ -19040,7 +19114,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
 
       setSessionCookie(req, res, token, ttlMinutes * 60);
-      scheduleStateSave();
 
       securityAuditTrail.unshift({
         id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
@@ -19205,7 +19278,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
 
     setSessionCookie(req, res, legacyToken, legacyTtlMinutes * 60);
-    scheduleStateSave();
 
     return res.json({
       success: true,
@@ -26602,6 +26674,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const rawSession = req.body as Partial<StockOpnameSession>;
     const timestamp = new Date().toISOString();
     const isWarehouseStaffSubmit = isWarehouseStaffRoleForRequest(req);
+    if (isWarehouseStaffSubmit && !Boolean(getErpSettings().allowWarehouseStockOpname)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OPNAME_DISABLED_FOR_WAREHOUSE',
+        error:
+          'Akses Stock Opname untuk Admin/Staf Gudang sedang dinonaktifkan oleh Super Admin di Pengaturan Sistem.',
+      });
+    }
     const reqScope = resolveRequestBranchScope(req);
     const storeId =
       isWarehouseStaffSubmit && reqScope.isBranchScoped && reqScope.storeId !== 'ALL'
@@ -26610,6 +26690,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const matchedOutlet = resolveOutletFromCodeOrId(storeId);
     const storeName = matchedOutlet?.storeName || rawSession.storeName || 'GroceMart Senopati Flagship';
     const items = Array.isArray(rawSession.items) ? rawSession.items : [];
+    const sessionId = rawSession.id || `OPN-2026-${(stockOpnameSessions.length + 1).toString().padStart(3, '0')}`;
+    const opActorName = rawSession.auditorName || getEffectiveOperatorName(req);
+    const opActorRole = getEffectiveRequestRole(req);
 
     let totalSystemUnits = 0;
     let totalCountedUnits = 0;
@@ -26640,9 +26723,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
         const inv = inventoryList.find((i) => i.sku === line.sku);
         if (inv && variance !== 0) {
           inv.currentStock = Math.max(0, Number(((inv.currentStock || 0) + variance).toFixed(2)));
+          inv.stockLevel = inv.currentStock;
         }
         if (variance !== 0) {
           syncBatchesForStockVariance(line.sku, storeId, variance, unitCost);
+          appendStockLedgerEntry({
+            storeId,
+            storeName,
+            sku: line.sku,
+            productName: line.productName || tier?.productName || inv?.productName || line.sku,
+            movementType: 'STOCK_OPNAME_ADJ',
+            quantityDisplayDelta: variance,
+            displayUnit: tier?.unit || inv?.unit || 'pcs',
+            unitCostIDR: unitCost,
+            referenceType: 'STOCK_OPNAME',
+            referenceId: sessionId,
+            actorName: opActorName,
+            actorRole: opActorRole,
+            notes: `Stock Opname reconcile (${sysQty} -> ${counted})`,
+            timestamp,
+          });
         }
       }
       return {
@@ -26696,7 +26796,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const glEntryIds: string[] = [];
-    const sessionId = rawSession.id || `OPN-2026-${(stockOpnameSessions.length + 1).toString().padStart(3, '0')}`;
+    syncWarehouseRackOccupancy();
     if (netFinancialVarianceIDR !== 0) {
       const absVal = Math.abs(roundIDR(netFinancialVarianceIDR));
       const g1 = generateUniqueGlEntryId();
@@ -26783,7 +26883,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       auditorId: rawSession.auditorId || 'AUD-001',
       auditorName: rawSession.auditorName || getEffectiveOperatorName(req),
       status: 'reconciled',
-      items,
+      items: sanitizedItems,
       totalSystemUnits: rawSession.totalSystemUnits ?? Number(totalSystemUnits.toFixed(2)),
       totalCountedUnits: rawSession.totalCountedUnits ?? Number(totalCountedUnits.toFixed(2)),
       totalVarianceUnits: rawSession.totalVarianceUnits ?? Number(totalVarianceUnits.toFixed(2)),
@@ -28443,7 +28543,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       req,
       actorName,
       actorRole: effectiveRole,
-      branchScope: reqItem.storeId || 'CONSOLIDATED',
+      branchScope:
+        reqItem.storeId && reqItem.storeId !== 'CONSOLIDATED' ? reqItem.storeId : 'store-jkt-senopati',
       module:
         reqItem.module === 'procurement_po' || reqItem.module === 'procurement_pr'
           ? 'PROCUREMENT'
@@ -31457,16 +31558,41 @@ async function initializeServerRoutes(): Promise<express.Express> {
         error: 'Akses Ditolak: Aktivasi diskon POS 50% hanya diizinkan untuk Owner atau Kepala Cabang. Gunakan aksi Rotasi Rak Fisik / Usul Obral.',
       });
     }
-    const { batchIds, discountPercentOverride } = req.body as {
+    const { batchIds, discountPercentOverride, promoCode } = req.body as {
       batchIds: string[];
       discountPercentOverride?: number;
+      promoCode?: string;
     };
     const { count, skippedExpiredCount, createdDynamicSkus, hasOverride, clampedOverride } =
       applyMarkdownActivationForBatches(batchIds, discountPercentOverride);
 
+    if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
+      const normalizedPromo = promoCode.trim().toUpperCase();
+      createdDynamicSkus.forEach((created) => {
+        const matchedBatch = inventoryBatches.find((b) => b.batchId === created.batchId);
+        if (matchedBatch) {
+          (matchedBatch as any).promoCode = normalizedPromo;
+        }
+      });
+    }
+
+    const firstAffectedBatch =
+      createdDynamicSkus.length > 0
+        ? inventoryBatches.find((b) => b.batchId === createdDynamicSkus[0].batchId)
+        : Array.isArray(batchIds) && batchIds.length > 0
+          ? inventoryBatches.find((b) => b.batchId === batchIds[0])
+          : undefined;
+    const mdReqScope = resolveRequestBranchScope(req);
+    const resolvedMdBranchScope =
+      firstAffectedBatch?.storeId && firstAffectedBatch.storeId !== 'CONSOLIDATED'
+        ? firstAffectedBatch.storeId
+        : mdReqScope.storeId && mdReqScope.storeId !== 'ALL' && mdReqScope.storeId !== 'CONSOLIDATED'
+          ? mdReqScope.storeId
+          : 'store-jkt-senopati';
+
     appendAuditTrailLog({
       req,
-      branchScope: 'CONSOLIDATED',
+      branchScope: resolvedMdBranchScope,
       module: 'POS',
       action: hasOverride ? 'FLASH_SALE_MARKDOWN_50' : 'BATCH_MARKDOWN_OVERRIDE',
       referenceId: createdDynamicSkus[0]?.dynamicSku || `MD-BATCH-${count}`,
@@ -35083,6 +35209,32 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     });
 
+    sub.lines.forEach((line) => {
+      if (line.status === 'QUARANTINE_LOCKED' || line.varianceQty === 0) return;
+      const tierForUnit = storeInventoryTiers.find(
+        (t) => t.sku === line.sku && t.storeId === sub.storeId
+      );
+      const invForUnit = inventoryList.find((i) => i.sku === line.sku);
+      appendStockLedgerEntry({
+        storeId: sub.storeId,
+        storeName: sub.storeName,
+        sku: line.sku,
+        productName: line.productName,
+        batchId: line.batchId,
+        lotNumber: line.lotNumber,
+        movementType: 'STOCK_OPNAME_ADJ',
+        quantityDisplayDelta: line.varianceQty,
+        displayUnit: tierForUnit?.unit || invForUnit?.unit || 'pcs',
+        unitCostIDR: line.unitCostIDR,
+        referenceType: 'STOCK_OPNAME',
+        referenceId: sub.sheetNumber,
+        actorName: approverName,
+        actorRole: 'store_manager',
+        notes: `Rack Stocktake ${sub.rackBinCode} (${line.systemOnHand} -> ${line.physicalCount})`,
+        timestamp,
+      });
+    });
+
     Object.entries(skuDeltas).forEach(([sku, delta]) => {
       if (delta === 0) return;
       const tier = storeInventoryTiers.find(
@@ -35091,7 +35243,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       if (tier) {
         tier.physicalStock = Math.max(tier.reservedStock, Number((tier.physicalStock + delta).toFixed(2)));
         tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-        tier.totalValuation = Math.round(tier.physicalStock * (tier.unitCost || 0));
+        tier.totalValuation = tier.isConsignment ? 0 : Math.round(tier.physicalStock * (tier.unitCost || 0));
         tier.updatedAt = timestamp;
       }
       const inv = inventoryList.find((i) => i.sku === sku);
@@ -36933,6 +37085,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const resolvedSys = resolveSystemUserForRequest(req);
     const effectiveRole = getEffectiveRequestRole(req);
+    if (isWarehouseStaffRoleForRequest(req) && !Boolean(getErpSettings().allowWarehouseStockOpname)) {
+      return res.status(403).json({
+        success: false,
+        code: 'OPNAME_DISABLED_FOR_WAREHOUSE',
+        error:
+          'Akses Stock Opname untuk Admin/Staf Gudang sedang dinonaktifkan oleh Super Admin di Pengaturan Sistem.',
+      });
+    }
     const actorName = getEffectiveOperatorName(req);
     const isSupervisorRole =
       effectiveRole === 'store_manager' ||

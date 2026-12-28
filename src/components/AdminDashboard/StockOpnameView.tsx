@@ -339,10 +339,10 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
       setItemNotes({});
       setScanSessionNonce((n) => n + 1);
 
-      if (onRefreshData) {
-        onRefreshData();
-      }
-      loadHistory();
+      await Promise.all([
+        onRefreshData ? Promise.resolve(onRefreshData()) : Promise.resolve(),
+        loadHistory(),
+      ]);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       onShowToast('Stock Opname Failed', msg);

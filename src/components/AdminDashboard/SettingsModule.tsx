@@ -2043,7 +2043,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         setCsvText('');
         setParsedImportRows([]);
         onShowToast('Draft Applied to Live Inventory', res.message);
-        if (onRefreshData) onRefreshData();
+        if (onRefreshData) {
+          await Promise.resolve(onRefreshData());
+        }
       }
     } catch (err: any) {
       const diag = buildDiagnosticFromError({
@@ -2124,8 +2126,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           res.message
         );
         setOpnameSessions((prev) => [res.session, ...prev]);
+        setOpnameItems({});
+        setOpnameNotes({});
         setOpnameCameraNonce((n) => n + 1);
-        if (onRefreshData) onRefreshData();
+        if (onRefreshData) {
+          await Promise.resolve(onRefreshData());
+        }
       }
     } catch (err: any) {
       onShowToast('Stock Opname Error', err.message || 'Failed to reconcile stock opname');

@@ -19,9 +19,37 @@ declare global {
   var __pgLastError: string | undefined;
   // eslint-disable-next-line no-var
   var __pgLastBootstrapFailedAt: number | undefined;
+  // eslint-disable-next-line no-var
+  var __pgLastSyncedVersion: number | undefined;
+  // eslint-disable-next-line no-var
+  var __pgLastSyncedUpdatedAt: string | undefined;
+  // eslint-disable-next-line no-var
+  var __pgLastVersionCheckAt: number | undefined;
+  // eslint-disable-next-line no-var
+  var __pgFreshnessSyncPromise: Promise<boolean> | undefined;
 }
 
 const PG_BOOTSTRAP_RETRY_BACKOFF_MS = 12_000;
+const PG_BOOTSTRAP_ADVISORY_LOCK_KEY = 847291034;
+const PG_READ_FRESHNESS_COALESCE_MS = 350;
+
+export function getLocalRuntimeStateVersion(): number {
+  return Number(globalThis.__pgLastSyncedVersion || 0);
+}
+
+export function markLocalRuntimeStateVersion(
+  version: number,
+  updatedAt?: string | Date | null
+): void {
+  if (Number.isFinite(version) && version >= 0) {
+    globalThis.__pgLastSyncedVersion = version;
+  }
+  if (updatedAt) {
+    globalThis.__pgLastSyncedUpdatedAt =
+      updatedAt instanceof Date ? updatedAt.toISOString() : String(updatedAt);
+  }
+  globalThis.__pgLastVersionCheckAt = Date.now();
+}
 
 const __poolDirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_SQL_PATH = path.resolve(__poolDirname, '../../sql/cloudsql_schema.sql');
@@ -294,192 +322,273 @@ export async function ensureSchemaAndSeed(source: ErpSeedSource): Promise<boolea
     }
 
     try {
-      const ddl = loadCanonicalSchemaDdl();
-      await pool.query(ddl);
+      // Fast-path: check if schema & primary runtime state already exist before touching DDL or locks.
+      // Eliminates redundant CREATE TABLE / DROP TRIGGER execution on warm & concurrent Vercel cold starts.
+      try {
+        const fastStateRes = await pool.query(
+          'SELECT payload, version, updated_at FROM erp_runtime_state WHERE state_key = $1 LIMIT 1',
+          ['primary_erp_state']
+        );
+        if (fastStateRes.rows.length > 0 && fastStateRes.rows[0]?.payload) {
+          source.applyHydratedStatePayload(fastStateRes.rows[0].payload as Record<string, unknown>);
+          markLocalRuntimeStateVersion(
+            Number(fastStateRes.rows[0].version || 1),
+            fastStateRes.rows[0].updated_at ? String(fastStateRes.rows[0].updated_at) : null
+          );
+          globalThis.__pgDbMode = 'cloud_sql';
+          globalThis.__pgLastError = undefined;
+          globalThis.__pgLastBootstrapFailedAt = undefined;
+          globalThis.__pgBootstrapCompleted = true;
+          console.log(
+            `[CloudSQL] Fast-path hydrated runtime state (v${getLocalRuntimeStateVersion()}) without DDL lock.`
+          );
+          return true;
+        }
+      } catch (fastErr: unknown) {
+        const pgCode = (fastErr as { code?: string })?.code;
+        // 42P01 = undefined_table, 42703 = undefined_column -> fall through to advisory-locked bootstrap.
+        if (pgCode && pgCode !== '42P01' && pgCode !== '42703') {
+          throw fastErr;
+        }
+      }
 
-      const stateRes = await pool.query(
-        'SELECT payload FROM erp_runtime_state WHERE state_key = $1 LIMIT 1',
-        ['primary_erp_state']
-      );
+      // First-time cold bootstrap serialized across all concurrent Lambda instances via PostgreSQL advisory lock.
+      // Prevents concurrent DROP TRIGGER / CREATE TRIGGER / seed INSERT deadlocks on Neon.
+      const lockClient = await pool.connect();
+      try {
+        await lockClient.query('SELECT pg_advisory_lock($1)', [PG_BOOTSTRAP_ADVISORY_LOCK_KEY]);
 
-      if (stateRes.rows.length > 0 && stateRes.rows[0]?.payload) {
-        source.applyHydratedStatePayload(stateRes.rows[0].payload as Record<string, unknown>);
-      } else {
-        const entities = source.getSeedEntities();
-        await withTransaction(async (client) => {
-          await client.query(
-            `INSERT INTO tenants (id, company_name, partner_name, default_language)
-             VALUES ($1, $2, $3, $4)
-             ON CONFLICT (id) DO NOTHING`,
-            [
-              entities.tenant.id,
-              entities.tenant.companyName,
-              entities.tenant.partnerName || null,
-              entities.tenant.defaultLanguage || 'id',
-            ]
+        let hydratedUnderLock = false;
+        try {
+          const postLockStateRes = await lockClient.query(
+            'SELECT payload, version, updated_at FROM erp_runtime_state WHERE state_key = $1 LIMIT 1',
+            ['primary_erp_state']
+          );
+          if (postLockStateRes.rows.length > 0 && postLockStateRes.rows[0]?.payload) {
+            source.applyHydratedStatePayload(postLockStateRes.rows[0].payload as Record<string, unknown>);
+            markLocalRuntimeStateVersion(
+              Number(postLockStateRes.rows[0].version || 1),
+              postLockStateRes.rows[0].updated_at ? String(postLockStateRes.rows[0].updated_at) : null
+            );
+            hydratedUnderLock = true;
+          }
+        } catch (postLockErr: unknown) {
+          const pgCode = (postLockErr as { code?: string })?.code;
+          if (pgCode && pgCode !== '42P01' && pgCode !== '42703') {
+            throw postLockErr;
+          }
+        }
+
+        if (!hydratedUnderLock) {
+          const ddl = loadCanonicalSchemaDdl();
+          await lockClient.query(ddl);
+
+          const stateRes = await lockClient.query(
+            'SELECT payload, version, updated_at FROM erp_runtime_state WHERE state_key = $1 LIMIT 1',
+            ['primary_erp_state']
           );
 
-          for (const br of entities.branches) {
-            await client.query(
-              `INSERT INTO branches (id, tenant_id, code, name, city, outlet_type, is_active, is_emergency_closed)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-               ON CONFLICT (id) DO NOTHING`,
-              [
-                br.id,
-                entities.tenant.id,
-                br.code,
-                br.name,
-                br.city,
-                br.outletType,
-                br.isActive,
-                br.isEmergencyClosed,
-              ]
+          if (stateRes.rows.length > 0 && stateRes.rows[0]?.payload) {
+            source.applyHydratedStatePayload(stateRes.rows[0].payload as Record<string, unknown>);
+            markLocalRuntimeStateVersion(
+              Number(stateRes.rows[0].version || 1),
+              stateRes.rows[0].updated_at ? String(stateRes.rows[0].updated_at) : null
             );
+          } else {
+            const entities = source.getSeedEntities();
+            await lockClient.query('BEGIN');
+            try {
+              await lockClient.query(
+                `INSERT INTO tenants (id, company_name, partner_name, default_language)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (id) DO NOTHING`,
+                [
+                  entities.tenant.id,
+                  entities.tenant.companyName,
+                  entities.tenant.partnerName || null,
+                  entities.tenant.defaultLanguage || 'id',
+                ]
+              );
+
+              for (const br of entities.branches) {
+                await lockClient.query(
+                  `INSERT INTO branches (id, tenant_id, code, name, city, outlet_type, is_active, is_emergency_closed)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                   ON CONFLICT (id) DO NOTHING`,
+                  [
+                    br.id,
+                    entities.tenant.id,
+                    br.code,
+                    br.name,
+                    br.city,
+                    br.outletType,
+                    br.isActive,
+                    br.isEmergencyClosed,
+                  ]
+                );
+              }
+
+              for (const u of entities.users) {
+                await lockClient.query(
+                  `INSERT INTO users (
+                     id, tenant_id, branch_id, username, email, full_name,
+                     password_hash, supervisor_pin_hash, role, role_code,
+                     division_label, is_active, hide_financial_cost, module_permissions
+                   )
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
+                   ON CONFLICT (id) DO NOTHING`,
+                  [
+                    u.id,
+                    entities.tenant.id,
+                    u.branchId,
+                    u.username,
+                    u.email,
+                    u.fullName,
+                    u.passwordHash,
+                    u.supervisorPinHash || null,
+                    u.role,
+                    u.roleCode,
+                    u.divisionLabel,
+                    u.isActive,
+                    u.hideFinancialCost,
+                    JSON.stringify(u.modulePermissions || {}),
+                  ]
+                );
+              }
+
+              await lockClient.query(
+                `INSERT INTO system_settings (
+                   tenant_id, default_language, cold_storage_mode, active_modules,
+                   rbac_matrix, allow_warehouse_stock_opname, coa_mapping,
+                   business_rules, weight_tolerances, governance_policy
+                 )
+                 VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb)
+                 ON CONFLICT (tenant_id) DO NOTHING`,
+                [
+                  entities.tenant.id,
+                  entities.systemSettings.defaultLanguage,
+                  entities.systemSettings.coldStorageMode,
+                  JSON.stringify(entities.systemSettings.activeModules || {}),
+                  JSON.stringify(entities.systemSettings.rbacMatrix || []),
+                  entities.systemSettings.allowWarehouseStockOpname,
+                  JSON.stringify(entities.systemSettings.coaMapping || {}),
+                  JSON.stringify(entities.systemSettings.businessRules || {}),
+                  JSON.stringify(entities.systemSettings.weightTolerances || []),
+                  JSON.stringify(entities.systemSettings.governancePolicy || {}),
+                ]
+              );
+
+              for (const p of entities.products) {
+                await lockClient.query(
+                  `INSERT INTO products (
+                     sku, tenant_id, name, category, unit, base_uom, barcode,
+                     unit_cost, selling_price, storage_zone, rotation_strategy,
+                     halal_status, is_consignment, reorder_point
+                   )
+                   VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                   ON CONFLICT (sku) DO NOTHING`,
+                  [
+                    p.sku,
+                    entities.tenant.id,
+                    p.name,
+                    p.category,
+                    p.unit,
+                    p.barcode || null,
+                    p.unitCost,
+                    p.sellingPrice,
+                    p.storageZone,
+                    p.rotationStrategy,
+                    p.halalStatus,
+                    Boolean(p.isConsignment),
+                    p.reorderPoint,
+                  ]
+                );
+              }
+
+              const branchIds = new Set(entities.branches.map((b) => b.id));
+              for (const r of entities.racks) {
+                if (!branchIds.has(r.branchId)) continue;
+                await lockClient.query(
+                  `INSERT INTO racks (
+                     id, branch_id, rack_bin_code, storage_zone, rack_halal_zone,
+                     rotation_policy, max_capacity, current_occupancy, notes
+                   )
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                   ON CONFLICT (id) DO NOTHING`,
+                  [
+                    r.id,
+                    r.branchId,
+                    r.rackBinCode,
+                    r.storageZone,
+                    r.rackHalalZone,
+                    r.rotationPolicy,
+                    r.maxCapacity,
+                    r.currentOccupancy,
+                    r.notes || null,
+                  ]
+                );
+              }
+
+              const productSkus = new Set(entities.products.map((p) => p.sku));
+              for (const b of entities.batches) {
+                if (!branchIds.has(b.branchId) || !productSkus.has(b.sku)) continue;
+                await lockClient.query(
+                  `INSERT INTO batches (
+                     batch_id, branch_id, sku, product_name, lot_number, rack_bin_code,
+                     storage_zone, rotation_strategy, received_date, expiry_date,
+                     initial_quantity, current_stock, unit_cost, selling_price,
+                     markdown_discount_percent, markdown_request_status, is_consignment, status
+                   )
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+                   ON CONFLICT (batch_id) DO NOTHING`,
+                  [
+                    b.batchId,
+                    b.branchId,
+                    b.sku,
+                    b.productName,
+                    b.lotNumber,
+                    b.rackBinCode || null,
+                    b.storageZone,
+                    b.rotationStrategy,
+                    b.receivedDate,
+                    b.expiryDate,
+                    b.initialQuantity,
+                    Math.max(0, b.currentStock),
+                    b.unitCost,
+                    b.sellingPrice,
+                    b.markdownDiscountPercent,
+                    b.markdownRequestStatus || null,
+                    Boolean(b.isConsignment),
+                    b.status,
+                  ]
+                );
+              }
+
+              const insertedState = await lockClient.query(
+                `INSERT INTO erp_runtime_state (state_key, payload, version, updated_at)
+                 VALUES ($1, $2::jsonb, 1, NOW())
+                 ON CONFLICT (state_key) DO NOTHING
+                 RETURNING version, updated_at`,
+                ['primary_erp_state', JSON.stringify(source.getInitialStatePayload())]
+              );
+              await lockClient.query('COMMIT');
+              if (insertedState.rows.length > 0) {
+                markLocalRuntimeStateVersion(
+                  Number(insertedState.rows[0].version || 1),
+                  insertedState.rows[0].updated_at ? String(insertedState.rows[0].updated_at) : null
+                );
+              } else {
+                markLocalRuntimeStateVersion(1, new Date().toISOString());
+              }
+            } catch (seedErr) {
+              await lockClient.query('ROLLBACK').catch(() => {});
+              throw seedErr;
+            }
           }
-
-          for (const u of entities.users) {
-            await client.query(
-              `INSERT INTO users (
-                 id, tenant_id, branch_id, username, email, full_name,
-                 password_hash, supervisor_pin_hash, role, role_code,
-                 division_label, is_active, hide_financial_cost, module_permissions
-               )
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
-               ON CONFLICT (id) DO NOTHING`,
-              [
-                u.id,
-                entities.tenant.id,
-                u.branchId,
-                u.username,
-                u.email,
-                u.fullName,
-                u.passwordHash,
-                u.supervisorPinHash || null,
-                u.role,
-                u.roleCode,
-                u.divisionLabel,
-                u.isActive,
-                u.hideFinancialCost,
-                JSON.stringify(u.modulePermissions || {}),
-              ]
-            );
-          }
-
-          await client.query(
-            `INSERT INTO system_settings (
-               tenant_id, default_language, cold_storage_mode, active_modules,
-               rbac_matrix, allow_warehouse_stock_opname, coa_mapping,
-               business_rules, weight_tolerances, governance_policy
-             )
-             VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7::jsonb, $8::jsonb, $9::jsonb, $10::jsonb)
-             ON CONFLICT (tenant_id) DO NOTHING`,
-            [
-              entities.tenant.id,
-              entities.systemSettings.defaultLanguage,
-              entities.systemSettings.coldStorageMode,
-              JSON.stringify(entities.systemSettings.activeModules || {}),
-              JSON.stringify(entities.systemSettings.rbacMatrix || []),
-              entities.systemSettings.allowWarehouseStockOpname,
-              JSON.stringify(entities.systemSettings.coaMapping || {}),
-              JSON.stringify(entities.systemSettings.businessRules || {}),
-              JSON.stringify(entities.systemSettings.weightTolerances || []),
-              JSON.stringify(entities.systemSettings.governancePolicy || {}),
-            ]
-          );
-
-          for (const p of entities.products) {
-            await client.query(
-              `INSERT INTO products (
-                 sku, tenant_id, name, category, unit, base_uom, barcode,
-                 unit_cost, selling_price, storage_zone, rotation_strategy,
-                 halal_status, is_consignment, reorder_point
-               )
-               VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-               ON CONFLICT (sku) DO NOTHING`,
-              [
-                p.sku,
-                entities.tenant.id,
-                p.name,
-                p.category,
-                p.unit,
-                p.barcode || null,
-                p.unitCost,
-                p.sellingPrice,
-                p.storageZone,
-                p.rotationStrategy,
-                p.halalStatus,
-                Boolean(p.isConsignment),
-                p.reorderPoint,
-              ]
-            );
-          }
-
-          const branchIds = new Set(entities.branches.map((b) => b.id));
-          for (const r of entities.racks) {
-            if (!branchIds.has(r.branchId)) continue;
-            await client.query(
-              `INSERT INTO racks (
-                 id, branch_id, rack_bin_code, storage_zone, rack_halal_zone,
-                 rotation_policy, max_capacity, current_occupancy, notes
-               )
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-               ON CONFLICT (id) DO NOTHING`,
-              [
-                r.id,
-                r.branchId,
-                r.rackBinCode,
-                r.storageZone,
-                r.rackHalalZone,
-                r.rotationPolicy,
-                r.maxCapacity,
-                r.currentOccupancy,
-                r.notes || null,
-              ]
-            );
-          }
-
-          const productSkus = new Set(entities.products.map((p) => p.sku));
-          for (const b of entities.batches) {
-            if (!branchIds.has(b.branchId) || !productSkus.has(b.sku)) continue;
-            await client.query(
-              `INSERT INTO batches (
-                 batch_id, branch_id, sku, product_name, lot_number, rack_bin_code,
-                 storage_zone, rotation_strategy, received_date, expiry_date,
-                 initial_quantity, current_stock, unit_cost, selling_price,
-                 markdown_discount_percent, markdown_request_status, is_consignment, status
-               )
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-               ON CONFLICT (batch_id) DO NOTHING`,
-              [
-                b.batchId,
-                b.branchId,
-                b.sku,
-                b.productName,
-                b.lotNumber,
-                b.rackBinCode || null,
-                b.storageZone,
-                b.rotationStrategy,
-                b.receivedDate,
-                b.expiryDate,
-                b.initialQuantity,
-                Math.max(0, b.currentStock),
-                b.unitCost,
-                b.sellingPrice,
-                b.markdownDiscountPercent,
-                b.markdownRequestStatus || null,
-                Boolean(b.isConsignment),
-                b.status,
-              ]
-            );
-          }
-
-          await client.query(
-            `INSERT INTO erp_runtime_state (state_key, payload, version, updated_at)
-             VALUES ($1, $2::jsonb, 1, NOW())
-             ON CONFLICT (state_key) DO NOTHING`,
-            ['primary_erp_state', JSON.stringify(source.getInitialStatePayload())]
-          );
-        });
+        }
+      } finally {
+        await lockClient.query('SELECT pg_advisory_unlock($1)', [PG_BOOTSTRAP_ADVISORY_LOCK_KEY]).catch(() => {});
+        lockClient.release();
       }
 
       globalThis.__pgDbMode = 'cloud_sql';
@@ -507,6 +616,85 @@ export async function ensureSchemaAndSeed(source: ErpSeedSource): Promise<boolea
   })();
 
   return globalThis.__pgBootstrapPromise;
+}
+
+/**
+ * Cross-instance serverless freshness synchronizer.
+ * Checks lightweight `version`/`updated_at` in `erp_runtime_state` and re-hydrates RAM whenever
+ * another Vercel container has committed a newer write. Prevents split-brain stale KPI reads
+ * and stale container overwrites.
+ */
+export async function ensureLatestRuntimeStateFromDb(
+  applyHydratedStatePayload: (payload: Record<string, unknown>) => void,
+  options?: { force?: boolean }
+): Promise<boolean> {
+  if (!isDatabaseConfigured() || getDbMode() !== 'cloud_sql') return false;
+  const pool = getPgPool();
+  if (!pool) return false;
+
+  const force = Boolean(options?.force);
+  const now = Date.now();
+  if (
+    !force &&
+    globalThis.__pgLastVersionCheckAt &&
+    now - globalThis.__pgLastVersionCheckAt < PG_READ_FRESHNESS_COALESCE_MS
+  ) {
+    return false;
+  }
+
+  if (globalThis.__pgFreshnessSyncPromise) {
+    return globalThis.__pgFreshnessSyncPromise;
+  }
+
+  globalThis.__pgFreshnessSyncPromise = (async () => {
+    try {
+      const metaRes = await pool.query(
+        'SELECT version, updated_at FROM erp_runtime_state WHERE state_key = $1 LIMIT 1',
+        ['primary_erp_state']
+      );
+      globalThis.__pgLastVersionCheckAt = Date.now();
+      if (metaRes.rows.length === 0) return false;
+
+      const remoteVersion = Number(metaRes.rows[0].version || 0);
+      const remoteUpdatedAt = metaRes.rows[0].updated_at
+        ? String(metaRes.rows[0].updated_at)
+        : '';
+      const localVersion = Number(globalThis.__pgLastSyncedVersion || 0);
+      const localUpdatedAt = String(globalThis.__pgLastSyncedUpdatedAt || '');
+
+      const isStale =
+        remoteVersion !== localVersion ||
+        (remoteVersion === localVersion && remoteUpdatedAt !== '' && remoteUpdatedAt !== localUpdatedAt);
+
+      if (!isStale) {
+        return false;
+      }
+
+      const fullRes = await pool.query(
+        'SELECT payload, version, updated_at FROM erp_runtime_state WHERE state_key = $1 LIMIT 1',
+        ['primary_erp_state']
+      );
+      if (fullRes.rows.length > 0 && fullRes.rows[0]?.payload) {
+        applyHydratedStatePayload(fullRes.rows[0].payload as Record<string, unknown>);
+        markLocalRuntimeStateVersion(
+          Number(fullRes.rows[0].version || remoteVersion),
+          fullRes.rows[0].updated_at ? String(fullRes.rows[0].updated_at) : remoteUpdatedAt
+        );
+        return true;
+      }
+      return false;
+    } catch (err) {
+      console.warn(
+        '[CloudSQL] Cross-instance freshness check notice:',
+        err instanceof Error ? err.message : err
+      );
+      return false;
+    } finally {
+      globalThis.__pgFreshnessSyncPromise = undefined;
+    }
+  })();
+
+  return globalThis.__pgFreshnessSyncPromise;
 }
 
 export interface SyncIdempotencyRow {

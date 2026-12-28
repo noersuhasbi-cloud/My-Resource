@@ -371,54 +371,58 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
       const mdRes = await apiClient.applyDynamicBatchMarkdowns([batch.batchId], activeDiscountPct);
 
       let rotationNote = '';
-      if (rotateToFrontRack && !isExpired) {
-        const invItem = inventory.find((i) => i.sku === batch.sku);
-        const isNonHalal = invItem?.halalStatus === 'NON_HALAL';
-        const targetHalalZone = isNonHalal ? 'NON_HALAL_SEGREGATED' : 'HALAL_DEDICATED';
-        const desiredStorageZone = mapBatchZone(batch.storageZone);
-        const storeRacks =
-          racks.length > 0
-            ? racks.filter((r) => r.storeId === batch.storeId)
-            : (await apiClient.getWarehouseRacks(batch.storeId)).racks || [];
+      if (mdRes.appliedCount > 0 && rotateToFrontRack && !isExpired) {
+        try {
+          const invItem = inventory.find((i) => i.sku === batch.sku);
+          const isNonHalal = invItem?.halalStatus === 'NON_HALAL';
+          const targetHalalZone = isNonHalal ? 'NON_HALAL_SEGREGATED' : 'HALAL_DEDICATED';
+          const desiredStorageZone = mapBatchZone(batch.storageZone);
+          const storeRacks =
+            racks.length > 0
+              ? racks.filter((r) => r.storeId === batch.storeId)
+              : (await apiClient.getWarehouseRacks(batch.storeId)).racks || [];
 
-        const isFront = (code: string, notes?: string) =>
-          /FRONT|DISP|R01|B01/i.test(code) || /front|display|primary|depan/i.test(notes || '');
+          const isFront = (code: string, notes?: string) =>
+            /FRONT|DISP|R01|B01/i.test(code) || /front|display|primary|depan/i.test(notes || '');
 
-        let targetRack = storeRacks.find(
-          (r) =>
-            r.rackBinCode !== batch.rackBinCode &&
-            r.storageZone === desiredStorageZone &&
-            (isNonHalal ? r.rackHalalZone === 'NON_HALAL_SEGREGATED' : r.rackHalalZone !== 'NON_HALAL_SEGREGATED') &&
-            isFront(r.rackBinCode, r.notes)
-        );
+          let targetRack = storeRacks.find(
+            (r) =>
+              r.rackBinCode !== batch.rackBinCode &&
+              r.storageZone === desiredStorageZone &&
+              (isNonHalal ? r.rackHalalZone === 'NON_HALAL_SEGREGATED' : r.rackHalalZone !== 'NON_HALAL_SEGREGATED') &&
+              isFront(r.rackBinCode, r.notes)
+          );
 
-        if (!targetRack) {
-          const existing = storeRacks.find((r) => r.rackBinCode === defaultFrontBin);
-          if (existing) {
-            targetRack = existing;
-          } else {
-            const saved = await apiClient.saveWarehouseRack({
-              rackBinCode: defaultFrontBin,
-              storeId: batch.storeId,
-              storageZone: desiredStorageZone,
-              rotationPolicy: 'STRICT_FEFO',
-              maxCapacity: 250,
-              rackHalalZone: targetHalalZone,
-              notes: 'Rak Depan Prioritas Obral Kilat 50% (FEFO Clearance)',
-            });
-            targetRack = saved.rack;
+          if (!targetRack) {
+            const existing = storeRacks.find((r) => r.rackBinCode === defaultFrontBin);
+            if (existing) {
+              targetRack = existing;
+            } else {
+              const saved = await apiClient.saveWarehouseRack({
+                rackBinCode: defaultFrontBin,
+                storeId: batch.storeId,
+                storageZone: desiredStorageZone,
+                rotationPolicy: 'STRICT_FEFO',
+                maxCapacity: 250,
+                rackHalalZone: targetHalalZone,
+                notes: 'Rak Depan Prioritas Obral Kilat 50% (FEFO Clearance)',
+              });
+              targetRack = saved.rack;
+            }
           }
-        }
 
-        if (targetRack && targetRack.rackBinCode !== batch.rackBinCode) {
-          await apiClient.assignSkuBatchToRack({
-            storeId: batch.storeId,
-            sku: batch.sku,
-            rackBinCode: targetRack.rackBinCode,
-            rotationStrategy: 'FEFO',
-            batchId: batch.batchId,
-          });
-          rotationNote = ` (${targetRack.rackBinCode})`;
+          if (targetRack && targetRack.rackBinCode !== batch.rackBinCode) {
+            await apiClient.assignSkuBatchToRack({
+              storeId: batch.storeId,
+              sku: batch.sku,
+              rackBinCode: targetRack.rackBinCode,
+              rotationStrategy: 'FEFO',
+              batchId: batch.batchId,
+            });
+            rotationNote = ` (${targetRack.rackBinCode})`;
+          }
+        } catch (rackErr) {
+          console.warn('[FlashSaleClearance] Optional front-rack rotation skipped:', rackErr);
         }
       }
 
@@ -431,7 +435,7 @@ export const FlashSaleClearanceModal: React.FC<FlashSaleClearanceModalProps> = (
         onShowToast('HACCP Safety Guard', mdRes.message);
       }
 
-      await onCompleted();
+      await Promise.resolve(onCompleted());
       onClose();
     } catch (err: unknown) {
       onShowToast(

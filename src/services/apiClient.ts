@@ -287,7 +287,12 @@ export function getApiOperatorContext(): {
 }
 
 async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const retryDelays = [400, 800, 1500, 2500, 3500, 5000, 5000, 5000];
+  const method = (init?.method || 'GET').toUpperCase();
+  const isIdempotentMethod = method === 'GET' || method === 'HEAD';
+  // Only idempotent reads retry on transient 502/503/504; mutating POST/PUT/PATCH/DELETE fail fast
+  // instead of hanging UI spinners for ~5 minutes or duplicating writes.
+  const retryDelays = isIdempotentMethod ? [350, 900] : [];
+  const REQUEST_TIMEOUT_MS = 20_000;
   let lastError: unknown = null;
 
   const reqUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -322,7 +327,8 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
       }
     }
   }
-  const finalInit: RequestInit = {
+  const callerSignal = init?.signal;
+  const baseInit: RequestInit = {
     credentials: init?.credentials ?? 'include',
     cache: init?.cache ?? 'no-store',
     ...init,
@@ -330,11 +336,28 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
   };
 
   for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
-    if (finalInit.signal?.aborted) {
+    if (callerSignal?.aborted) {
       throw new DOMException('The operation was aborted.', 'AbortError');
     }
+
+    const timeoutController = new AbortController();
+    let timedOut = false;
+    const onCallerAbort = () => timeoutController.abort();
+    if (callerSignal) {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      timeoutController.abort();
+    }, REQUEST_TIMEOUT_MS);
+
     try {
-      const res = await fetch(input, finalInit);
+      const res = await fetch(input, { ...baseInit, signal: timeoutController.signal });
+      clearTimeout(timeoutId);
+      if (callerSignal) {
+        callerSignal.removeEventListener('abort', onCallerAbort);
+      }
+
       const contentType = (res.headers.get('content-type') || '').toLowerCase();
       const isGatewayRetryable = res.status === 502 || res.status === 503 || res.status === 504;
       const isJsonContentType = contentType.includes('application/json') || contentType.includes('+json');
@@ -346,15 +369,21 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
         const isAuthDenyStatus = res.status === 401 || res.status === 403;
 
         if ((isGatewayRetryable || (looksLikeHtml && !isAuthDenyStatus)) && attempt < retryDelays.length) {
-          await sleep(retryDelays[attempt], finalInit.signal);
+          await sleep(retryDelays[attempt], callerSignal);
           continue;
+        }
+
+        if (isGatewayRetryable) {
+          throw new Error(
+            `Server gateway timeout (HTTP ${res.status}). Silakan coba lagi beberapa saat.`
+          );
         }
 
         if (looksLikeHtml) {
           if (isAuthDenyStatus) {
             return res;
           }
-          const isWarmup = trimmed.includes('Starting Server') || isGatewayRetryable;
+          const isWarmup = trimmed.includes('Starting Server');
           throw new Error(
             isWarmup
               ? 'Backend server is still starting up. Please refresh in a moment.'
@@ -362,7 +391,7 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
           );
         }
       } else if (isGatewayRetryable && attempt < retryDelays.length) {
-        await sleep(retryDelays[attempt], finalInit.signal);
+        await sleep(retryDelays[attempt], callerSignal);
         continue;
       }
 
@@ -398,12 +427,29 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
 
       return res;
     } catch (err) {
+      clearTimeout(timeoutId);
+      if (callerSignal) {
+        callerSignal.removeEventListener('abort', onCallerAbort);
+      }
+
+      if (timedOut) {
+        const timeoutErr = new Error(
+          'Permintaan melebihi batas waktu (20 detik). Server sedang sibuk — silakan coba lagi.'
+        );
+        lastError = timeoutErr;
+        if (attempt < retryDelays.length) {
+          await sleep(retryDelays[attempt], callerSignal);
+          continue;
+        }
+        throw timeoutErr;
+      }
+
       lastError = err;
-      if (finalInit.signal?.aborted || isAbortError(err)) {
+      if (callerSignal?.aborted || isAbortError(err)) {
         throw err;
       }
       if (attempt < retryDelays.length && isRetryableNetworkError(err)) {
-        await sleep(retryDelays[attempt], finalInit.signal);
+        await sleep(retryDelays[attempt], callerSignal);
         continue;
       }
       throw err;
