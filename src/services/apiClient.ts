@@ -286,13 +286,41 @@ export function getApiOperatorContext(): {
   return activeOperatorContext;
 }
 
-async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+export interface ApiRequestError extends Error {
+  status?: number;
+  code?: string;
+  isTimeout?: boolean;
+  isTransientServerError?: boolean;
+}
+
+function createApiError(
+  message: string,
+  meta?: {
+    status?: number;
+    code?: string;
+    isTimeout?: boolean;
+    isTransientServerError?: boolean;
+  }
+): ApiRequestError {
+  const err = new Error(message) as ApiRequestError;
+  if (meta?.status !== undefined) err.status = meta.status;
+  if (meta?.code !== undefined) err.code = meta.code;
+  if (meta?.isTimeout !== undefined) err.isTimeout = meta.isTimeout;
+  if (meta?.isTransientServerError !== undefined) err.isTransientServerError = meta.isTransientServerError;
+  return err;
+}
+
+async function fetchApi(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  extraOptions?: { timeoutMs?: number; retryDelays?: number[] }
+): Promise<Response> {
   const method = (init?.method || 'GET').toUpperCase();
   const isIdempotentMethod = method === 'GET' || method === 'HEAD';
-  // Only idempotent reads retry on transient 502/503/504; mutating POST/PUT/PATCH/DELETE fail fast
-  // instead of hanging UI spinners for ~5 minutes or duplicating writes.
-  const retryDelays = isIdempotentMethod ? [350, 900] : [];
-  const REQUEST_TIMEOUT_MS = 20_000;
+  // Only idempotent reads retry by default on transient 502/503/504; mutating POST/PUT/PATCH/DELETE fail fast
+  // unless explicitly opted in (e.g. non-transactional /api/auth/login cold-start retry).
+  const retryDelays = extraOptions?.retryDelays ?? (isIdempotentMethod ? [350, 900] : []);
+  const REQUEST_TIMEOUT_MS = extraOptions?.timeoutMs ?? 20_000;
   let lastError: unknown = null;
 
   const reqUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -374,8 +402,9 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
         }
 
         if (isGatewayRetryable) {
-          throw new Error(
-            `Server gateway timeout (HTTP ${res.status}). Silakan coba lagi beberapa saat.`
+          throw createApiError(
+            `Server sedang sibuk / cold start (HTTP ${res.status}). Silakan coba lagi beberapa saat.`,
+            { status: res.status, code: 'SERVER_GATEWAY_BUSY', isTransientServerError: true }
           );
         }
 
@@ -384,10 +413,11 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
             return res;
           }
           const isWarmup = trimmed.includes('Starting Server');
-          throw new Error(
+          throw createApiError(
             isWarmup
               ? 'Backend server is still starting up. Please refresh in a moment.'
-              : `Backend API returned HTML instead of JSON (HTTP ${res.status}).`
+              : `Backend API returned HTML instead of JSON (HTTP ${res.status}).`,
+            { status: res.status, code: isWarmup ? 'SERVER_WARMING_UP' : 'INVALID_API_RESPONSE', isTransientServerError: isWarmup }
           );
         }
       } else if (isGatewayRetryable && attempt < retryDelays.length) {
@@ -433,8 +463,10 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
       }
 
       if (timedOut) {
-        const timeoutErr = new Error(
-          'Permintaan melebihi batas waktu (20 detik). Server sedang sibuk — silakan coba lagi.'
+        const timeoutSeconds = Math.max(1, Math.round(REQUEST_TIMEOUT_MS / 1000));
+        const timeoutErr = createApiError(
+          `Permintaan melebihi batas waktu (${timeoutSeconds} detik). Server sedang sibuk — silakan coba lagi.`,
+          { code: 'REQUEST_TIMEOUT', isTimeout: true, isTransientServerError: true }
         );
         lastError = timeoutErr;
         if (attempt < retryDelays.length) {
@@ -451,6 +483,12 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
       if (attempt < retryDelays.length && isRetryableNetworkError(err)) {
         await sleep(retryDelays[attempt], callerSignal);
         continue;
+      }
+      if (isRetryableNetworkError(err)) {
+        throw createApiError(
+          'Tidak dapat terhubung ke server. Periksa koneksi jaringan atau coba lagi beberapa saat.',
+          { code: 'NETWORK_ERROR', isTransientServerError: true }
+        );
       }
       throw err;
     }
@@ -1681,6 +1719,25 @@ export const apiClient = {
     return res.json();
   },
 
+  prewarmBackend(): void {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5_000);
+    fetch('/api/health?warm=1', {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { 'x-requested-with': 'XMLHttpRequest' },
+      signal: controller.signal,
+    })
+      .catch(() => {
+        // Silent best-effort cold-start wake-up ping
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+      });
+  },
+
   async adminLogin(params: {
     identifier?: string;
     email?: string;
@@ -1690,14 +1747,31 @@ export const apiClient = {
     pin?: string;
     shiftName?: string;
   }): Promise<AdminAuthResponse> {
-    const res = await fetchApi('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
-    });
+    // 30s timeout aligned with Vercel maxDuration: 30, plus a single automatic retry
+    // strictly on cold-start 502/503/504 or network abort (never retries 401/403/400/429).
+    const res = await fetchApi(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      },
+      { timeoutMs: 30_000, retryDelays: [800] }
+    );
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || 'Authentication failed. Please verify credentials or select a valid staff profile.');
+      const isTransient = res.status === 502 || res.status === 503 || res.status === 504;
+      throw createApiError(
+        err.error ||
+          (isTransient
+            ? 'Server sedang menyiapkan koneksi database. Silakan coba masuk lagi beberapa saat.'
+            : 'Authentication failed. Please verify credentials or select a valid staff profile.'),
+        {
+          status: res.status,
+          code: err.code || (isTransient ? 'SERVER_GATEWAY_BUSY' : 'AUTH_FAILED'),
+          isTransientServerError: isTransient,
+        }
+      );
     }
     const data: AdminAuthResponse = await res.json();
     if (data?.session) {

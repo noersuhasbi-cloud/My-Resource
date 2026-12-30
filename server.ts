@@ -287,9 +287,11 @@ import {
   ensureSchemaAndSeed,
   getDbMode,
   getPgPool,
+  insertLoginAuditLogDirect,
   isDatabaseConfigured,
   lookupSyncIdempotencyLog,
   markLocalRuntimeStateVersion,
+  pingDbLightweight,
   releaseSyncIdempotencyClaim,
   saveSyncIdempotencyLog,
   updateUserThemePreferenceInDb,
@@ -10142,6 +10144,7 @@ function flushSnapshotAtomic(force: boolean = false): Promise<void> {
                     divisionLabel: u.divisionLabel || u.roleCode,
                     isActive: u.isActive !== false,
                     hideFinancialCost: Boolean(u.hideFinancialCost),
+                    themePreference: u.themePreference || 'emerald-night',
                     modulePermissions: u.modulePermissions || {},
                   })),
                   consignmentLedger: consignmentLedger as unknown as Array<Record<string, unknown>>,
@@ -10686,10 +10689,25 @@ async function initializeServerRoutes(): Promise<express.Express> {
       urlPath === '/auth/demo-accounts';
 
     const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
+    // Auth login/logout and self-service UI theme updates do not mutate transactional ERP state
+    // (inventory/POS/procurement/GL). Allowing them to reuse the 150ms cold-start hydration window
+    // eliminates duplicate Neon round-trips right after cold bootstrap and avoids stalling parallel GETs,
+    // while keeping 0ms strict { force: true } freshness checks on every transactional ERP mutation.
+    const isLightweightAuthOrThemePath =
+      urlPath === '/auth/login' ||
+      urlPath === '/admin/auth/login' ||
+      urlPath === '/auth/logout' ||
+      urlPath === '/admin/auth/logout' ||
+      urlPath === '/user/preferences/theme' ||
+      urlPath === '/auth/preferences/theme' ||
+      urlPath === '/me/theme';
+    const isTransactionalMutation = isMutating && !isLightweightAuthOrThemePath;
 
     if (!skipFreshnessSync && isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
       try {
-        await ensureLatestRuntimeStateFromDb(applyHydratedRuntimePayloadFromDb, { force: isMutating });
+        await ensureLatestRuntimeStateFromDb(applyHydratedRuntimePayloadFromDb, {
+          force: isTransactionalMutation,
+        });
       } catch (syncErr: any) {
         return res.status(503).json({
           success: false,
@@ -10699,7 +10717,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     }
 
-    if (isMutating && !skipFreshnessSync) {
+    if (isTransactionalMutation && !skipFreshnessSync) {
       const releaseMutation = beginInProcessRuntimeMutation();
       res.once('finish', releaseMutation);
       res.once('close', releaseMutation);
@@ -11352,7 +11370,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       urlPath === '/auth/logout' ||
       urlPath === '/admin/auth/logout' ||
       urlPath === '/customer/login' ||
-      urlPath === '/customer/logout';
+      urlPath === '/customer/logout' ||
+      urlPath === '/user/preferences/theme' ||
+      urlPath === '/auth/preferences/theme' ||
+      urlPath === '/me/theme';
 
     if (isMutating && !skipAutoPersist) {
       if (isDatabaseConfigured()) {
@@ -11414,14 +11435,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
     next();
   });
 
-  app.get('/api/health', (_req: Request, res: Response) => {
+  app.get('/api/health', async (req: Request, res: Response) => {
     const nowMs = Date.now();
     const dbMode = getDbMode();
+    let dbWarm: boolean | undefined;
+    if (req.query?.warm === '1' && isDatabaseConfigured() && dbMode === 'cloud_sql') {
+      dbWarm = await pingDbLightweight();
+    }
     res.json({
       ok: true,
       status: 'ok',
       dbMode,
       cloudSqlConfigured: isDatabaseConfigured(),
+      ...(dbWarm !== undefined ? { dbWarm } : {}),
       serverTimeUtc: new Date(nowMs).toISOString(),
       timestamp: nowMs,
     });
@@ -19997,14 +20023,18 @@ async function initializeServerRoutes(): Promise<express.Express> {
       currentActiveStaffSession.themePreference = validTheme;
     }
 
+    let persistedDirect = false;
     if (getDbMode() === 'cloud_sql') {
       try {
-        await updateUserThemePreferenceInDb(targetUser.id, validTheme);
+        persistedDirect = await updateUserThemePreferenceInDb(targetUser.id, validTheme);
       } catch (err) {
-        console.warn('[ThemePreference] Direct DB update failed, falling back to state sync:', err);
+        console.warn('[ThemePreference] Direct DB update failed:', err);
       }
     }
-    scheduleStateSave();
+    // Only schedule local snapshot save in fallback_memory dev mode (never trigger full JSONB sync in Cloud SQL)
+    if (!persistedDirect && getDbMode() !== 'cloud_sql') {
+      scheduleStateSave();
+    }
 
     return res.json({
       success: true,
@@ -20017,6 +20047,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.patch('/api/user/preferences/theme', handleUpdateUserThemePreference);
   app.put('/api/user/preferences/theme', handleUpdateUserThemePreference);
   app.patch('/api/auth/preferences/theme', handleUpdateUserThemePreference);
+  app.patch('/api/me/theme', handleUpdateUserThemePreference);
 
   // Unified Authentication Handler (Dual Email OR Username + Password for 15-User Database + Legacy Compatibility)
   const handleEnterpriseAuthLogin = (req: Request, res: Response) => {
@@ -20143,8 +20174,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
       setSessionCookie(req, res, token, ttlMinutes * 60);
 
+      const loginAuditId = `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+      const loginAuditMetadata = {
+        loginMethod: 'identifier_password_rbac',
+        username: matchedSystemUser.username,
+        email: matchedSystemUser.email,
+        roleCode: matchedSystemUser.roleCode,
+        divisionLabel: matchedSystemUser.divisionLabel,
+        branchId: matchedSystemUser.branchId,
+        clientIp: getClientIpKey(req),
+        shift: session.shiftName,
+      };
       securityAuditTrail.unshift({
-        id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+        id: loginAuditId,
         timestamp: new Date(nowMs).toISOString(),
         actionType: 'USER_AUTHENTICATION',
         resourceId: `SESSION-${matchedSystemUser.id}`,
@@ -20154,17 +20196,24 @@ async function initializeServerRoutes(): Promise<express.Express> {
         storeId: matchedSystemUser.branchId,
         shiftId: session.activeShiftId,
         status: 'AUTHORIZED_EXECUTED',
-        metadata: {
-          loginMethod: 'identifier_password_rbac',
-          username: matchedSystemUser.username,
-          email: matchedSystemUser.email,
-          roleCode: matchedSystemUser.roleCode,
-          divisionLabel: matchedSystemUser.divisionLabel,
-          branchId: matchedSystemUser.branchId,
-          clientIp: getClientIpKey(req),
-          shift: session.shiftName,
-        },
+        metadata: loginAuditMetadata,
       });
+
+      // Lightweight non-blocking single-row audit persistence (never triggers full JSONB snapshot rewrite)
+      if (getDbMode() === 'cloud_sql') {
+        void insertLoginAuditLogDirect({
+          id: loginAuditId,
+          branchId: matchedSystemUser.branchId || 'ALL',
+          module: 'SECURITY',
+          action: 'USER_AUTHENTICATION',
+          referenceId: `SESSION-${matchedSystemUser.id}`,
+          actorId: matchedSystemUser.id,
+          actorName: matchedSystemUser.fullName,
+          actorRole: matchedSystemUser.roleCode,
+          summary: `Login berhasil sebagai ${matchedSystemUser.fullName} (${matchedSystemUser.divisionLabel}).`,
+          metadata: loginAuditMetadata,
+        });
+      }
 
       const sanitizedUser = sanitizeSystemUserForClient(matchedSystemUser);
       return res.json({

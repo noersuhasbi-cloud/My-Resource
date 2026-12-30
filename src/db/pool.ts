@@ -31,15 +31,23 @@ declare global {
 
 const PG_BOOTSTRAP_RETRY_BACKOFF_MS = 12_000;
 const PG_BOOTSTRAP_ADVISORY_LOCK_KEY = 847291034;
-const PG_READ_FRESHNESS_COALESCE_MS = 0;
+// 150ms read-burst coalesce window applies strictly to GET/non-forced reads.
+// Every transactional POST/PUT/PATCH/DELETE uses { force: true } (0ms),
+// and every local write immediately invalidates this window via invalidateReadFreshnessWindow().
+const PG_READ_FRESHNESS_COALESCE_MS = 150;
 
 export function getLocalRuntimeStateVersion(): number {
   return Number(globalThis.__pgLastSyncedVersion || 0);
 }
 
+export function invalidateReadFreshnessWindow(): void {
+  globalThis.__pgLastVersionCheckAt = 0;
+}
+
 export function markLocalRuntimeStateVersion(
   version: number,
-  updatedAt?: string | Date | null
+  updatedAt?: string | Date | null,
+  options?: { invalidateReadWindow?: boolean }
 ): void {
   if (Number.isFinite(version) && version >= 0) {
     globalThis.__pgLastSyncedVersion = version;
@@ -48,7 +56,7 @@ export function markLocalRuntimeStateVersion(
     globalThis.__pgLastSyncedUpdatedAt =
       updatedAt instanceof Date ? updatedAt.toISOString() : String(updatedAt);
   }
-  globalThis.__pgLastVersionCheckAt = Date.now();
+  globalThis.__pgLastVersionCheckAt = options?.invalidateReadWindow ? 0 : Date.now();
 }
 
 const __poolDirname = path.dirname(fileURLToPath(import.meta.url));
@@ -110,7 +118,7 @@ function buildPoolConfig(): PoolConfig | null {
   const baseConfig: PoolConfig = {
     max: 5,
     idleTimeoutMillis: 10000,
-    connectionTimeoutMillis: 8000,
+    connectionTimeoutMillis: 12000,
     allowExitOnIdle: true,
   };
 
@@ -942,5 +950,67 @@ export async function updateUserThemePreferenceInDb(
   );
   return (res.rowCount ?? 0) > 0;
 }
+
+/**
+ * Lightweight connectivity ping used by /api/health?warm=1 to wake Neon compute
+ * while the user is typing credentials on the login page.
+ */
+export async function pingDbLightweight(): Promise<boolean> {
+  if (!isDatabaseConfigured() || getDbMode() !== 'cloud_sql') return false;
+  const pool = getPgPool();
+  if (!pool) return false;
+  try {
+    await pool.query('SELECT 1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lightweight single-row audit insert for login events so authentication never blocks on
+ * or triggers a full erp_runtime_state JSONB rewrite / syncFullErpStateRelational().
+ */
+export async function insertLoginAuditLogDirect(entry: {
+  id: string;
+  branchId: string;
+  module: string;
+  action: string;
+  referenceId?: string | null;
+  actorId?: string | null;
+  actorName: string;
+  actorRole?: string | null;
+  summary: string;
+  metadata?: Record<string, unknown>;
+}): Promise<boolean> {
+  if (!isDatabaseConfigured() || getDbMode() !== 'cloud_sql') return false;
+  const pool = getPgPool();
+  if (!pool) return false;
+  try {
+    await pool.query(
+      `INSERT INTO audit_logs (
+         id, branch_id, module, action, reference_id, actor_id, actor_name, actor_role, summary, metadata
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        entry.id,
+        entry.branchId || 'ALL',
+        entry.module,
+        entry.action,
+        entry.referenceId || null,
+        entry.actorId || null,
+        entry.actorName,
+        entry.actorRole || null,
+        entry.summary,
+        JSON.stringify(entry.metadata && typeof entry.metadata === 'object' ? entry.metadata : {}),
+      ]
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 
 

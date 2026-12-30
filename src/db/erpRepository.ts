@@ -942,9 +942,9 @@ export async function syncFullErpStateRelational(
     }
   });
 
-  // Update watermarks strictly AFTER ACID transaction commits
+  // Update watermarks strictly AFTER ACID transaction commits and invalidate the 150ms GET coalesce window
   if (committedVersion > 0) {
-    markLocalRuntimeStateVersion(committedVersion, committedUpdatedAt);
+    markLocalRuntimeStateVersion(committedVersion, committedUpdatedAt, { invalidateReadWindow: true });
   }
   if (shouldSyncSettings) lastSyncedSettingsHash = nextSettingsHash;
   if (shouldSyncUsers) lastSyncedUsersHash = nextUsersHash;

@@ -16,8 +16,10 @@ import {
 import {
   ArrowLeft,
   AlertTriangle,
+  Clock,
   Eye,
   EyeOff,
+  RefreshCw,
   Sun,
   Moon,
 } from 'lucide-react';
@@ -44,7 +46,9 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   const [passwordInput, setPasswordInput] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
+  const [isSlowPending, setIsSlowPending] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<'auth' | 'server_busy' | null>(null);
   const [governanceBanner, setGovernanceBanner] = useState<string | null>(null);
   const [logoLoadFailed, setLogoLoadFailed] = useState<boolean>(false);
 
@@ -55,6 +59,25 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   useEffect(() => {
     setLogoLoadFailed(false);
   }, [safeLogoUrl]);
+
+  // Silent lightweight pre-warm ping on Login mount so Vercel + Neon wake up while user types credentials
+  useEffect(() => {
+    apiClient.prewarmBackend();
+  }, []);
+
+  // Show a calm cold-start workspace hint when authentication takes longer than 3 seconds
+  useEffect(() => {
+    if (!isAuthenticating) {
+      setIsSlowPending(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setIsSlowPending(true);
+    }, 3_000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isAuthenticating]);
 
   useEffect(() => {
     let isMounted = true;
@@ -76,11 +99,13 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
     e.preventDefault();
     const trimmedIdentifier = identifierInput.trim();
     if (!trimmedIdentifier || !passwordInput) {
+      setErrorKind('auth');
       setErrorMessage('Masukkan email atau username beserta password Anda.');
       return;
     }
 
     setErrorMessage(null);
+    setErrorKind(null);
     setIsAuthenticating(true);
 
     try {
@@ -103,10 +128,31 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         throw new Error(res.message || 'Email/Username atau password salah');
       }
     } catch (err: any) {
-      const msg = err?.message || 'Email/Username atau password salah';
-      setErrorMessage(msg);
-      if (onShowToast) {
-        onShowToast('Access Denied', msg);
+      const status = typeof err?.status === 'number' ? err.status : undefined;
+      const isTransientBusy =
+        Boolean(err?.isTimeout) ||
+        Boolean(err?.isTransientServerError) ||
+        err?.name === 'AbortError' ||
+        status === 502 ||
+        status === 503 ||
+        status === 504;
+
+      if (isTransientBusy) {
+        const busyMsg =
+          err?.message ||
+          'Server sedang menyiapkan koneksi database. Silakan klik Coba Masuk Lagi dalam beberapa detik.';
+        setErrorKind('server_busy');
+        setErrorMessage(busyMsg);
+        if (onShowToast) {
+          onShowToast('Koneksi Server Sedang Sibuk', busyMsg);
+        }
+      } else {
+        const msg = err?.message || 'Email/Username atau password salah';
+        setErrorKind('auth');
+        setErrorMessage(msg);
+        if (onShowToast) {
+          onShowToast('Access Denied', msg);
+        }
       }
     } finally {
       setIsAuthenticating(false);
@@ -224,12 +270,30 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             {errorMessage && (
               <div
                 role="alert"
-                className="mb-5 p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/45 border border-rose-200 dark:border-rose-800/60 flex items-start gap-2.5 text-[13px] text-rose-800 dark:text-rose-200"
+                className={
+                  errorKind === 'server_busy'
+                    ? 'mb-5 p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5 text-[13px] text-amber-900 dark:text-amber-100'
+                    : 'mb-5 p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/45 border border-rose-200 dark:border-rose-800/60 flex items-start gap-2.5 text-[13px] text-rose-800 dark:text-rose-200'
+                }
               >
-                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                {errorKind === 'server_busy' ? (
+                  <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                )}
                 <div className="flex-1 min-w-0">
-                  <span className="font-semibold block">Autentikasi Ditolak</span>
-                  <span className="text-rose-700 dark:text-rose-300 text-[12.5px] leading-snug block mt-0.5">
+                  <span className="font-semibold block">
+                    {errorKind === 'server_busy'
+                      ? 'Koneksi Server Sedang Sibuk / Cold Start'
+                      : 'Autentikasi Ditolak'}
+                  </span>
+                  <span
+                    className={
+                      errorKind === 'server_busy'
+                        ? 'text-amber-800 dark:text-amber-200 text-[12.5px] leading-snug block mt-0.5'
+                        : 'text-rose-700 dark:text-rose-300 text-[12.5px] leading-snug block mt-0.5'
+                    }
+                  >
                     {errorMessage}
                   </span>
                 </div>
@@ -296,10 +360,26 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
                     <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                     <span>Memverifikasi Akun...</span>
                   </>
+                ) : errorKind === 'server_busy' ? (
+                  <>
+                    <RefreshCw className="w-4 h-4" />
+                    <span>Coba Masuk Lagi</span>
+                  </>
                 ) : (
                   <span>Masuk ke Sistem</span>
                 )}
               </button>
+
+              {isAuthenticating && isSlowPending && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="text-center text-[12.5px] text-[var(--theme-text-muted)] flex items-center justify-center gap-1.5 pt-1"
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                  <span>Menyiapkan ruang kerja &amp; koneksi database...</span>
+                </p>
+              )}
             </form>
           </div>
 
