@@ -24,6 +24,15 @@ export const ThemeSkeletonOverlay: React.FC = () => {
   const accentCol = targetMeta?.swatches.primary ?? 'var(--theme-primary)';
   const isLightSidebar = Boolean(targetMeta?.isLightSidebar);
 
+  let isSidebarCollapsed = false;
+  if (typeof window !== 'undefined') {
+    try {
+      isSidebarCollapsed = window.localStorage.getItem('grocemart_admin_sidebar_collapsed') === 'true';
+    } catch {
+      isSidebarCollapsed = false;
+    }
+  }
+
   return (
     <div
       data-theme-skeleton-overlay="true"
@@ -33,41 +42,47 @@ export const ThemeSkeletonOverlay: React.FC = () => {
       }`}
       style={{ backgroundColor: surfaceBg }}
     >
-      {/* Left Sidebar Skeleton Column (Desktop) */}
+      {/* Left Sidebar Skeleton Column (Matches exact live 264px / 64px sidebar width) */}
       <div
-        className="hidden lg:flex flex-col w-[264px] shrink-0 h-full border-r p-3.5 gap-3"
+        className={`hidden lg:flex flex-col shrink-0 h-full border-r gap-3 ${
+          isSidebarCollapsed ? 'w-[64px] items-center p-2.5' : 'w-[264px] p-3.5'
+        }`}
         style={{
           backgroundColor: sidebarBg,
           borderColor: isLightSidebar ? borderCol : 'rgba(255,255,255,0.1)',
         }}
       >
-        <div className="flex items-center gap-2.5 h-[42px]">
+        <div className={`flex items-center gap-2.5 h-[42px] ${isSidebarCollapsed ? 'justify-center' : ''}`}>
           <div
-            className="w-8 h-8 rounded-lg gm-theme-skeleton-shimmer"
+            className="w-8 h-8 rounded-lg gm-theme-skeleton-shimmer shrink-0"
             style={{ backgroundColor: accentCol }}
           />
-          <div className="flex-1 space-y-1.5">
-            <div
-              className="h-3 w-28 rounded gm-theme-skeleton-shimmer"
-              style={{ backgroundColor: isLightSidebar ? '#CBD5E1' : 'rgba(255,255,255,0.22)' }}
-            />
-            <div
-              className="h-2 w-20 rounded gm-theme-skeleton-shimmer"
-              style={{ backgroundColor: isLightSidebar ? '#E2E8F0' : 'rgba(255,255,255,0.12)' }}
-            />
-          </div>
+          {!isSidebarCollapsed && (
+            <div className="flex-1 space-y-1.5">
+              <div
+                className="h-3 w-28 rounded gm-theme-skeleton-shimmer"
+                style={{ backgroundColor: isLightSidebar ? '#CBD5E1' : 'rgba(255,255,255,0.22)' }}
+              />
+              <div
+                className="h-2 w-20 rounded gm-theme-skeleton-shimmer"
+                style={{ backgroundColor: isLightSidebar ? '#E2E8F0' : 'rgba(255,255,255,0.12)' }}
+              />
+            </div>
+          )}
         </div>
 
         <div
-          className="h-8 rounded-lg gm-theme-skeleton-shimmer"
+          className={`rounded-lg gm-theme-skeleton-shimmer ${isSidebarCollapsed ? 'w-10 h-9' : 'h-8 w-full'}`}
           style={{ backgroundColor: isLightSidebar ? '#F1F5F9' : 'rgba(255,255,255,0.08)' }}
         />
 
-        <div className="space-y-2 mt-1">
+        <div className={`space-y-2 mt-1 ${isSidebarCollapsed ? 'flex flex-col items-center' : 'w-full'}`}>
           {[0, 1, 2, 3, 4, 5].map((idx) => (
             <div
               key={idx}
-              className="h-8 rounded-lg gm-theme-skeleton-shimmer"
+              className={`rounded-lg gm-theme-skeleton-shimmer ${
+                isSidebarCollapsed ? 'w-10 h-10' : 'h-8 w-full'
+              }`}
               style={{
                 backgroundColor:
                   idx === 0

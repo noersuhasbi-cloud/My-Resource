@@ -144,10 +144,8 @@ export const ThemeSwitcherDropdown: React.FC = () => {
         aria-label={`Workspace theme: ${activeThemeMeta.name}`}
         title={`Theme: ${activeThemeMeta.name} — ${activeThemeMeta.tagline}`}
         onClick={() => (isOpen ? closeMenu() : openMenu())}
-        className={`h-8 px-2 rounded-lg border text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-          isLight
-            ? 'bg-[#EFF4F1] hover:bg-[#E6ECE9] border-[#CFDAD4] text-[#1A2822]'
-            : 'bg-[#0B1714] hover:bg-[#10211C] border-emerald-950/90 text-slate-100'
+        className={`gm-shell-control h-8 px-2 rounded-lg border text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+          isOpen ? 'ring-2 ring-[var(--theme-primary)]/30 border-[var(--theme-primary)]!' : ''
         }`}
       >
         <ThemeSwatchPreview theme={activeThemeMeta} size="sm" />
@@ -172,19 +170,19 @@ export const ThemeSwitcherDropdown: React.FC = () => {
             data-theme-switcher="true"
             data-testid="header-theme-menu"
             style={{ top: menuPosition.top, left: menuPosition.left }}
-            className={`fixed z-[90] w-[264px] rounded-xl border shadow-xl p-1.5 print:hidden gm-no-print-theme-ui ${
+            className={`fixed z-[90] w-[264px] rounded-xl border shadow-xl p-1.5 print:hidden gm-no-print-theme-ui transition-colors ${
               isLight
-                ? 'bg-white border-slate-200/95 text-slate-900 shadow-slate-900/10'
-                : 'bg-[#0B1714] border-emerald-950/90 text-slate-100 shadow-black/50'
+                ? 'bg-[var(--theme-card-bg)] border-[var(--theme-border)] text-[var(--theme-text-primary)] shadow-slate-900/10'
+                : 'bg-[#0B1714] border-white/15 text-slate-100 shadow-black/50'
             }`}
           >
             <div
               className={`px-2.5 pt-1.5 pb-2 mb-1 border-b flex items-center justify-between ${
-                isLight ? 'border-slate-100' : 'border-emerald-950/70'
+                isLight ? 'border-[var(--theme-border)]' : 'border-white/10'
               }`}
             >
               <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-tight">
-                <Palette className="w-3.5 h-3.5 opacity-75" />
+                <Palette className="w-3.5 h-3.5 gm-shell-accent-text" />
                 Workspace Theme
               </span>
               {isSaving && (
@@ -209,10 +207,10 @@ export const ThemeSwitcherDropdown: React.FC = () => {
                     className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer outline-none ${
                       isSelected
                         ? isLight
-                          ? 'bg-slate-100/95 text-slate-950'
+                          ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-text-primary)]'
                           : 'bg-white/10 text-white'
                         : isLight
-                          ? 'hover:bg-slate-50 focus:bg-slate-50 text-slate-800'
+                          ? 'hover:bg-[var(--theme-surface)] focus:bg-[var(--theme-surface)] text-[var(--theme-text-primary)]'
                           : 'hover:bg-white/5 focus:bg-white/5 text-slate-200'
                     }`}
                   >
@@ -223,7 +221,7 @@ export const ThemeSwitcherDropdown: React.FC = () => {
                       </span>
                       <span
                         className={`block text-[10.5px] leading-tight mt-0.5 truncate ${
-                          isLight ? 'text-slate-500' : 'text-slate-400'
+                          isLight ? 'text-[var(--theme-text-muted)]' : 'text-slate-400'
                         }`}
                       >
                         {item.tagline}

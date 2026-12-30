@@ -79,34 +79,40 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
 
   const wasteBadgeClass =
     tickerMetrics.criticalCount > 0
-      ? 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800/60'
+      ? 'bg-red-50 text-[#DC2626] border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800/60'
       : tickerMetrics.warningCount > 0
-      ? 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800/60'
-      : 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900/50 dark:text-emerald-200 dark:border-emerald-700/60';
+      ? 'bg-amber-50 text-[#D97706] border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60'
+      : 'bg-green-50 text-[#16A34A] border-green-200 dark:bg-green-950/50 dark:text-green-300 dark:border-green-800/60';
 
   return (
     <div
       data-testid="executive-stock-ticker"
-      className="w-full bg-emerald-50/90 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-200 border-b border-emerald-200/80 dark:border-emerald-800/50 transition-colors"
+      className="print:hidden gm-shell-ticker w-full border-b transition-colors"
       aria-label={t.ariaLabel}
     >
       <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-1.5 flex flex-nowrap items-center justify-between gap-3 text-[11.5px] whitespace-nowrap overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-2.5 flex-nowrap shrink-0">
-          <span className="inline-flex items-center gap-1 font-extrabold tracking-tight text-[#0F4C3A] dark:text-[#22C55E] shrink-0">
+          <span className="gm-shell-accent-text inline-flex items-center gap-1 font-extrabold tracking-tight shrink-0">
             <TrendingUp className="w-3.5 h-3.5 shrink-0" />
             <span>{t.dailySummary}</span>
           </span>
 
-          <span className="text-emerald-400/80 dark:text-emerald-700 shrink-0" aria-hidden="true">
+          <span className="opacity-35 shrink-0" aria-hidden="true">
             |
           </span>
 
           <div className="inline-flex items-center gap-1.5 shrink-0">
-            <span className="opacity-80 font-medium">{t.dailyTurnover}</span>
-            <strong className="font-mono tabular-nums font-bold text-[#0F4C3A] dark:text-emerald-100">
+            <span className="text-[var(--theme-text-muted)] dark:text-slate-300 font-medium">{t.dailyTurnover}</span>
+            <strong className="font-mono tabular-nums font-bold text-[#0F172A] dark:text-slate-100">
               {formatRp(tickerMetrics.dailyTurnoverIDR)}{t.perDay}
             </strong>
-            <span className="inline-flex items-center text-[11px] font-mono font-bold text-emerald-700 dark:text-[#22C55E]">
+            <span
+              className={`inline-flex items-center text-[11px] font-mono font-bold ${
+                tickerMetrics.dodGrowth >= 0
+                  ? 'text-[#16A34A] dark:text-green-400'
+                  : 'text-[#DC2626] dark:text-red-400'
+              }`}
+            >
               <ArrowUpRight className="w-3 h-3" />
               {tickerMetrics.dodGrowth >= 0 ? `+${tickerMetrics.dodGrowth}%` : `${tickerMetrics.dodGrowth}%`}
             </span>
@@ -133,33 +139,33 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
           <button
             type="button"
             onClick={() => onNavigateTab('inventory')}
-            className="inline-flex items-center gap-1.5 text-[11px] font-medium hover:underline transition-all duration-200 ease-out cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#0F172A] dark:text-slate-100 hover:underline transition-all duration-200 ease-out cursor-pointer shrink-0"
             title={t.openInventoryTitle}
           >
-            <Warehouse className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-[#22C55E] shrink-0" />
+            <Warehouse className="w-3.5 h-3.5 gm-shell-accent-text shrink-0" />
             <span>
-              {t.activeBranches}{' '}
-              <strong className="font-mono tabular-nums">
+              <span className="text-[var(--theme-text-muted)] dark:text-slate-300">{t.activeBranches}</span>{' '}
+              <strong className="font-mono tabular-nums text-[#0F172A] dark:text-slate-100">
                 {tickerMetrics.openOutlets}/{tickerMetrics.totalOutlets}
               </strong>
             </span>
-            <span className="opacity-60" aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-              <Boxes className="w-3 h-3 text-[#0F4C3A] dark:text-[#22C55E] shrink-0" />
+            <span className="opacity-45" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#0F172A] dark:text-slate-100">
+              <Boxes className="w-3 h-3 gm-shell-accent-text shrink-0" />
               {formatNumber(totalStockCount)} {dict.common.units} ({tickerMetrics.activeBatchesCount} {t.lots})
             </span>
             {lowStockCount > 0 && (
               <>
-                <span className="opacity-60" aria-hidden="true">·</span>
-                <span className="font-semibold text-amber-700 dark:text-amber-300">
+                <span className="opacity-45" aria-hidden="true">·</span>
+                <span className="font-semibold text-[#D97706] dark:text-amber-300">
                   {lowStockCount} {t.lowStock}
                 </span>
               </>
             )}
             {tickerMetrics.activeDiscountCount > 0 && (
               <>
-                <span className="opacity-60" aria-hidden="true">·</span>
-                <span className="font-semibold text-[#0F4C3A] dark:text-[#22C55E]">
+                <span className="opacity-45" aria-hidden="true">·</span>
+                <span className="font-semibold gm-shell-accent-text">
                   {tickerMetrics.activeDiscountCount} {t.activePromo}
                 </span>
               </>

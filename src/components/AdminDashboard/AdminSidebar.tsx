@@ -858,11 +858,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     <div className="flex flex-col h-full select-none overflow-x-hidden">
       {/* Brand Header + Collapse Toggle (<< / >>) */}
       <div
-        className={`border-b flex-shrink-0 gm-sidebar-header gm-sidebar-header-surface overflow-hidden ${
+        className={`border-b flex-shrink-0 gm-sidebar-header gm-sidebar-header-surface border-[var(--theme-sidebar-border)] overflow-hidden ${
           compact
             ? 'h-[88px] py-2.5 px-2 flex flex-col items-center justify-center gap-2'
             : 'h-[54px] flex items-center justify-between gap-2 px-3'
-        } ${isLight ? 'border-slate-200 bg-white' : 'border-[#1A312A]/80 bg-[#0B1714]'}`}
+        }`}
       >
         <div
           data-brand-monogram={sidebarMonogram}
@@ -871,7 +871,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           }`}
         >
           {sidebarLogo ? (
-            <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#06100D] border border-[#D8E8E0] dark:border-emerald-400/20 flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden">
+            <div className="w-8 h-8 rounded-lg bg-white border border-[var(--theme-border)] flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden">
               <img src={sidebarLogo} alt={sidebarBrandName} className="w-full h-full object-contain" />
             </div>
           ) : (
@@ -883,19 +883,17 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               <div className="flex items-center gap-1.5 min-w-0">
                 <span
                   title={sidebarBrandName}
-                  className={`gm-sidebar-title text-[12.5px] font-bold tracking-tight leading-tight min-w-0 flex-1 truncate ${
-                    isLight ? 'text-slate-900' : 'text-slate-100'
-                  }`}
+                  className="gm-sidebar-title text-[12.5px] font-bold tracking-tight leading-tight min-w-0 flex-1 truncate text-[var(--theme-sidebar-text)]"
                 >
                   {sidebarBrandName}
                 </span>
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-bold leading-none bg-[#0F4C3A]/10 text-[#0F4C3A] border border-[#0F4C3A]/20 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50 whitespace-nowrap shrink-0">
+                <span className="gm-sidebar-erp-chip px-1.5 py-0.5 rounded text-[9px] font-bold leading-none border whitespace-nowrap shrink-0">
                   ERP
                 </span>
               </div>
               <p
                 title={companyBranding?.partnerName || s.brandSubtitle}
-                className={`gm-sidebar-subtitle text-[10.5px] leading-tight mt-0.5 truncate ${isLight ? 'text-slate-500' : 'text-slate-400'}`}
+                className="gm-sidebar-subtitle text-[10.5px] leading-tight mt-0.5 truncate text-[var(--theme-sidebar-muted)]"
               >
                 {companyBranding?.partnerName || s.brandSubtitle}
               </p>
@@ -913,10 +911,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           aria-expanded={!compact}
           className={`gm-sidebar-search hidden lg:flex items-center justify-center rounded-lg border text-xs shrink-0 cursor-pointer transition-colors ${
             compact ? 'w-9 h-7' : 'w-7 h-7'
-          } ${
-            isLight
-              ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-[#0F4C3A]'
-              : 'bg-[#06100D] hover:bg-[#132822]/80 border-[#1A312A]/80 text-slate-300'
           }`}
         >
           {compact ? (
@@ -931,7 +925,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <button
             type="button"
             onClick={onCloseMobile}
-            className="lg:hidden p-1.5 rounded-lg border border-slate-200 dark:border-[#1A312A]/80 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
+            className="gm-sidebar-search lg:hidden p-1.5 rounded-lg border cursor-pointer transition-colors"
             aria-label={s.closeMenu}
           >
             <X className="w-4 h-4" />
@@ -941,9 +935,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
       {/* Quick Menu Search Input (Right below logo) */}
       <div
-        className={`gm-sidebar-header-surface flex-shrink-0 border-b ${
+        className={`gm-sidebar-header-surface flex-shrink-0 border-b border-[var(--theme-sidebar-border)] ${
           compact ? 'px-2 py-2.5 flex justify-center' : 'px-3 py-2.5'
-        } ${isLight ? 'border-slate-100 bg-white' : 'border-[#1A312A]/60 bg-[#0B1714]'}`}
+        }`}
       >
         {compact ? (
           <button
@@ -959,21 +953,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             onMouseLeave={() => setRailTooltip(null)}
             aria-label={s.searchShortcutHint}
             title={`${s.searchPlaceholder} (/)`}
-            className={`gm-sidebar-search w-10 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
-              isLight
-                ? 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-600 hover:text-[#0F4C3A]'
-                : 'bg-[#06100D] hover:bg-[#132822]/80 border-[#1A312A] text-slate-300'
-            }`}
+            className="gm-sidebar-search w-10 h-9 rounded-lg border flex items-center justify-center transition-colors cursor-pointer"
           >
             <Search className="w-4 h-4" />
           </button>
         ) : (
           <div className="relative">
-            <Search
-              className={`gm-sidebar-muted w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${
-                isLight ? 'text-slate-400' : 'text-slate-500'
-              }`}
-            />
+            <Search className="gm-sidebar-muted w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
@@ -991,11 +977,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               data-testid="sidebar-menu-search"
               placeholder={s.searchPlaceholder}
               aria-label={s.searchShortcutHint}
-              className={`gm-sidebar-search w-full pl-8 pr-8 py-1.5 rounded-lg border text-xs transition-colors outline-none ${
-                isLight
-                  ? 'bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-[#0F4C3A]'
-                  : 'bg-[#06100D] border-[#1A312A] text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
-              }`}
+              className="gm-sidebar-search w-full pl-8 pr-8 py-1.5 rounded-lg border text-xs transition-colors outline-none"
             />
             {searchQuery ? (
               <button
@@ -1005,22 +987,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   searchInputRef.current?.focus();
                 }}
                 aria-label={s.searchClear}
-                className={`gm-sidebar-muted absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded transition-colors cursor-pointer ${
-                  isLight
-                    ? 'text-slate-400 hover:text-slate-700'
-                    : 'text-slate-500 hover:text-slate-200'
-                }`}
+                className="gm-sidebar-muted absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded transition-colors cursor-pointer hover:opacity-100 opacity-80"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             ) : (
               <kbd
                 aria-hidden="true"
-                className={`gm-sidebar-muted absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold pointer-events-none ${
-                  isLight
-                    ? 'bg-white border-slate-200 text-slate-400'
-                    : 'bg-[#0B1714] border-slate-700 text-slate-500'
-                }`}
+                className="gm-sidebar-muted gm-sidebar-panel-divider absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold pointer-events-none"
               >
                 /
               </kbd>
@@ -1059,16 +1033,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     data-active={active ? 'true' : 'false'}
                     onClick={() => handleSelectItem(item)}
                     className={`gm-sidebar-item-btn w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-all cursor-pointer ${
-                      active
-                        ? 'bg-gradient-to-r from-[#0A4D3C] to-[#117A5E] dark:from-[#0E7A5C] dark:to-[#10B981] text-white font-semibold shadow-[0_2px_10px_-2px_rgba(10,77,60,0.35)]'
-                        : isLight
-                        ? 'text-slate-700 hover:bg-[#EAF4EF]'
-                        : 'text-slate-200 hover:bg-emerald-950/50'
+                      active ? 'font-semibold' : 'font-medium'
                     }`}
                   >
                     <ItemIcon
                       className={`w-4 h-4 shrink-0 ${
-                        active ? 'text-white' : item.iconColorClass
+                        active ? 'text-current' : item.iconColorClass
                       }`}
                     />
                     <div className="min-w-0 flex-1">
@@ -1077,11 +1047,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                       </div>
                       <div
                         className={`text-[10px] whitespace-nowrap leading-tight mt-0.5 ${
-                          active
-                            ? 'text-emerald-100/85'
-                            : isLight
-                            ? 'text-slate-400'
-                            : 'text-slate-500'
+                          active ? 'opacity-85' : 'gm-sidebar-muted opacity-80'
                         }`}
                       >
                         {groupLabel}
@@ -1092,10 +1058,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               })
             ) : (
               <div className="px-3 py-6 text-center">
-                <p className={`text-xs font-semibold ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
+                <p className="gm-sidebar-title text-xs font-semibold">
                   {s.searchEmptyTitle}
                 </p>
-                <p className={`text-[11px] mt-1 ${isLight ? 'text-slate-400' : 'text-slate-500'}`}>
+                <p className="gm-sidebar-muted text-[11px] mt-1">
                   {s.searchEmptyHint}
                 </p>
               </div>
@@ -1126,21 +1092,21 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     onMouseLeave={() => setRailTooltip(null)}
                     aria-label={group.label}
                     title={group.label}
-                    className={`gm-sidebar-rail-btn relative w-10 h-10 rounded-lg flex items-center justify-center transition-all cursor-pointer ${
-                      hasActiveChild
-                        ? 'bg-gradient-to-br from-[#0A4D3C] to-[#117A5E] dark:from-[#0E7A5C] dark:to-[#10B981] text-white shadow-[0_2px_10px_-2px_rgba(10,77,60,0.35)]'
-                        : isLight
-                        ? 'text-slate-600 hover:bg-[#EAF4EF] hover:text-[#0A4D3C]'
-                        : 'text-slate-300 hover:bg-emerald-950/60 hover:text-emerald-300'
-                    }`}
+                    className="gm-sidebar-rail-btn relative w-10 h-10 rounded-lg flex items-center justify-center transition-all cursor-pointer"
                   >
                     <GroupIcon
                       className={`w-4 h-4 ${
-                        hasActiveChild ? 'text-white' : group.iconColorClass
+                        hasActiveChild ? 'text-current' : group.iconColorClass
                       }`}
                     />
                     {totalGroupBadges > 0 && (
-                      <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-[#090A0F] text-[10px] font-bold font-mono tabular-nums flex items-center justify-center ring-2 ring-white dark:ring-[#12141C]">
+                      <span
+                        className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold font-mono tabular-nums flex items-center justify-center ring-2 ring-[var(--theme-sidebar-bg)] ${
+                          emergencyClosedCount > 0 && group.items.some((i) => i.id === 'operations')
+                            ? 'gm-sidebar-badge-danger'
+                            : 'gm-sidebar-badge-warning'
+                        }`}
+                      >
                         {totalGroupBadges}
                       </span>
                     )}
@@ -1162,22 +1128,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   data-active={hasActiveChild ? 'true' : 'false'}
                   aria-expanded={isExpanded}
                   onClick={() => handleGroupHeaderClick(group, false)}
-                  className={`gm-sidebar-group-btn w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    hasActiveChild
-                      ? isLight
-                        ? 'bg-emerald-50/90 text-[#0F4C3A] font-bold'
-                        : 'bg-emerald-950/60 text-emerald-300 font-bold'
-                      : isLight
-                      ? 'text-slate-700 hover:bg-slate-100/90 hover:text-slate-900'
-                      : 'text-slate-300 hover:bg-[#0B1714]/80 hover:text-slate-100'
+                  className={`gm-sidebar-group-btn w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                    hasActiveChild ? 'font-bold' : 'font-semibold'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <GroupIcon
                       className={`w-4 h-4 flex-shrink-0 ${
-                        hasActiveChild
-                          ? 'text-[#0F4C3A] dark:text-emerald-300'
-                          : group.iconColorClass
+                        hasActiveChild ? 'text-current' : group.iconColorClass
                       }`}
                     />
                     <span className="whitespace-nowrap text-left">{group.label}</span>
@@ -1185,7 +1143,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
                   <span className="flex items-center gap-1.5 shrink-0">
                     {!isExpanded && totalGroupBadges > 0 && (
-                      <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold tabular-nums">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums leading-none ${
+                          emergencyClosedCount > 0 && group.items.some((i) => i.id === 'operations')
+                            ? 'gm-sidebar-badge-danger'
+                            : 'gm-sidebar-badge-warning'
+                        }`}
+                      >
                         {totalGroupBadges}
                       </span>
                     )}
@@ -1201,9 +1165,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 {isExpanded && (
                   <div
                     data-testid={`sidebar-accordion-panel-${group.id}`}
-                    className={`gm-sidebar-panel-divider mt-1 ml-4 pl-2.5 border-l space-y-0.5 py-0.5 ${
-                      isLight ? 'border-slate-200' : 'border-[#1A312A]'
-                    }`}
+                    className="gm-sidebar-panel-divider mt-1 ml-4 pl-2.5 border-l space-y-0.5 py-0.5"
                   >
                     {group.items.map((item, idx) => {
                       const ItemIcon = item.icon;
@@ -1217,12 +1179,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                               data-testid={`sidebar-section-label-${group.id}-${idx}`}
                               className={`gm-sidebar-muted px-2.5 text-[9.5px] font-bold tracking-[0.08em] uppercase whitespace-nowrap ${
                                 idx > 0
-                                  ? `mt-2 pt-2 border-t gm-sidebar-panel-divider ${
-                                      isLight ? 'border-slate-200/80 text-slate-400' : 'border-[#1A312A]/80 text-slate-500'
-                                    }`
-                                  : isLight
-                                  ? 'pt-1 pb-0.5 text-slate-400'
-                                  : 'pt-1 pb-0.5 text-slate-500'
+                                  ? 'mt-2 pt-2 border-t gm-sidebar-panel-divider'
+                                  : 'pt-1 pb-0.5'
                               }`}
                             >
                               {item.sectionHeader}
@@ -1235,16 +1193,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                             onClick={() => handleSelectItem(item)}
                             className={`gm-sidebar-item-btn relative w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug transition-all cursor-pointer ${
                               active
-                                ? "bg-gradient-to-r from-[#0A4D3C] to-[#117A5E] dark:from-[#0E7A5C] dark:to-[#10B981] text-white font-semibold shadow-[0_2px_10px_-2px_rgba(10,77,60,0.35)] before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-emerald-300"
-                                : isLight
-                                ? 'text-slate-600 hover:text-[#0F241D] hover:bg-[#EAF4EF]/90 font-medium'
-                                : 'text-slate-400 hover:text-emerald-100 hover:bg-emerald-950/50 font-medium'
+                                ? "font-semibold before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-[var(--theme-accent)]"
+                                : 'font-medium'
                             }`}
                           >
                             <span className="flex items-center gap-2 min-w-0">
                               <ItemIcon
                                 className={`w-3.5 h-3.5 flex-shrink-0 ${
-                                  active ? 'text-white' : item.iconColorClass
+                                  active ? 'text-current' : item.iconColorClass
                                 }`}
                               />
                               <span className="truncate text-left">{item.label}</span>
@@ -1252,12 +1208,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
                             {item.badgeCount !== undefined && item.badgeCount > 0 && (
                               <span
-                                className={`px-1.5 py-0.2 rounded text-[10px] font-bold tabular-nums shrink-0 ${
-                                  active
-                                    ? 'bg-white/20 text-white'
-                                    : item.badgeTone === 'sky'
-                                    ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold leading-none tabular-nums shrink-0 ${
+                                  item.id === 'operations' && emergencyClosedCount > 0
+                                    ? 'gm-sidebar-badge-danger'
+                                    : 'gm-sidebar-badge-warning'
                                 }`}
                               >
                                 {item.badgeCount}
@@ -1278,11 +1232,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
       {/* Footer: Optional Storefront Link Only (Logout lives strictly at top-right header) */}
       {canViewStorefront && (
-        <div
-          className={`gm-sidebar-footer-bar px-2.5 py-2.5 border-t border-slate-200 dark:border-[#1A312A]/80 flex-shrink-0 transition-colors ${
-            isLight ? 'bg-[#E6ECE9]/55' : 'bg-[#06100D]'
-          }`}
-        >
+        <div className="gm-sidebar-footer-bar px-2.5 py-2.5 border-t flex-shrink-0 transition-colors">
           <button
             type="button"
             onClick={onCloseToStorefront}
@@ -1295,11 +1245,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             title={compact ? s.viewStorefront : undefined}
             className={`gm-sidebar-footer-btn w-full flex items-center justify-center ${
               compact ? 'px-2' : 'px-3'
-            } py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
-              isLight
-                ? 'bg-[#F8FAF9] hover:bg-[#EBF4EF] border border-[#D1DCD6] text-[#1A2822]'
-                : 'bg-[#0B1714] hover:bg-[#0B1714]/90 border border-[#1A312A]/80 text-slate-200'
-            }`}
+            } py-2 rounded-lg text-xs font-semibold border cursor-pointer transition-colors`}
           >
             <StoreIcon className="w-4 h-4 flex-shrink-0" />
             {!compact && <span className="ml-2 whitespace-nowrap">{s.viewStorefront}</span>}
@@ -1317,10 +1263,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         data-collapsed={isCollapsed ? 'true' : 'false'}
         className={`hidden lg:block print:hidden fixed inset-y-0 left-0 z-40 gm-sidebar-aside gm-themed-sidebar border-r gm-surface ${
           isCollapsed ? 'w-[64px]' : 'w-[264px]'
-        } ${
-          isLight
-            ? 'gm-chrome-surface border-slate-200 shadow-[4px_0_24px_rgba(15,35,24,0.04)]'
-            : 'bg-[#0B1714] border-[#1A312A]/80'
         }`}
       >
         {renderSidebarBody(isCollapsed)}
@@ -1331,7 +1273,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <div
           role="tooltip"
           style={{ top: railTooltip.top }}
-          className="hidden lg:block fixed left-[70px] -translate-y-1/2 z-50 pointer-events-none px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap bg-[#0B1714] text-white shadow-lg border border-slate-700"
+          className="hidden lg:block fixed left-[70px] -translate-y-1/2 z-50 pointer-events-none px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap bg-[var(--theme-sidebar-deep)] text-[var(--theme-sidebar-text)] shadow-lg border border-[var(--theme-sidebar-border)]"
         >
           {railTooltip.label}
         </div>
@@ -1346,14 +1288,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           aria-label="ERP Navigation"
         >
           <div
-            className="fixed inset-0 bg-[#0B1714]/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
             onClick={onCloseMobile}
           />
-          <aside
-            className={`gm-themed-sidebar relative w-[272px] max-w-[85vw] h-full border-r shadow-2xl z-10 ${
-              isLight ? 'bg-white border-slate-200' : 'bg-[#0B1714] border-[#1A312A]'
-            }`}
-          >
+          <aside className="gm-themed-sidebar relative w-[272px] max-w-[85vw] h-full border-r shadow-2xl z-10">
             {renderSidebarBody(false)}
           </aside>
         </div>

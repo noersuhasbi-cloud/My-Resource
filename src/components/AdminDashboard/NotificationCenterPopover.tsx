@@ -215,7 +215,7 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
 
   return (
     <div ref={containerRef} className="relative overflow-visible">
-      {/* Header Notification Bell Button (34x34px inside 54px header => generous top clearance, 0 clipping) */}
+      {/* Header Notification Bell Button */}
       <button
         ref={buttonRef}
         type="button"
@@ -223,20 +223,18 @@ export const NotificationCenterPopover: React.FC<NotificationCenterPopoverProps>
           if (!isOpen) updatePopoverPosition();
           setIsOpen((prev) => !prev);
         }}
-        className={`relative overflow-visible w-[34px] h-[34px] rounded-lg border text-xs font-medium transition-all flex items-center justify-center cursor-pointer ${
-          isLight
-            ? 'bg-[#F8FAF9] hover:bg-[#EBF4EF] border-[#CFDAD4] text-[#1A2822]'
-            : 'bg-[#0B1714] hover:bg-[#132822]/80 border-[#1A312A]/80 text-slate-200'
-        } ${isOpen ? (isLight ? 'ring-2 ring-[#0D624C]/30 border-[#0D624C]' : 'ring-2 ring-emerald-500/40 border-emerald-500') : ''}`}
+        className={`gm-shell-control relative overflow-visible w-8 h-8 rounded-lg border text-xs font-medium transition-all flex items-center justify-center cursor-pointer ${
+          isOpen ? 'ring-2 ring-[var(--theme-primary)]/35 border-[var(--theme-primary)]!' : ''
+        }`}
         title={nt.title}
         aria-label={nt.openAria}
         aria-expanded={isOpen}
       >
-        <Bell className={`w-4 h-4 ${unreadCount > 0 ? (isLight ? 'text-[#0B5642]' : 'text-emerald-400') : ''}`} />
+        <Bell className={`w-4 h-4 ${unreadCount > 0 ? 'gm-shell-accent-text' : ''}`} />
         {unreadCount > 0 && (
           <span
             data-testid="notification-unread-badge"
-            className="absolute -top-1 -right-1 z-10 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-sm ring-2 ring-[#EEF3F0] dark:ring-[#0C1714] pointer-events-none tabular-nums"
+            className="absolute -top-1 -right-1 z-10 min-w-[17px] h-[17px] px-1 rounded-full bg-[var(--status-danger)] text-white text-[10px] font-bold leading-none flex items-center justify-center shadow-sm ring-2 ring-[var(--theme-card-bg)] dark:ring-[#0C1714] pointer-events-none tabular-nums"
           >
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>

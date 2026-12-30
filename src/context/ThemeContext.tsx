@@ -242,22 +242,22 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setIsTransitioning(false);
         setTransitionTargetTheme(null);
       } else {
-        // Zero-State-Loss Skeleton Handoff: mask repaint without unmounting children
+        // Zero-State-Loss 220ms Skeleton Handoff: mask repaint without unmounting children
         setTransitionTargetTheme(nextTheme);
         setIsTransitioning(true);
 
         swapTimerRef.current = window.setTimeout(() => {
           applyThemeToDom(nextTheme);
           setThemeId(nextTheme);
-        }, 85);
+        }, 70);
 
         fadeTimerRef.current = window.setTimeout(() => {
           setIsTransitioning(false);
-        }, 250);
+        }, 220);
 
         cleanupTimerRef.current = window.setTimeout(() => {
           setTransitionTargetTheme(null);
-        }, 430);
+        }, 380);
       }
 
       if (shouldPersist) {
