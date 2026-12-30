@@ -1138,23 +1138,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return true;
   });
 
-  const cardClass = isLight
-    ? 'gm-surface-card gm-theme-card bg-[var(--theme-card-bg)] border border-[var(--theme-border)] shadow-sm text-[#0F172A] rounded-2xl'
-    : 'bg-[#0B1714] border border-[#1A312A]/80 text-slate-100 rounded-2xl';
-  const subCardClass = isLight
-    ? 'gm-surface-muted gm-theme-subcard bg-[var(--theme-surface)]/75 border border-[var(--theme-border)] text-[#0F172A] rounded-xl shadow-xs'
-    : 'bg-[#0F1F1B]/80 border border-[#1A312A]/80 text-slate-100 rounded-xl';
-  const textTitle = isLight ? 'text-[#0F172A]' : 'text-slate-100';
-  const textMuted = isLight ? 'text-slate-500' : 'text-slate-400';
-  const tableHeaderClass = isLight
-    ? 'gm-theme-thead border-b border-[var(--theme-border)] bg-[var(--theme-surface)]/75 text-slate-600 font-semibold uppercase text-[10px]'
-    : 'border-b border-[#1A312A]/80 bg-[#0B1714]/90 text-slate-400 font-bold uppercase text-[10px]';
-  const inputClass = isLight
-    ? 'bg-white border border-[var(--theme-border)] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:border-[var(--theme-primary)] focus:ring-1 focus:ring-[var(--theme-primary)]'
-    : 'bg-[#06100D] border border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[var(--theme-accent)]';
-  const modalClass = isLight
-    ? 'gm-surface-card gm-theme-card bg-[var(--theme-card-bg)] border border-[var(--theme-border)] text-[#0F172A] shadow-2xl rounded-2xl'
-    : 'bg-[#0B1714] border border-[#1A312A]/80 text-slate-100 shadow-2xl rounded-2xl';
+  const cardClass =
+    'gm-surface-card gm-theme-card border shadow-sm rounded-2xl';
+  const subCardClass =
+    'gm-surface-muted gm-theme-subcard border rounded-xl shadow-xs';
+  const textTitle = 'text-[var(--theme-text-primary)]';
+  const textMuted = 'text-[var(--theme-text-muted)]';
+  const tableHeaderClass =
+    'gm-theme-thead gm-table-head border-b font-semibold uppercase text-[10px]';
+  const inputClass =
+    'gm-input border focus:outline-none';
+  const modalClass =
+    'gm-surface-card gm-theme-card border shadow-2xl rounded-2xl';
 
   const currentModuleTitle = (() => {
     const s = dict.sidebar;
@@ -1294,8 +1289,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {/* Right: Active Staff Session + Branch Scope (RBAC-enforced) + Controls — Single Row */}
-            <div className="flex items-center gap-1 sm:gap-1.5 flex-nowrap shrink-0">
+            {/* Right: Theme Switcher + Active Staff Session + Branch Scope + Controls — Single Row */}
+            <div className="flex items-center gap-1.5 xl:gap-2 flex-nowrap shrink-0">
+              {/* Curated 5-Palette Workspace Theme Switcher Dropdown — clean slot left of User Pill */}
+              <ThemeSwitcherDropdown />
+
               {activeStaffSession && (() => {
                 const roleCodeKey = String(activeStaffSession.roleCode || '').toUpperCase();
                 const userRoleKey = `${String(activeStaffSession.userRole || '').toUpperCase()}_ROLE`;
@@ -1315,12 +1313,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     className="hidden md:flex items-center gap-1.5 h-8 px-2 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
                     title={`${cleanUserName} • ${roleBadgeText}`}
                   >
-                    <span className="font-bold truncate max-w-[72px] xl:max-w-[96px] 2xl:max-w-none">
+                    <span className="font-bold truncate max-w-[68px] xl:max-w-[92px] 2xl:max-w-none">
                       {cleanUserName}
                     </span>
                     <span
                       data-testid="header-user-role-chip"
-                      className="inline-flex items-center whitespace-nowrap shrink-0 text-[9.5px] leading-none px-1.5 py-0.5 rounded uppercase font-mono tracking-tight max-w-[90px] xl:max-w-none truncate"
+                      className="inline-flex items-center whitespace-nowrap shrink-0 text-[9.5px] leading-none px-1.5 py-0.5 rounded uppercase font-mono tracking-tight max-w-[74px] xl:max-w-[88px] 2xl:max-w-none truncate"
                     >
                       {roleBadgeText}
                     </span>
@@ -1346,7 +1344,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         val === 'CONSOLIDATED' ? dict.header.showingAllBranches : `${dict.header.filteredToBranch} ${val}`
                       );
                     }}
-                    className="gm-shell-control h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition-all max-w-[118px] xl:max-w-[148px] 2xl:max-w-[205px] truncate"
+                    className="gm-shell-control h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition-all max-w-[112px] xl:max-w-[136px] 2xl:max-w-[196px] truncate"
                   >
                     <option value="CONSOLIDATED">{dict.common.allBranches}</option>
                     {storeOutlets.length > 0 ? (
@@ -1425,9 +1423,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   EN
                 </button>
               </div>
-
-              {/* Curated 5-Palette Workspace Theme Switcher Dropdown */}
-              <ThemeSwitcherDropdown />
 
               {/* Dark / Light Mode Instant Toggle Switch (Compact 32x32px) */}
               <button
@@ -2252,10 +2247,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="space-y-6">
             {/* Network Master Switch & Announcement Banner */}
             <div className={`${cardClass} p-6`}>
-              <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b ${isLight ? 'border-slate-200' : 'border-[#1A312A]/80'}`}>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-[var(--theme-border)]">
                 <div>
                   <h2 className={`text-base font-bold ${textTitle} flex items-center gap-2`}>
-                    <Store className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400" />
+                    <Store className="w-5 h-5 gm-icon-accent" />
                     Company-Wide Storefront Network Status
                   </h2>
                   <p className={`text-xs ${textMuted} mt-0.5`}>
@@ -2265,14 +2260,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-2">
-                    <span className={`text-xs font-medium ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
+                    <span className={`text-xs font-medium ${textTitle}`}>
                       {storeStatus?.isOpen ? 'Network Online' : 'Network Closed'}
                     </span>
                     <button
                       onClick={handleToggleStoreOpen}
                       disabled={isUpdatingStatus || !canMutateOperations}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed ${
-                        storeStatus?.isOpen ? 'bg-[#0F4C3A] dark:bg-emerald-600' : 'bg-red-600'
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${
+                        storeStatus?.isOpen ? 'gm-switch-on' : 'bg-red-600'
                       }`}
                     >
                       <span
@@ -2296,7 +2291,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="mt-5 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
-                    <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
+                    <label className={`block text-xs font-semibold mb-1 ${textTitle}`}>
                       Customer Notice Banner (Displayed on Storefront Header)
                     </label>
                     <input
@@ -2310,7 +2305,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
 
                   <div>
-                    <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
+                    <label className={`block text-xs font-semibold mb-1 ${textTitle}`}>
                       Estimated Operating Window
                     </label>
                     <input
@@ -2328,7 +2323,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     onClick={handleSaveBanner}
                     disabled={isUpdatingStatus || !canMutateOperations}
-                    className="px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-xl transition-all shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="gm-btn-primary px-4 py-2 text-xs font-semibold rounded-xl border shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {canMutateOperations ? 'Save & Broadcast Banner' : 'Read-Only Mode'}
                   </button>
@@ -2422,11 +2417,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                           onClick={() => setEditingOutlet(outlet)}
                           disabled={!canMutateOperations}
-                          className={`text-xs font-semibold px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 border disabled:opacity-50 disabled:cursor-not-allowed ${
-                            isLight
-                              ? 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                              : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]/80'
-                          }`}
+                          className="gm-btn-secondary text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 border disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           Edit Schedule

@@ -50,6 +50,9 @@ export const DarkModeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (root.classList.contains('light-theme') === isDark) {
       root.classList.toggle('light-theme', !isDark);
     }
+    if (root.getAttribute('data-mode') !== nextTheme) {
+      root.setAttribute('data-mode', nextTheme);
+    }
     if (root.style.colorScheme !== nextTheme) {
       root.style.colorScheme = nextTheme;
     }
@@ -61,24 +64,31 @@ export const DarkModeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const isDark = nextTheme === 'dark';
 
       if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        const reducedMotion =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
         if (rafRef.current !== null) {
           window.cancelAnimationFrame(rafRef.current);
         }
         rafRef.current = window.requestAnimationFrame(() => {
           rafRef.current = null;
           const root = document.documentElement;
-          root.classList.add('theme-switching');
+          if (!reducedMotion) {
+            root.classList.add('theme-transitioning');
+          }
           root.classList.toggle('dark', isDark);
           root.classList.toggle('light-theme', !isDark);
+          root.setAttribute('data-mode', nextTheme);
           root.style.colorScheme = nextTheme;
 
           if (transitionTimerRef.current !== null) {
             window.clearTimeout(transitionTimerRef.current);
           }
           transitionTimerRef.current = window.setTimeout(() => {
-            root.classList.remove('theme-switching');
+            root.classList.remove('theme-transitioning');
             transitionTimerRef.current = null;
-          }, 150);
+          }, 260);
         });
       }
 
@@ -104,7 +114,7 @@ export const DarkModeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         window.clearTimeout(transitionTimerRef.current);
       }
       if (typeof document !== 'undefined') {
-        document.documentElement.classList.remove('theme-switching');
+        document.documentElement.classList.remove('theme-transitioning');
       }
     };
   }, []);

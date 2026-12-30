@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import type { ErpThemeId } from '../types/index.ts';
 import { apiClient, getApiOperatorContext } from '../services/apiClient';
+import { useDarkMode } from './DarkModeContext';
 
 export const ERP_THEME_STORAGE_KEY = 'grocemart_theme_preference';
 export const DEFAULT_ERP_THEME: ErpThemeId = 'emerald-night';
@@ -146,6 +147,7 @@ interface ThemeContextValue {
   themes: readonly ErpThemeMeta[];
   isTransitioning: boolean;
   transitionTargetTheme: ErpThemeId | null;
+  sheenKey: number;
   isSaving: boolean;
   setTheme: (nextTheme: ErpThemeId, options?: SetThemeOptions) => void;
   hydrateUserTheme: (serverTheme?: string | null) => void;
@@ -154,13 +156,16 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { theme: colorMode } = useDarkMode();
   const [themeId, setThemeId] = useState<ErpThemeId>(readInitialTheme);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [transitionTargetTheme, setTransitionTargetTheme] = useState<ErpThemeId | null>(null);
+  const [sheenKey, setSheenKey] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
 
   const themeIdRef = useRef<ErpThemeId>(themeId);
   themeIdRef.current = themeId;
+  const prevColorModeRef = useRef(colorMode);
 
   const swapTimerRef = useRef<number | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
@@ -181,15 +186,67 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
+  const triggerThemeHandoff = useCallback(
+    (targetTheme: ErpThemeId, onApply?: () => void) => {
+      clearTransitionTimers();
+
+      if (prefersReducedMotion()) {
+        onApply?.();
+        setIsTransitioning(false);
+        setTransitionTargetTheme(null);
+        return;
+      }
+
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.add('theme-transitioning');
+      }
+
+      setTransitionTargetTheme(targetTheme);
+      setSheenKey((prev) => prev + 1);
+      setIsTransitioning(true);
+
+      if (onApply) {
+        swapTimerRef.current = window.setTimeout(() => {
+          onApply();
+          swapTimerRef.current = null;
+        }, 24);
+      }
+
+      fadeTimerRef.current = window.setTimeout(() => {
+        setIsTransitioning(false);
+        fadeTimerRef.current = null;
+      }, 240);
+
+      cleanupTimerRef.current = window.setTimeout(() => {
+        setTransitionTargetTheme(null);
+        if (typeof document !== 'undefined') {
+          document.documentElement.classList.remove('theme-transitioning');
+        }
+        cleanupTimerRef.current = null;
+      }, 270);
+    },
+    [clearTransitionTimers]
+  );
+
   // Ensure initial data-theme attribute is always synchronized on mount
   useEffect(() => {
     applyThemeToDom(themeId);
   }, [themeId]);
 
+  // Trigger smooth 240ms diagonal sheen on Light <-> Dark toggles too (Zero React unmount)
+  useEffect(() => {
+    if (prevColorModeRef.current === colorMode) return;
+    prevColorModeRef.current = colorMode;
+    triggerThemeHandoff(themeIdRef.current);
+  }, [colorMode, triggerThemeHandoff]);
+
   // Cleanup timers on unmount
   useEffect(() => {
     return () => {
       clearTransitionTimers();
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.remove('theme-transitioning');
+      }
     };
   }, [clearTransitionTimers]);
 
@@ -233,38 +290,27 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       }
 
-      clearTransitionTimers();
       writeThemeToStorage(nextTheme);
 
       if (skipTransition) {
+        clearTransitionTimers();
         applyThemeToDom(nextTheme);
         setThemeId(nextTheme);
         setIsTransitioning(false);
         setTransitionTargetTheme(null);
       } else {
-        // Zero-State-Loss 220ms Skeleton Handoff: mask repaint without unmounting children
-        setTransitionTargetTheme(nextTheme);
-        setIsTransitioning(true);
-
-        swapTimerRef.current = window.setTimeout(() => {
+        // Zero-State-Loss 240ms GPU Diagonal Sheen + 220ms paint-safe token glide
+        triggerThemeHandoff(nextTheme, () => {
           applyThemeToDom(nextTheme);
           setThemeId(nextTheme);
-        }, 70);
-
-        fadeTimerRef.current = window.setTimeout(() => {
-          setIsTransitioning(false);
-        }, 220);
-
-        cleanupTimerRef.current = window.setTimeout(() => {
-          setTransitionTargetTheme(null);
-        }, 380);
+        });
       }
 
       if (shouldPersist) {
         persistThemePreference(nextTheme);
       }
     },
-    [clearTransitionTimers, persistThemePreference]
+    [clearTransitionTimers, persistThemePreference, triggerThemeHandoff]
   );
 
   const hydrateUserTheme = useCallback(
@@ -291,6 +337,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       themes: ERP_THEMES,
       isTransitioning,
       transitionTargetTheme,
+      sheenKey,
       isSaving,
       setTheme,
       hydrateUserTheme,
@@ -300,6 +347,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       activeThemeMeta,
       isTransitioning,
       transitionTargetTheme,
+      sheenKey,
       isSaving,
       setTheme,
       hydrateUserTheme,

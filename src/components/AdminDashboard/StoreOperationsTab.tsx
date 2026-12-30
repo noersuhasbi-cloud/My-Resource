@@ -43,24 +43,24 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
   handleSaveOutletHours,
 }) => {
   const cardClass =
-    'bg-white dark:bg-[#0B1714] border border-gray-200/90 dark:border-[#1A312A]/80 shadow-[0_4px_12px_rgba(0,0,0,0.03)] text-gray-900 dark:text-slate-100 rounded-2xl';
+    'gm-theme-card border shadow-[0_4px_12px_rgba(0,0,0,0.03)] rounded-2xl';
   const subCardClass =
-    'bg-white dark:bg-[#0F1F1B]/80 border border-gray-200 dark:border-[#1A312A]/80 text-gray-900 dark:text-slate-100 rounded-xl shadow-xs';
-  const textTitle = 'text-gray-900 dark:text-slate-100';
-  const textMuted = 'text-gray-500 dark:text-slate-400';
+    'gm-theme-subcard border rounded-xl shadow-xs';
+  const textTitle = 'text-[var(--theme-text-primary)]';
+  const textMuted = 'text-[var(--theme-text-muted)]';
   const inputClass =
-    'bg-white dark:bg-[#06100D] border border-gray-300 dark:border-[#1A312A]/80 text-gray-900 dark:text-slate-100 placeholder:text-gray-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#0F4C3A] dark:focus:border-emerald-500 focus:ring-1 focus:ring-[#0F4C3A]';
+    'gm-input border focus:outline-none';
   const modalClass =
-    'bg-white dark:bg-[#0B1714] border border-gray-200 dark:border-[#1A312A]/80 text-gray-900 dark:text-slate-100 shadow-2xl rounded-2xl';
+    'gm-theme-card border shadow-2xl rounded-2xl';
 
   return (
     <div className="space-y-6">
       {/* Network Master Switch & Announcement Banner */}
       <div className={`${cardClass} p-4 sm:p-6`}>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-slate-200 dark:border-[#1A312A]/80">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-5 border-b border-[var(--theme-border)]">
           <div>
             <h2 className={`text-base font-bold ${textTitle} flex items-center gap-2`}>
-              <Store className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400" />
+              <Store className="w-5 h-5 gm-icon-accent" />
               Company-Wide Storefront Network Status
             </h2>
             <p className={`text-xs ${textMuted} mt-0.5`}>
@@ -70,14 +70,14 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
 
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span className={`text-xs font-medium ${textTitle}`}>
                 {storeStatus?.isOpen ? 'Network Online' : 'Network Closed'}
               </span>
               <button
                 onClick={handleToggleStoreOpen}
                 disabled={isUpdatingStatus}
                 className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none cursor-pointer ${
-                  storeStatus?.isOpen ? 'bg-[#0F4C3A] dark:bg-emerald-600' : 'bg-red-600'
+                  storeStatus?.isOpen ? 'gm-switch-on' : 'bg-red-600'
                 }`}
               >
                 <span
@@ -94,7 +94,7 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
         <div className="mt-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
+              <label className={`block text-xs font-semibold mb-1 ${textTitle}`}>
                 Customer Notice Banner (Displayed on Storefront Header)
               </label>
               <input
@@ -107,7 +107,7 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
+              <label className={`block text-xs font-semibold mb-1 ${textTitle}`}>
                 Estimated Operating Window
               </label>
               <input
@@ -124,7 +124,7 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
             <button
               onClick={handleSaveBanner}
               disabled={isUpdatingStatus}
-              className="px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-xl transition-all shadow-sm disabled:opacity-50 cursor-pointer"
+              className="gm-btn-primary px-4 py-2 text-xs font-semibold rounded-xl border shadow-sm disabled:opacity-50 cursor-pointer"
             >
               Save &amp; Broadcast Banner
             </button>
@@ -212,7 +212,7 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
 
                   <button
                     onClick={() => setEditingOutlet(outlet)}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 border bg-slate-50 dark:bg-[#06100D] border-slate-200 dark:border-[#1A312A]/80 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#132822]/80 cursor-pointer"
+                    className="gm-btn-secondary text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center gap-1.5 border cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     Edit Schedule
@@ -280,16 +280,16 @@ export const StoreOperationsTab: React.FC<StoreOperationsTabProps> = ({
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1A312A]/80">
+            <div className="flex justify-end gap-2 pt-3 border-t border-[var(--theme-border)]">
               <button
                 onClick={() => setEditingOutlet(null)}
-                className="px-4 py-2 text-xs font-semibold rounded-xl border transition-colors bg-white dark:bg-[#06100D] border-slate-300 dark:border-[#1A312A]/80 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132822]/80 cursor-pointer"
+                className="gm-btn-secondary px-4 py-2 text-xs font-semibold rounded-xl border cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSaveOutletHours}
-                className="px-4 py-2 text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white rounded-xl shadow-sm transition-all cursor-pointer"
+                className="gm-btn-primary px-4 py-2 text-xs font-semibold rounded-xl border shadow-sm cursor-pointer"
               >
                 Save Operating Hours
               </button>

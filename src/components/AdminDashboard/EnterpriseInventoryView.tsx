@@ -396,17 +396,17 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   }, [viewMode, selectedOutletFilter]);
 
   const cardClass =
-    'bg-white dark:bg-[#0B1714] border border-slate-200 dark:border-[#1A312A]/80 shadow-sm text-slate-900 dark:text-slate-100 rounded-2xl transition-colors duration-200';
+    'gm-theme-card border shadow-sm rounded-2xl transition-colors duration-200';
   const subCardClass =
-    'bg-slate-50 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 text-slate-900 dark:text-slate-100 rounded-xl transition-colors duration-200';
-  const textTitle = 'text-slate-900 dark:text-slate-100';
-  const textMuted = 'text-slate-500 dark:text-slate-400';
+    'gm-theme-subcard border rounded-xl transition-colors duration-200';
+  const textTitle = 'text-[var(--theme-text-primary)]';
+  const textMuted = 'text-[var(--theme-text-muted)]';
   const tableHeaderClass =
-    'border-b border-slate-200 dark:border-[#1A312A]/80 bg-slate-50 dark:bg-[#06100D] text-slate-600 dark:text-slate-300 font-semibold uppercase text-[10px] tracking-wider';
+    'gm-table-head border-b font-semibold uppercase text-[10px] tracking-wider';
   const inputClass =
-    'bg-white dark:bg-[#06100D] border border-slate-300 dark:border-[#1A312A]/80 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-[#164E29] dark:focus:border-emerald-400 focus:ring-1 focus:ring-[#164E29] dark:focus:ring-emerald-400';
+    'gm-input border focus:outline-none';
   const modalClass =
-    'bg-white dark:bg-[#0B1714] border border-slate-200 dark:border-[#1A312A]/80 text-slate-900 dark:text-slate-100 shadow-2xl rounded-2xl';
+    'gm-theme-card border shadow-2xl rounded-2xl';
 
   // Aggregate summary metrics across retail tiers + B2B catalog (COA #1040 excludes Fixed Assets & Consumables)
   const summaryMetrics = useMemo(() => {
@@ -1406,9 +1406,9 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   const tabButtonBase =
     'inline-flex items-center gap-1.5 px-3 py-2 text-[13px] font-medium border-b-2 transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer';
   const tabButtonActive =
-    'border-[#164E29] text-[#164E29] font-semibold dark:border-emerald-400 dark:text-emerald-300';
+    'gm-theme-tab-active font-semibold';
   const tabButtonInactive =
-    'border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700';
+    'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] hover:border-[var(--theme-border)]';
 
   const isSecondaryTabActive = viewMode === 'repack_bundle' || viewMode === 'returnables' || viewMode === 'stock_adjustment';
 
@@ -1418,13 +1418,13 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   };
 
   return (
-    <div className="space-y-2.5 text-slate-900 dark:text-slate-100">
+    <div className="space-y-2.5 text-[var(--theme-text-primary)]">
       {/* ===================================================================== */}
       {/* 1. SLEEK COLLAPSIBLE COLD-CHAIN TELEMETRY & KPI STRIP (~56px height)  */}
       {/* ===================================================================== */}
       <div
         data-testid="inv-telemetry-strip"
-        className="relative overflow-hidden bg-white dark:bg-[#0B1714] border border-[#D8E8E0] dark:border-emerald-400/15 rounded-xl shadow-[0_4px_16px_-4px_rgba(10,77,60,0.06)] transition-colors"
+        className="gm-theme-card relative overflow-hidden border rounded-xl shadow-xs transition-colors"
       >
         <ModularEcosystemPattern
           variant="kpi-micro"
@@ -1485,8 +1485,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 onClick={() => handleToggleZoneFilter('cold_chilled')}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedStorageZoneFilter === 'cold_chilled'
-                    ? 'bg-[#164E29] border-[#164E29] text-white dark:bg-emerald-900/90 dark:border-emerald-700 dark:text-emerald-100 shadow-2xs'
-                    : 'bg-slate-50/90 border-slate-200/90 text-slate-700 hover:border-sky-400/70 hover:bg-sky-50/50 dark:bg-[#06100D] dark:border-[#1A312A] dark:text-slate-200 dark:hover:border-sky-700/60'
+                    ? 'gm-btn-primary shadow-2xs'
+                    : 'gm-btn-secondary'
                 }`}
               >
                 <Thermometer
@@ -1504,8 +1504,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 onClick={() => handleToggleZoneFilter('freezer')}
                 className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedStorageZoneFilter === 'freezer'
-                    ? 'bg-[#164E29] border-[#164E29] text-white dark:bg-emerald-900/90 dark:border-emerald-700 dark:text-emerald-100 shadow-2xs'
-                    : 'bg-slate-50/90 border-slate-200/90 text-slate-700 hover:border-indigo-400/70 hover:bg-indigo-50/50 dark:bg-[#06100D] dark:border-[#1A312A] dark:text-slate-200 dark:hover:border-indigo-700/60'
+                    ? 'gm-btn-primary shadow-2xs'
+                    : 'gm-btn-secondary'
                 }`}
               >
                 <Snowflake
@@ -1606,7 +1606,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* ROW 1: FULL-WIDTH CLEAN SUB-NAVIGATION BAR (ZERO ACTION BUTTONS OVERLAP) */}
       <div
         data-testid="inv-subnav-bar"
-        className="w-full flex items-center gap-4 border-b border-slate-200 dark:border-[#1A312A]/80 bg-white dark:bg-[#0B1714] px-2 rounded-t-xl"
+        className="gm-theme-card w-full flex items-center gap-4 border-b px-2 rounded-t-xl"
         role="tablist"
         aria-label={inv.tabStockList}
       >
@@ -1711,7 +1711,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   <div
                     role="menu"
                     data-testid="inv-more-tabs-menu"
-                    className="absolute right-0 sm:left-0 sm:right-auto top-full mt-1 w-60 rounded-xl border border-slate-200 dark:border-[#1A312A] bg-white dark:bg-[#0B1714] shadow-lg py-1.5 z-40"
+                    className="gm-theme-card absolute right-0 sm:left-0 sm:right-auto top-full mt-1 w-60 rounded-xl border shadow-lg py-1.5 z-40"
                   >
                     {canAccessStockAdjustment && (
                       <button
@@ -1724,8 +1724,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                         }}
                         className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                           viewMode === 'stock_adjustment'
-                            ? 'bg-emerald-50 text-[#164E29] font-semibold dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132822]/80'
+                            ? 'gm-theme-pill font-semibold'
+                            : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
                         }`}
                       >
                         <span className="inline-flex items-center gap-2">
@@ -1746,8 +1746,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                       }}
                       className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         viewMode === 'repack_bundle'
-                          ? 'bg-emerald-50 text-[#164E29] font-semibold dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132822]/80'
+                          ? 'gm-theme-pill font-semibold'
+                          : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2">
@@ -1767,8 +1767,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                       }}
                       className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         viewMode === 'returnables'
-                          ? 'bg-emerald-50 text-[#164E29] font-semibold dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#132822]/80'
+                          ? 'gm-theme-pill font-semibold'
+                          : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2">
@@ -1804,10 +1804,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   key={tab.id}
                   type="button"
                   onClick={() => setHubFilter(tab.id as HubScope)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                     hubFilter === tab.id
-                      ? 'bg-[#164E29] border-[#164E29] text-white dark:bg-emerald-950/80 dark:border-emerald-800/50 dark:text-emerald-300'
-                      : 'bg-white dark:bg-[#0B1714] border-slate-200 dark:border-[#1A312A]/80 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#0B1714]/90'
+                      ? 'gm-btn-primary'
+                      : 'gm-btn-secondary'
                   }`}
                 >
                   {tab.label}
@@ -1818,7 +1818,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
             <button
               type="button"
               onClick={() => setViewMode('list')}
-              className="text-xs font-semibold text-[#164E29] dark:text-emerald-400 hover:underline inline-flex items-center gap-1 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] whitespace-nowrap shrink-0 cursor-pointer"
+              className="gm-theme-link text-xs font-semibold hover:underline inline-flex items-center gap-1 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {inv.tabStockList} →
             </button>
@@ -1978,13 +1978,13 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           {/* Sticky Unified Control Panel + Grocery Omni-Search Bar */}
           <div
             data-testid="inv-control-panel"
-            className="sticky top-[54px] z-20 bg-white/95 dark:bg-[#0B1714]/95 backdrop-blur-md border border-slate-200 dark:border-[#1A312A]/80 rounded-xl px-3 py-2 shadow-xs flex items-center justify-between gap-2.5 flex-wrap xl:flex-nowrap"
+            className="gm-theme-card sticky top-[54px] z-20 backdrop-blur-md border rounded-xl px-3 py-2 shadow-xs flex items-center justify-between gap-2.5 flex-wrap xl:flex-nowrap"
           >
             {/* LEFT: Contextual Primary Actions + Ownership Filter Pill */}
             <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
               <div
                 data-testid="inv-ownership-filter"
-                className="inline-flex items-center rounded-lg border border-slate-200 dark:border-[#1A312A] bg-slate-100/80 dark:bg-[#06100D] p-0.5 text-[11px] font-semibold shrink-0"
+                className="gm-theme-subcard inline-flex items-center rounded-lg border p-0.5 text-[11px] font-semibold shrink-0"
                 role="group"
                 aria-label={language === 'en' ? 'Stock ownership filter' : 'Filter kepemilikan stok'}
               >
@@ -2002,10 +2002,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                     onClick={() => setOwnershipFilter(opt.id)}
                     className={`px-2 py-1 rounded-md whitespace-nowrap transition-colors cursor-pointer ${
                       ownershipFilter === opt.id
-                        ? opt.id === 'CONSIGNMENT'
-                          ? 'bg-teal-600 text-white shadow-2xs'
-                          : 'bg-white dark:bg-[#161922] text-slate-900 dark:text-slate-100 shadow-2xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                        ? 'gm-btn-primary shadow-2xs'
+                        : 'text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                     }`}
                   >
                     {opt.label}
@@ -2018,9 +2016,9 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   data-testid="inv-fefo-rules-btn"
                   onClick={() => setShowStrategyModal(true)}
                   title={!canEditFefoRules ? inv.fefoReadOnlyBadge : undefined}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#1A312A] bg-white dark:bg-[#06100D] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#0B1714] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="gm-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Settings2 className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400 shrink-0" />
+                  <Settings2 className="w-3.5 h-3.5 gm-icon-accent shrink-0" />
                   <span>{inv.btnFefoRules}</span>
                 </button>
               )}
@@ -2029,7 +2027,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 type="button"
                 data-testid="inv-barcode-labels-btn"
                 onClick={() => setShowBarcodeLabelModal(true)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-950/90 dark:hover:bg-emerald-900 dark:text-emerald-200 dark:border dark:border-emerald-800/60 text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="gm-btn-primary inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Barcode className="w-3.5 h-3.5 shrink-0" />
                 <span>{inv.btnBarcodeLabels}</span>
@@ -2041,7 +2039,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                     type="button"
                     data-testid="inv-rack-rotation-btn"
                     onClick={() => setFlashSaleTargetBatch(mostUrgentClearanceBatch)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-900/90 dark:hover:bg-emerald-800 text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="gm-btn-primary inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border shadow-xs whitespace-nowrap shrink-0 cursor-pointer"
                     title={`${inv.btnRackRotation} · ${mostUrgentClearanceBatch.productName} (${mostUrgentClearanceBatch.lotNumber})`}
                   >
                     <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
@@ -2054,7 +2052,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                     type="button"
                     data-testid="inv-flash-markdown-btn"
                     onClick={() => setFlashSaleTargetBatch(mostUrgentClearanceBatch)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="gm-btn-markdown inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
                     title={`${inv.btnFlashMarkdown50} · ${mostUrgentClearanceBatch.productName} (${mostUrgentClearanceBatch.lotNumber})`}
                   >
                     <Zap className="w-3.5 h-3.5 shrink-0" />
@@ -2070,13 +2068,9 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
             <div ref={filterMenuRef} className="relative flex-1 min-w-[260px]">
               <div
                 onClick={() => omniSearchInputRef.current?.focus()}
-                className={`flex items-center flex-wrap gap-1 min-h-[34px] px-2.5 py-1 rounded-lg border transition-colors ${
-                  isLight
-                    ? 'bg-slate-50/70 border-slate-300 focus-within:bg-white focus-within:border-[#164E29] focus-within:ring-1 focus-within:ring-[#164E29]/30'
-                    : 'bg-[#06100D] border-[#1A312A] focus-within:border-emerald-500 focus-within:ring-1 focus-within:ring-emerald-500/30'
-                }`}
+                className="gm-input gm-input-group flex items-center flex-wrap gap-1 min-h-[34px] px-2.5 py-1 rounded-lg border transition-colors"
               >
-                <Search className="w-3.5 h-3.5 text-slate-400 shrink-0 mr-0.5" />
+                <Search className="w-3.5 h-3.5 text-[var(--theme-text-muted)] shrink-0 mr-0.5" />
 
                 {/* Active Filter Facet Chips */}
                 {activeFilterChips.map((chip) => (
@@ -2716,10 +2710,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                         <button
                                           type="button"
                                           onClick={() => setFlashSaleTargetBatch(urgentBatch)}
-                                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border border-emerald-300 dark:border-emerald-800/60 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 text-[#164E29] dark:text-emerald-300 transition-colors whitespace-nowrap cursor-pointer"
+                                          className="gm-btn-secondary inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap cursor-pointer"
                                           title={inv.btnRackRotation}
                                         >
-                                          <ArrowRightLeft className="w-3 h-3 shrink-0" />
+                                          <ArrowRightLeft className="w-3 h-3 gm-icon-accent shrink-0" />
                                           <span>{inv.btnRackRotation}</span>
                                         </button>
                                       </div>
@@ -2727,10 +2721,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                       <button
                                         type="button"
                                         onClick={() => setFlashSaleTargetBatch(urgentBatch)}
-                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${
                                           isPromoActive
-                                            ? 'bg-emerald-100 text-[#164E29] border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/60'
-                                            : 'bg-amber-600 hover:bg-amber-500 text-white shadow-2xs'
+                                            ? 'gm-theme-pill border'
+                                            : 'gm-btn-markdown'
                                         }`}
                                         title={inv.actionAutoMarkdown}
                                       >
@@ -2749,10 +2743,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                           productName: row.productName,
                                         })
                                       }
-                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/80 dark:bg-emerald-950/50 text-[#164E29] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors whitespace-nowrap cursor-pointer"
+                                      className="gm-btn-secondary inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap cursor-pointer"
                                       title={inv.actionTraceability}
                                     >
-                                      <GitBranch className="w-3 h-3 shrink-0" />
+                                      <GitBranch className="w-3 h-3 gm-icon-accent shrink-0" />
                                       <span>{inv.actionTraceability}</span>
                                     </button>
                                   )}
@@ -2764,7 +2758,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                     aria-haspopup="menu"
                                     aria-expanded={openRowMenu?.rowId === row.id}
                                     onClick={(e) => handleOpenRowMenu(e, row.id)}
-                                    className="p-1.5 rounded-lg border border-slate-200 dark:border-[#1A312A] bg-white dark:bg-[#06100D] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132822] transition-colors cursor-pointer shrink-0"
+                                    className="gm-btn-secondary p-1.5 rounded-lg border cursor-pointer shrink-0"
                                   >
                                     <MoreVertical className="w-3.5 h-3.5" />
                                   </button>
@@ -3355,7 +3349,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                               strategy,
                             });
                           }}
-                          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#1A312A] bg-white dark:bg-[#06100D] hover:bg-slate-50 dark:hover:bg-[#0B1714] cursor-pointer"
+                          className="gm-btn-secondary flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>B2B / B2C</span>
@@ -3369,9 +3363,9 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                               productName: inspectedEntry.row.productName,
                             })
                           }
-                          className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] text-white cursor-pointer"
+                          className="gm-btn-secondary flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer"
                         >
-                          <GitBranch className="w-3.5 h-3.5" />
+                          <GitBranch className="w-3.5 h-3.5 gm-icon-accent" />
                           <span>{inv.actionTraceability}</span>
                         </button>
 

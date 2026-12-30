@@ -383,14 +383,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         id: 'home',
         label: s.groupHome,
         icon: LayoutDashboard,
-        iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+        iconColorClass: 'gm-sidebar-icon',
         items: [
           {
             id: 'overview',
             label: s.overview,
             tab: 'overview',
             icon: LayoutDashboard,
-            iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('overview'),
           },
           {
@@ -398,7 +398,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.operations,
             tab: 'operations',
             icon: Store,
-            iconColorClass: 'text-blue-600 dark:text-blue-400',
+            iconColorClass: 'gm-sidebar-icon',
             badgeCount: emergencyClosedCount,
             badgeTone: 'amber',
             allowed: allow('operations'),
@@ -408,7 +408,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.approvals,
             tab: 'approvals',
             icon: ShieldCheck,
-            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('approvals'),
           },
         ],
@@ -417,14 +417,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         id: 'warehouse',
         label: s.groupWarehouseStock,
         icon: Boxes,
-        iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+        iconColorClass: 'gm-sidebar-icon',
         items: [
           {
             id: 'inventory',
             label: s.inventory,
             tab: 'inventory',
             icon: Boxes,
-            iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+            iconColorClass: 'gm-sidebar-icon',
             badgeCount: lowStockCount,
             badgeTone: 'amber',
             allowed: allow('inventory'),
@@ -434,7 +434,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.picker,
             tab: 'picker',
             icon: Scan,
-            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('picker'),
           },
           {
@@ -442,7 +442,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.transfers,
             tab: 'transfers',
             icon: ArrowRightLeft,
-            iconColorClass: 'text-cyan-600 dark:text-cyan-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('transfers'),
           },
           {
@@ -450,7 +450,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.logistics,
             tab: 'logistics',
             icon: FileText,
-            iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('logistics'),
           },
         ],
@@ -459,14 +459,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         id: 'fresh',
         label: s.groupFreshWaste,
         icon: Clock,
-        iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+        iconColorClass: 'gm-sidebar-icon',
         items: [
           {
             id: 'fefo',
             label: s.fefo,
             tab: 'fefo',
             icon: Clock,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('fefo'),
           },
           {
@@ -474,7 +474,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.waste,
             tab: 'waste',
             icon: Trash2,
-            iconColorClass: 'text-rose-600 dark:text-rose-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('waste'),
           },
           {
@@ -482,7 +482,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.qc,
             tab: 'qc',
             icon: CheckSquare,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('qc'),
           },
         ],
@@ -491,14 +491,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         id: 'purchasing',
         label: s.groupPurchasing,
         icon: Truck,
-        iconColorClass: 'text-sky-600 dark:text-sky-400',
+        iconColorClass: 'gm-sidebar-icon',
         items: [
           {
             id: 'procurement',
             label: isWarehouseRole ? s.procurementWarehouse : s.procurement,
             tab: 'procurement',
             icon: Truck,
-            iconColorClass: 'text-sky-600 dark:text-sky-400',
+            iconColorClass: 'gm-sidebar-icon',
             badgeCount: partialPoCount,
             badgeTone: 'sky',
             allowed: allow('procurement'),
@@ -508,7 +508,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.quotations,
             tab: 'quotations',
             icon: FileSpreadsheet,
-            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('quotations'),
           },
         ],
@@ -517,14 +517,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         id: 'pos',
         label: s.groupPosCashier,
         icon: CreditCard,
-        iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+        iconColorClass: 'gm-sidebar-icon',
         items: [
           {
             id: 'pos',
             label: s.pos,
             tab: 'pos',
             icon: CreditCard,
-            iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('pos'),
           },
           {
@@ -532,7 +532,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.crm,
             tab: 'crm',
             icon: HeartHandshake,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('crm'),
           },
         ],
@@ -541,7 +541,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         id: 'finance',
         label: s.groupFinanceReports,
         icon: ReceiptText,
-        iconColorClass: 'text-teal-600 dark:text-teal-400',
+        iconColorClass: 'gm-sidebar-icon',
         items: [
           {
             id: 'accounting-pnl',
@@ -549,7 +549,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'pnl',
             icon: TrendingUp,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionStatements,
             allowed: allowAccountingSub('pnl'),
           },
@@ -559,7 +559,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'balance_sheet',
             icon: Scale,
-            iconColorClass: 'text-blue-600 dark:text-blue-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionStatements,
             allowed: allowAccountingSub('balance_sheet'),
           },
@@ -569,7 +569,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'trial_balance',
             icon: FileSpreadsheet,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionStatements,
             allowed: allowAccountingSub('trial_balance'),
           },
@@ -579,7 +579,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'cash_flow',
             icon: DollarSign,
-            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionStatements,
             allowed: allowAccountingSub('cash_flow'),
           },
@@ -589,7 +589,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'gl',
             icon: ReceiptText,
-            iconColorClass: 'text-purple-600 dark:text-purple-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionLedger,
             allowed: allowAccountingSub('gl'),
           },
@@ -599,7 +599,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'coa',
             icon: Building2,
-            iconColorClass: 'text-teal-600 dark:text-teal-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionLedger,
             allowed: allowAccountingSub('coa'),
           },
@@ -609,7 +609,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'vendor_bills',
             icon: FileCheck2,
-            iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionLedger,
             allowed: allowAccountingSub('vendor_bills'),
           },
@@ -619,7 +619,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'consignment',
             icon: PackageCheck,
-            iconColorClass: 'text-teal-600 dark:text-teal-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionLedger,
             allowed: allowAccountingSub('consignment'),
           },
@@ -629,7 +629,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'b2b_ar',
             icon: CreditCard,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionLedger,
             allowed: allowAccountingSub('b2b_ar'),
           },
@@ -638,7 +638,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             label: s.reports,
             tab: 'reports',
             icon: BarChart3,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionAnalytics,
             allowed: allow('reports'),
           },
@@ -648,7 +648,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'analytic_budgets',
             icon: PieChart,
-            iconColorClass: 'text-purple-600 dark:text-purple-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionAnalytics,
             allowed: allowAccountingSub('analytic_budgets'),
           },
@@ -658,7 +658,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'accounting',
             accountingSubTab: 'margin_analysis',
             icon: BarChart3,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.financeSectionAnalytics,
             allowed: allowAccountingSub('margin_analysis'),
           },
@@ -668,7 +668,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         id: 'system',
         label: s.groupSystemSettings,
         icon: Sliders,
-        iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+        iconColorClass: 'gm-sidebar-icon',
         items: [
           {
             id: 'system_settings',
@@ -677,7 +677,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             settingsNavGroup: 'modules_governance',
             searchKeywords: 'modules business mode preset trial demo governance modul mode bisnis percobaan',
             icon: Sliders,
-            iconColorClass: 'text-[#0F4C3A] dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('system_settings'),
           },
           {
@@ -687,7 +687,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             settingsNavGroup: 'company_branches_tax',
             searchKeywords: 'company store profile branches omzet access tax npwp ppn coretax perusahaan cabang profil toko pajak',
             icon: Building2,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('settings'),
           },
           {
@@ -697,7 +697,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             settingsNavGroup: 'inventory_erp_rules',
             searchKeywords: 'inventory valuation costing landed cost warehouse routing bins analytic cost centers erp rules period lock backup restore inventaris valuasi gudang pusat biaya aturan erp kunci periode',
             icon: Scale,
-            iconColorClass: 'text-indigo-600 dark:text-indigo-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('settings'),
           },
           {
@@ -707,7 +707,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             settingsNavGroup: 'finance_approvals',
             searchKeywords: 'finance coa chart of accounts mapping 3-way matching ap approval matrix quotations policies keuangan bagan akun pemetaan persetujuan penawaran',
             icon: ShieldCheck,
-            iconColorClass: 'text-teal-600 dark:text-teal-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('settings'),
           },
           {
@@ -717,7 +717,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             settingsNavGroup: 'pos_promo_loyalty',
             searchKeywords: 'pos checkout rules promotions promo voucher loyalty member tiers kasir promosi loyalitas',
             icon: CreditCard,
-            iconColorClass: 'text-amber-600 dark:text-amber-400',
+            iconColorClass: 'gm-sidebar-icon',
             badgeCount: activePromotionsCount > 0 ? activePromotionsCount : undefined,
             badgeTone: 'amber',
             allowed: allow('settings'),
@@ -729,7 +729,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             settingsNavGroup: 'communication_gateway',
             searchKeywords: 'email smtp whatsapp gateway api notifications surel notifikasi',
             icon: Mail,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('settings'),
           },
           {
@@ -739,7 +739,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             settingsNavGroup: 'roles_shifts',
             searchKeywords: 'roles shifts rbac users permissions staff access peran shift pengguna hak akses',
             icon: Users,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('rbac'),
           },
           {
@@ -749,7 +749,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             settingsNavGroup: 'audit_log_kpis',
             searchKeywords: 'audit log trail operator kpi security fraud radar log audit keamanan kinerja operator',
             icon: FileCheck2,
-            iconColorClass: 'text-blue-600 dark:text-blue-400',
+            iconColorClass: 'gm-sidebar-icon',
             allowed: allow('audit'),
           },
           {
@@ -758,7 +758,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'openapi',
             searchKeywords: 'api docs openapi swagger developer',
             icon: FileCode2,
-            iconColorClass: 'text-violet-600 dark:text-violet-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.platformDeveloperDivider,
             allowed: allow('openapi'),
           },
@@ -768,7 +768,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             tab: 'erd',
             searchKeywords: 'data schema erd database tables skema data',
             icon: Database,
-            iconColorClass: 'text-emerald-600 dark:text-emerald-400',
+            iconColorClass: 'gm-sidebar-icon',
             sectionHeader: s.platformDeveloperDivider,
             allowed: allow('erd'),
           },
@@ -871,11 +871,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           }`}
         >
           {sidebarLogo ? (
-            <div className="w-8 h-8 rounded-lg bg-white border border-[var(--theme-border)] flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden">
+            <div className="gm-brand-logo-frame w-8 h-8 rounded-lg flex items-center justify-center p-0.5 flex-shrink-0 overflow-hidden">
               <img src={sidebarLogo} alt={sidebarBrandName} className="w-full h-full object-contain" />
             </div>
           ) : (
-            <GroceBrandEmblem size="sm" />
+            <div className="gm-brand-logo-frame p-0.5 rounded-xl flex items-center justify-center shrink-0">
+              <GroceBrandEmblem size="xs" />
+            </div>
           )}
 
           {!compact && (
@@ -1036,11 +1038,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                       active ? 'font-semibold' : 'font-medium'
                     }`}
                   >
-                    <ItemIcon
-                      className={`w-4 h-4 shrink-0 ${
-                        active ? 'text-current' : item.iconColorClass
-                      }`}
-                    />
+                    <ItemIcon className="gm-sidebar-icon w-4 h-4 shrink-0" />
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-semibold whitespace-nowrap leading-tight">
                         {item.label}
@@ -1094,14 +1092,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     title={group.label}
                     className="gm-sidebar-rail-btn relative w-10 h-10 rounded-lg flex items-center justify-center transition-all cursor-pointer"
                   >
-                    <GroupIcon
-                      className={`w-4 h-4 ${
-                        hasActiveChild ? 'text-current' : group.iconColorClass
-                      }`}
-                    />
+                    <GroupIcon className="gm-sidebar-icon w-4 h-4" />
                     {totalGroupBadges > 0 && (
                       <span
-                        className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold font-mono tabular-nums flex items-center justify-center ring-2 ring-[var(--theme-sidebar-bg)] ${
+                        className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold font-mono tabular-nums flex items-center justify-center ring-2 ring-[var(--theme-sidebar-bg-solid)] ${
                           emergencyClosedCount > 0 && group.items.some((i) => i.id === 'operations')
                             ? 'gm-sidebar-badge-danger'
                             : 'gm-sidebar-badge-warning'
@@ -1133,11 +1127,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
-                    <GroupIcon
-                      className={`w-4 h-4 flex-shrink-0 ${
-                        hasActiveChild ? 'text-current' : group.iconColorClass
-                      }`}
-                    />
+                    <GroupIcon className="gm-sidebar-icon w-4 h-4 flex-shrink-0" />
                     <span className="whitespace-nowrap text-left">{group.label}</span>
                   </span>
 
@@ -1192,17 +1182,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                             data-active={active ? 'true' : 'false'}
                             onClick={() => handleSelectItem(item)}
                             className={`gm-sidebar-item-btn relative w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[12.5px] leading-snug transition-all cursor-pointer ${
-                              active
-                                ? "font-semibold before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-[var(--theme-accent)]"
-                                : 'font-medium'
+                              active ? 'font-semibold' : 'font-medium'
                             }`}
                           >
                             <span className="flex items-center gap-2 min-w-0">
-                              <ItemIcon
-                                className={`w-3.5 h-3.5 flex-shrink-0 ${
-                                  active ? 'text-current' : item.iconColorClass
-                                }`}
-                              />
+                              <ItemIcon className="gm-sidebar-icon w-3.5 h-3.5 flex-shrink-0" />
                               <span className="truncate text-left">{item.label}</span>
                             </span>
 

@@ -75,15 +75,15 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
   const informalVouchers = omzetData?.informalLandedCostSummary?.voucherCount ?? 0;
 
   const cardClass =
-    'gm-theme-card bg-[var(--theme-card-bg)] dark:bg-[#0B1714] border border-[var(--theme-border)] dark:border-[#1A312A]/80 shadow-sm text-[#0F172A] dark:text-slate-100 rounded-2xl';
+    'gm-theme-card border shadow-sm rounded-2xl';
   const kpiCardClass =
     `${cardClass} relative overflow-hidden p-5 transition-all duration-200 hover:border-[var(--theme-primary)]/40 hover:shadow-md`;
   const subCardClass =
-    'gm-theme-subcard bg-[var(--theme-surface)]/70 dark:bg-[#0F1F1B]/80 border border-[var(--theme-border)] dark:border-[#1A312A]/80 text-[#0F172A] dark:text-slate-100 rounded-xl shadow-xs';
-  const textTitle = 'text-[#0F172A] dark:text-slate-100';
-  const textMuted = 'text-slate-500 dark:text-slate-400';
+    'gm-theme-subcard border rounded-xl shadow-xs';
+  const textTitle = 'text-[var(--theme-text-primary)]';
+  const textMuted = 'text-[var(--theme-text-muted)]';
   const tableHeaderClass =
-    'gm-theme-thead border-b border-[var(--theme-border)] dark:border-[#1A312A]/80 bg-[var(--theme-surface)]/75 dark:bg-[#0B1714]/90 text-slate-600 dark:text-slate-300 font-semibold uppercase text-[10px]';
+    'gm-theme-thead gm-table-head border-b font-semibold uppercase text-[10px]';
 
   return (
     <div className="space-y-6">

@@ -2532,31 +2532,19 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
   return (
     <div className={standaloneMode === 'transfer' ? 'space-y-3' : 'space-y-3.5'}>
       {!standaloneMode && (
-        <div
-          className={`rounded-xl border overflow-hidden ${
-            isLight
-              ? 'bg-white border-slate-200 shadow-2xs'
-              : 'bg-[#0B1714] border-[#1A312A]/80'
-          }`}
-        >
+        <div className="gm-theme-card rounded-xl border shadow-2xs overflow-hidden">
           {/* Slim single-row settings header (~46px tall) */}
           <div className="px-4 py-2.5 flex items-center justify-between gap-3 min-h-[46px]">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span className="w-7 h-7 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+              <span className="gm-icon-badge w-7 h-7 rounded-lg flex items-center justify-center shrink-0">
                 <GroupHeaderIcon className="w-3.5 h-3.5" />
               </span>
-              <h1 className="text-[14px] sm:text-[15px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-slate-100 truncate">
+              <h1 className="text-[14px] sm:text-[15px] font-semibold tracking-[-0.01em] text-[var(--theme-text-primary)] truncate">
                 {groupMeta.title}
               </h1>
             </div>
-            <span
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 ${
-                isLight
-                  ? 'bg-slate-50 border-slate-200 text-slate-600'
-                  : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="gm-theme-subcard hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0">
+              <ShieldCheck className="w-3.5 h-3.5 gm-icon-accent shrink-0" />
               <span>Strict Warehouse Isolation Active</span>
             </span>
           </div>
@@ -2565,9 +2553,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           {groupMeta.tabs.length > 1 && (
             <div
               role="tablist"
-              className={`px-4 flex items-center gap-5 border-t overflow-x-auto no-scrollbar flex-nowrap ${
-                isLight ? 'border-slate-100 bg-slate-50/50' : 'border-[#1A312A]/70 bg-[#0F1F1B]/60'
-              }`}
+              className="gm-theme-subcard px-4 flex items-center gap-5 border-t border-[var(--theme-border)] overflow-x-auto no-scrollbar flex-nowrap"
             >
               {groupMeta.tabs.map((tab) => (
                 <button
@@ -2578,10 +2564,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   onClick={tab.onClick}
                   className={`relative py-2 text-xs whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors cursor-pointer border-b-2 -mb-[1px] ${
                     tab.active
-                      ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                      : isLight
-                      ? 'border-transparent text-slate-600 hover:text-slate-900 font-medium'
-                      : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                      ? 'gm-theme-tab-active font-semibold'
+                      : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] font-medium'
                   }`}
                 >
                   <span>{tab.label}</span>
@@ -2589,8 +2573,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <span
                       className={`px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums ${
                         tab.active
-                          ? 'bg-[#0F4C3A]/10 text-[#0F4C3A] dark:bg-emerald-500/20 dark:text-emerald-300'
-                          : 'bg-slate-200/70 text-slate-600 dark:bg-[#0F1F1B] dark:text-slate-400'
+                          ? 'gm-theme-pill'
+                          : 'bg-[var(--theme-surface)] text-[var(--theme-text-muted)]'
                       }`}
                     >
                       {tab.badge}
@@ -5951,15 +5935,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
 
               <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                <div className={`p-1 rounded-xl border flex items-center gap-1 ${isLight ? 'bg-gray-100 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
+                <div className="gm-theme-subcard p-1 rounded-xl border flex items-center gap-1">
                   <button
                     onClick={() => setCoaViewMode('directory')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       coaViewMode === 'directory'
-                        ? 'bg-[#0F4C3A] text-white shadow-xs'
-                        : isLight
-                        ? 'text-gray-600 hover:text-gray-900'
-                        : 'text-slate-400 hover:text-slate-100'
+                        ? 'gm-btn-primary shadow-xs'
+                        : 'text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                     }`}
                   >
                     COA Directory
@@ -5968,10 +5950,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     onClick={() => setCoaViewMode('mapping')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       coaViewMode === 'mapping'
-                        ? 'bg-[#0F4C3A] text-white shadow-xs'
-                        : isLight
-                        ? 'text-gray-600 hover:text-gray-900'
-                        : 'text-slate-400 hover:text-slate-100'
+                        ? 'gm-btn-primary shadow-xs'
+                        : 'text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                     }`}
                   >
                     Automated Mapping
@@ -5981,7 +5961,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 {coaViewMode === 'directory' ? (
                   <button
                     onClick={openCreateAccountModal}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer"
+                    className="gm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border shadow-xs cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Create Account</span>
@@ -5990,7 +5970,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   <button
                     onClick={handleSaveCoa}
                     disabled={isSavingCoa || isReadOnlyPolicyRole}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                    className="gm-btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl border shadow-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {isSavingCoa ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                     <span>{isReadOnlyPolicyRole ? 'Read-Only (COO / Super Admin)' : 'Save COA Mapping'}</span>

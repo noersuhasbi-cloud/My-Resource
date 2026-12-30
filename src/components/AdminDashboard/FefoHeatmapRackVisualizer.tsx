@@ -865,7 +865,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                         setHoveredBatchId(null);
                                         setFlashSaleModalBatch(batch);
                                       }}
-                                      className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white shadow-md shadow-amber-900/20 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                      className="gm-btn-markdown w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                     >
                                       <Zap className="w-3.5 h-3.5" />
                                       {isBusy
@@ -886,9 +886,9 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                                     e.stopPropagation();
                                     void handleMoveToFrontRack(batch);
                                   }}
-                                  className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-slate-200 dark:border-[#1A312A]/80 bg-slate-50 dark:bg-[#06100D] text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#0B1714]/90 transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                  className="gm-btn-secondary w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border cursor-pointer disabled:opacity-50 whitespace-nowrap"
                                 >
-                                  <ArrowRightLeft className="w-3.5 h-3.5 text-[#164E29] dark:text-emerald-400" />
+                                  <ArrowRightLeft className="w-3.5 h-3.5 gm-icon-accent" />
                                   {isBusy
                                     ? locale === 'id'
                                       ? 'Memindahkan...'

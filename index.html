@@ -14,10 +14,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lato:wght@400;600;700&display=swap" rel="stylesheet">
     <script>
-      (function(){try{var k=localStorage.getItem('grocemart_theme_preference');var w=['emerald-night','ocean-holst','glacier-mint','persimmon-teal','alpine-dusk'];document.documentElement.setAttribute('data-theme',w.indexOf(k)!==-1?k:'emerald-night');}catch(e){document.documentElement.setAttribute('data-theme','emerald-night');}})();
+      (function(){try{var k=localStorage.getItem('grocemart_theme_preference');var w=['emerald-night','ocean-holst','glacier-mint','persimmon-teal','alpine-dusk'];var t=w.indexOf(k)!==-1?k:'emerald-night';var d=localStorage.getItem('grocemart_dark_mode');var leg=localStorage.getItem('grocemart_admin_theme');var isDark=d==='true'||(d===null&&leg==='dark');var r=document.documentElement;r.setAttribute('data-theme',t);r.setAttribute('data-mode',isDark?'dark':'light');r.classList.toggle('dark',isDark);r.classList.toggle('light-theme',!isDark);r.style.colorScheme=isDark?'dark':'light';}catch(e){document.documentElement.setAttribute('data-theme','emerald-night');document.documentElement.setAttribute('data-mode','light');}})();
     </script>
   </head>
-  <body class="bg-stone-50 dark:bg-[#090A0F] text-stone-900 dark:text-slate-100 font-sans antialiased selection:bg-emerald-600 selection:text-white transition-colors duration-200">
+  <body class="bg-[var(--theme-surface)] text-[var(--theme-text-primary)] font-sans antialiased">
     <div id="root"></div>
     <div id="printable-document-root" class="hidden print:block"></div>
     <script type="module" src="/src/main.tsx"></script>

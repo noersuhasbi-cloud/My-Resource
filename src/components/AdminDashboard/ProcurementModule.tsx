@@ -1240,63 +1240,71 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-1 min-w-0 flex-wrap">
+            <div className="flex items-center gap-1 min-w-0 flex-wrap" role="tablist">
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'pr'}
                 onClick={() => setActiveTab('pr')}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                   activeTab === 'pr'
-                    ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'gm-theme-tab-active'
+                    : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                 }`}
               >
                 <Clock className="w-3.5 h-3.5 shrink-0" />
                 <span>{tp.tabPr}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)]">
                   {pendingPRCount}
                 </span>
               </button>
 
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'po'}
                 onClick={() => setActiveTab('po')}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                   activeTab === 'po'
-                    ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'gm-theme-tab-active'
+                    : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                 }`}
               >
                 <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
                 <span>{tp.tabPo}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)]">
                   {purchaseOrders.length}
                 </span>
               </button>
 
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'gr'}
                 onClick={() => setActiveTab('gr')}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                   activeTab === 'gr'
-                    ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'gm-theme-tab-active'
+                    : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                 }`}
               >
                 <Truck className="w-3.5 h-3.5 shrink-0" />
                 <span>{tp.tabGr}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-slate-100 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)]">
                   {goodsReceipts.length}
                 </span>
               </button>
 
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'vendor_scorecard'}
                 data-testid="proc-tab-srm"
                 onClick={() => setActiveTab('vendor_scorecard')}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                   activeTab === 'vendor_scorecard'
-                    ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
-                    : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'gm-theme-tab-active'
+                    : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                 }`}
               >
                 <Award className="w-3.5 h-3.5 shrink-0 text-amber-500" />
@@ -1316,8 +1324,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   onClick={() => setIsMoreMenuOpen((v) => !v)}
                   className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
                     isMoreTabActive
-                      ? 'border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300'
-                      : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                      ? 'gm-theme-tab-active'
+                      : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                   }`}
                 >
                   <MoreHorizontal className="w-3.5 h-3.5" />
@@ -1326,11 +1334,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 </button>
 
                 {isMoreMenuOpen && (
-                  <div
-                    className={`absolute left-0 mt-1 w-60 rounded-xl border p-1.5 shadow-xl z-40 space-y-0.5 ${
-                      isLight ? 'bg-white border-slate-200' : 'bg-[#0B1714] border-[#1A312A]'
-                    }`}
-                  >
+                  <div className="gm-theme-card absolute left-0 mt-1 w-60 rounded-xl border p-1.5 shadow-xl z-40 space-y-0.5">
                     <button
                       type="button"
                       onClick={() => {

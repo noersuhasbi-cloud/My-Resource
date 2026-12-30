@@ -878,11 +878,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     `${t('accountingHeader.scopeChangedPrefix')} ${e.target.value}`
                   );
                 }}
-                className={`h-8 px-2.5 text-xs font-medium rounded-lg border max-w-[230px] truncate focus:outline-none focus:border-[#0F4C3A] transition-colors disabled:opacity-65 disabled:cursor-not-allowed ${
-                  isLight
-                    ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#18221D] hover:bg-[#E6ECE9]'
-                    : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100 hover:bg-[#132822]'
-                }`}
+                className="gm-input h-8 px-2.5 text-xs font-medium rounded-lg border max-w-[230px] truncate focus:outline-none transition-colors disabled:opacity-65 disabled:cursor-not-allowed"
               >
                 {!isBranchLocked && (
                   <option value="CONSOLIDATED">{t('accountingHeader.entityConsolidated')}</option>
@@ -919,11 +915,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     vendorBills,
                   })
                 }
-                className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  isLight
-                    ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1F3128] hover:bg-[#E6ECE9]'
-                    : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
-                }`}
+                className="gm-btn-secondary inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium border cursor-pointer whitespace-nowrap shrink-0"
                 title={t('accountingHeader.printStatementTitle')}
               >
                 <Printer className="w-3.5 h-3.5 shrink-0" />
@@ -936,7 +928,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 type="button"
                 data-testid="accounting-opening-balances-btn"
                 onClick={() => setIsOpeningBalancesOpen(true)}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="gm-btn-primary inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold border cursor-pointer whitespace-nowrap shrink-0"
                 title={t('accountingHeader.setOpeningBalancesTitle')}
               >
                 <WalletCards className="w-3.5 h-3.5 shrink-0" />
@@ -950,11 +942,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               onClick={onRefreshData}
               title={t('accountingHeader.syncTooltip')}
               aria-label={t('accountingHeader.syncTooltip')}
-              className={`inline-flex items-center justify-center h-8 w-8 rounded-lg border transition-colors cursor-pointer shrink-0 ${
-                isLight
-                  ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1F3128] hover:bg-[#E6ECE9]'
-                  : 'bg-[#0F1F1B] border-[#1A312A] text-slate-200 hover:bg-[#132822]'
-              }`}
+              className="gm-btn-secondary inline-flex items-center justify-center h-8 w-8 rounded-lg border cursor-pointer shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
             </button>
@@ -962,11 +950,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         </div>
 
         {/* Row 2: Zero-Clipping Odoo-Style Underline Tab Bar */}
-        <div
-          className={`flex flex-nowrap items-center gap-0.5 mt-1.5 pt-1 border-t ${
-            isLight ? 'border-[#CFDAD4]' : 'border-[#1A312A]'
-          }`}
-        >
+        <div className="flex flex-nowrap items-center gap-0.5 mt-1.5 pt-1 border-t border-[var(--theme-border)]">
           {primaryTabs.map((tab) => {
             const Icon = tab.icon;
             const active = !complianceSubView && subTab === tab.id;
@@ -974,16 +958,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 data-testid={`acc-tab-${tab.id}`}
                 onClick={() => setSubTab(tab.id)}
                 className={`relative inline-flex items-center gap-1.5 h-8 px-2 text-xs font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
                   active
-                    ? isLight
-                      ? 'border-[#0F4C3A] text-[#0F4C3A] font-semibold'
-                      : 'border-emerald-400 text-emerald-300 font-semibold'
-                    : isLight
-                    ? 'border-transparent text-[#4B5F55] hover:text-[#18221D] hover:border-[#B6C7BE]'
-                    : 'border-transparent text-slate-400 hover:text-slate-100 hover:border-emerald-900'
+                    ? 'gm-theme-tab-active font-semibold'
+                    : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] hover:border-[var(--theme-border)]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -1003,12 +985,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               onClick={() => setIsMoreTabsOpen((prev) => !prev)}
               className={`inline-flex items-center gap-1 h-8 px-2 text-xs font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
                 activeOverflowTab
-                  ? isLight
-                    ? 'border-[#0F4C3A] text-[#0F4C3A] font-semibold'
-                    : 'border-emerald-400 text-emerald-300 font-semibold'
-                  : isLight
-                  ? 'border-transparent text-[#4B5F55] hover:text-[#18221D] hover:border-[#B6C7BE]'
-                  : 'border-transparent text-slate-400 hover:text-slate-100 hover:border-emerald-900'
+                  ? 'gm-theme-tab-active font-semibold'
+                  : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] hover:border-[var(--theme-border)]'
               }`}
             >
               <span className="max-w-[140px] truncate">
@@ -1025,11 +1003,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               <div
                 role="menu"
                 data-testid="acc-more-tabs-menu"
-                className={`absolute right-0 top-full mt-1 w-64 rounded-xl border shadow-lg py-1.5 z-30 ${
-                  isLight
-                    ? 'bg-[#F8FAF9] border-[#CFDAD4]'
-                    : 'bg-[#0B1714] border-emerald-900/70'
-                }`}
+                className="gm-theme-card absolute right-0 top-full mt-1 w-64 rounded-xl border shadow-lg py-1.5 z-30"
               >
                 {overflowTabs.map((item) => {
                   const Icon = item.icon;
@@ -1045,12 +1019,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       }}
                       className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         item.isActive
-                          ? isLight
-                            ? 'bg-[#E6ECE9] text-[#0F4C3A] font-semibold'
-                            : 'bg-emerald-950/70 text-emerald-300 font-semibold'
-                          : isLight
-                          ? 'font-medium text-[#24342D] hover:bg-[#EDF2EF]'
-                          : 'font-medium text-slate-200 hover:bg-emerald-950/40'
+                          ? 'gm-theme-pill font-semibold'
+                          : 'font-medium text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
@@ -1070,36 +1040,44 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
       <div key={complianceSubView || subTab} className="gm-tab-enter">
       {/* SUB-TAB 1: PROFIT & LOSS STATEMENT (HIERARCHICAL TREE) */}
       {!complianceSubView && subTab === 'pnl' && pnlReport && (
-        <div
-          className={`rounded-2xl border transition-all overflow-hidden ${
-            isLight
-              ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-              : 'bg-[#0B1714] border-[#1A312A]/80'
-          }`}
-        >
-          <div className={`p-6 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
+        <div className="gm-theme-card rounded-2xl border shadow-xs transition-all overflow-hidden">
+          <div className="gm-theme-subcard p-6 border-b border-[var(--theme-border)]">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <h3 className={`text-[18px] font-semibold tracking-[-0.01em] ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                <h3 className="text-[18px] font-semibold tracking-[-0.01em] text-[var(--theme-text-primary)]">
                   Profit and Loss
                 </h3>
-                <p className={`text-[13px] ${isLight ? 'text-gray-500' : 'text-slate-400'} mt-0.5`}>
+                <p className="text-[13px] text-[var(--theme-text-muted)] mt-0.5">
                   {pnlReport.storeName || 'Consolidated Company-Wide'} · Period {pnlReport.period}
                 </p>
               </div>
 
               <div className="flex items-center gap-3 flex-wrap">
-                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[12px] font-medium ${isLight ? 'bg-white border-gray-200 text-gray-700' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300'}`}>
-                  <Globe2 className="w-3.5 h-3.5 text-emerald-600" />
+                <div className="gm-theme-card flex items-center gap-2 px-3 py-1.5 rounded-xl border text-[12px] font-medium text-[var(--theme-text-primary)]">
+                  <Globe2 className="w-3.5 h-3.5 gm-icon-accent" />
                   <span>{selectedCurrency} · Indonesia GAAP</span>
                 </div>
-                <div className={`px-3 py-1.5 rounded-xl border text-[12px] font-sans tabular-nums ${isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
-                  <span className={isLight ? 'text-gray-500' : 'text-slate-400'}>Gross Margin </span>
-                  <span className="font-semibold text-[#0F4C3A] dark:text-emerald-400">{pnlReport.grossMarginPercent}%</span>
+                <div className="gm-theme-card px-3 py-1.5 rounded-xl border text-[12px] font-sans tabular-nums">
+                  <span className="text-[var(--theme-text-muted)]">Gross Margin </span>
+                  <span
+                    data-status-badge="true"
+                    className={`font-semibold ${
+                      Number(pnlReport.grossMarginPercent) >= 0 ? 'gm-status-success' : 'gm-status-danger'
+                    }`}
+                  >
+                    {pnlReport.grossMarginPercent}%
+                  </span>
                 </div>
-                <div className={`px-3 py-1.5 rounded-xl border text-[12px] font-sans tabular-nums ${isLight ? 'bg-white border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'}`}>
-                  <span className={isLight ? 'text-gray-500' : 'text-slate-400'}>Net Margin </span>
-                  <span className="font-semibold text-emerald-600 dark:text-emerald-400">{pnlReport.netMarginPercent}%</span>
+                <div className="gm-theme-card px-3 py-1.5 rounded-xl border text-[12px] font-sans tabular-nums">
+                  <span className="text-[var(--theme-text-muted)]">Net Margin </span>
+                  <span
+                    data-status-badge="true"
+                    className={`font-semibold ${
+                      Number(pnlReport.netMarginPercent) >= 0 ? 'gm-status-success' : 'gm-status-danger'
+                    }`}
+                  >
+                    {pnlReport.netMarginPercent}%
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -1108,11 +1086,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       prev.size === 3 ? new Set() : new Set(['revenue', 'cogs', 'opex'])
                     )
                   }
-                  className={`px-3 py-1.5 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer ${
-                    isLight
-                      ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700'
-                      : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
-                  }`}
+                  className="gm-btn-secondary px-3 py-1.5 rounded-xl border text-[12px] font-semibold cursor-pointer"
                 >
                   {expandedPnlSections.size === 3 ? 'Collapse All' : 'Expand All'}
                 </button>
@@ -1361,11 +1335,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       prev.size === 4 ? new Set() : new Set(['current_assets', 'fixed_assets', 'current_liabilities', 'equity'])
                     )
                   }
-                  className={`px-3 py-1.5 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer ${
-                    isLight
-                      ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700'
-                      : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
-                  }`}
+                  className="gm-btn-secondary px-3 py-1.5 rounded-xl border text-[12px] font-semibold cursor-pointer"
                 >
                   {expandedBsSections.size === 4 ? 'Collapse All' : 'Expand All'}
                 </button>
@@ -1530,11 +1500,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         allTbExpanded ? new Set() : new Set(trialBalanceGroups.map((g) => g.accountCode))
                       )
                     }
-                    className={`px-3 py-1.5 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer ${
-                      isLight
-                        ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700'
-                        : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
-                    }`}
+                    className="gm-btn-secondary px-3 py-1.5 rounded-xl border text-[12px] font-semibold cursor-pointer"
                   >
                     {allTbExpanded ? 'Collapse All' : 'Expand All'}
                   </button>
@@ -1826,11 +1792,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       allGlExpanded ? new Set() : new Set(glAccountGroups.map((g) => g.accountCode))
                     )
                   }
-                  className={`px-3 py-1.5 rounded-xl border text-[12px] font-semibold transition-colors cursor-pointer ${
-                    isLight
-                      ? 'bg-white hover:bg-gray-50 border-gray-200 text-gray-700'
-                      : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
-                  }`}
+                  className="gm-btn-secondary px-3 py-1.5 rounded-xl border text-[12px] font-semibold cursor-pointer"
                 >
                   {allGlExpanded ? 'Collapse All' : 'Expand All'}
                 </button>

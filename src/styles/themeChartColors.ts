@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { ErpThemeId } from '../types/index.ts';
 import { DEFAULT_ERP_THEME, useTheme } from '../context/ThemeContext';
+import { useDarkMode, type ThemeMode } from '../context/DarkModeContext';
 
 export interface ThemeChartPalette {
   /** Primary bar / series / active focus fill */
@@ -19,15 +20,40 @@ export interface ThemeChartPalette {
   gridLine: string;
   /** Subtle chart gridline color in dark mode */
   gridLineDark: string;
-  /** Tooltip background surface */
+  /** Axis tick / label text in light mode */
+  axisLabel: string;
+  /** Axis tick / label text in dark mode */
+  axisLabelDark: string;
+  /** Tooltip background surface in light mode */
   tooltipBg: string;
+  /** Tooltip background surface in dark mode */
+  tooltipBgDark: string;
+  /** Tooltip border color in light mode */
+  tooltipBorder: string;
+  /** Tooltip border color in dark mode */
+  tooltipBorderDark: string;
   /** Tooltip foreground text */
   tooltipText: string;
+  /** Resolved active-mode gridline color (auto-switches on Light <-> Dark) */
+  activeGridLine: string;
+  /** Resolved active-mode track background (auto-switches on Light <-> Dark) */
+  activeTrackBg: string;
+  /** Resolved active-mode axis label color (auto-switches on Light <-> Dark) */
+  activeAxisLabel: string;
+  /** Resolved active-mode tooltip background (auto-switches on Light <-> Dark) */
+  activeTooltipBg: string;
+  /** Resolved active-mode tooltip border (auto-switches on Light <-> Dark) */
+  activeTooltipBorder: string;
   /** 5-stop categorical series palette (never conflicts with semantic red/amber/green alerts) */
   series: readonly [string, string, string, string, string];
 }
 
-export const THEME_CHART_COLORS: Record<ErpThemeId, ThemeChartPalette> = {
+type ThemeChartBasePalette = Omit<
+  ThemeChartPalette,
+  'activeGridLine' | 'activeTrackBg' | 'activeAxisLabel' | 'activeTooltipBg' | 'activeTooltipBorder'
+>;
+
+const BASE_THEME_CHART_COLORS: Record<ErpThemeId, ThemeChartBasePalette> = {
   'emerald-night': {
     primary: '#0F7D55',
     secondary: '#0B4534',
@@ -37,8 +63,13 @@ export const THEME_CHART_COLORS: Record<ErpThemeId, ThemeChartPalette> = {
     trackBgDark: 'rgba(15, 125, 85, 0.24)',
     gridLine: '#D5EAE1',
     gridLineDark: 'rgba(94, 214, 160, 0.16)',
+    axisLabel: '#475569',
+    axisLabelDark: '#94A3B8',
     tooltipBg: '#0B4534',
-    tooltipText: '#ECFDF5',
+    tooltipBgDark: '#0C241C',
+    tooltipBorder: '#16654B',
+    tooltipBorderDark: '#1C4435',
+    tooltipText: '#F1F5F9',
     series: ['#0F7D55', '#10B981', '#0B4534', '#5ED6A0', '#0D9488'],
   },
   'ocean-holst': {
@@ -50,8 +81,13 @@ export const THEME_CHART_COLORS: Record<ErpThemeId, ThemeChartPalette> = {
     trackBgDark: 'rgba(15, 94, 131, 0.28)',
     gridLine: '#CFE5F3',
     gridLineDark: 'rgba(79, 179, 218, 0.18)',
+    axisLabel: '#475569',
+    axisLabelDark: '#94A3B8',
     tooltipBg: '#0A3C55',
-    tooltipText: '#F0F9FF',
+    tooltipBgDark: '#0B2435',
+    tooltipBorder: '#165273',
+    tooltipBorderDark: '#193C54',
+    tooltipText: '#F1F5F9',
     series: ['#0F5E83', '#1786B4', '#0A3C55', '#4FB3DA', '#0284C7'],
   },
   'glacier-mint': {
@@ -63,8 +99,13 @@ export const THEME_CHART_COLORS: Record<ErpThemeId, ThemeChartPalette> = {
     trackBgDark: 'rgba(26, 140, 156, 0.28)',
     gridLine: '#C8ECE2',
     gridLineDark: 'rgba(76, 207, 192, 0.18)',
+    axisLabel: '#475569',
+    axisLabelDark: '#94A3B8',
     tooltipBg: '#0B3A52',
-    tooltipText: '#EEFFF9',
+    tooltipBgDark: '#0C2633',
+    tooltipBorder: '#165A6E',
+    tooltipBorderDark: '#194554',
+    tooltipText: '#F1F5F9',
     series: ['#1A8C9C', '#4CCFC0', '#0B3A52', '#2DD4BF', '#0E7490'],
   },
   'persimmon-teal': {
@@ -76,34 +117,70 @@ export const THEME_CHART_COLORS: Record<ErpThemeId, ThemeChartPalette> = {
     trackBgDark: 'rgba(17, 124, 130, 0.28)',
     gridLine: '#D3E6E3',
     gridLineDark: 'rgba(124, 196, 176, 0.18)',
+    axisLabel: '#475569',
+    axisLabelDark: '#94A3B8',
     tooltipBg: '#063B44',
-    tooltipText: '#F0FDFA',
+    tooltipBgDark: '#0C282E',
+    tooltipBorder: '#115863',
+    tooltipBorderDark: '#1B464F',
+    tooltipText: '#F1F5F9',
     series: ['#117C82', '#7CC4B0', '#063B44', '#E89552', '#0F766E'],
   },
   'alpine-dusk': {
     primary: '#35427F',
     secondary: '#101B3A',
-    accent: '#7D5BA8',
+    accent: '#A78BFA',
     softFill: '#EDE9F8',
     trackBg: '#E6E3F2',
-    trackBgDark: 'rgba(53, 66, 127, 0.30)',
+    trackBgDark: 'rgba(91, 107, 192, 0.30)',
     gridLine: '#DFDCEB',
-    gridLineDark: 'rgba(125, 91, 168, 0.22)',
+    gridLineDark: 'rgba(167, 139, 250, 0.22)',
+    axisLabel: '#475569',
+    axisLabelDark: '#94A3B8',
     tooltipBg: '#101B3A',
+    tooltipBgDark: '#131B38',
+    tooltipBorder: '#283561',
+    tooltipBorderDark: '#283561',
     tooltipText: '#F1F5F9',
-    series: ['#35427F', '#7D5BA8', '#101B3A', '#B87BA8', '#4F46E5'],
+    series: ['#35427F', '#7D5BA8', '#5B6BC0', '#B87BA8', '#4F46E5'],
   },
 };
 
-export function getThemeChartColors(themeId: ErpThemeId): ThemeChartPalette {
-  return THEME_CHART_COLORS[themeId] ?? THEME_CHART_COLORS[DEFAULT_ERP_THEME];
+function resolvePalette(base: ThemeChartBasePalette, mode: ThemeMode): ThemeChartPalette {
+  const isDark = mode === 'dark';
+  return {
+    ...base,
+    primary: isDark && base.primary === '#35427F' ? '#5B6BC0' : base.primary,
+    activeGridLine: isDark ? base.gridLineDark : base.gridLine,
+    activeTrackBg: isDark ? base.trackBgDark : base.trackBg,
+    activeAxisLabel: isDark ? base.axisLabelDark : base.axisLabel,
+    activeTooltipBg: isDark ? base.tooltipBgDark : base.tooltipBg,
+    activeTooltipBorder: isDark ? base.tooltipBorderDark : base.tooltipBorder,
+  };
+}
+
+export const THEME_CHART_COLORS: Record<ErpThemeId, ThemeChartPalette> = {
+  'emerald-night': resolvePalette(BASE_THEME_CHART_COLORS['emerald-night'], 'light'),
+  'ocean-holst': resolvePalette(BASE_THEME_CHART_COLORS['ocean-holst'], 'light'),
+  'glacier-mint': resolvePalette(BASE_THEME_CHART_COLORS['glacier-mint'], 'light'),
+  'persimmon-teal': resolvePalette(BASE_THEME_CHART_COLORS['persimmon-teal'], 'light'),
+  'alpine-dusk': resolvePalette(BASE_THEME_CHART_COLORS['alpine-dusk'], 'light'),
+};
+
+export function getThemeChartColors(
+  themeId: ErpThemeId,
+  mode: ThemeMode = 'light'
+): ThemeChartPalette {
+  const base = BASE_THEME_CHART_COLORS[themeId] ?? BASE_THEME_CHART_COLORS[DEFAULT_ERP_THEME];
+  return resolvePalette(base, mode);
 }
 
 /**
  * Reactive hook for JS/SVG charts, progress bars, and data visualizations.
- * Subscribes purely to ThemeContext (zero API requests, zero component state reset).
+ * Subscribes purely to ThemeContext + DarkModeContext (zero API requests, zero component state reset).
  */
 export function useThemeChartColors(): ThemeChartPalette {
   const { themeId } = useTheme();
-  return useMemo(() => getThemeChartColors(themeId), [themeId]);
+  const { theme: colorMode } = useDarkMode();
+  return useMemo(() => getThemeChartColors(themeId, colorMode), [themeId, colorMode]);
 }

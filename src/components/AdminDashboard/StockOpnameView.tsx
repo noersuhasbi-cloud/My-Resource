@@ -72,13 +72,9 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
   const safeZero = (n: number): number => (Object.is(n, -0) || n === 0 ? 0 : n);
 
   // Base card and UI styling
-  const cardClass = isLight ? 'bg-white border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100';
-  const subCardClass = `p-3.5 rounded-xl border ${
-    isLight ? 'bg-gray-50/70 border-gray-200' : 'bg-[#06100D] border-[#1A312A]/80'
-  }`;
-  const inputClass = isLight
-    ? 'bg-white border-gray-200 text-gray-900 focus:border-[#0F4C3A]'
-    : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500';
+  const cardClass = 'gm-theme-card border';
+  const subCardClass = 'gm-theme-subcard p-3.5 rounded-xl border';
+  const inputClass = 'gm-input border';
 
   // Selected warehouse / store for physical stock audit
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>(() => {
