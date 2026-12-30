@@ -178,12 +178,12 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
       <div className={`${cardClass} p-5 sm:p-6`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="p-3 rounded-xl bg-[#0F4C3A] text-white shadow-xs shrink-0">
+            <div className="p-3 rounded-xl gm-icon-badge shadow-xs shrink-0">
               <Scale className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-[#0F4C3A] border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30 uppercase tracking-wider">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md gm-theme-pill border uppercase tracking-wider">
                   ERP Valuation Engine
                 </span>
                 <span className="text-xs text-gray-500 dark:text-slate-400 font-medium">
@@ -199,19 +199,19 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
             <button
               onClick={() => setIsLandedModalOpen(true)}
               disabled={isReadOnly}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="gm-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 gm-icon-accent shrink-0" />
               <span>Apply Landed Cost</span>
             </button>
             <button
               onClick={handleSaveSettings}
               disabled={isSavingConfig || isReadOnly}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="gm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               {isSavingConfig ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               <span>{isReadOnly ? 'Read-Only' : 'Save Rules'}</span>
@@ -226,8 +226,8 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
         <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
           <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
             <div className="flex items-center gap-2.5">
-              <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-                <Truck className="w-4 h-4" />
+              <div className="p-1.5 rounded-lg gm-theme-pill border">
+                <Truck className="w-4 h-4 gm-icon-accent" />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
@@ -338,8 +338,8 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
         <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
           <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
             <div className="flex items-center gap-2.5">
-              <div className="p-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400">
-                <Tag className="w-4 h-4" />
+              <div className="p-1.5 rounded-lg gm-theme-pill border">
+                <Tag className="w-4 h-4 gm-icon-accent" />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
@@ -350,7 +350,7 @@ export const ValuationCostingSettingsTab: React.FC<ValuationCostingSettingsTabPr
                 </p>
               </div>
             </div>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 font-bold border border-indigo-500/20">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md gm-theme-pill font-bold border whitespace-nowrap">
               FEFO Compliance
             </span>
           </div>

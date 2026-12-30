@@ -473,9 +473,9 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
                 type="button"
                 disabled={!effectiveCanEdit || isTestingEmail}
                 onClick={handleTestSmtp}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 dark:bg-[#0B1714]/90 dark:hover:bg-[#132822] dark:border dark:border-[#1A312A]/80 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                className="gm-btn-secondary inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50"
               >
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-3.5 h-3.5 gm-icon-accent" />
                 <span>{isTestingEmail ? 'Testing...' : 'Test SMTP Connection'}</span>
               </button>
             </div>
@@ -747,7 +747,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
                   type="button"
                   disabled={!effectiveCanEdit || isTestingWa}
                   onClick={handleTestWhatsapp}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-50"
+                  className="gm-btn-primary inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50"
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   <span>{isTestingWa ? 'Sending...' : 'Send Test WhatsApp'}</span>
@@ -758,7 +758,7 @@ export const CommunicationGatewaySettingsTab: React.FC<CommunicationGatewaySetti
                   href={lastWaTestUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold gm-theme-link hover:underline"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Open WhatsApp Web Preview (wa.me)</span>

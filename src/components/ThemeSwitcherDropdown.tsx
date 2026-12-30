@@ -170,7 +170,7 @@ export const ThemeSwitcherDropdown: React.FC = () => {
         className="gm-theme-switcher-pill h-8 px-2.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
       >
         <ThemeGradientOrb theme={activeThemeMeta} isDark={!isLight} />
-        <span className="hidden lg:inline text-[11px] font-semibold tracking-tight max-w-[84px] xl:max-w-[96px] truncate">
+        <span className="hidden xl:inline text-[11px] font-semibold tracking-tight max-w-[78px] 2xl:max-w-[96px] truncate">
           {activeThemeMeta.name}
         </span>
         <ChevronDown

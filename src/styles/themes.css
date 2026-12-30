@@ -1099,17 +1099,33 @@
     color: var(--status-success) !important;
   }
 
-  /* Active Module Sub-Tabs (Underline & Segmented; Never Overrides Danger/Red Recall Tabs) */
-  html:not(.dark)[data-theme] [role="tab"][aria-selected="true"]:not([class*="rose"]):not([class*="red"]):not([data-status-badge]),
+  /* Active Module Sub-Tabs (Underline ONLY — excludes solid filled pills & primary buttons) */
+  html:not(.dark)[data-theme] [role="tab"][aria-selected="true"]:not([class*="rose"]):not([class*="red"]):not([data-status-badge]):not(.gm-btn-primary):not(.gm-pill-active):not(.bg-\[\#0F4C3A\]):not(.bg-\[\#0A4D3C\]):not(.bg-\[\#164E29\]):not(.bg-emerald-600):not(.bg-emerald-700),
   html:not(.dark)[data-theme] .gm-theme-tab-active {
     border-color: var(--theme-primary) !important;
     color: var(--theme-primary) !important;
   }
 
-  html.dark[data-theme] [role="tab"][aria-selected="true"]:not([class*="rose"]):not([class*="red"]):not([data-status-badge]),
+  html.dark[data-theme] [role="tab"][aria-selected="true"]:not([class*="rose"]):not([class*="red"]):not([data-status-badge]):not(.gm-btn-primary):not(.gm-pill-active):not(.bg-\[\#0F4C3A\]):not(.bg-\[\#0A4D3C\]):not(.bg-\[\#164E29\]):not(.bg-emerald-600):not(.bg-emerald-700),
   html.dark[data-theme] .gm-theme-tab-active {
     border-color: var(--theme-accent) !important;
     color: var(--theme-accent) !important;
+  }
+
+  /* Strict WCAG AA >= 4.5:1 Contrast Lock for Solid Active Pills & Primary CTAs (+ child SVGs) */
+  html[data-theme] :is(.gm-pill-active, .gm-btn-primary),
+  html[data-theme] :is(.gm-pill-active, .gm-btn-primary) svg,
+  html[data-theme] [role="tab"][aria-selected="true"]:is(.gm-pill-active, .gm-btn-primary, .bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\], .bg-emerald-600, .bg-emerald-700):not([data-status-badge]),
+  html[data-theme] [role="tab"][aria-selected="true"]:is(.gm-pill-active, .gm-btn-primary, .bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\], .bg-emerald-600, .bg-emerald-700):not([data-status-badge]) svg {
+    background-color: var(--theme-primary) !important;
+    border-color: var(--theme-primary) !important;
+    color: var(--theme-primary-contrast) !important;
+  }
+
+  html[data-theme] :is(.gm-pill-active, .gm-btn-primary) svg,
+  html[data-theme] [role="tab"][aria-selected="true"]:is(.gm-pill-active, .gm-btn-primary, .bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\], .bg-emerald-600, .bg-emerald-700):not([data-status-badge]) svg {
+    background-color: transparent !important;
+    border-color: transparent !important;
   }
 
   /* Underline Sub-Tabs Legacy Emerald Bridge (Profit & Loss, Procurement, Inventory, Settings) */
@@ -1174,21 +1190,36 @@
     border-color: var(--theme-primary-hover) !important;
   }
 
-  html[data-theme] button:is(.bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\]):disabled:not([data-status-badge]) {
-    background-color: var(--theme-primary) !important;
+  html[data-theme] button:is(.bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\]):disabled:not([data-status-badge]),
+  html[data-theme] button:is(.bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\]) svg:not([data-status-badge]) {
     color: var(--theme-primary-contrast) !important;
   }
 
-  html.dark[data-theme] button:is(.bg-emerald-700, .bg-emerald-600, .dark\:bg-emerald-600, .dark\:bg-emerald-700):not(:disabled):not([data-status-badge]) {
+  html[data-theme] button:is(.bg-emerald-700, .bg-emerald-600, .dark\:bg-emerald-600, .dark\:bg-emerald-700):not(:disabled):not([data-status-badge]) {
     background-color: var(--theme-primary) !important;
     background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(0, 0, 0, 0.06) 100%) !important;
     border-color: var(--theme-primary) !important;
     color: var(--theme-primary-contrast) !important;
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
   }
 
-  html.dark[data-theme] button:is(.bg-emerald-700, .bg-emerald-600, .dark\:bg-emerald-600, .dark\:bg-emerald-700):not(:disabled):not([data-status-badge]):hover {
+  html[data-theme] button:is(.bg-emerald-700, .bg-emerald-600, .dark\:bg-emerald-600, .dark\:bg-emerald-700):not(:disabled):not([data-status-badge]) svg {
+    color: var(--theme-primary-contrast) !important;
+  }
+
+  html[data-theme] button:is(.bg-emerald-700, .bg-emerald-600, .dark\:bg-emerald-600, .dark\:bg-emerald-700):not(:disabled):not([data-status-badge]):hover {
     background-color: var(--theme-primary-hover) !important;
-    border-color: var(--theme-accent) !important;
+    border-color: var(--theme-primary-hover) !important;
+  }
+
+  html[data-theme] button:is(.bg-emerald-700, .bg-emerald-600, .dark\:bg-emerald-600, .dark\:bg-emerald-700):disabled:not([data-status-badge]) {
+    background-color: var(--theme-primary) !important;
+    color: var(--theme-primary-contrast) !important;
+  }
+
+  /* Theme-aware peer-checked toggle switches across Settings/Policies */
+  html[data-theme] .peer:checked ~ div:is(.peer-checked\:bg-\[\#0F4C3A\], .dark\:peer-checked\:bg-emerald-600) {
+    background-color: var(--theme-primary) !important;
   }
 
   /* Decorative Brand Icon Badges & Brand Ink Text (Never Touches Semantic #16A34A) */
@@ -1343,8 +1374,8 @@
     border-color: var(--theme-border) !important;
   }
 
-  /* Dark Mode Native <select> Option Readability */
-  html.dark[data-theme] select option {
+  /* Light & Dark Mode Native <select> Option Readability */
+  html[data-theme] select option {
     background-color: var(--theme-card-bg);
     color: var(--theme-text-primary);
   }

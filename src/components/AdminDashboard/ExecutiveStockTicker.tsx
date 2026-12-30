@@ -90,8 +90,8 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
       className="print:hidden gm-shell-ticker w-full border-b transition-colors"
       aria-label={t.ariaLabel}
     >
-      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-1.5 flex flex-nowrap items-center justify-between gap-3 text-[11.5px] whitespace-nowrap overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-2.5 flex-nowrap shrink-0">
+      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] xl:text-[11.5px]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
           <span className="gm-shell-accent-text inline-flex items-center gap-1 font-extrabold tracking-tight shrink-0">
             <TrendingUp className="w-3.5 h-3.5 shrink-0" />
             <span>{t.dailySummary}</span>

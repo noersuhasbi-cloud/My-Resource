@@ -3111,8 +3111,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div className={`${cardClass} p-4 space-y-3 lg:col-span-2`}>
                 <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-[#1A312A]/80">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400">
-                      <ShieldCheck className="w-5 h-5" />
+                    <div className="p-2 rounded-xl gm-theme-pill border">
+                      <ShieldCheck className="w-5 h-5 gm-icon-accent" />
                     </div>
                     <div>
                       <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
@@ -3123,7 +3123,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 font-mono">
+                  <span className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold gm-theme-pill border font-mono">
                     {enterpriseSettings.threeWayMatching.enforcementMode}
                   </span>
                 </div>
@@ -3159,7 +3159,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </span>
                   <button
                     onClick={() => setActiveSubTab('matching')}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold gm-theme-link hover:underline cursor-pointer"
                   >
                     <span>Launch Live 3-Way Matching Simulator</span>
                     <ArrowRight className="w-3.5 h-3.5" />

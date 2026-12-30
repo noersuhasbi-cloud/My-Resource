@@ -489,7 +489,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Bilingual System Default Language Switcher (ID | EN) with Smooth Sliding Active Pill */}
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#CFDAD4] dark:border-[#1A312A] bg-[#E6ECE9]/55 dark:bg-[#0F1F1B]">
-            <Globe className="w-3.5 h-3.5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+            <Globe className="w-3.5 h-3.5 gm-icon-accent shrink-0" />
             <span className="text-[11px] font-semibold text-[#4B5563] dark:text-[#9CA3AF] whitespace-nowrap">
               {t.languageLabel}
             </span>
@@ -503,7 +503,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
               <span
                 aria-hidden="true"
                 data-testid="lang-switch-pill"
-                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded bg-[#0F4C3A] shadow-2xs transition-transform duration-200 ease-out ${
+                className={`pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded gm-switch-on shadow-2xs transition-transform duration-200 ease-out ${
                   selectedLang === 'en' ? 'translate-x-full' : 'translate-x-0'
                 }`}
               />
@@ -540,16 +540,16 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
             type="button"
             onClick={handleResetLocal}
             disabled={isSaving || isLoading}
-            className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border border-[#CFDAD4] dark:border-[#1A312A] bg-[#F8FAF9] dark:bg-[#0F1F1B] text-xs font-semibold text-[#374151] dark:text-[#E5E7EB] hover:bg-[#E6ECE9]/70 dark:hover:bg-[#132822] transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            className="gm-btn-secondary inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg border text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+            <RotateCcw className="w-3.5 h-3.5 shrink-0 gm-icon-accent" />
             <span>{t.resetButton}</span>
           </button>
           <button
             type="button"
             onClick={handleSaveAll}
             disabled={isSaving || isLoading}
-            className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-xs font-semibold shadow-xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+            className="gm-btn-primary inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold shadow-xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
           >
             <Save className="w-3.5 h-3.5 shrink-0" />
             <span>{isSaving ? dict.common.saving : t.saveButton}</span>
@@ -558,7 +558,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
       </div>
 
       {/* Compact Sub-Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-[#CFDAD4] dark:border-[#1A312A] pb-2">
+      <div className="flex flex-wrap gap-1.5 border-b border-[var(--theme-border)] pb-2">
         {tabs.map((tab) => {
           const isActive = activeSubTab === tab.id;
           return (
@@ -566,10 +566,10 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setActiveSubTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap ${
                 isActive
-                  ? 'bg-[#0F4C3A] text-white shadow-2xs'
-                  : 'bg-[#F8FAF9] dark:bg-[#0B1714] text-[#374151] dark:text-[#D1D5DB] border border-[#CFDAD4] dark:border-[#1A312A] hover:bg-[#E6ECE9]/60 dark:hover:bg-[#132822]'
+                  ? 'gm-pill-active shadow-2xs'
+                  : 'gm-btn-secondary'
               }`}
             >
               {tab.icon}
@@ -612,8 +612,8 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                     onClick={() => handleApplyBusinessModePreset(preset)}
                     className={`text-left p-3 rounded-xl border transition-all duration-200 cursor-pointer disabled:opacity-60 flex flex-col justify-between gap-2 min-w-0 ${
                       isSelected
-                        ? 'bg-[#EAF4EF] dark:bg-[#132822] border-[#0F4C3A] dark:border-emerald-500 ring-1 ring-[#0F4C3A]/20 dark:ring-emerald-500/30 shadow-xs'
-                        : 'bg-[#E6ECE9]/40 dark:bg-[#0F1F1B] border-[#CFDAD4] dark:border-[#1A312A] hover:border-[#0F4C3A]/45 dark:hover:bg-[#132822] dark:hover:border-emerald-500/40'
+                        ? 'gm-selected-card shadow-xs'
+                        : 'gm-theme-subcard hover:border-[var(--theme-primary)]/45'
                     }`}
                   >
                     <div className="space-y-1 min-w-0">
@@ -622,7 +622,7 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                           {copy.label}
                         </span>
                         {isSelected && (
-                          <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-[#0F4C3A] dark:bg-emerald-600 text-white whitespace-nowrap shrink-0">
+                          <span className="gm-pill-active px-1.5 py-0.5 rounded text-[9.5px] font-bold border whitespace-nowrap shrink-0">
                             {t.businessModeActiveBadge}
                           </span>
                         )}
@@ -633,10 +633,10 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                     </div>
                     <div className="flex items-center gap-1 pt-0.5">
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold whitespace-nowrap ${
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border whitespace-nowrap ${
                           preset.enableB2BAndStorefrontPortal
-                            ? 'bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-300'
-                            : 'bg-[#E6ECE9] dark:bg-[#0B1714] border border-[#CFDAD4]/70 dark:border-[#1A312A] text-slate-600 dark:text-slate-400'
+                            ? 'gm-theme-pill'
+                            : 'bg-[var(--theme-surface)] border-[var(--theme-border)] text-[var(--theme-text-muted)]'
                         }`}
                       >
                         {preset.enableB2BAndStorefrontPortal
@@ -678,8 +678,8 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                       <span
                         className={
                           enabled
-                            ? 'font-semibold text-[#0F4C3A] dark:text-[#34D399]'
-                            : 'font-semibold text-[#6B7280] dark:text-[#9CA3AF]'
+                            ? 'font-semibold gm-theme-link'
+                            : 'font-semibold text-[var(--theme-text-muted)]'
                         }
                       >
                         {enabled ? dict.common.active : dict.common.inactive}
@@ -693,8 +693,8 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                     role="switch"
                     aria-checked={enabled}
                     onClick={() => handleToggleModule(key)}
-                    className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#0F4C3A] ${
-                      enabled ? 'bg-[#0F4C3A]' : 'bg-[#CFDAD4] dark:bg-[#1A312A]'
+                    className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--theme-primary)] ${
+                      enabled ? 'gm-switch-on' : 'bg-[#CFDAD4] dark:bg-[#1A312A]'
                     }`}
                   >
                     <span
@@ -710,9 +710,9 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
 
           {/* Cold Storage Mode selector when IoT Cold-Chain is enabled */}
           {activeModules.iotColdChain && (
-            <div className="p-3 rounded-xl border border-[#0F4C3A]/30 bg-[#EAF4EF] dark:bg-[#132822] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-3 rounded-xl border gm-selected-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="p-1.5 rounded-lg bg-[#0F4C3A] text-white shrink-0">
+                <div className="p-1.5 rounded-lg gm-icon-badge shrink-0">
                   <Thermometer className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -733,8 +733,8 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                   onClick={() => setColdStorageMode('manual_log')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                     coldStorageMode === 'manual_log'
-                      ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                      : 'bg-[#F8FAF9] dark:bg-[#0B1714] text-[#374151] dark:text-[#D1D5DB] border-[#CFDAD4] dark:border-[#1A312A]'
+                      ? 'gm-pill-active shadow-2xs'
+                      : 'gm-btn-secondary'
                   }`}
                 >
                   {t.modeManualLog}
@@ -744,8 +744,8 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
                   onClick={() => setColdStorageMode('iot_sensor')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                     coldStorageMode === 'iot_sensor'
-                      ? 'bg-[#0F4C3A] text-white border-[#0F4C3A]'
-                      : 'bg-[#F8FAF9] dark:bg-[#0B1714] text-[#374151] dark:text-[#D1D5DB] border-[#CFDAD4] dark:border-[#1A312A]'
+                      ? 'gm-pill-active shadow-2xs'
+                      : 'gm-btn-secondary'
                   }`}
                 >
                   {t.modeIotSensor}

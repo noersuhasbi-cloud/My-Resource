@@ -126,12 +126,12 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
       <div className={`${cardClass} p-5 sm:p-6`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
-            <div className="p-3 rounded-xl bg-[#0F4C3A] text-white shadow-xs shrink-0">
+            <div className="p-3 rounded-xl gm-icon-badge shadow-xs shrink-0">
               <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-[#0F4C3A] border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30 uppercase tracking-wider">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md gm-theme-pill border uppercase tracking-wider">
                   Accounts Payable Control
                 </span>
                 <span className="text-xs text-gray-500 dark:text-slate-400 font-medium">
@@ -147,20 +147,20 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
             {onOpenVendorBillsModal && (
               <button
                 onClick={onOpenVendorBillsModal}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0B1714]/90 hover:bg-[#132822] border border-[#1A312A]/80 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer"
+                className="gm-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer whitespace-nowrap"
               >
-                <Receipt className="w-4 h-4 text-emerald-400" />
+                <Receipt className="w-4 h-4 gm-icon-accent shrink-0" />
                 <span>Open AP Vendor Bills</span>
               </button>
             )}
             <button
               onClick={handleSaveSettings}
               disabled={isSaving || isReadOnly}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="gm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               <span>{isReadOnly ? 'Read-Only' : 'Save Policies'}</span>
@@ -175,8 +175,8 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
         <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
           <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
             <div className="flex items-center gap-2.5">
-              <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-                <Sliders className="w-4 h-4" />
+              <div className="p-1.5 rounded-lg gm-theme-pill border">
+                <Sliders className="w-4 h-4 gm-icon-accent" />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
@@ -189,7 +189,7 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
             </div>
             <span
               data-testid="three-way-humanized-badge"
-              className="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-500/20 whitespace-nowrap"
+              className="text-[10px] px-2.5 py-0.5 rounded-full gm-theme-pill font-bold border whitespace-nowrap"
             >
               {enforcementBadgeLabel}
             </span>
@@ -286,7 +286,7 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
               }`}>
                 <div>
                   <h4 className="text-xs font-bold flex items-center gap-1.5 text-gray-900 dark:text-slate-100">
-                    <ShieldCheck className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                    <ShieldCheck className="w-3.5 h-3.5 gm-icon-accent shrink-0" />
                     <span>Require Store Manager Override for Variances</span>
                   </h4>
                   <p className="text-[11px] mt-0.5 text-gray-500 dark:text-slate-400">
@@ -312,8 +312,8 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
         <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
           <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
             <div className="flex items-center gap-2.5">
-              <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400">
-                <Scale className="w-4 h-4" />
+              <div className="p-1.5 rounded-lg gm-theme-pill border">
+                <Scale className="w-4 h-4 gm-icon-accent" />
               </div>
               <div>
                 <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
@@ -324,7 +324,7 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
                 </p>
               </div>
             </div>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold border border-blue-500/20">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md gm-theme-pill font-bold border whitespace-nowrap">
               Interactive Test
             </span>
           </div>
@@ -356,12 +356,12 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
             <div className="grid grid-cols-3 gap-2.5 p-3 rounded-xl bg-gray-50/70 dark:bg-[#06100D] border border-gray-200 dark:border-[#1A312A]/80 text-xs">
               <div className="text-center p-2.5 rounded-lg bg-white dark:bg-[#0B1714] border border-gray-200/80 dark:border-[#1A312A]/80">
                 <span className="text-[10px] text-gray-400 dark:text-slate-400 block uppercase font-bold">1. PO Ordered</span>
-                <div className="font-mono font-bold mt-1 text-[#0F4C3A] dark:text-emerald-400">{poQty} units</div>
+                <div className="font-mono font-bold mt-1 gm-numeric-value">{poQty} units</div>
                 <div className="text-[10px] text-gray-500 dark:text-slate-400 font-mono mt-0.5">@{formatIDR(poPrice)}</div>
               </div>
               <div className="text-center p-2.5 rounded-lg bg-white dark:bg-[#0B1714] border border-gray-200/80 dark:border-[#1A312A]/80">
                 <span className="text-[10px] text-gray-400 dark:text-slate-400 block uppercase font-bold">2. GR Received</span>
-                <div className="font-mono font-bold mt-1 text-blue-600 dark:text-blue-400">{grQty} units</div>
+                <div className="font-mono font-bold mt-1 gm-theme-link">{grQty} units</div>
                 <div className="text-[10px] text-gray-500 dark:text-slate-400 font-mono mt-0.5">Verified dock</div>
               </div>
               <div className="text-center p-2.5 rounded-lg bg-white dark:bg-[#0B1714] border border-amber-300 dark:border-amber-700/80">
@@ -432,7 +432,7 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3.5 border-b border-gray-100 dark:border-[#1A312A]/80">
           <div>
             <h3 className="text-sm font-bold flex items-center gap-2 text-gray-900 dark:text-slate-100">
-              <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <FileCheck2 className="w-4 h-4 gm-icon-accent" />
               <span>Live 3-Way Matching Vendor Bills Audit</span>
             </h3>
             <p className="text-xs mt-0.5 text-gray-500 dark:text-slate-400">
@@ -465,15 +465,15 @@ export const ThreeWayMatchingSettingsTab: React.FC<ThreeWayMatchingSettingsTabPr
                 {vendorBills.map((bill) => (
                   <tr key={bill.id} className="hover:bg-gray-50/60 dark:hover:bg-[#0B1714]/60 transition-colors">
                     <td className="py-3.5 px-3.5">
-                      <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{bill.id}</div>
+                      <div className="font-mono font-bold gm-theme-link">{bill.id}</div>
                       <div className="text-[11px] text-gray-500 dark:text-slate-400 font-mono mt-0.5">{bill.billNumber}</div>
                     </td>
                     <td className="py-3.5 px-3.5 font-semibold text-gray-900 dark:text-slate-100">
                       {bill.supplierName}
                     </td>
                     <td className="py-3.5 px-3.5 font-mono text-[11px]">
-                      <div className="text-emerald-700 dark:text-emerald-400">{bill.poId}</div>
-                      <div className="text-blue-600 dark:text-blue-400">{bill.goodsReceiptId}</div>
+                      <div className="gm-theme-link">{bill.poId}</div>
+                      <div className="text-[var(--theme-text-muted)]">{bill.goodsReceiptId}</div>
                     </td>
                     <td className="py-3.5 px-3.5 font-mono font-bold text-gray-900 dark:text-slate-100">
                       {formatIDR(bill.grandTotalIDR)}

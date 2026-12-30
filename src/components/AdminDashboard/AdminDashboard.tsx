@@ -1313,7 +1313,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 return (
                   <div
                     data-testid="header-user-pill"
-                    className="hidden md:flex items-center gap-1.5 h-8 px-2 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 max-w-[148px] xl:max-w-[180px] 2xl:max-w-[235px] overflow-hidden transition-colors"
+                    className="hidden xl:flex items-center gap-1.5 h-8 px-2 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 max-w-[144px] 2xl:max-w-[225px] overflow-hidden transition-colors"
                     title={`${cleanUserName} • ${roleBadgeText}`}
                   >
                     <span className="font-bold truncate min-w-0">
@@ -1348,7 +1348,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       );
                     }}
                     title={selectedGlobalStore === 'CONSOLIDATED' ? dict.common.allBranches : selectedGlobalStore}
-                    className="gm-shell-control h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition-all max-w-[116px] xl:max-w-[144px] 2xl:max-w-[190px] truncate"
+                    className="gm-shell-control h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition-all max-w-[116px] lg:max-w-[126px] xl:max-w-[138px] 2xl:max-w-[185px] truncate"
                   >
                     <option value="CONSOLIDATED">{dict.common.allBranches}</option>
                     {storeOutlets.length > 0 ? (
@@ -3435,20 +3435,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </h1>
                   </div>
                   <span
-                    className={`hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10.5px] font-medium whitespace-nowrap shrink-0 ${
-                      isLight ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#4F635B]' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-300'
-                    }`}
+                    className="gm-theme-subcard hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10.5px] font-medium whitespace-nowrap shrink-0"
                   >
-                    <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <ShieldCheck className="w-3 h-3 gm-icon-accent shrink-0" />
                     <span>{language === 'id' ? 'Jejak Audit Imutabel Aktif' : 'Immutable Audit Trail Active'}</span>
                   </span>
                 </div>
                 {canViewKpis && (
                   <div
                     role="tablist"
-                    className={`px-3.5 flex items-center gap-5 border-t overflow-x-auto no-scrollbar flex-nowrap ${
-                      isLight ? 'border-[#CFDAD4] bg-[#EFF4F1]/60' : 'border-[#1A312A] bg-[#0F1F1B]/80'
-                    }`}
+                    className="gm-theme-subcard px-3.5 flex items-center gap-5 border-t border-[var(--theme-border)] overflow-x-auto no-scrollbar flex-nowrap"
                   >
                     <button
                       type="button"
@@ -3457,10 +3453,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => setAuditSubTab('audit_log')}
                       className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer ${
                         effectiveAuditView === 'audit_log'
-                          ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                          : isLight
-                          ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
-                          : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                          ? 'gm-theme-tab-active font-semibold'
+                          : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] font-medium'
                       }`}
                     >
                       {language === 'id' ? 'Log Audit Keamanan' : 'Audit Log'}
@@ -3472,10 +3466,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => setAuditSubTab('audit_kpis')}
                       className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer ${
                         effectiveAuditView === 'audit_kpis'
-                          ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
-                          : isLight
-                          ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
-                          : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
+                          ? 'gm-theme-tab-active font-semibold'
+                          : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] font-medium'
                       }`}
                     >
                       {language === 'id' ? 'Jejak & KPI Operator' : 'Trail & KPIs'}
@@ -3572,11 +3564,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {activeTab === 'system_settings' && (
           <div className="space-y-2.5">
             <div
-              className={`rounded-xl border px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 ${
-                isLight
-                  ? 'bg-[#F8FAF9] border-[#CFDAD4] shadow-2xs'
-                  : 'bg-[#0B1714] border-[#1A312A]'
-              }`}
+              className="gm-theme-card rounded-xl border px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2"
             >
               <div
                 role="tablist"
@@ -3587,12 +3575,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   role="tab"
                   aria-selected={modulesSubTab === 'modules'}
                   onClick={() => setModulesSubTab('modules')}
-                  className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                     modulesSubTab === 'modules'
-                      ? 'bg-[#0F4C3A] text-white font-semibold shadow-2xs'
-                      : isLight
-                      ? 'text-slate-600 hover:bg-[#E6ECE9]/70 hover:text-slate-900 font-medium'
-                      : 'text-slate-400 hover:bg-[#132822] hover:text-slate-100 font-medium'
+                      ? 'gm-pill-active font-semibold shadow-2xs'
+                      : 'border-transparent text-[var(--theme-text-muted)] hover:bg-[var(--theme-accent-soft)] hover:text-[var(--theme-text-primary)] font-medium'
                   }`}
                 >
                   {language === 'id' ? 'Modul & Preset Bisnis' : 'Modules & Presets'}
@@ -3602,23 +3588,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   role="tab"
                   aria-selected={modulesSubTab === 'trial_governance'}
                   onClick={() => setModulesSubTab('trial_governance')}
-                  className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs whitespace-nowrap shrink-0 border transition-colors cursor-pointer ${
                     modulesSubTab === 'trial_governance'
-                      ? 'bg-[#0F4C3A] text-white font-semibold shadow-2xs'
-                      : isLight
-                      ? 'text-slate-600 hover:bg-[#E6ECE9]/70 hover:text-slate-900 font-medium'
-                      : 'text-slate-400 hover:bg-[#132822] hover:text-slate-100 font-medium'
+                      ? 'gm-pill-active font-semibold shadow-2xs'
+                      : 'border-transparent text-[var(--theme-text-muted)] hover:bg-[var(--theme-accent-soft)] hover:text-[var(--theme-text-primary)] font-medium'
                   }`}
                 >
                   {language === 'id' ? 'Tata Kelola Trial & Demo' : 'Trial & Governance'}
                 </button>
               </div>
               <span
-                className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0 ${
-                  isLight
-                    ? 'bg-[#E6ECE9]/60 border-[#CFDAD4] text-slate-700'
-                    : 'bg-[#0F1F1B] border-[#1A312A] text-slate-300'
-                }`}
+                className="gm-theme-subcard hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap shrink-0"
               >
                 <ShieldCheck className="w-3.5 h-3.5 gm-icon-accent shrink-0" />
                 <span>Strict Warehouse Isolation Active</span>

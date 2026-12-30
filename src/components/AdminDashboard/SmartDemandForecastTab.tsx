@@ -396,10 +396,8 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                 onClick={() => setUrgencyFilter(f.id)}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                   urgencyFilter === f.id
-                    ? 'bg-[#0B1714] text-white border-slate-900 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/50'
-                    : isLight
-                    ? 'bg-white border-gray-200 text-gray-600 hover:bg-gray-100'
-                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
+                    ? 'gm-pill-active'
+                    : 'gm-btn-secondary'
                 }`}
               >
                 {f.label}
