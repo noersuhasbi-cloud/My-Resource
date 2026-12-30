@@ -836,7 +836,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
       {/* Header Bar */}
       <div className={`${cardClass} gm-hero-banner p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4`}>
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
+          <div className="gm-icon-badge w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
             <HeartHandshake className="w-5 h-5" />
           </div>
           <div>
@@ -844,7 +844,7 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
               <h2 className={`text-base sm:text-lg font-extrabold tracking-tight ${textTitle}`}>
                 CRM, Loyalty &amp; Customer 360°
               </h2>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+              <span className="gm-theme-pill text-[10px] font-bold px-2 py-0.5 rounded-full border">
                 GroceMatrix™ Pipeline &amp; Customer 360°
               </span>
             </div>

@@ -1994,13 +1994,13 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     }}
                     className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       modalDisposition === 'unsalvageable_scrap'
-                        ? 'border-[#0F4C3A] bg-emerald-50/70 dark:bg-emerald-950/30 ring-1 ring-[#0F4C3A]'
+                        ? 'gm-selected-card'
                         : isLight
                         ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                         : 'border-[#1A312A]/80 bg-[#06100D] hover:bg-[#0B1714]/90 text-slate-300'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-bold text-xs text-[#0F4C3A] dark:text-emerald-400">
+                    <div className="flex items-center gap-1.5 font-bold text-xs gm-theme-link">
                       <Trash2 className="w-3.5 h-3.5" />
                       {tw.dispositionScrap}
                     </div>
@@ -2018,13 +2018,13 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                     }}
                     className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       modalDisposition === 'customer_return_restock'
-                        ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500'
+                        ? 'gm-selected-card'
                         : isLight
                         ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                         : 'border-[#1A312A]/80 bg-[#06100D] hover:bg-[#0B1714]/90 text-slate-300'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-600 dark:text-emerald-400">
+                    <div className="flex items-center gap-1.5 font-bold text-xs gm-theme-link">
                       <PackageCheck className="w-3.5 h-3.5" />
                       {tw.dispositionRestock}
                     </div>

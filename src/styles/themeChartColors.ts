@@ -146,11 +146,27 @@ const BASE_THEME_CHART_COLORS: Record<ErpThemeId, ThemeChartBasePalette> = {
   },
 };
 
-function resolvePalette(base: ThemeChartBasePalette, mode: ThemeMode): ThemeChartPalette {
+const DARK_MODE_PRIMARY_MAP: Record<ErpThemeId, string> = {
+  'emerald-night': '#149A6A',
+  'ocean-holst': '#1D8EC2',
+  'glacier-mint': '#22A6B3',
+  'persimmon-teal': '#189AA1',
+  'alpine-dusk': '#5B6BC0',
+};
+
+function resolvePalette(
+  themeId: ErpThemeId,
+  base: ThemeChartBasePalette,
+  mode: ThemeMode
+): ThemeChartPalette {
   const isDark = mode === 'dark';
+  const resolvedPrimary = isDark ? DARK_MODE_PRIMARY_MAP[themeId] : base.primary;
   return {
     ...base,
-    primary: isDark && base.primary === '#35427F' ? '#5B6BC0' : base.primary,
+    primary: resolvedPrimary,
+    series: isDark
+      ? ([resolvedPrimary, base.series[1], base.accent, base.series[3], base.series[4]] as const)
+      : base.series,
     activeGridLine: isDark ? base.gridLineDark : base.gridLine,
     activeTrackBg: isDark ? base.trackBgDark : base.trackBg,
     activeAxisLabel: isDark ? base.axisLabelDark : base.axisLabel,
@@ -160,19 +176,20 @@ function resolvePalette(base: ThemeChartBasePalette, mode: ThemeMode): ThemeChar
 }
 
 export const THEME_CHART_COLORS: Record<ErpThemeId, ThemeChartPalette> = {
-  'emerald-night': resolvePalette(BASE_THEME_CHART_COLORS['emerald-night'], 'light'),
-  'ocean-holst': resolvePalette(BASE_THEME_CHART_COLORS['ocean-holst'], 'light'),
-  'glacier-mint': resolvePalette(BASE_THEME_CHART_COLORS['glacier-mint'], 'light'),
-  'persimmon-teal': resolvePalette(BASE_THEME_CHART_COLORS['persimmon-teal'], 'light'),
-  'alpine-dusk': resolvePalette(BASE_THEME_CHART_COLORS['alpine-dusk'], 'light'),
+  'emerald-night': resolvePalette('emerald-night', BASE_THEME_CHART_COLORS['emerald-night'], 'light'),
+  'ocean-holst': resolvePalette('ocean-holst', BASE_THEME_CHART_COLORS['ocean-holst'], 'light'),
+  'glacier-mint': resolvePalette('glacier-mint', BASE_THEME_CHART_COLORS['glacier-mint'], 'light'),
+  'persimmon-teal': resolvePalette('persimmon-teal', BASE_THEME_CHART_COLORS['persimmon-teal'], 'light'),
+  'alpine-dusk': resolvePalette('alpine-dusk', BASE_THEME_CHART_COLORS['alpine-dusk'], 'light'),
 };
 
 export function getThemeChartColors(
   themeId: ErpThemeId,
   mode: ThemeMode = 'light'
 ): ThemeChartPalette {
-  const base = BASE_THEME_CHART_COLORS[themeId] ?? BASE_THEME_CHART_COLORS[DEFAULT_ERP_THEME];
-  return resolvePalette(base, mode);
+  const resolvedId = themeId in BASE_THEME_CHART_COLORS ? themeId : DEFAULT_ERP_THEME;
+  const base = BASE_THEME_CHART_COLORS[resolvedId];
+  return resolvePalette(resolvedId, base, mode);
 }
 
 /**

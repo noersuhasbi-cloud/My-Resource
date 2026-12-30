@@ -11,17 +11,38 @@ interface ThemeSwatchProps {
   size?: 'sm' | 'md';
 }
 
-const ThemeSwatchPreview: React.FC<ThemeSwatchProps> = ({ theme, isDark = false, size = 'md' }) => {
-  const dims = size === 'sm' ? 'w-4 h-4 rounded-md' : 'w-8 h-6 rounded-md';
+const getThemeGradientCss = (theme: ErpThemeMeta, isDark: boolean): string => {
+  const sidebarColor = isDark && theme.id === 'glacier-mint' ? '#07222F' : theme.swatches.sidebar;
+  return `linear-gradient(135deg, ${sidebarColor} 0%, ${theme.swatches.primary} 54%, ${theme.swatches.accent} 100%)`;
+};
+
+const ThemeGradientOrb: React.FC<{ theme: ErpThemeMeta; isDark?: boolean }> = ({
+  theme,
+  isDark = false,
+}) => (
+  <span
+    aria-hidden="true"
+    className="w-3.5 h-3.5 rounded-full shrink-0 border border-black/15 dark:border-white/25 shadow-xs"
+    style={{ background: getThemeGradientCss(theme, isDark) }}
+  />
+);
+
+const ThemeGradientStrip: React.FC<ThemeSwatchProps> = ({ theme, isDark = false }) => {
   const sidebarColor = isDark && theme.id === 'glacier-mint' ? '#07222F' : theme.swatches.sidebar;
   return (
     <span
       aria-hidden="true"
-      className={`${dims} inline-flex overflow-hidden border border-black/15 dark:border-white/20 shrink-0 shadow-xs`}
+      className="w-10 h-6 rounded-md inline-flex flex-col overflow-hidden border border-black/15 dark:border-white/20 shrink-0 shadow-xs"
     >
-      <span className="w-[40%] h-full" style={{ backgroundColor: sidebarColor }} />
-      <span className="w-[35%] h-full" style={{ backgroundColor: theme.swatches.primary }} />
-      <span className="w-[25%] h-full" style={{ backgroundColor: theme.swatches.accent }} />
+      <span
+        className="w-full h-[68%]"
+        style={{ background: getThemeGradientCss(theme, isDark) }}
+      />
+      <span className="w-full h-[32%] flex">
+        <span className="w-1/3 h-full" style={{ backgroundColor: sidebarColor }} />
+        <span className="w-1/3 h-full" style={{ backgroundColor: theme.swatches.primary }} />
+        <span className="w-1/3 h-full" style={{ backgroundColor: theme.swatches.accent }} />
+      </span>
     </span>
   );
 };
@@ -43,7 +64,7 @@ export const ThemeSwitcherDropdown: React.FC = () => {
     const trigger = triggerRef.current;
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
-    const menuWidth = 264;
+    const menuWidth = 276;
     const viewportPadding = 12;
     const desiredLeft = rect.right - menuWidth;
     const clampedLeft = Math.max(
@@ -146,16 +167,14 @@ export const ThemeSwitcherDropdown: React.FC = () => {
         aria-label={`Workspace theme: ${activeThemeMeta.name}`}
         title={`Theme: ${activeThemeMeta.name} — ${activeThemeMeta.tagline}`}
         onClick={() => (isOpen ? closeMenu() : openMenu())}
-        className={`gm-shell-control h-8 px-2 rounded-lg border text-xs font-semibold transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
-          isOpen ? 'ring-2 ring-[var(--theme-primary)]/30 border-[var(--theme-primary)]!' : ''
-        }`}
+        className="gm-theme-switcher-pill h-8 px-2.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
       >
-        <ThemeSwatchPreview theme={activeThemeMeta} isDark={!isLight} size="sm" />
-        <span className="hidden 2xl:inline text-[11px] font-semibold tracking-tight max-w-[100px] truncate">
+        <ThemeGradientOrb theme={activeThemeMeta} isDark={!isLight} />
+        <span className="hidden lg:inline text-[11px] font-semibold tracking-tight max-w-[84px] xl:max-w-[96px] truncate">
           {activeThemeMeta.name}
         </span>
         <ChevronDown
-          className={`w-3 h-3 opacity-70 transition-transform duration-150 ${
+          className={`w-3 h-3 opacity-75 transition-transform duration-150 ${
             isOpen ? 'rotate-180' : ''
           }`}
         />
@@ -172,7 +191,7 @@ export const ThemeSwitcherDropdown: React.FC = () => {
             data-theme-switcher="true"
             data-testid="header-theme-menu"
             style={{ top: menuPosition.top, left: menuPosition.left }}
-            className={`fixed z-[90] w-[264px] rounded-xl border border-[var(--theme-border)] bg-[var(--theme-card-bg)] text-[var(--theme-text-primary)] p-1.5 print:hidden gm-no-print-theme-ui transition-colors ${
+            className={`gm-theme-dropdown-enter fixed z-[90] w-[276px] rounded-xl border border-[var(--theme-border)] bg-[var(--theme-card-bg)] text-[var(--theme-text-primary)] p-1.5 print:hidden gm-no-print-theme-ui ${
               isLight ? 'shadow-xl shadow-slate-900/12' : 'shadow-2xl shadow-black/60'
             }`}
           >
@@ -181,8 +200,12 @@ export const ThemeSwitcherDropdown: React.FC = () => {
                 <Palette className="w-3.5 h-3.5 gm-shell-accent-text" />
                 Workspace Theme
               </span>
-              {isSaving && (
+              {isSaving ? (
                 <span className="text-[10px] opacity-65">Saving...</span>
+              ) : (
+                <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--theme-text-muted)]">
+                  {isLight ? 'Light' : 'Dark'}
+                </span>
               )}
             </div>
 
@@ -200,13 +223,13 @@ export const ThemeSwitcherDropdown: React.FC = () => {
                     aria-selected={isSelected}
                     data-testid={`theme-option-${item.id}`}
                     onClick={() => handleSelectTheme(item.id)}
-                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer outline-none ${
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left transition-colors duration-150 cursor-pointer outline-none ${
                       isSelected
-                        ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-text-primary)]'
+                        ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-text-primary)] ring-1 ring-[var(--theme-border)]'
                         : 'hover:bg-[var(--theme-card-elevated)] focus:bg-[var(--theme-card-elevated)] text-[var(--theme-text-primary)]'
                     }`}
                   >
-                    <ThemeSwatchPreview theme={item} isDark={!isLight} size="md" />
+                    <ThemeGradientStrip theme={item} isDark={!isLight} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-xs font-semibold leading-tight truncate">
                         {item.name}

@@ -415,21 +415,21 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                       onClick={() => setSelectedOrder(order)}
                       className={`p-2.5 rounded-xl border cursor-pointer transition-all ${
                         isSelected
-                          ? 'border-emerald-600 bg-emerald-500/8 dark:bg-[#132822] shadow-xs ring-1 ring-emerald-600/40'
+                          ? 'gm-selected-card'
                           : isLight
-                          ? 'bg-[#F8FAF9] border-[#CFDAD4] hover:bg-slate-50'
-                          : 'bg-[#0B1714] border-[#1A312A] hover:bg-[#132822]'
+                          ? 'bg-[var(--theme-card-elevated)] border-[var(--theme-border)] hover:bg-[var(--theme-accent-soft)]/50'
+                          : 'bg-[var(--theme-card-bg)] border-[var(--theme-border)] hover:bg-[var(--theme-card-elevated)]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold text-[#0F4C3A] dark:text-emerald-400 truncate">
+                        <span className="font-mono text-xs font-bold gm-theme-link truncate">
                           {order.orderId}
                         </span>
                         <span
                           className={`inline-flex items-center whitespace-nowrap px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase border shrink-0 ${
                             order.priority === 'express_30min'
                               ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20'
-                              : 'bg-emerald-500/10 text-slate-600 dark:text-slate-300 border-[#CFDAD4] dark:border-[#1A312A]'
+                              : 'bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)] border-[var(--theme-border)]'
                           }`}
                         >
                           {order.priority.replace(/_/g, ' ')}
@@ -489,7 +489,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                       <h3 className={`text-sm font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                         {tp.orderHeadingPrefix}{selectedOrder.orderId}
                       </h3>
-                      <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold bg-[#0F4C3A]/10 text-[#0F4C3A] dark:bg-emerald-500/15 dark:text-emerald-400">
+                      <span className="gm-theme-pill inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold border">
                         {formatPickerStatus(selectedOrder.pickerStatus)}
                       </span>
                       {selectedOrder.stockReserved && (
@@ -509,7 +509,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                         {selectedOrder.customerName}
                       </strong>{' '}
                       ({selectedOrder.customerPhone}) &bull; {tp.targetLabel}{' '}
-                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                      <span className="font-semibold gm-theme-link">
                         {selectedOrder.targetDispatchTime}
                       </span>
                     </p>
@@ -550,7 +550,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                             value={orderAssetQty || ''}
                             placeholder={tp.qtyPlaceholder}
                             onChange={(e) => setOrderAssetQty(Math.max(0, Number(e.target.value) || 0))}
-                            className="w-9 bg-transparent text-[10.5px] font-mono font-bold text-center text-emerald-700 dark:text-emerald-400 focus:outline-none"
+                            className="w-9 bg-transparent text-[10.5px] font-mono font-bold text-center gm-theme-link focus:outline-none"
                           />
                         </div>
                       )}
@@ -558,13 +558,16 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                         type="button"
                         onClick={handleCompleteOrder}
                         disabled={isCompletingOrder}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                        className="gm-btn-primary px-3 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
                       >
                         {isCompletingOrder ? tp.sealingAndSyncing : tp.completeAndSealCta}
                       </button>
                     </div>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white whitespace-nowrap shrink-0">
+                    <span
+                      data-status-badge="true"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-[#16A34A] text-white whitespace-nowrap shrink-0"
+                    >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       {selectedOrder.fulfillmentStatus === 'READY_FOR_PICKUP'
                         ? tp.readyForPickupBadge
@@ -575,34 +578,34 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                   )}
                 </div>
 
-                {/* COLD CHAIN ROUTE SEQUENCER (Unified Nocturnal Emerald Surface) */}
-                <div className="mt-2.5 p-2.5 rounded-xl border border-[#CFDAD4] dark:border-[#1A312A] bg-emerald-50/40 dark:bg-[#0F1F1B] space-y-1.5">
+                {/* COLD CHAIN ROUTE SEQUENCER (Theme-Harmonized Surface) */}
+                <div className="mt-2.5 p-2.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-card-elevated)] space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <Thermometer className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <Thermometer className="w-3.5 h-3.5 gm-icon-accent shrink-0" />
                       <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
                         {tp.coldChainRouteTitle}
                       </span>
                     </div>
-                    <span className="inline-flex items-center whitespace-nowrap text-[10.5px] font-mono text-emerald-800 dark:text-emerald-300 font-semibold bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-md">
+                    <span className="gm-theme-pill inline-flex items-center whitespace-nowrap text-[10.5px] font-mono font-semibold border px-2 py-0.5 rounded-md">
                       {tp.coldChainRouteTag}
                     </span>
                   </div>
 
                   <div className="grid grid-cols-3 gap-1.5 text-center text-xs">
-                    <div className="px-2 py-1.5 rounded-lg bg-[#F8FAF9] dark:bg-[#0B1714] border border-[#CFDAD4] dark:border-[#1A312A]">
+                    <div className="px-2 py-1.5 rounded-lg bg-[var(--theme-card-bg)] border border-[var(--theme-border)]">
                       <div className="text-[9.5px] text-slate-500 dark:text-slate-400 uppercase font-bold flex items-center justify-center gap-1">
                         <Sun className="w-3 h-3 text-amber-500 shrink-0" /> {tp.stage1Title}
                       </div>
                       <div className="font-bold text-slate-800 dark:text-slate-200 text-[11px] mt-0.5">{tp.stage1Sub}</div>
                     </div>
-                    <div className="px-2 py-1.5 rounded-lg bg-[#F8FAF9] dark:bg-[#0B1714] border border-[#CFDAD4] dark:border-[#1A312A]">
+                    <div className="px-2 py-1.5 rounded-lg bg-[var(--theme-card-bg)] border border-[var(--theme-border)]">
                       <div className="text-[9.5px] text-slate-500 dark:text-slate-400 uppercase font-bold flex items-center justify-center gap-1">
-                        <Thermometer className="w-3 h-3 text-emerald-500 shrink-0" /> {tp.stage2Title}
+                        <Thermometer className="w-3 h-3 text-cyan-500 dark:text-cyan-400 shrink-0" /> {tp.stage2Title}
                       </div>
                       <div className="font-bold text-slate-800 dark:text-slate-200 text-[11px] mt-0.5">{tp.stage2Sub}</div>
                     </div>
-                    <div className="px-2 py-1.5 rounded-lg bg-[#F8FAF9] dark:bg-[#0B1714] border border-[#CFDAD4] dark:border-[#1A312A]">
+                    <div className="px-2 py-1.5 rounded-lg bg-[var(--theme-card-bg)] border border-[var(--theme-border)]">
                       <div className="text-[9.5px] text-slate-500 dark:text-slate-400 uppercase font-bold flex items-center justify-center gap-1">
                         <Snowflake className="w-3 h-3 text-sky-500 shrink-0" /> {tp.stage3Title}
                       </div>
@@ -645,10 +648,11 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                             selectedOrder.orderId
                           );
                         }}
+                        data-status-badge="true"
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 whitespace-nowrap transition-colors flex items-center gap-1.5 cursor-pointer ${
                           isBarrierVerified
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
+                            ? 'bg-[#16A34A] text-white shadow-xs'
+                            : 'bg-[#DC2626] hover:bg-red-700 text-white shadow-xs'
                         }`}
                       >
                         <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
@@ -724,7 +728,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                     onClick={() => setSelectedZoneFilter('cold_chilled')}
                     className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       selectedZoneFilter === 'cold_chilled'
-                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        ? 'bg-cyan-600 text-white shadow-2xs'
                         : isLight
                         ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                         : 'bg-[#0B1714]/90 text-slate-300 hover:bg-[#132822] border border-[#1A312A]/80'
@@ -786,7 +790,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                               </span>
                             )}
                             {Boolean(item.isConsignment || inventory.find((inv) => inv.sku === item.sku)?.isConsignment) && (
-                              <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/25">
+                              <span className="gm-theme-pill inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded text-[10px] font-bold border">
                                 Consignment
                               </span>
                             )}
@@ -796,7 +800,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                                   item.storageZone === 'freezer'
                                     ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/25'
                                     : item.storageZone === 'cold_chilled'
-                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                    ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/25'
                                     : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25'
                                 }`}
                               >
@@ -807,7 +811,10 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
 
                           {/* Crisp Right-Aligned Status Pill */}
                           {isPicked ? (
-                            <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white">
+                            <span
+                              data-status-badge="true"
+                              className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#16A34A] text-white"
+                            >
                               <Check className="w-3 h-3 shrink-0" />
                               {tp.statusPicked}
                             </span>
@@ -936,7 +943,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
             <h3 className={`text-sm font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
               {tp.promptsTitle}
             </h3>
-            <span className="inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+            <span className="gm-theme-pill inline-flex items-center whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-bold border">
               {substitutionPrompts.filter((p) => p.promptStatus === 'pending_customer_approval').length}{' '}
               {tp.pendingBuyerDecision}
             </span>
@@ -987,7 +994,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                         {tp.orderHeadingPrefix}{prompt.orderId} &bull; {prompt.customerName}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
-                        <MessageCircle className="w-3 h-3 text-emerald-500" />
+                        <MessageCircle className="w-3 h-3 gm-icon-accent" />
                         {prompt.channel} ({prompt.customerPhone})
                       </div>
 
@@ -1005,15 +1012,15 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                         </div>
 
                         <div className="border-t border-slate-100 dark:border-[#1A312A]/80 pt-1.5">
-                          <span className="text-[10px] text-emerald-600 font-semibold block uppercase">{tp.suggestedUpgradeLabel}</span>
-                          <div className="font-bold text-emerald-700 dark:text-emerald-300">
+                          <span className="text-[10px] gm-theme-link font-semibold block uppercase">{tp.suggestedUpgradeLabel}</span>
+                          <div className="font-bold gm-theme-link">
                             {prompt.replacementProductName} ({prompt.replacementSku})
                           </div>
                           {canViewPricing && (prompt.replacementPrice || 0) > 0 && (
                             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                               {formatIDR(prompt.replacementPrice)}{' '}
                               {prompt.absorbPriceDifference ? (
-                                <span className="text-emerald-600 font-semibold">({tp.storeAbsorbedLabel})</span>
+                                <span className="gm-theme-link font-semibold">({tp.storeAbsorbedLabel})</span>
                               ) : (
                                 <span className="text-amber-600 font-semibold">({formatIDR(prompt.priceDelta)})</span>
                               )}
@@ -1252,7 +1259,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                           type="checkbox"
                           checked={absorbPriceDifference}
                           onChange={(e) => setAbsorbPriceDifference(e.target.checked)}
-                          className="rounded text-emerald-600"
+                          className="rounded accent-[var(--theme-primary)]"
                         />
                         <span className="font-semibold text-[11px]">{tp.storeAbsorbsDeltaLabel}</span>
                       </label>
@@ -1269,7 +1276,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                         {formatIDR(originalItemPrice)} &rarr; {formatIDR(replacementPrice)}
                       </div>
                     </div>
-                    <div className="font-mono font-bold text-sm text-emerald-600 dark:text-emerald-400">
+                    <div className="font-mono font-bold text-sm gm-theme-link">
                       {priceDelta >= 0 ? `+${formatIDR(priceDelta)}` : formatIDR(priceDelta)}
                     </div>
                   </div>

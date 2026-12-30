@@ -657,7 +657,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       onClick={() => setSelectedSj(sj)}
                       className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-emerald-500/10 dark:bg-[#132822] border-emerald-500 text-[#0F4C3A] dark:text-emerald-300 shadow-2xs'
+                          ? 'gm-selected-card gm-theme-link'
                           : isLight
                           ? 'bg-[#F8FAF9] border-[#CFDAD4] hover:bg-slate-50'
                           : 'bg-[#0F1F1B] border-[#1A312A] hover:bg-[#132822]'
@@ -1469,7 +1469,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     onClick={() => setEpodOutcome('DELIVERED_FULL')}
                     className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                       epodOutcome === 'DELIVERED_FULL'
-                        ? 'border-emerald-600 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                        ? 'gm-selected-card gm-theme-link'
                         : 'border-gray-200 dark:border-[#1A312A]/80 dark:bg-[#06100D]'
                     }`}
                   >

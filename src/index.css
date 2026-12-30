@@ -477,7 +477,7 @@ button:not(:disabled):active {
     border-color: var(--gm-border-table) !important;
   }
 
-  html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent),
+  html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent):not(.gm-sidebar-search),
   html:not(.dark) select,
   html:not(.dark) textarea {
     background-color: var(--gm-surface-input) !important;
@@ -486,7 +486,7 @@ button:not(:disabled):active {
     color: var(--gm-text-primary) !important;
   }
 
-  html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):focus,
+  html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not(.gm-sidebar-search):focus,
   html:not(.dark) select:focus,
   html:not(.dark) textarea:focus {
     outline: none;
@@ -499,7 +499,7 @@ button:not(:disabled):active {
     color: #0F172A;
   }
 
-  html:not(.dark) input::placeholder,
+  html:not(.dark) input:not(.gm-sidebar-search)::placeholder,
   html:not(.dark) textarea::placeholder {
     color: var(--gm-text-muted);
   }
@@ -623,7 +623,7 @@ html.dark,
     background-color: var(--theme-card-elevated, #122D24);
   }
 
-  html.dark input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent):not(#printable-document-root *),
+  html.dark input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent):not(.gm-sidebar-search):not(#printable-document-root *),
   html.dark select:not(#printable-document-root *),
   html.dark textarea:not(#printable-document-root *) {
     background-color: var(--theme-card-elevated, #122D24);

@@ -18,6 +18,13 @@
   --theme-sidebar-active-text: #DCFBE9;
   --theme-sidebar-border: rgba(167, 243, 208, 0.16);
   --theme-sidebar-hover-bg: rgba(94, 214, 160, 0.12);
+  --theme-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-input-bg-hover: rgba(255, 255, 255, 0.13);
+  --theme-sidebar-input-border: rgba(255, 255, 255, 0.16);
+  --theme-sidebar-input-text: #F8FAFC;
+  --theme-sidebar-input-placeholder: rgba(226, 232, 240, 0.62);
+  --theme-sidebar-kbd-bg: rgba(255, 255, 255, 0.12);
+  --theme-sidebar-kbd-text: #E2E8F0;
 
   --theme-surface: #F2F9F6;
   --theme-card-bg: #FFFFFF;
@@ -52,6 +59,13 @@
   --theme-sidebar-active-text: #DCFBE9;
   --theme-sidebar-border: rgba(94, 214, 160, 0.16);
   --theme-sidebar-hover-bg: rgba(94, 214, 160, 0.12);
+  --theme-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-input-bg-hover: rgba(255, 255, 255, 0.13);
+  --theme-sidebar-input-border: rgba(255, 255, 255, 0.16);
+  --theme-sidebar-input-text: #F8FAFC;
+  --theme-sidebar-input-placeholder: rgba(226, 232, 240, 0.62);
+  --theme-sidebar-kbd-bg: rgba(255, 255, 255, 0.12);
+  --theme-sidebar-kbd-text: #E2E8F0;
 
   --theme-surface: #071612;
   --theme-card-bg: #0D221B;
@@ -86,6 +100,13 @@
   --theme-sidebar-active-text: #E1F2FA;
   --theme-sidebar-border: rgba(152, 213, 238, 0.18);
   --theme-sidebar-hover-bg: rgba(79, 179, 218, 0.14);
+  --theme-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-input-bg-hover: rgba(255, 255, 255, 0.13);
+  --theme-sidebar-input-border: rgba(255, 255, 255, 0.16);
+  --theme-sidebar-input-text: #F8FAFC;
+  --theme-sidebar-input-placeholder: rgba(226, 232, 240, 0.62);
+  --theme-sidebar-kbd-bg: rgba(255, 255, 255, 0.12);
+  --theme-sidebar-kbd-text: #E2E8F0;
 
   --theme-surface: #EDF5FB;
   --theme-card-bg: #FFFFFF;
@@ -118,6 +139,13 @@
   --theme-sidebar-active-text: #E1F2FA;
   --theme-sidebar-border: rgba(143, 211, 244, 0.16);
   --theme-sidebar-hover-bg: rgba(79, 179, 218, 0.14);
+  --theme-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-input-bg-hover: rgba(255, 255, 255, 0.13);
+  --theme-sidebar-input-border: rgba(255, 255, 255, 0.16);
+  --theme-sidebar-input-text: #F8FAFC;
+  --theme-sidebar-input-placeholder: rgba(226, 232, 240, 0.62);
+  --theme-sidebar-kbd-bg: rgba(255, 255, 255, 0.12);
+  --theme-sidebar-kbd-text: #E2E8F0;
 
   --theme-surface: #061621;
   --theme-card-bg: #0B2435;
@@ -152,6 +180,13 @@
   --theme-sidebar-active-text: #0B3A52;
   --theme-sidebar-border: #C8ECE2;
   --theme-sidebar-hover-bg: rgba(22, 127, 142, 0.08);
+  --theme-sidebar-input-bg: #F1FBF7;
+  --theme-sidebar-input-bg-hover: #E5F7F0;
+  --theme-sidebar-input-border: #C3E8DC;
+  --theme-sidebar-input-text: #0B3A52;
+  --theme-sidebar-input-placeholder: #5C7B87;
+  --theme-sidebar-kbd-bg: #E3F5EE;
+  --theme-sidebar-kbd-text: #0B3A52;
 
   --theme-surface: #EEFFF9;
   --theme-card-bg: #FFFFFF;
@@ -184,6 +219,13 @@
   --theme-sidebar-active-text: #A9F0DC;
   --theme-sidebar-border: rgba(142, 234, 216, 0.18);
   --theme-sidebar-hover-bg: rgba(76, 207, 192, 0.13);
+  --theme-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-input-bg-hover: rgba(255, 255, 255, 0.13);
+  --theme-sidebar-input-border: rgba(255, 255, 255, 0.16);
+  --theme-sidebar-input-text: #F8FAFC;
+  --theme-sidebar-input-placeholder: rgba(226, 232, 240, 0.62);
+  --theme-sidebar-kbd-bg: rgba(255, 255, 255, 0.12);
+  --theme-sidebar-kbd-text: #E2E8F0;
 
   --theme-surface: #061820;
   --theme-card-bg: #0C2633;
@@ -218,6 +260,13 @@
   --theme-sidebar-active-text: #FFC58F;
   --theme-sidebar-border: rgba(153, 213, 201, 0.17);
   --theme-sidebar-hover-bg: rgba(124, 196, 176, 0.13);
+  --theme-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-input-bg-hover: rgba(255, 255, 255, 0.13);
+  --theme-sidebar-input-border: rgba(255, 255, 255, 0.16);
+  --theme-sidebar-input-text: #F8FAFC;
+  --theme-sidebar-input-placeholder: rgba(226, 232, 240, 0.62);
+  --theme-sidebar-kbd-bg: rgba(255, 255, 255, 0.12);
+  --theme-sidebar-kbd-text: #E2E8F0;
 
   --theme-surface: #F4F8F7;
   --theme-card-bg: #FFFFFF;
@@ -250,6 +299,13 @@
   --theme-sidebar-active-text: #FFC58F;
   --theme-sidebar-border: rgba(143, 212, 198, 0.17);
   --theme-sidebar-hover-bg: rgba(124, 196, 176, 0.13);
+  --theme-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-input-bg-hover: rgba(255, 255, 255, 0.13);
+  --theme-sidebar-input-border: rgba(255, 255, 255, 0.16);
+  --theme-sidebar-input-text: #F8FAFC;
+  --theme-sidebar-input-placeholder: rgba(226, 232, 240, 0.62);
+  --theme-sidebar-kbd-bg: rgba(255, 255, 255, 0.12);
+  --theme-sidebar-kbd-text: #E2E8F0;
 
   --theme-surface: #06191D;
   --theme-card-bg: #0C282E;
@@ -284,6 +340,13 @@
   --theme-sidebar-active-text: #FFE0C7;
   --theme-sidebar-border: rgba(196, 181, 253, 0.18);
   --theme-sidebar-hover-bg: rgba(125, 91, 168, 0.20);
+  --theme-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-input-bg-hover: rgba(255, 255, 255, 0.13);
+  --theme-sidebar-input-border: rgba(255, 255, 255, 0.16);
+  --theme-sidebar-input-text: #F8FAFC;
+  --theme-sidebar-input-placeholder: rgba(226, 232, 240, 0.62);
+  --theme-sidebar-kbd-bg: rgba(255, 255, 255, 0.12);
+  --theme-sidebar-kbd-text: #E2E8F0;
 
   --theme-surface: #F5F4FA;
   --theme-card-bg: #FFFFFF;
@@ -316,6 +379,13 @@
   --theme-sidebar-active-text: #FFE0C7;
   --theme-sidebar-border: rgba(167, 139, 250, 0.20);
   --theme-sidebar-hover-bg: rgba(125, 91, 168, 0.22);
+  --theme-sidebar-input-bg: rgba(255, 255, 255, 0.08);
+  --theme-sidebar-input-bg-hover: rgba(255, 255, 255, 0.13);
+  --theme-sidebar-input-border: rgba(255, 255, 255, 0.16);
+  --theme-sidebar-input-text: #F8FAFC;
+  --theme-sidebar-input-placeholder: rgba(226, 232, 240, 0.62);
+  --theme-sidebar-kbd-bg: rgba(255, 255, 255, 0.12);
+  --theme-sidebar-kbd-text: #E2E8F0;
 
   --theme-surface: #090E20;
   --theme-card-bg: #131B38;
@@ -560,30 +630,44 @@
     border-color: var(--theme-sidebar-border) !important;
   }
 
+  /* Adaptive Sidebar Search Input — Glassmorphic on Dark Sidebars, Mint on Glacier Light */
   html[data-theme] aside.gm-themed-sidebar .gm-sidebar-search {
-    background-color: color-mix(in srgb, var(--theme-sidebar-deep) 68%, transparent) !important;
-    border-color: var(--theme-sidebar-border) !important;
-    color: var(--theme-sidebar-text) !important;
+    background-color: var(--theme-sidebar-input-bg) !important;
+    background-image: none !important;
+    border-color: var(--theme-sidebar-input-border) !important;
+    color: var(--theme-sidebar-input-text) !important;
+    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-search:hover {
+    background-color: var(--theme-sidebar-input-bg-hover) !important;
   }
 
   html[data-theme] aside.gm-themed-sidebar .gm-sidebar-search:focus {
+    background-color: var(--theme-sidebar-input-bg-hover) !important;
     border-color: var(--theme-accent) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 28%, transparent) !important;
   }
 
   html[data-theme] aside.gm-themed-sidebar .gm-sidebar-search::placeholder {
-    color: var(--theme-sidebar-muted) !important;
-    opacity: 0.85;
+    color: var(--theme-sidebar-input-placeholder) !important;
+    opacity: 1 !important;
   }
 
-  html:not(.dark)[data-theme="glacier-mint"] aside.gm-themed-sidebar .gm-sidebar-search {
-    background-color: var(--theme-surface) !important;
-    border-color: var(--theme-border) !important;
-    color: var(--theme-sidebar-text) !important;
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-search-icon {
+    color: var(--theme-sidebar-input-placeholder) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-kbd {
+    background-color: var(--theme-sidebar-kbd-bg) !important;
+    border-color: var(--theme-sidebar-input-border) !important;
+    color: var(--theme-sidebar-kbd-text) !important;
   }
 
   html:not(.dark)[data-theme="glacier-mint"] aside.gm-themed-sidebar .gm-sidebar-search:focus {
     background-color: #FFFFFF !important;
     border-color: var(--theme-primary) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-primary) 22%, transparent) !important;
   }
 
   /* WCAG AA >= 4.5:1 Sidebar Icons (Inactive -> Hover -> Active with Soft Glow) */
@@ -762,12 +846,14 @@
     background-color: var(--theme-card-bg);
     border-color: var(--theme-border);
     color: var(--theme-text-primary);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
   html.dark[data-theme] .gm-theme-card {
     background-color: var(--theme-card-bg);
     border-color: var(--theme-border);
     color: var(--theme-text-primary);
+    box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.38);
   }
 
   html:not(.dark)[data-theme] .gm-theme-subcard {
@@ -780,6 +866,60 @@
     background-color: var(--theme-card-elevated);
     border-color: var(--theme-border);
     color: var(--theme-text-primary);
+  }
+
+  /* Theme-Driven Active Selection Cards & Selected Table Rows (Zero Emerald Leak) */
+  html:not(.dark)[data-theme] .gm-selected-card {
+    background-color: var(--theme-accent-soft) !important;
+    border-color: var(--theme-primary) !important;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-primary) 34%, transparent), 0 2px 8px -3px color-mix(in srgb, var(--theme-primary) 18%, transparent);
+  }
+
+  html.dark[data-theme] .gm-selected-card {
+    background-color: var(--theme-accent-soft) !important;
+    border-color: var(--theme-accent) !important;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent) 34%, transparent), 0 4px 12px -4px rgba(0, 0, 0, 0.45);
+  }
+
+  html:not(.dark)[data-theme] .gm-selected-row {
+    background-color: color-mix(in srgb, var(--theme-accent-soft) 78%, var(--theme-card-bg)) !important;
+    box-shadow: inset 3px 0 0 var(--theme-primary);
+  }
+
+  html.dark[data-theme] .gm-selected-row {
+    background-color: color-mix(in srgb, var(--theme-primary) 20%, var(--theme-card-elevated)) !important;
+    box-shadow: inset 3px 0 0 var(--theme-accent);
+  }
+
+  /* Theme Switcher Floating Dropdown Animation (160ms ease-out) */
+  @keyframes gmDropdownEnter {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, -5px, 0) scale(0.985);
+    }
+    100% {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+  }
+
+  .gm-theme-dropdown-enter {
+    animation: gmDropdownEnter 160ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transform-origin: top right;
+  }
+
+  /* Theme Switcher Header Trigger Pill Polish */
+  html[data-theme] .gm-theme-switcher-pill {
+    background-color: var(--theme-card-elevated) !important;
+    border-color: var(--theme-border) !important;
+    color: var(--theme-text-primary) !important;
+    transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  html[data-theme] .gm-theme-switcher-pill:hover,
+  html[data-theme] .gm-theme-switcher-pill[aria-expanded="true"] {
+    border-color: var(--theme-accent) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 26%, transparent);
   }
 
   /* Crisp, High-Contrast Table Headers & Row Hovers Across All 10 States */
@@ -983,21 +1123,36 @@
     color: var(--theme-accent) !important;
   }
 
-  /* Light & Dark Focus Rings Across All Inputs, Selects & Textareas */
-  html:not(.dark)[data-theme] input:not([type="checkbox"]):not([type="radio"]):focus,
+  /* Light & Dark Focus Rings Across All Inputs, Selects, Textareas & Focus-Within Groups */
+  html:not(.dark)[data-theme] input:not([type="checkbox"]):not([type="radio"]):not(.gm-sidebar-search):focus,
   html:not(.dark)[data-theme] select:focus,
-  html:not(.dark)[data-theme] textarea:focus {
+  html:not(.dark)[data-theme] textarea:focus,
+  html:not(.dark)[data-theme] .focus-within\:border-emerald-500:focus-within,
+  html:not(.dark)[data-theme] .focus-within\:border-emerald-600:focus-within {
     border-color: var(--theme-primary) !important;
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-primary) 20%, transparent);
     outline: none;
   }
 
-  html.dark[data-theme] input:not([type="checkbox"]):not([type="radio"]):focus,
+  html.dark[data-theme] input:not([type="checkbox"]):not([type="radio"]):not(.gm-sidebar-search):focus,
   html.dark[data-theme] select:focus,
-  html.dark[data-theme] textarea:focus {
+  html.dark[data-theme] textarea:focus,
+  html.dark[data-theme] .focus-within\:border-emerald-500:focus-within,
+  html.dark[data-theme] .focus-within\:border-emerald-400:focus-within {
     border-color: var(--theme-accent) !important;
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 24%, transparent);
     outline: none;
+  }
+
+  /* Bridge legacy focus:ring-emerald-* utilities on buttons/controls to active theme */
+  html:not(.dark)[data-theme] :is(.focus\:ring-emerald-500, .focus\:ring-emerald-600, .focus\:ring-emerald-500\/30, .focus\:ring-emerald-500\/40, .focus\:border-emerald-500, .focus\:border-emerald-600):focus {
+    --tw-ring-color: color-mix(in srgb, var(--theme-primary) 38%, transparent) !important;
+    border-color: var(--theme-primary) !important;
+  }
+
+  html.dark[data-theme] :is(.focus\:ring-emerald-500, .focus\:ring-emerald-600, .focus\:ring-emerald-500\/30, .focus\:ring-emerald-500\/40, .focus\:border-emerald-500, .focus\:border-emerald-400):focus {
+    --tw-ring-color: color-mix(in srgb, var(--theme-accent) 42%, transparent) !important;
+    border-color: var(--theme-accent) !important;
   }
 
   /* ======================================================================== */
@@ -1237,7 +1392,7 @@
 
   .gm-theme-sheen-beam {
     will-change: transform, opacity;
-    animation: gmThemeSheenSweep 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: gmThemeSheenSweep 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -1246,8 +1401,12 @@
       transition-duration: 0ms !important;
     }
 
-    .gm-theme-sheen-beam {
+    .gm-theme-sheen-beam,
+    .gm-theme-dropdown-enter {
       animation: none !important;
+    }
+
+    .gm-theme-sheen-beam {
       display: none !important;
     }
   }

@@ -2188,17 +2188,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   <tr
                     key={pr.id}
                     data-doc-id={pr.id}
-                    className={`transition-colors ${
-                      isRowHighlighted
-                        ? isLight
-                          ? 'bg-emerald-50/90 ring-1 ring-inset ring-emerald-500/60'
-                          : 'bg-emerald-950/35 ring-1 ring-inset ring-emerald-500/60'
-                        : isLight
-                        ? 'hover:bg-gray-50/80'
-                        : 'hover:bg-[#0B1714]/60'
+                    className={`gm-table-row transition-colors ${
+                      isRowHighlighted ? 'gm-selected-row' : ''
                     }`}
                   >
-                    <td className="py-3.5 px-4 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
+                    <td className="py-3.5 px-4 font-mono font-bold gm-theme-link">
                       <div>{pr.id}</div>
                       {linkedPoIds.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1">

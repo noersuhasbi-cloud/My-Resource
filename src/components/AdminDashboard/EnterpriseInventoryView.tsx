@@ -2407,7 +2407,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   aria-pressed={listDisplayMode === 'table'}
                   className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                     listDisplayMode === 'table'
-                      ? 'bg-white dark:bg-[#0B1714] text-[#164E29] dark:text-emerald-300 shadow-2xs'
+                      ? 'bg-[var(--theme-card-bg)] gm-theme-link shadow-2xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
@@ -2422,7 +2422,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   aria-pressed={listDisplayMode === 'grid'}
                   className={`p-1.5 rounded-md transition-colors cursor-pointer ${
                     listDisplayMode === 'grid'
-                      ? 'bg-white dark:bg-[#0B1714] text-[#164E29] dark:text-emerald-300 shadow-2xs'
+                      ? 'bg-[var(--theme-card-bg)] gm-theme-link shadow-2xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                   }`}
                 >
@@ -2433,32 +2433,32 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           </div>
 
           {/* =================================================================== */}
-          {/* DISPLAY MODE A: ZERO-HORIZONTAL-SCROLL STOCK & LOT LIST TABLE       */}
+          {/* DISPLAY MODE A: RESPONSIVE STOCK & LOT LIST TABLE (ZERO CLIPPING)   */}
           {/* =================================================================== */}
           {listDisplayMode === 'table' ? (
             <div
               data-testid="inv-stock-table-container"
-              className="bg-white dark:bg-[#0B1714] border border-slate-200 dark:border-[#1A312A]/80 rounded-xl shadow-xs overflow-hidden"
+              className="gm-theme-card bg-white dark:bg-[#0B1714] border border-slate-200 dark:border-[#1A312A]/80 rounded-xl shadow-xs overflow-hidden"
             >
-              <div className="max-h-[calc(100vh-235px)] overflow-y-auto overflow-x-hidden">
-                <table className="w-full table-fixed text-left text-xs border-collapse">
+              <div className="max-h-[calc(100vh-235px)] overflow-y-auto overflow-x-auto">
+                <table className="w-full min-w-[960px] table-fixed text-left text-xs border-collapse">
                   <thead className="sticky top-0 z-10">
-                    <tr className="border-b border-slate-200 dark:border-[#1A312A] bg-slate-50 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300 font-semibold text-[11px]">
-                      <th className="py-2.5 pl-3.5 pr-2 w-[29%]">{inv.colSkuProduct}</th>
-                      <th className="py-2.5 px-2 w-[19%]">{inv.colLocationZone}</th>
-                      <th className="py-2.5 px-2 w-[18%]">{inv.colLotExpiry}</th>
-                      <th className="py-2.5 px-2 w-[17%]">{inv.colMultiUomStock}</th>
-                      <th className="py-2.5 pl-2 pr-3 text-right w-[17%]">{inv.colActions}</th>
+                    <tr className="gm-table-head border-b border-slate-200 dark:border-[#1A312A] bg-slate-50 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300 font-semibold text-[11px]">
+                      <th className="py-2.5 pl-3.5 pr-2 w-[26%]">{inv.colSkuProduct}</th>
+                      <th className="py-2.5 px-2 w-[17%]">{inv.colLocationZone}</th>
+                      <th className="py-2.5 px-2 w-[17%]">{inv.colLotExpiry}</th>
+                      <th className="py-2.5 px-2 w-[15%]">{inv.colMultiUomStock}</th>
+                      <th className="py-2.5 pl-2 pr-3 text-right w-[25%]">{inv.colActions}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-[#1A312A]/70">
                     {groupedPaginatedRows.map((group) => (
                       <React.Fragment key={group.groupKey}>
                         {groupBy !== 'none' && (
-                          <tr className="bg-slate-50/90 dark:bg-[#0B1714]/70">
+                          <tr className="bg-[var(--theme-card-elevated)]">
                             <td
                               colSpan={5}
-                              className="py-1.5 px-3.5 text-[11px] font-bold text-[#164E29] dark:text-emerald-300"
+                              className="py-1.5 px-3.5 text-[11px] font-bold gm-theme-link"
                             >
                               {group.groupLabel}{' '}
                               <span className="font-mono font-normal text-slate-500 dark:text-slate-400">
@@ -2520,12 +2520,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                               key={row.id}
                               data-testid={`inv-stock-row-${row.sku}`}
                               onClick={() => setInspectedRowId(row.id)}
-                              className={`${urgencyBorderClass} transition-colors cursor-pointer ${
-                                isSelected
-                                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30'
-                                  : isLight
-                                  ? 'hover:bg-slate-50/90'
-                                  : 'hover:bg-[#0B1714]/60'
+                              className={`${urgencyBorderClass} gm-table-row transition-colors cursor-pointer ${
+                                isSelected ? 'gm-selected-row' : ''
                               }`}
                             >
                               {/* 1. SKU & Product */}
@@ -2540,7 +2536,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                       {row.productName}
                                     </div>
                                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                                      <span className="font-mono font-semibold text-[#164E29] dark:text-emerald-400 shrink-0">
+                                      <span className="font-mono font-semibold gm-theme-link shrink-0">
                                         {row.sku}
                                       </span>
                                       <span aria-hidden="true">·</span>
@@ -2576,7 +2572,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                           <span aria-hidden="true">·</span>
                                           <span
                                             data-testid={`inv-consignment-badge-${row.sku}`}
-                                            className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold whitespace-nowrap bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/25 shrink-0"
+                                            className="gm-theme-pill inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-bold whitespace-nowrap border shrink-0"
                                           >
                                             Consignment · Rp 0 Owned Val
                                           </span>
@@ -2631,7 +2627,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                       canEditWarehouseRules ? 'cursor-pointer' : 'cursor-default'
                                     } ${
                                       strategy === 'FEFO'
-                                        ? 'bg-emerald-500/10 border-emerald-500/30 text-[#164E29] dark:text-emerald-300'
+                                        ? 'gm-theme-pill'
                                         : 'bg-sky-500/10 border-sky-500/30 text-sky-700 dark:text-sky-300'
                                     }`}
                                   >
@@ -2693,35 +2689,38 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                 )}
                               </td>
 
-                              {/* 5. Compact Actions: 1 Contextual Primary Button + ⋮ Overflow Menu */}
+                              {/* 5. Compact Actions: Zero-Clipping Flex Container + ⋮ Overflow Menu */}
                               <td
-                                className="py-2.5 pl-2 pr-3 align-middle text-right"
+                                className="py-2.5 pl-2 pr-3 align-middle text-right whitespace-nowrap"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                <div className="inline-flex items-center justify-end gap-1">
+                                <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                                   {urgentBatch ? (
                                     isWarehouseStaff ? (
-                                      <div className="inline-flex items-center gap-1">
+                                      <>
                                         {isPromoActive && (
-                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap bg-emerald-100 text-[#164E29] border border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-800/60">
+                                          <span
+                                            data-status-badge="true"
+                                            className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap shrink-0 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
+                                          >
                                             {inv.badgePromo50Active}
                                           </span>
                                         )}
                                         <button
                                           type="button"
                                           onClick={() => setFlashSaleTargetBatch(urgentBatch)}
-                                          className="gm-btn-secondary inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap cursor-pointer"
+                                          className="gm-btn-secondary inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap shrink-0 cursor-pointer"
                                           title={inv.btnRackRotation}
                                         >
                                           <ArrowRightLeft className="w-3 h-3 gm-icon-accent shrink-0" />
                                           <span>{inv.btnRackRotation}</span>
                                         </button>
-                                      </div>
+                                      </>
                                     ) : (
                                       <button
                                         type="button"
                                         onClick={() => setFlashSaleTargetBatch(urgentBatch)}
-                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
                                           isPromoActive
                                             ? 'gm-theme-pill border'
                                             : 'gm-btn-markdown'
@@ -2743,7 +2742,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                                           productName: row.productName,
                                         })
                                       }
-                                      className="gm-btn-secondary inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap cursor-pointer"
+                                      className="gm-btn-secondary inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap shrink-0 cursor-pointer"
                                       title={inv.actionTraceability}
                                     >
                                       <GitBranch className="w-3 h-3 gm-icon-accent shrink-0" />

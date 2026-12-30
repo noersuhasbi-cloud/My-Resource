@@ -571,13 +571,9 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
             <button
               type="button"
               onClick={() => setShowCameraScanner(true)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                isLight
-                  ? 'bg-white border-[#0F4C3A] text-[#0F4C3A] hover:bg-emerald-50'
-                  : 'bg-[#06100D] border-emerald-700/70 text-emerald-300 hover:bg-[#0B1714]/90'
-              }`}
+              className="gm-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer"
             >
-              <Camera className="w-3.5 h-3.5" />
+              <Camera className="w-3.5 h-3.5 gm-icon-accent" />
               Scan Kamera HP
             </button>
 
@@ -585,11 +581,7 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
               type="button"
               onClick={() => setShowBarcodeScanner((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                showBarcodeScanner
-                  ? 'bg-emerald-600 border-emerald-600 text-white'
-                  : isLight
-                  ? 'bg-white border-emerald-300 text-[#0F4C3A] hover:bg-emerald-50'
-                  : 'bg-[#06100D] border-emerald-800/60 text-emerald-300 hover:bg-[#0B1714]/90'
+                showBarcodeScanner ? 'gm-btn-primary' : 'gm-btn-secondary'
               }`}
             >
               <Barcode className="w-3.5 h-3.5" />
@@ -606,7 +598,7 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
                 onClick={() => setVarianceFilter('ALL')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                   varianceFilter === 'ALL'
-                    ? 'bg-[#0F4C3A] text-white shadow-2xs'
+                    ? 'gm-btn-primary shadow-2xs'
                     : isLight
                     ? 'text-gray-600 hover:text-gray-900'
                     : 'text-slate-300 hover:text-slate-100'
@@ -628,9 +620,10 @@ export const StockOpnameView: React.FC<StockOpnameViewProps> = ({
               </button>
               <button
                 onClick={() => setVarianceFilter('SURPLUS_ONLY')}
+                data-status-badge={varianceFilter === 'SURPLUS_ONLY' ? 'true' : undefined}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                   varianceFilter === 'SURPLUS_ONLY'
-                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    ? 'bg-[#16A34A] text-white shadow-2xs'
                     : isLight
                     ? 'text-gray-600 hover:text-gray-900'
                     : 'text-slate-300 hover:text-slate-100'

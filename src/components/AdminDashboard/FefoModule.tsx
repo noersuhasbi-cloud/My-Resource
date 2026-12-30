@@ -444,11 +444,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               type="button"
               data-testid="open-fefo-simulator-btn"
               onClick={() => setIsSimDrawerOpen(true)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                isLight
-                  ? 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-[#0F4C3A]'
-                  : 'bg-emerald-950/50 hover:bg-emerald-900/60 border-emerald-800/60 text-emerald-300'
-              }`}
+              className="gm-theme-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap hover:opacity-90"
             >
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>{tf.simOpenBtn}</span>
@@ -467,12 +463,8 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
             }}
             className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
               statusFilter === 'ALL' && activeTab === 'batches'
-                ? isLight
-                  ? 'bg-emerald-50/70 border-emerald-200 border-l-[#0F4C3A]'
-                  : 'bg-emerald-950/30 border-emerald-800/60 border-l-emerald-400'
-                : isLight
-                ? 'bg-slate-50/60 hover:bg-slate-50 border-slate-200/80 border-l-emerald-600'
-                : 'bg-[#0F1F1B]/60 hover:bg-[#0B1714]/70 border-[#1A312A]/80 border-l-emerald-500'
+                ? 'gm-selected-card'
+                : 'bg-[var(--theme-card-elevated)] hover:bg-[var(--theme-accent-soft)]/50 border-[var(--theme-border)] border-l-[var(--theme-primary)]'
             }`}
           >
             <div className="min-w-0">
@@ -483,7 +475,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                 {formatNumber(unifiedMetrics.totalActiveBatches)}
               </div>
             </div>
-            <Boxes className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0 opacity-80" />
+            <Boxes className="w-4 h-4 gm-icon-accent shrink-0 opacity-85" />
           </button>
 
           {/* KPI 2: Critical Batches (<= 2 Days) */}
@@ -548,11 +540,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               type="button"
               data-testid="fefo-kpi-risk-value"
               onClick={() => setActiveTab('markdown_engine')}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight
-                  ? 'bg-slate-50/60 hover:bg-emerald-50/50 border-slate-200/80 border-l-[#0F4C3A]'
-                  : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80 border-l-emerald-500'
-              }`}
+              className="text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 bg-[var(--theme-card-elevated)] hover:bg-[var(--theme-accent-soft)]/50 border-[var(--theme-border)] border-l-[var(--theme-primary)]"
             >
               <div className="min-w-0">
                 <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
@@ -562,7 +550,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   {formatRp(unifiedMetrics.shrinkageRiskValueIDR)}
                 </div>
               </div>
-              <TrendingDown className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0 opacity-85" />
+              <TrendingDown className="w-4 h-4 gm-icon-accent shrink-0 opacity-85" />
             </button>
           ) : (
             <button
@@ -613,7 +601,7 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
               >
                 <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 {statusFilter !== 'ALL' && (
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#0F4C3A]/10 text-[#0F4C3A] dark:bg-emerald-500/20 dark:text-emerald-300 text-[11px] font-semibold whitespace-nowrap">
+                  <span className="gm-theme-pill inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[11px] font-semibold whitespace-nowrap">
                     {statusFilter === 'critical'
                       ? tf.filterCritical
                       : statusFilter === 'near_expiry'
@@ -673,16 +661,14 @@ export const FefoModule: React.FC<FefoModuleProps> = ({
                   onClick={() => setIsFilterOpen((v) => !v)}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
                     activeFilterCount > 0
-                      ? 'bg-[#0F4C3A]/10 border-[#0F4C3A]/30 text-[#0F4C3A] dark:bg-emerald-500/15 dark:border-emerald-500/40 dark:text-emerald-300'
-                      : isLight
-                      ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-300 hover:bg-[#0B1714]'
+                      ? 'gm-theme-pill'
+                      : 'gm-btn-secondary'
                   }`}
                 >
                   <Filter className="w-3.5 h-3.5" />
                   <span>{ti.filterDropdownTitle}</span>
                   {activeFilterCount > 0 && (
-                    <span className="px-1.5 rounded-full text-[10px] font-mono bg-[#0F4C3A] text-white">
+                    <span className="px-1.5 rounded-full text-[10px] font-mono bg-[var(--theme-primary)] text-[var(--theme-primary-contrast)]">
                       {activeFilterCount}
                     </span>
                   )}

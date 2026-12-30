@@ -919,21 +919,17 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     <tr
                       key={bill.id}
                       data-bill-id={bill.id}
-                      className={`transition-colors ${
+                      className={`gm-table-row transition-colors ${
                         isHighlighted
-                          ? isLight
-                            ? 'bg-emerald-50/90 ring-1 ring-inset ring-emerald-500/60'
-                            : 'bg-[#132822] ring-1 ring-inset ring-emerald-500/60'
+                          ? 'gm-selected-row'
                           : bill.status === 'VOID'
                           ? 'opacity-60 bg-[#EFF4F1]/60 dark:bg-[#0F1F1B]/60'
-                          : isLight
-                          ? 'hover:bg-[#EFF4F1]/80'
-                          : 'hover:bg-[#132822]'
+                          : ''
                       }`}
                     >
                       {/* Bill ID & Official Invoice Number */}
                       <td className="py-1.5 px-2 whitespace-nowrap">
-                        <div className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400 leading-tight">
+                        <div className="font-mono font-bold gm-theme-link leading-tight">
                           {bill.id}
                         </div>
                         <div className={`text-[10px] font-mono leading-tight ${isLight ? 'text-[#2F443C]' : 'text-slate-300'}`}>

@@ -323,11 +323,11 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
           <div className={`px-4 py-3 border-b ${isLight ? 'border-[#DCEBE3] bg-[#F7FAF8]' : 'border-emerald-400/15 bg-[#06100D]'}`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#0A4D3C] dark:text-emerald-400 shrink-0" />
-                <h3 className="text-sm font-bold text-[#0F241D] dark:text-emerald-50">
+                <CheckCircle2 className="w-4 h-4 gm-icon-accent shrink-0" />
+                <h3 className="text-sm font-bold text-[#0F241D] dark:text-slate-100">
                   {isId ? 'Antrean Persetujuan Dokumen' : 'Pending Document Approvals'}
                 </h3>
-                <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-[#0A4D3C] dark:text-emerald-300">
+                <span className="gm-theme-pill text-[11px] font-mono font-bold px-2 py-0.5 rounded-md border">
                   {filteredQueue.length}
                 </span>
               </div>
@@ -389,16 +389,17 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs font-bold text-[#0A4D3C] dark:text-emerald-400">
+                        <span className="font-mono text-xs font-bold gm-theme-link">
                           {req.documentId}
                         </span>
                         <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
                           {humanizeModule(req.module)}
                         </span>
                         <span
+                          data-status-badge="true"
                           className={`inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold border ${
                             req.status === 'APPROVED'
-                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                              ? 'bg-[#16A34A]/15 text-[#16A34A] dark:text-emerald-300 border-[#16A34A]/30'
                               : req.status === 'REJECTED'
                               ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
                               : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
@@ -408,22 +409,22 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                         </span>
                       </div>
 
-                      <h4 className="text-sm font-bold text-[#0F241D] dark:text-emerald-50">{req.documentTitle}</h4>
-                      <p className="text-xs text-[#4B635B] dark:text-emerald-100/60">
+                      <h4 className="text-sm font-bold text-[#0F241D] dark:text-slate-100">{req.documentTitle}</h4>
+                      <p className="text-xs text-[#4B635B] dark:text-slate-400">
                         {isId ? 'Diajukan oleh' : 'Requested by'}{' '}
-                        <strong className="text-[#0F241D] dark:text-emerald-100">{req.requestedBy}</strong> · {req.storeName} ({new Date(req.requestedAt).toLocaleDateString()})
+                        <strong className="text-[#0F241D] dark:text-slate-200">{req.requestedBy}</strong> · {req.storeName} ({new Date(req.requestedAt).toLocaleDateString()})
                       </p>
 
                       {/* Tier Step Progress Indicator */}
                       <div className="flex items-center gap-1.5 pt-1 text-[11px] flex-wrap">
-                        <span className="font-semibold text-[#4B635B] dark:text-emerald-100/70">
+                        <span className="font-semibold text-[#4B635B] dark:text-slate-400">
                           {isId ? 'Tahap Otorisasi:' : 'Authorization Step:'}
                         </span>
                         <div className="flex items-center gap-1.5 font-mono">
                           <span
                             className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
                               req.currentTierLevel >= 1
-                                ? 'bg-emerald-600 text-white'
+                                ? 'bg-[var(--theme-primary)] text-[var(--theme-primary-contrast)]'
                                 : 'bg-slate-200 dark:bg-[#0F1F1B] text-slate-700 dark:text-slate-300'
                             }`}
                           >
@@ -433,7 +434,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                           <span
                             className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
                               req.currentTierLevel >= 2
-                                ? 'bg-emerald-600 text-white'
+                                ? 'bg-[var(--theme-primary)] text-[var(--theme-primary-contrast)]'
                                 : req.requiredTierLevel >= 2
                                 ? 'bg-amber-500 text-slate-950 font-black'
                                 : 'bg-slate-200 dark:bg-[#0F1F1B] text-slate-500 opacity-60'
@@ -447,7 +448,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                               <span
                                 className={`px-2 py-0.5 rounded text-[10.5px] font-bold ${
                                   req.currentTierLevel >= 3
-                                    ? 'bg-emerald-600 text-white'
+                                    ? 'bg-[var(--theme-primary)] text-[var(--theme-primary-contrast)]'
                                     : 'bg-slate-200 dark:bg-[#0F1F1B] text-slate-700 dark:text-slate-300'
                                 }`}
                               >
@@ -459,10 +460,10 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                       </div>
 
                       {req.history.length > 0 && (
-                        <div className="pt-1.5 pl-2.5 border-l-2 border-emerald-500 text-[11px] space-y-0.5">
+                        <div className="pt-1.5 pl-2.5 border-l-2 border-[var(--theme-primary)] dark:border-[var(--theme-accent)] text-[11px] space-y-0.5">
                           {req.history.map((h, idx) => (
-                            <div key={idx} className="text-[#4B635B] dark:text-emerald-100/70">
-                              <strong className="text-emerald-700 dark:text-emerald-400">{h.action}</strong> by {h.approverName} ({h.approverRole}): &quot;{h.comments}&quot;
+                            <div key={idx} className="text-[#4B635B] dark:text-slate-300">
+                              <strong className="gm-theme-link">{h.action}</strong> by {h.approverName} ({h.approverRole}): &quot;{h.comments}&quot;
                             </div>
                           ))}
                         </div>
@@ -472,10 +473,10 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                     {/* Amount & Actions */}
                     <div className="flex flex-col lg:items-end justify-between gap-2.5 shrink-0">
                       <div className="text-left lg:text-right">
-                        <span className="text-[10.5px] text-[#4B635B] dark:text-emerald-100/50 block">
+                        <span className="text-[10.5px] text-[#4B635B] dark:text-slate-400 block">
                           {isId ? 'Nilai Otorisasi:' : 'Authorization Amount:'}
                         </span>
-                        <span className="font-mono text-base font-bold text-[#0A4D3C] dark:text-emerald-400 whitespace-nowrap">
+                        <span className="font-mono tabular-nums text-base font-bold gm-numeric-value whitespace-nowrap">
                           {formatIDR(req.amountIDR)}
                         </span>
                       </div>

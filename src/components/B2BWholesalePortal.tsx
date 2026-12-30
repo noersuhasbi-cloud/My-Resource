@@ -560,18 +560,18 @@ export const B2BWholesalePortal: React.FC<B2BWholesalePortalProps> = ({
         <div className="space-y-6">
             {/* Conditional "Tebus Murah" (PWP) Live Tracker Banner */}
             {primaryPwpRule && (
-              <div className="rounded-2xl border border-emerald-300 dark:border-emerald-800/50 bg-linear-to-r from-emerald-50 via-amber-50/50 to-emerald-50 dark:from-emerald-950/80 dark:via-[#12141C] dark:to-emerald-950/80 p-4 sm:p-5 shadow-xs">
+              <div className="gm-theme-card rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-accent-soft)] p-4 sm:p-5 shadow-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
-                    <div className="p-3 rounded-xl bg-emerald-800 text-amber-300 shadow-xs shrink-0">
+                    <div className="gm-icon-badge p-3 rounded-xl shadow-xs shrink-0">
                       <Sparkles className="w-6 h-6" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[var(--theme-primary)] text-[var(--theme-primary-contrast)]">
                           Promo Tebus Murah PWP
                         </span>
-                        <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                        <span className="text-xs font-semibold gm-theme-link">
                           Max 1 unit per faktur (Non-kelipatan)
                         </span>
                       </div>
@@ -587,31 +587,34 @@ export const B2BWholesalePortal: React.FC<B2BWholesalePortalProps> = ({
                   {/* PWP Claim Action / Progress Tracker */}
                   <div className="sm:text-right shrink-0">
                     {hasClaimedPwp ? (
-                      <div className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-100 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <div
+                        data-status-badge="true"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#16A34A]/15 border border-[#16A34A]/30 text-xs font-bold text-[#16A34A] dark:text-emerald-300"
+                      >
+                        <CheckCircle2 className="w-4 h-4 text-[#16A34A] dark:text-emerald-400" />
                         <span>Tebus Murah Telah Diklaim</span>
                       </div>
                     ) : isPwpUnlocked ? (
                       <button
                         type="button"
                         onClick={handleClaimPwp}
-                        className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-98"
+                        className="gm-btn-primary w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-xs shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 active:scale-98"
                       >
-                        <Sparkles className="w-4 h-4 text-amber-300" />
+                        <Sparkles className="w-4 h-4" />
                         <span>Klaim Tebus Murah Sekarang</span>
                       </button>
                     ) : (
                       <div className="space-y-1.5">
                         <div className="text-xs font-bold text-stone-700 dark:text-slate-300">
                           Kurang{' '}
-                          <span className="font-mono text-emerald-700 dark:text-emerald-400">
+                          <span className="font-mono gm-theme-link">
                             {formatIDR(primaryPwpRule.minSpendIDR - eligiblePwpSpend)}
                           </span>{' '}
                           lagi
                         </div>
                         <div className="w-48 bg-stone-200 dark:bg-[#0F1F1B] h-2 rounded-full overflow-hidden">
                           <div
-                            className="bg-emerald-600 h-full rounded-full transition-all duration-300"
+                            className="bg-[var(--theme-primary)] h-full rounded-full transition-all duration-300"
                             style={{
                               width: `${Math.min(
                                 100,

@@ -1275,11 +1275,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 })()}
               </tbody>
               <tfoot>
-                <tr className={`border-t-2 ${
-                  isLight
-                    ? 'bg-emerald-50/60 border-gray-300 text-gray-900'
-                    : 'bg-emerald-950/25 border-slate-700 text-slate-100'
-                }`}>
+                <tr className="border-t-2 border-[var(--theme-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-text-primary)]">
                   <td className="py-4 px-6 font-bold text-[15px]">
                     Net Operating Profit
                     <span className="ml-2 text-[12px] font-normal text-gray-500 dark:text-slate-400">
@@ -1287,7 +1283,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     </span>
                   </td>
                   <td className="py-4 px-4 gm-col-tint-partner text-[12px] text-gray-500 dark:text-slate-400">Bottom Line</td>
-                  <td className="py-4 px-6 text-right gm-col-tint-balance font-bold text-[16px] text-[#0F4C3A] dark:text-emerald-400">
+                  <td className="py-4 px-6 text-right gm-col-tint-balance font-bold font-mono tabular-nums text-[16px] gm-numeric-value">
                     {renderLedgerAmount(pnlReport.netProfit)}
                   </td>
                 </tr>
@@ -1439,10 +1435,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 })}
               </tbody>
               <tfoot>
-                <tr className={`border-t-2 ${isLight ? 'bg-emerald-50/50 border-gray-300' : 'bg-emerald-950/20 border-slate-700'}`}>
-                  <td className="py-3.5 px-6 font-bold text-[#0F4C3A] dark:text-emerald-400">Total Assets</td>
+                <tr className="border-t-2 border-[var(--theme-border)] bg-[var(--theme-accent-soft)]">
+                  <td className="py-3.5 px-6 font-bold gm-theme-link">Total Assets</td>
                   <td className="py-3.5 px-4 gm-col-tint-partner text-[12px] text-gray-500 dark:text-slate-400">Assets</td>
-                  <td className="py-3.5 px-6 text-right gm-col-tint-balance font-bold text-[15px] text-[#0F4C3A] dark:text-emerald-400">
+                  <td className="py-3.5 px-6 text-right gm-col-tint-balance font-bold font-mono tabular-nums text-[15px] gm-numeric-value">
                     {renderLedgerAmount(balanceSheet.assets.totalAssets)}
                   </td>
                 </tr>
@@ -2440,9 +2436,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     );
                     setBankMatchResult(null);
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
-                    isLight ? 'bg-emerald-50 border-emerald-200 text-[#0F4C3A] hover:bg-emerald-100' : 'bg-emerald-950/80 border-emerald-800/50 text-emerald-300 hover:bg-emerald-950'
-                  }`}
+                  className="gm-theme-pill px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer hover:opacity-90 transition-opacity"
                 >
                   Load Sample CSV
                 </button>
@@ -3317,7 +3311,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
             >
               <div className="flex items-start justify-between gap-3 pb-3 border-b border-gray-200 dark:border-[#1A312A]/80">
                 <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-emerald-500/15 text-[#0F4C3A] dark:text-emerald-400">
+                  <div className="gm-icon-badge p-2 rounded-xl">
                     <WalletCards className="w-5 h-5" />
                   </div>
                   <div>
@@ -3434,11 +3428,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   const netEquity = totalAssets - totalLiab;
                   const balancedSum = Math.max(totalAssets, totalLiab);
                   return (
-                    <div
-                      className={`p-3 rounded-xl border space-y-1 font-mono text-[11px] ${
-                        isLight ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950' : 'bg-emerald-950/25 border-emerald-800/50 text-emerald-200'
-                      }`}
-                    >
+                    <div className="p-3 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-accent-soft)] text-[var(--theme-text-primary)] space-y-1 font-mono tabular-nums text-[11px]">
                       <div className="flex justify-between">
                         <span>Total Assets (#1010 + #1020 + #1110):</span>
                         <span className="font-bold">{formatIDR(totalAssets)}</span>
@@ -3447,7 +3437,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         <span>Total Liabilities (#2010 AP):</span>
                         <span className="font-bold">{formatIDR(totalLiab)}</span>
                       </div>
-                      <div className="flex justify-between pt-1 border-t border-emerald-500/20">
+                      <div className="flex justify-between pt-1 border-t border-[var(--theme-border)]">
                         <span>Auto-Balanced #3010 Opening Balance Equity:</span>
                         <span className="font-bold">
                           {netEquity >= 0 ? `CR ${formatIDR(netEquity)}` : `DR ${formatIDR(Math.abs(netEquity))}`}

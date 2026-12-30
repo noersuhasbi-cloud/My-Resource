@@ -6312,9 +6312,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             </div>
 
             {/* Live Double-Entry Preview Box */}
-            <div className={`p-4 rounded-xl border ${isLight ? 'bg-emerald-50/50 border-emerald-200' : 'bg-emerald-950/20 border-emerald-900/40'}`}>
+            <div className="p-4 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-accent-soft)]">
               <div className="flex items-center gap-2 mb-2">
-                <Sparkles className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
+                <Sparkles className="w-4 h-4 gm-icon-accent" />
                 <span className={`text-xs font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   Live Double-Entry Journal Preview (Sample Rp 100.000 POS Sale)
                 </span>
@@ -8349,7 +8349,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* 1. Compact Odoo Top Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-[#0F4C3A] text-white flex items-center justify-center shrink-0">
+                <div className="gm-icon-badge w-7 h-7 rounded-lg flex items-center justify-center shrink-0">
                   <ArrowRightLeft className="w-3.5 h-3.5" />
                 </div>
                 <h2 className={`text-sm sm:text-base font-bold truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
@@ -8357,7 +8357,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 </h2>
                 <InfoTooltip text={tt.tooltip} />
                 {(isWarehouseStaff || isBranchScoped) && (
-                  <span className="hidden sm:inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-[#164E29] dark:text-emerald-300 border border-emerald-500/25">
+                  <span className="gm-theme-pill hidden sm:inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold border">
                     <Lock className="w-3 h-3 shrink-0" />
                     {tt.branchLockedBadge}
                   </span>
@@ -8369,7 +8369,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 data-testid="open-transfer-drawer-btn"
                 disabled={!canMutateStock}
                 onClick={() => setIsTransferDrawerOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#164E29] hover:bg-[#0F4C3A] text-white text-xs font-bold rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+                className="gm-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
                 <span>{isWarehouseStaff ? tt.btnSubmitRequest : tt.btnCreateTransfer}</span>
@@ -8383,7 +8383,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 onClick={() => setTransferFilterStatus('ALL')}
                 className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
                   transferFilterStatus === 'ALL'
-                    ? 'border-[#164E29] dark:border-emerald-500/70 bg-emerald-50/40 dark:bg-emerald-950/20'
+                    ? 'gm-selected-card'
                     : isLight
                     ? 'bg-white border-slate-200 hover:border-slate-300'
                     : 'bg-[#0B1714] border-[#1A312A]/80 hover:border-slate-700'
@@ -8558,7 +8558,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             </span>
                           </td>
                           <td className="py-2.5 px-3">
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium gm-theme-link">
                               {t.sourceStoreName}
                             </span>
                           </td>
@@ -8568,7 +8568,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-center whitespace-nowrap">
-                            <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-emerald-500/10 text-[#164E29] dark:text-emerald-300 border border-emerald-500/20">
+                            <span className="gm-theme-pill inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-mono font-bold border">
                               {t.quantity} {tt.unitsSuffix}
                             </span>
                           </td>

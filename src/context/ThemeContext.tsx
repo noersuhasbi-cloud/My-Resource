@@ -215,7 +215,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       fadeTimerRef.current = window.setTimeout(() => {
         setIsTransitioning(false);
         fadeTimerRef.current = null;
-      }, 240);
+      }, 220);
 
       cleanupTimerRef.current = window.setTimeout(() => {
         setTransitionTargetTheme(null);
@@ -223,7 +223,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           document.documentElement.classList.remove('theme-transitioning');
         }
         cleanupTimerRef.current = null;
-      }, 270);
+      }, 250);
     },
     [clearTransitionTimers]
   );

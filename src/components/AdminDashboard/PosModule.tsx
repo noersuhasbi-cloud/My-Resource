@@ -2834,10 +2834,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
               </div>
 
               {/* Total Due Banner */}
-              <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-500/30 dark:border-emerald-800/50 flex items-center justify-between">
+              <div className="p-4 rounded-xl bg-[var(--theme-accent-soft)] border border-[var(--theme-border)] flex items-center justify-between">
                 <div>
                   <span className="text-xs text-slate-500 dark:text-slate-300">Total Tender Due:</span>
-                  <span className="text-2xl font-black text-emerald-800 dark:text-emerald-300 font-mono block">
+                  <span className="text-2xl font-black gm-theme-link font-mono tabular-nums block">
                     {formatCurrency(totalAmount)}
                   </span>
                 </div>
@@ -2861,7 +2861,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   }}
                   className={`p-3 rounded-xl border flex flex-col items-center gap-1 text-xs font-bold transition-all cursor-pointer ${
                     !isSplitMode && paymentMethod === 'cash'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      ? 'gm-btn-primary shadow-xs'
                       : 'bg-slate-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#1A312A]/80 hover:dark:bg-[#0F1F1B]'
                   }`}
                 >
@@ -2877,7 +2877,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   }}
                   className={`p-3 rounded-xl border flex flex-col items-center gap-1 text-xs font-bold transition-all cursor-pointer ${
                     !isSplitMode && paymentMethod === 'qris'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      ? 'gm-btn-primary shadow-xs'
                       : 'bg-slate-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#1A312A]/80 hover:dark:bg-[#0F1F1B]'
                   }`}
                 >
@@ -2893,7 +2893,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   }}
                   className={`p-3 rounded-xl border flex flex-col items-center gap-1 text-xs font-bold transition-all cursor-pointer ${
                     !isSplitMode && paymentMethod.includes('card')
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                      ? 'gm-btn-primary shadow-xs'
                       : 'bg-slate-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-[#1A312A]/80 hover:dark:bg-[#0F1F1B]'
                   }`}
                 >
@@ -2929,7 +2929,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
               </div>
 
               {isSplitMode && (
-                <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-950/25 space-y-3 text-xs">
+                <div className="p-3.5 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-accent-soft)] space-y-3 text-xs">
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
                       <label className="block text-[11px] font-semibold mb-1">Metode 1</label>

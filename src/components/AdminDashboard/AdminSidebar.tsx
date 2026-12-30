@@ -961,7 +961,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           </button>
         ) : (
           <div className="relative">
-            <Search className="gm-sidebar-muted w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="gm-sidebar-search-icon w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
@@ -979,7 +979,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               data-testid="sidebar-menu-search"
               placeholder={s.searchPlaceholder}
               aria-label={s.searchShortcutHint}
-              className="gm-sidebar-search w-full pl-8 pr-8 py-1.5 rounded-lg border text-xs transition-colors outline-none"
+              className="gm-sidebar-search w-full pl-8 pr-8 py-1.5 rounded-lg border text-xs outline-none"
             />
             {searchQuery ? (
               <button
@@ -989,14 +989,14 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   searchInputRef.current?.focus();
                 }}
                 aria-label={s.searchClear}
-                className="gm-sidebar-muted absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded transition-colors cursor-pointer hover:opacity-100 opacity-80"
+                className="gm-sidebar-search-icon absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded transition-opacity cursor-pointer hover:opacity-100 opacity-85"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             ) : (
               <kbd
                 aria-hidden="true"
-                className="gm-sidebar-muted gm-sidebar-panel-divider absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold pointer-events-none"
+                className="gm-sidebar-kbd absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border text-[10px] font-mono font-semibold pointer-events-none leading-none"
               >
                 /
               </kbd>
