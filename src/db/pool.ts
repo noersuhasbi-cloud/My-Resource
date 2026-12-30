@@ -69,6 +69,19 @@ export function getDbLastError(): string | null {
   return globalThis.__pgLastError || null;
 }
 
+function isLocalOrSocketDatabaseUrl(databaseUrl: string): boolean {
+  if (!databaseUrl) return false;
+  if (databaseUrl.includes('/cloudsql/')) return true;
+  try {
+    const parsed = new URL(databaseUrl);
+    const hostname = (parsed.hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+  } catch {
+    // Fail-closed: if URL cannot be parsed cleanly, keep TLS enabled
+    return false;
+  }
+}
+
 export function isPgSslEnabled(): boolean {
   const databaseUrl = (process.env.DATABASE_URL || '').trim();
   const instanceConnectionName = (process.env.INSTANCE_CONNECTION_NAME || '').trim();
@@ -80,10 +93,7 @@ export function isPgSslEnabled(): boolean {
   ) {
     return false;
   }
-  const isLocalOrSocket =
-    databaseUrl.includes('localhost') ||
-    databaseUrl.includes('127.0.0.1') ||
-    databaseUrl.includes('/cloudsql/');
+  const isLocalOrSocket = isLocalOrSocketDatabaseUrl(databaseUrl);
   if (process.env.DB_SSL === 'false') return false;
   if (process.env.DB_SSL === 'true') return true;
   return !isLocalOrSocket;
@@ -121,10 +131,7 @@ function buildPoolConfig(): PoolConfig | null {
   }
 
   // Option B: Standard PostgreSQL URI (Cloud SQL Public IP, Cloud SQL Proxy, Neon/RDS)
-  const isLocalOrSocket =
-    databaseUrl.includes('localhost') ||
-    databaseUrl.includes('127.0.0.1') ||
-    databaseUrl.includes('/cloudsql/');
+  const isLocalOrSocket = isLocalOrSocketDatabaseUrl(databaseUrl);
 
   const rejectUnauthorized =
     process.env.DB_SSL_REJECT_UNAUTHORIZED === 'false' || process.env.DB_SSL === 'no-verify'
@@ -623,11 +630,46 @@ export async function ensureSchemaAndSeed(source: ErpSeedSource): Promise<boolea
   return globalThis.__pgBootstrapPromise;
 }
 
+let activeInProcessMutations = 0;
+let activeMutationWaiters: Array<() => void> = [];
+
+export function beginInProcessRuntimeMutation(): () => void {
+  activeInProcessMutations += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeInProcessMutations = Math.max(0, activeInProcessMutations - 1);
+    if (activeInProcessMutations === 0 && activeMutationWaiters.length > 0) {
+      const waiters = activeMutationWaiters;
+      activeMutationWaiters = [];
+      waiters.forEach((resolve) => resolve());
+    }
+  };
+}
+
+export async function waitForActiveRuntimeMutations(timeoutMs: number = 15000): Promise<void> {
+  if (activeInProcessMutations === 0) return;
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    activeMutationWaiters.push(() => {
+      clearTimeout(timer);
+      done();
+    });
+  });
+}
+
 /**
  * Cross-instance serverless freshness synchronizer.
  * Checks lightweight `version`/`updated_at` in `erp_runtime_state` and re-hydrates RAM whenever
  * another Vercel container has committed a newer write. Prevents split-brain stale KPI reads
- * and stale container overwrites.
+ * and stale container overwrites. Serializes against active in-process mutations and fails closed on DB error.
  */
 export async function ensureLatestRuntimeStateFromDb(
   applyHydratedStatePayload: (payload: Record<string, unknown>) => void,
@@ -635,7 +677,18 @@ export async function ensureLatestRuntimeStateFromDb(
 ): Promise<boolean> {
   if (!isDatabaseConfigured() || getDbMode() !== 'cloud_sql') return false;
   const pool = getPgPool();
-  if (!pool) return false;
+  if (!pool) {
+    const err = new Error('PostgreSQL pool unavailable during freshness sync (fail-closed).') as Error & {
+      statusCode?: number;
+      code?: string;
+    };
+    err.statusCode = 503;
+    err.code = 'DB_FRESHNESS_SYNC_FAILED';
+    throw err;
+  }
+
+  // Wait for any in-flight local mutating request on this container before mutating shared RAM
+  await waitForActiveRuntimeMutations();
 
   const force = Boolean(options?.force);
   const now = Date.now();
@@ -680,6 +733,8 @@ export async function ensureLatestRuntimeStateFromDb(
         ['primary_erp_state']
       );
       if (fullRes.rows.length > 0 && fullRes.rows[0]?.payload) {
+        // Re-check that no mutation entered while awaiting DB I/O before applying hydrated RAM state
+        await waitForActiveRuntimeMutations();
         applyHydratedStatePayload(fullRes.rows[0].payload as Record<string, unknown>);
         markLocalRuntimeStateVersion(
           Number(fullRes.rows[0].version || remoteVersion),
@@ -689,11 +744,16 @@ export async function ensureLatestRuntimeStateFromDb(
       }
       return false;
     } catch (err) {
-      console.warn(
-        '[CloudSQL] Cross-instance freshness check notice:',
-        err instanceof Error ? err.message : err
-      );
-      return false;
+      const msg = err instanceof Error ? err.message : String(err);
+      globalThis.__pgLastError = msg;
+      console.error('[CloudSQL] Cross-instance freshness sync failed (fail-closed):', msg);
+      const syncErr = new Error(`Database freshness sync failed: ${msg}`) as Error & {
+        statusCode?: number;
+        code?: string;
+      };
+      syncErr.statusCode = 503;
+      syncErr.code = 'DB_FRESHNESS_SYNC_FAILED';
+      throw syncErr;
     } finally {
       globalThis.__pgFreshnessSyncPromise = undefined;
     }
@@ -718,7 +778,15 @@ export async function lookupSyncIdempotencyLog(
 ): Promise<SyncIdempotencyRow | null> {
   if (getDbMode() !== 'cloud_sql') return null;
   const executor = client || getPgPool();
-  if (!executor) return null;
+  if (!executor) {
+    const err = new Error('PostgreSQL executor unavailable for idempotency lookup (fail-closed).') as Error & {
+      statusCode?: number;
+      code?: string;
+    };
+    err.statusCode = 503;
+    err.code = 'IDEMPOTENCY_STORE_UNAVAILABLE';
+    throw err;
+  }
   try {
     const res = await executor.query<SyncIdempotencyRow>(
       `SELECT client_mutation_id, entity_type, branch_id, user_id, status, response_json, processed_at
@@ -729,8 +797,15 @@ export async function lookupSyncIdempotencyLog(
     );
     return res.rows[0] || null;
   } catch (err: unknown) {
-    console.warn('[CloudSQL] Sync idempotency lookup notice:', err instanceof Error ? err.message : err);
-    return null;
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[CloudSQL] Sync idempotency lookup failed (fail-closed):', msg);
+    const idempErr = new Error(`Idempotency store lookup failed: ${msg}`) as Error & {
+      statusCode?: number;
+      code?: string;
+    };
+    idempErr.statusCode = 503;
+    idempErr.code = 'IDEMPOTENCY_STORE_UNAVAILABLE';
+    throw idempErr;
   }
 }
 
@@ -788,11 +863,28 @@ export async function claimSyncIdempotencyLog(
 ): Promise<{ claimed: boolean; existing?: SyncIdempotencyRow | null }> {
   if (getDbMode() !== 'cloud_sql') return { claimed: true };
   const executor = client || getPgPool();
-  if (!executor) return { claimed: true };
+  if (!executor) {
+    const err = new Error('PostgreSQL executor unavailable for idempotency claim (fail-closed).') as Error & {
+      statusCode?: number;
+      code?: string;
+    };
+    err.statusCode = 503;
+    err.code = 'IDEMPOTENCY_STORE_UNAVAILABLE';
+    throw err;
+  }
+  // Atomically acquire new key OR reclaim stale PROCESSING row older than 120 seconds (TTL reaper)
   const inserted = await executor.query<{ client_mutation_id: string }>(
     `INSERT INTO sync_idempotency_log (client_mutation_id, entity_type, branch_id, user_id, status, response_json, processed_at)
      VALUES ($1, $2, $3, $4, 'PROCESSING', '{}'::jsonb, NOW())
-     ON CONFLICT (client_mutation_id) DO NOTHING
+     ON CONFLICT (client_mutation_id) DO UPDATE
+       SET entity_type = EXCLUDED.entity_type,
+           branch_id = EXCLUDED.branch_id,
+           user_id = EXCLUDED.user_id,
+           status = 'PROCESSING',
+           response_json = '{}'::jsonb,
+           processed_at = NOW()
+       WHERE sync_idempotency_log.status = 'PROCESSING'
+         AND sync_idempotency_log.processed_at < NOW() - INTERVAL '120 seconds'
      RETURNING client_mutation_id`,
     [
       record.clientMutationId,

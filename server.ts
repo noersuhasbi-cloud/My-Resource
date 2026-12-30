@@ -280,6 +280,7 @@ import {
   getBpjphExpiryInfo,
 } from './src/utils/indonesianCompliance.ts';
 import {
+  beginInProcessRuntimeMutation,
   claimSyncIdempotencyLog,
   ensureLatestRuntimeStateFromDb,
   ensureSchemaAndSeed,
@@ -9682,6 +9683,15 @@ function applyServerState(snap: any) {
   if (Array.isArray(snap.inTransitTransferLotsEntries)) {
     snap.inTransitTransferLotsEntries.forEach(([k, v]: [string, any]) => inTransitTransferLots.set(k, v));
   }
+  // Backfill inTransitTransferLots from persisted StockTransferRecord.transitLots when present
+  if (Array.isArray(stockTransfersList)) {
+    stockTransfersList.forEach((trf) => {
+      const recLots = (trf as unknown as { transitLots?: unknown[] }).transitLots;
+      if (Array.isArray(recLots) && recLots.length > 0 && !inTransitTransferLots.has(trf.id)) {
+        inTransitTransferLots.set(trf.id, recLots as any);
+      }
+    });
+  }
   if (snap.operatorBranchAssignments && typeof snap.operatorBranchAssignments === 'object') {
     const merged: Record<string, OperatorAssignmentEntry> = JSON.parse(JSON.stringify(DEFAULT_OPERATOR_ASSIGNMENTS));
     Object.entries(snap.operatorBranchAssignments).forEach(([uid, val]) => {
@@ -10618,7 +10628,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
   httpServer.keepAliveTimeout = 65000;
   httpServer.headersTimeout = 66000;
 
-  app.use(express.json({ limit: '25mb' }));
+  app.use(
+    express.json({
+      limit: '25mb',
+      verify: (req, _res, buf) => {
+        (req as unknown as { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+      },
+    })
+  );
   app.use((req: Request, _res: Response, next) => {
     if (req.body === undefined || req.body === null) {
       req.body = {};
@@ -10629,6 +10646,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // Cross-Instance Serverless Freshness Synchronizer:
   // Ensures warm Vercel Lambda containers always pull newer commits from Neon PostgreSQL
   // before evaluating RBAC or executing reads/writes (eliminates split-brain stale KPIs).
+  // Serializes against active in-process mutations and fails closed (503) if DB freshness sync errors.
   app.use('/api', async (req: Request, res: Response, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
@@ -10640,9 +10658,24 @@ async function initializeServerRoutes(): Promise<express.Express> {
       urlPath === '/company/public' ||
       urlPath === '/auth/demo-accounts';
 
+    const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
+
     if (!skipFreshnessSync && isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
-      const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase());
-      await ensureLatestRuntimeStateFromDb(applyHydratedRuntimePayloadFromDb, { force: isMutating });
+      try {
+        await ensureLatestRuntimeStateFromDb(applyHydratedRuntimePayloadFromDb, { force: isMutating });
+      } catch (syncErr: any) {
+        return res.status(503).json({
+          success: false,
+          code: syncErr?.code || 'DB_FRESHNESS_SYNC_FAILED',
+          error: syncErr?.message || 'Database freshness synchronization failed; request rejected (fail-closed).',
+        });
+      }
+    }
+
+    if (isMutating && !skipFreshnessSync) {
+      const releaseMutation = beginInProcessRuntimeMutation();
+      res.once('finish', releaseMutation);
+      res.once('close', releaseMutation);
     }
     next();
   });
@@ -12584,7 +12617,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
   });
 
-  // Dedicated Payment Webhook Callback (Bank Indonesia / ASPI compliant — HMAC-SHA256 verified)
+  // Dedicated Payment Webhook Callback (Bank Indonesia / ASPI compliant — rawBody HMAC-SHA256 verified)
   app.post('/api/qris/webhook', async (req: Request, res: Response) => {
     const webhookSecret = (process.env.QRIS_WEBHOOK_SECRET || '').trim();
     if (!webhookSecret) {
@@ -12605,9 +12638,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
         error: 'Header tanda tangan HMAC-SHA256 (x-qris-signature / x-aspi-signature) wajib disertakan.',
       });
     }
+
+    // Strictly verify HMAC-SHA256 over the exact raw request bytes captured by express.json({ verify })
+    const rawBodyBuf = (req as unknown as { rawBody?: Buffer }).rawBody;
+    if (!rawBodyBuf || !Buffer.isBuffer(rawBodyBuf)) {
+      return res.status(400).json({
+        success: false,
+        code: 'MISSING_RAW_BODY',
+        error: 'Raw request body buffer tidak tersedia untuk verifikasi HMAC-SHA256 webhook QRIS.',
+      });
+    }
     const expectedSig = crypto
       .createHmac('sha256', webhookSecret)
-      .update(JSON.stringify(req.body || {}))
+      .update(rawBodyBuf)
       .digest('hex');
     const providedBuf = Buffer.from(providedSig, 'utf8');
     const expectedBuf = Buffer.from(expectedSig, 'utf8');
@@ -12619,14 +12662,82 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    // Replay window check (<= 300s skew) when timestamp header or body.timestamp is supplied
+    const rawTs =
+      (typeof req.headers['x-qris-timestamp'] === 'string' ? req.headers['x-qris-timestamp'] : '') ||
+      (typeof req.headers['x-timestamp'] === 'string' ? req.headers['x-timestamp'] : '') ||
+      (req.body?.timestamp !== undefined && req.body?.timestamp !== null ? String(req.body.timestamp) : '');
+    if (rawTs.trim().length > 0) {
+      const numericTs = Number(rawTs.trim());
+      const parsedMs = Number.isFinite(numericTs)
+        ? numericTs > 1e12
+          ? numericTs
+          : numericTs * 1000
+        : Date.parse(rawTs.trim());
+      if (!Number.isFinite(parsedMs) || Math.abs(Date.now() - parsedMs) > 300_000) {
+        return res.status(401).json({
+          success: false,
+          code: 'WEBHOOK_TIMESTAMP_OUT_OF_WINDOW',
+          error: 'Timestamp webhook QRIS berada di luar jendela toleransi replay (maksimal ±300 detik).',
+        });
+      }
+    }
+
+    const orderId = String(req.body?.orderId || '').trim();
+    if (!orderId) {
+      return res.status(400).json({
+        success: false,
+        code: 'MISSING_ORDER_ID',
+        error: 'orderId wajib disertakan pada payload webhook QRIS.',
+      });
+    }
+
+    const rawAmount = req.body?.amount;
+    if (rawAmount === undefined || rawAmount === null || !Number.isFinite(Number(rawAmount)) || Number(rawAmount) <= 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_WEBHOOK_AMOUNT',
+        error: 'Nominal amount positif yang valid wajib disertakan pada payload webhook QRIS.',
+      });
+    }
+    const verifiedAmountIDR = roundIDR(Number(rawAmount));
+
+    // Verify amount against referenced QRIS transaction, Storefront customer order, or B2B order
+    const existingQrisTx = qrisTransactions.get(orderId);
+    const existingCustomerOrder = customerOrders.find((o) => o.id === orderId);
+    const existingB2bOrder = b2bOrdersList.find((o) => o.id === orderId);
+    const expectedOrderAmount =
+      existingQrisTx?.amount ??
+      existingCustomerOrder?.total ??
+      existingB2bOrder?.totalAmountIDR;
+    if (expectedOrderAmount !== undefined && roundIDR(Number(expectedOrderAmount)) !== verifiedAmountIDR) {
+      return res.status(400).json({
+        success: false,
+        code: 'WEBHOOK_AMOUNT_MISMATCH',
+        expectedAmountIDR: roundIDR(Number(expectedOrderAmount)),
+        receivedAmountIDR: verifiedAmountIDR,
+        error: `Nominal webhook QRIS (Rp ${verifiedAmountIDR.toLocaleString('id-ID')}) tidak cocok dengan total order #${orderId} (Rp ${roundIDR(Number(expectedOrderAmount)).toLocaleString('id-ID')}).`,
+      });
+    }
+
     const idempotencyKey = (
       req.header('Idempotency-Key') ||
       req.header('X-Idempotency-Key') ||
       req.body.idempotencyKey ||
       req.body.transactionId ||
-      `whk_${req.body.orderId || Date.now()}`
-    ).toString();
+      `whk_${orderId}`
+    ).toString().trim();
 
+    // Check persistent (PostgreSQL sync_idempotency_log) + local idempotency store before processing
+    const persistedCached = await lookupIdempotencyHybrid('qris_webhook', idempotencyKey);
+    if (persistedCached) {
+      res.setHeader('X-Idempotency-Lookup', 'HIT');
+      return res.status(200).json({
+        ...persistedCached,
+        isIdempotentReplay: true,
+        message: 'Idempotency Key Recognized: Webhook already processed.',
+      });
+    }
     if (idempotencyStore.has(idempotencyKey)) {
       const cached = idempotencyStore.get(idempotencyKey)!;
       res.setHeader('X-Idempotency-Lookup', 'HIT');
@@ -12637,26 +12748,55 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    // Forward to settlement pipeline
+    if (isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+      const claim = await claimSyncIdempotencyLog({
+        clientMutationId: `qris_webhook:${idempotencyKey}`,
+        entityType: 'QRIS_WEBHOOK',
+        branchId: null,
+        userId: 'QRIS_WEBHOOK',
+      });
+      if (!claim.claimed) {
+        if (claim.existing?.status === 'SYNCED' && claim.existing.response_json) {
+          res.setHeader('X-Idempotency-Lookup', 'HIT');
+          return res.status(200).json({
+            ...(claim.existing.response_json as Record<string, unknown>),
+            isIdempotentReplay: true,
+            message: 'Idempotency Key Recognized: Webhook already processed.',
+          });
+        }
+        return res.status(409).json({
+          success: false,
+          code: 'WEBHOOK_IN_PROGRESS',
+          error: `Webhook QRIS '${idempotencyKey}' sedang diproses pada instance lain.`,
+        });
+      }
+    }
+
     req.headers['idempotency-key'] = idempotencyKey;
-    const { orderId, amount, channel = 'ASPI_SWITCH', customerName = 'Customer', customerEmail = 'buyer@grocemart.co.id' } = req.body;
-    
-    // Simulate webhook acceptance
+    const { channel = 'ASPI_SWITCH' } = req.body;
+
     const tx = {
       orderId,
-      qrisReference: req.body.qrisReference || `QRIS-WH-${Date.now().toString().slice(-6)}`,
-      amount: amount || 50000,
+      qrisReference: req.body.qrisReference || `QRIS-WH-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
+      amount: verifiedAmountIDR,
       status: 'paid' as const,
-      expiresAt: new Date().toISOString(),
+      expiresAt: existingQrisTx?.expiresAt || new Date().toISOString(),
       paidAt: new Date().toISOString(),
       settlementChannel: channel,
     };
     qrisTransactions.set(orderId, tx);
 
+    if (existingCustomerOrder && existingCustomerOrder.paymentStatus !== 'paid') {
+      existingCustomerOrder.paymentStatus = 'paid';
+      existingCustomerOrder.qrisRef = tx.qrisReference;
+      existingCustomerOrder.qrisPaidAt = tx.paidAt;
+    }
+
     const payload = {
       success: true,
       message: 'QRIS Webhook verified and settled.',
       orderId,
+      amount: verifiedAmountIDR,
       qrisReference: tx.qrisReference,
       status: 'SETTLED',
       idempotencyKey,
@@ -12670,6 +12810,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
       responseBody: payload,
       qrisReference: tx.qrisReference,
     });
+    await saveIdempotencyHybrid('qris_webhook', idempotencyKey, payload, {
+      entityType: 'QRIS_WEBHOOK',
+      branchId: null,
+      userId: 'QRIS_WEBHOOK',
+    });
+    scheduleStateSave();
 
     res.json(payload);
   });
@@ -13453,18 +13599,36 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.patch('/api/admin/inventory/sku-price', handleUpdateSkuPrice);
   app.post('/api/admin/inventory/sku-price', handleUpdateSkuPrice);
 
-  app.post('/api/admin/inventory/adjust', (req: Request, res: Response) => {
+  app.post('/api/admin/inventory/adjust', async (req: Request, res: Response) => {
     const adjustPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
     if (adjustPeriodLock.locked) {
       return sendAccountingPeriodLockResponse(res, adjustPeriodLock);
     }
     const { sku, adjustmentQty, reason = 'Inventory Stocktake Variance', storeId = 'store-jkt-senopati' } = req.body;
+    const adjBranchViolation = checkBranchIsolationViolation(req, storeId);
+    if (adjBranchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'BRANCH_SCOPE_FORBIDDEN',
+        error: adjBranchViolation,
+      });
+    }
+
     const item = inventoryList.find((i) => i.sku === sku);
     if (!item) {
       return res.status(404).json({ error: 'SKU not found' });
     }
+    const tier = storeInventoryTiers.find((t) => t.sku === sku && t.storeId === storeId);
+    if (item.isConsignment || tier?.isConsignment) {
+      return res.status(400).json({
+        success: false,
+        code: 'CONSIGNMENT_ADJUST_FORBIDDEN',
+        error: `SKU konsinyasi (Titip Jual) '${sku}' tidak dapat disesuaikan melalui Inventory Adjust milik toko. Gunakan alur Consignment RTV.`,
+      });
+    }
 
     const previousStock = Number(item.currentStock) || 0;
+    const previousBranchStock = tier ? Number(tier.physicalStock) || 0 : previousStock;
     const adjQtyNum = Number(adjustmentQty);
     if (!Number.isFinite(adjQtyNum)) {
       return res.status(400).json({
@@ -13474,21 +13638,23 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
     const rules = getBusinessRules();
-    if (!rules.allow_negative_stock && previousStock + adjQtyNum < 0) {
+    if (!rules.allow_negative_stock && (previousBranchStock + adjQtyNum < 0 || previousStock + adjQtyNum < 0)) {
       return res.status(422).json({
         success: false,
         code: 'NEGATIVE_STOCK_BLOCKED',
-        error: `Stok negatif tidak diizinkan untuk ${item.productName} (stok saat ini ${previousStock}, penyesuaian ${adjQtyNum}).`,
+        branchId: storeId,
+        currentBranchStock: previousBranchStock,
+        error: `Stok negatif tidak diizinkan untuk ${item.productName} di cabang '${storeId}' (stok cabang saat ini ${previousBranchStock}, penyesuaian ${adjQtyNum}).`,
       });
     }
     item.currentStock = rules.allow_negative_stock
       ? Number((item.currentStock + adjQtyNum).toFixed(2))
       : Math.max(0, Number((item.currentStock + adjQtyNum).toFixed(2)));
-    const delta = item.currentStock - previousStock;
+    const delta = Number((item.currentStock - previousStock).toFixed(2));
     const costDelta = Math.abs(delta) * item.unitCost;
 
     // Also update multi-tier item & tracked batches if present
-    const tier = storeInventoryTiers.find((t) => t.sku === sku && t.storeId === storeId);
+    const adjTimestamp = new Date().toISOString();
     if (tier) {
       tier.physicalStock = rules.allow_negative_stock
         ? Number((tier.physicalStock + adjQtyNum).toFixed(2))
@@ -13498,58 +13664,129 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ? Number((tier.physicalStock - tier.reservedStock).toFixed(2))
         : Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
       tier.totalValuation = Math.round(Math.max(0, tier.physicalStock) * tier.unitCost);
+      tier.updatedAt = adjTimestamp;
     }
     if (delta !== 0) {
       syncBatchesForStockVariance(sku, storeId, delta, item.unitCost);
     }
 
+    const actorName = getEffectiveOperatorName(req);
+    const actorRole = getEffectiveRequestRole(req);
+    const resolvedStoreName = tier?.storeName || resolveBranchNameById(storeId) || 'GroceMart Retail Hub';
+
+    // Append immutable stock_ledger entry for inventory adjustment
+    const adjRefId = `ADJ-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    const adjLedgerEntry =
+      delta !== 0
+        ? appendStockLedgerEntry({
+            storeId,
+            storeName: resolvedStoreName,
+            sku,
+            productName: item.productName,
+            movementType: 'STOCK_OPNAME_ADJ',
+            quantityDisplayDelta: delta,
+            displayUnit: tier?.unit || item.unit || 'pcs',
+            unitCostIDR: roundIDR(item.unitCost || 0),
+            referenceType: 'INVENTORY_ADJUSTMENT',
+            referenceId: adjRefId,
+            actorName,
+            actorRole,
+            notes: `Stock adjustment (${delta > 0 ? '+' : ''}${delta}): ${reason}`,
+            timestamp: adjTimestamp,
+          })
+        : null;
+
     // Post balanced double-entry GL adjustment (#1040 Inventory Asset <-> #5210 Inventory Shrinkage & Opname Variance)
     const gleId = generateUniqueGlEntryId();
     const gleContraId = generateUniqueGlEntryId();
-    const adjTimestamp = new Date().toISOString();
     const roundedCostDelta = roundIDR(costDelta);
+    const adjGlBatch: GeneralLedgerEntry[] = [];
 
     if (roundedCostDelta > 0) {
-      commitBalancedGlBatch(
-        [
-          {
-            id: gleId,
-            timestamp: adjTimestamp,
-            storeId,
-            storeName: tier?.storeName || 'GroceMart Retail Hub',
-            accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
-            accountName: 'Merchandise Inventory Asset',
-            category: 'Asset',
-            debit: delta > 0 ? roundedCostDelta : 0,
-            credit: delta < 0 ? roundedCostDelta : 0,
-            referenceType: 'INVENTORY_ADJUSTMENT',
-            referenceId: sku,
-            description: `Stock adjustment for ${sku} (${delta > 0 ? '+' : ''}${delta} units): ${reason}`,
-          },
-          {
-            id: gleContraId,
-            timestamp: adjTimestamp,
-            storeId,
-            storeName: tier?.storeName || 'GroceMart Retail Hub',
-            accountCode: '5210',
-            accountName: 'Inventory Shrinkage & Blind Opname Variance Expense',
-            category: 'Expense',
-            debit: delta < 0 ? roundedCostDelta : 0,
-            credit: delta > 0 ? roundedCostDelta : 0,
-            referenceType: 'INVENTORY_ADJUSTMENT',
-            referenceId: sku,
-            description: `Contra variance adjustment for ${sku} (${delta > 0 ? '+' : ''}${delta} units): ${reason}`,
-          },
-        ],
-        true
+      adjGlBatch.push(
+        {
+          id: gleId,
+          timestamp: adjTimestamp,
+          storeId,
+          storeName: resolvedStoreName,
+          accountCode: resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset').accountCode,
+          accountName: 'Merchandise Inventory Asset',
+          category: 'Asset',
+          debit: delta > 0 ? roundedCostDelta : 0,
+          credit: delta < 0 ? roundedCostDelta : 0,
+          referenceType: 'INVENTORY_ADJUSTMENT',
+          referenceId: adjRefId,
+          description: `Stock adjustment for ${sku} (${delta > 0 ? '+' : ''}${delta} units): ${reason}`,
+        },
+        {
+          id: gleContraId,
+          timestamp: adjTimestamp,
+          storeId,
+          storeName: resolvedStoreName,
+          accountCode: '5210',
+          accountName: 'Inventory Shrinkage & Blind Opname Variance Expense',
+          category: 'Expense',
+          debit: delta < 0 ? roundedCostDelta : 0,
+          credit: delta > 0 ? roundedCostDelta : 0,
+          referenceType: 'INVENTORY_ADJUSTMENT',
+          referenceId: adjRefId,
+          description: `Contra variance adjustment for ${sku} (${delta > 0 ? '+' : ''}${delta} units): ${reason}`,
+        }
       );
+      commitBalancedGlBatch(adjGlBatch, true);
     }
+
+    appendAuditTrailLog({
+      req,
+      actorName,
+      branchScope: storeId,
+      module: 'INVENTORY',
+      action: 'INVENTORY_STOCK_ADJUSTED',
+      referenceId: adjRefId,
+      summary: `Adjusted SKU ${sku} at ${storeId} by ${delta > 0 ? '+' : ''}${delta} units (Rp ${roundedCostDelta.toLocaleString('id-ID')}): ${reason}`,
+    });
 
     if (delta < 0) {
       checkAndNotifyLowStockForSkus([sku], storeId);
     }
 
-    res.json({ success: true, item, delta, costDelta: roundedCostDelta, gleId });
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      if (adjLedgerEntry) {
+        await appendStockLedgerRowTx(client, {
+          entryId: adjLedgerEntry.id,
+          branchId: storeId,
+          sku: adjLedgerEntry.sku,
+          batchId: adjLedgerEntry.batchId ?? null,
+          lotNumber: adjLedgerEntry.lotNumber ?? null,
+          movementType: adjLedgerEntry.movementType,
+          deltaBaseQty: adjLedgerEntry.quantityBaseDelta,
+          balanceAfterQty: Number(adjLedgerEntry.balanceAfterBase ?? 0),
+          unitCostIdr: adjLedgerEntry.unitCostIDR,
+          referenceDoc: adjRefId,
+          operatorName: actorName,
+          notes: adjLedgerEntry.notes || String(reason),
+        });
+      }
+      if (adjGlBatch.length > 0) {
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          adjRefId,
+          mapGlEntriesToRepoInputs(adjGlBatch, actorName)
+        );
+      }
+    });
+    scheduleStateSave();
+
+    res.json({
+      success: true,
+      item,
+      delta,
+      costDelta: roundedCostDelta,
+      gleId,
+      stockLedgerEntryId: adjLedgerEntry?.id || null,
+      referenceId: adjRefId,
+    });
   });
 
   app.get('/api/admin/inventory/consumables/issuances', (req: Request, res: Response) => {
@@ -19611,15 +19848,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.get('/api/auth/demo-accounts', (_req: Request, res: Response) => {
     const governance = buildServerTrialGovernanceSnapshot(Date.now());
     const isProdLic =
-      trialGovernanceConfig.mode === 'PRODUCTION' || trialGovernanceConfig.licenseMode === 'ENTERPRISE_PRODUCTION';
-    const quickFillEnabled =
-      !trialGovernanceConfig.enforceRestrictions ||
-      isProdLic ||
-      trialGovernanceConfig.allowDemoQuickFill;
-    const allowLegacyQuickIds =
-      !trialGovernanceConfig.enforceRestrictions ||
-      isProdLic ||
-      trialGovernanceConfig.allowLegacyQuickIds;
+      trialGovernanceConfig.mode === 'PRODUCTION' ||
+      trialGovernanceConfig.licenseMode === 'ENTERPRISE_PRODUCTION';
+    // Never expose staff directory or demo quick-fill accounts in PRODUCTION / ENTERPRISE_PRODUCTION mode
+    const quickFillEnabled = isProdLic
+      ? false
+      : !trialGovernanceConfig.enforceRestrictions || Boolean(trialGovernanceConfig.allowDemoQuickFill);
+    const allowLegacyQuickIds = isProdLic
+      ? false
+      : !trialGovernanceConfig.enforceRestrictions || Boolean(trialGovernanceConfig.allowLegacyQuickIds);
 
     const enableB2BAndStorefrontPortal = getErpSettings().enableB2BAndStorefrontPortal === true;
     if (!quickFillEnabled) {
@@ -20606,6 +20843,33 @@ async function initializeServerRoutes(): Promise<express.Express> {
       supervisorPin,
       supervisorName,
     } = req.body as POSTransactionRequest;
+    const explicitPosStoreRaw =
+      req.body?.storeId !== undefined && req.body?.storeId !== null
+        ? String(req.body.storeId).trim()
+        : '';
+    const explicitPosStoreUpper = explicitPosStoreRaw.toUpperCase();
+    const matchedExplicitStore = explicitPosStoreRaw
+      ? storeSchedules.find((s) => s.storeId === explicitPosStoreRaw)
+      : undefined;
+    const isNonRetailWarehouseHub =
+      Boolean(matchedExplicitStore) &&
+      matchedExplicitStore?.outletType === 'CENTRAL_HUB' &&
+      explicitPosStoreRaw !== 'store-jkt-senopati' &&
+      !String(matchedExplicitStore?.storeName || '').toLowerCase().includes('flagship');
+    if (
+      explicitPosStoreUpper === 'CONSOLIDATED' ||
+      explicitPosStoreUpper === 'ALL' ||
+      explicitPosStoreUpper === 'WH-CDC-01' ||
+      explicitPosStoreUpper === 'CENTRAL_HUB' ||
+      isNonRetailWarehouseHub
+    ) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_POS_STORE_ID',
+        storeId: explicitPosStoreRaw,
+        error: `Transaksi POS ditolak: storeId '${explicitPosStoreRaw}' bukan cabang ritel yang valid. Pilih outlet ritel spesifik.`,
+      });
+    }
     const storeId = resolvePosRetailStoreId(rawPosStoreId);
     const storeName =
       rawPosStoreName && rawPosStoreId === storeId
@@ -20753,6 +21017,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const requestedBySku = new Map<string, number>();
     const requestedByDynBatch = new Map<string, { batch: InventoryBatch; qty: number }>();
+    const combinedBaseSkuDemand = new Map<string, number>();
     for (const item of items as any[]) {
       const sku = String(item.sku || '').trim();
       const qty = Number(item.quantity);
@@ -20761,6 +21026,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
       const dynBatch = resolveDynamicDiscountBatch(item);
       if (dynBatch) {
+        if (dynBatch.storeId && dynBatch.storeId !== storeId) {
+          return res.status(400).json({
+            success: false,
+            code: 'DYN_BATCH_BRANCH_MISMATCH',
+            error: `Dynamic Discount batch (${dynBatch.lotNumber}) belongs to branch '${dynBatch.storeId}', not '${storeId}'.`,
+          });
+        }
         syncBatchExpiryStatus(dynBatch, nowMs);
         if (
           dynBatch.status === 'expired' ||
@@ -20777,30 +21049,43 @@ async function initializeServerRoutes(): Promise<express.Express> {
           batch: dynBatch,
           qty: Number((((prev?.qty || 0) + qty)).toFixed(3)),
         });
+        combinedBaseSkuDemand.set(
+          dynBatch.sku,
+          Number(((combinedBaseSkuDemand.get(dynBatch.sku) || 0) + qty).toFixed(3))
+        );
       } else {
         requestedBySku.set(sku, Number(((requestedBySku.get(sku) || 0) + qty).toFixed(3)));
+        combinedBaseSkuDemand.set(
+          sku,
+          Number(((combinedBaseSkuDemand.get(sku) || 0) + qty).toFixed(3))
+        );
       }
     }
 
-    for (const { batch, qty } of requestedByDynBatch.values()) {
-      const availBatch = Math.max(0, Number((batch.currentStock - (batch.reservedQuantity || 0)).toFixed(2)));
-      if (qty > availBatch) {
+    // Verify combined demand per base SKU (dynBatch + regular lines) against sellable non-expired ATP
+    for (const [baseSku, totalBaseReqQty] of combinedBaseSkuDemand.entries()) {
+      const atpCheck = getSellableNonExpiredAtpStock(baseSku, storeId);
+      if (totalBaseReqQty > atpCheck.effectiveAtp) {
         return res.status(400).json({
-          error: `Insufficient marked-down batch stock for ${batch.dynamicDiscountSku || batch.sku}: requested ${qty}, available ${availBatch}.`,
-        });
-      }
-    }
-
-    for (const [sku, totalReqQty] of requestedBySku.entries()) {
-      const atpCheck = getSellableNonExpiredAtpStock(sku, storeId);
-      if (totalReqQty > atpCheck.effectiveAtp) {
-        return res.status(400).json({
-          error: `Insufficient non-expired ATP stock for SKU ${sku}: requested ${totalReqQty}, available ${atpCheck.effectiveAtp}.`,
+          success: false,
+          code: 'INSUFFICIENT_ATP_STOCK',
+          sku: baseSku,
+          requestedQty: totalBaseReqQty,
+          availableQty: atpCheck.effectiveAtp,
+          error: `Insufficient non-expired ATP stock for SKU ${baseSku}: requested ${totalBaseReqQty}, available ${atpCheck.effectiveAtp}.`,
         });
       }
     }
 
     // PURE PRE-PRICING PASS (Wholesale Tiers + Markdown + Promo + Tax + Split Sum Validation BEFORE mutating inventory)
+    const remainingDynQuota = new Map<string, number>();
+    for (const { batch } of requestedByDynBatch.values()) {
+      remainingDynQuota.set(
+        batch.batchId,
+        Math.max(0, Number((batch.currentStock - (batch.reservedQuantity || 0)).toFixed(3)))
+      );
+    }
+
     const prePricedLines = (items as any[]).map((item: any) => {
       const qty = Math.max(0, Number(item.quantity) || 1);
       const dynBatch = resolveDynamicDiscountBatch(item);
@@ -20816,7 +21101,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
             syncBatchExpiryStatus(b, nowMs);
             return (
               b.sku === baseLookupSku &&
-              (b.storeId === storeId || storeId === 'CONSOLIDATED') &&
+              b.storeId === storeId &&
               b.currentStock > 0 &&
               b.status !== 'quarantined' &&
               b.status !== 'recalled' &&
@@ -20847,10 +21132,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const authoritativeBasePrice = roundIDR(
         Number(catalogBasePrice || inv?.sellingPrice || prod?.price || 0)
       );
-      // Server-authoritative baseline price (fallback to client price only if SKU has no catalog price)
+      // Server-authoritative baseline price: if dynBatch quantity exceeds available marked-down units,
+      // apply markdown strictly to available dynBatch units and regular catalog price to the FEFO remainder.
+      let dynCoveredQty = 0;
+      if (dynBatch) {
+        const availDyn = remainingDynQuota.get(dynBatch.batchId) || 0;
+        dynCoveredQty = Math.min(availDyn, qty);
+        remainingDynQuota.set(dynBatch.batchId, Math.max(0, Number((availDyn - dynCoveredQty).toFixed(3))));
+      }
+      const blendedDynUnitPrice =
+        dynBatch && markdownUnitPrice > 0 && qty > 0
+          ? dynCoveredQty >= qty
+            ? markdownUnitPrice
+            : roundIDR(
+                (markdownUnitPrice * dynCoveredQty + authoritativeBasePrice * Math.max(0, qty - dynCoveredQty)) /
+                  qty
+              )
+          : 0;
       let serverAuthorizedUnitPrice =
-        dynBatch && markdownUnitPrice > 0
-          ? markdownUnitPrice
+        dynBatch && blendedDynUnitPrice > 0
+          ? blendedDynUnitPrice
           : authoritativeBasePrice > 0
           ? authoritativeBasePrice
           : clientRequestedPrice;
@@ -21140,10 +21441,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
           error: `Split Payment total mismatch: sum of legs (Rp ${splitSum.toLocaleString('id-ID')}) must equal exact invoice total (Rp ${resolvedTotal.toLocaleString('id-ID')}).`,
         });
       }
-    } else if (paymentMethod === 'cash' && cashTendered !== undefined && cashTendered !== null) {
-      const tenderedIDR = roundIDR(Number(cashTendered) || 0);
+    } else if (paymentMethod === 'cash') {
+      if (cashTendered === undefined || cashTendered === null || !Number.isFinite(Number(cashTendered))) {
+        return res.status(400).json({
+          success: false,
+          code: 'CASH_TENDERED_REQUIRED',
+          error: 'Pembayaran tunai (cash) wajib menyertakan nominal cashTendered yang valid.',
+        });
+      }
+      const tenderedIDR = roundIDR(Number(cashTendered));
       if (tenderedIDR < resolvedTotal) {
         return res.status(400).json({
+          success: false,
+          code: 'INSUFFICIENT_CASH_TENDERED',
           error: `Insufficient cash tendered: received Rp ${tenderedIDR.toLocaleString('id-ID')}, invoice total is Rp ${resolvedTotal.toLocaleString('id-ID')}.`,
         });
       }
@@ -21151,33 +21461,33 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const effectivePaymentMethod = hasSplitPayments ? 'split' : paymentMethod;
     const timestamp = new Date().toISOString();
-    const shortCode = Math.random().toString(36).substring(2, 7).toUpperCase();
+    const posUid = crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
     const cleanStoreCode = storeId.replace('store-', '').substring(0, 3).toUpperCase();
-    const receiptNumber = `RCP-${cleanStoreCode}-${Date.now().toString().slice(-6)}`;
-    const transactionId = `TXN-POS-2026-${(auditTrail.length + 1).toString().padStart(4, '0')}`;
-    const orderId = `GCM-POS-${Date.now().toString().slice(-6)}`;
+    const receiptNumber = `RCP-${cleanStoreCode}-${posUid}`;
+    const transactionId = `TXN-POS-2026-${posUid}`;
+    const orderId = `GCM-POS-${posUid}`;
 
-    // Business Rule: Block checkout if allow_negative_stock === false and branch stock is insufficient
+    // Business Rule: Block checkout if allow_negative_stock === false and aggregated branch stock is insufficient
     const activeBusinessRules = getBusinessRules();
     if (!activeBusinessRules.allow_negative_stock) {
-      for (const line of prePricedLines) {
-        const deductionSku = line.baseLookupSku || line.rawItem.sku;
+      for (const [deductionSku, totalRequestedQty] of combinedBaseSkuDemand.entries()) {
         const tier = storeInventoryTiers.find(
-          (t) => t.sku === deductionSku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
+          (t) => t.sku === deductionSku && t.storeId === storeId
         );
+        const invMaster = inventoryList.find((i) => i.sku === deductionSku);
         const availableQty = tier
           ? Number(tier.physicalStock ?? tier.availableStock ?? 0)
-          : line.inv
-          ? Number(line.inv.currentStock ?? 0)
+          : invMaster
+          ? Number(invMaster.currentStock ?? 0)
           : null;
-        if (availableQty !== null && line.qty > availableQty) {
+        if (availableQty !== null && totalRequestedQty > availableQty) {
           return res.status(422).json({
             success: false,
             code: 'INSUFFICIENT_STOCK',
             sku: deductionSku,
             availableQty,
-            requestedQty: line.qty,
-            error: `Transaksi ditolak: Stok '${line.name}' tidak mencukupi (tersedia ${availableQty}, diminta ${line.qty}).`,
+            requestedQty: totalRequestedQty,
+            error: `Transaksi ditolak: Stok '${invMaster?.productName || deductionSku}' tidak mencukupi (tersedia ${availableQty}, diminta ${totalRequestedQty}).`,
           });
         }
       }
@@ -21207,7 +21517,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
       // A. Store Inventory Tiers
       const tier = storeInventoryTiers.find(
-        (t) => t.sku === deductionSku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
+        (t) => t.sku === deductionSku && t.storeId === storeId
       );
       if (tier) {
         const nextPhys = Number((tier.physicalStock - qty).toFixed(2));
@@ -21225,7 +21535,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         inv.currentStock = activeBusinessRules.allow_negative_stock ? nextStock : Math.max(0, nextStock);
       }
 
-      // C. Specific Batch Deduction for Temporary Dynamic Discount SKU, or Strategy-Aware FEFO/FIFO Deduction
+      // C. Specific Batch Deduction for Temporary Dynamic Discount SKU (exhausting dynBatch first, then deducting any remainder via next FEFO batch)
       let batchDeduction: ReturnType<typeof deductBatchesByStrategy>;
       if (dynBatch) {
         const take = Math.min(dynBatch.currentStock, qty);
@@ -21234,22 +21544,36 @@ async function initializeServerRoutes(): Promise<express.Express> {
           dynBatch.status = 'depleted';
         }
         const subtotalCost = Math.round(take * dynBatch.unitCost);
+        const allocations =
+          take > 0
+            ? [
+                {
+                  batchId: dynBatch.batchId,
+                  lotNumber: dynBatch.lotNumber,
+                  expiryDate: dynBatch.expiryDate,
+                  allocatedQty: take,
+                  unitCost: dynBatch.unitCost,
+                  subtotalCost,
+                },
+              ]
+            : [];
+        let combinedCogs = subtotalCost;
+        let combinedAllocated = take;
+        let remainderQty = Number(Math.max(0, qty - take).toFixed(3));
+        if (remainderQty > 0) {
+          const remainderDeduction = deductBatchesByStrategy(deductionSku, remainderQty, storeId, unitCost);
+          allocations.push(...remainderDeduction.allocations);
+          combinedCogs = roundIDR(combinedCogs + remainderDeduction.totalCogs);
+          combinedAllocated = Number((combinedAllocated + remainderDeduction.allocatedQty).toFixed(3));
+          remainderQty = remainderDeduction.remainingShortage;
+        }
         batchDeduction = {
           strategyApplied: 'FEFO',
-          allocations: [
-            {
-              batchId: dynBatch.batchId,
-              lotNumber: dynBatch.lotNumber,
-              expiryDate: dynBatch.expiryDate,
-              allocatedQty: take,
-              unitCost: dynBatch.unitCost,
-              subtotalCost,
-            },
-          ],
-          totalCogs: subtotalCost,
-          remainingShortage: Math.max(0, qty - take),
-          allocatedQty: take,
-          insufficientStock: false,
+          allocations,
+          totalCogs: combinedCogs,
+          remainingShortage: remainderQty,
+          allocatedQty: combinedAllocated,
+          insufficientStock: remainderQty > 0,
           availableSellableQty: dynBatch.currentStock,
         };
       } else {
@@ -21381,7 +21705,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         const gQty = Math.max(1, Number(gItem.quantity) || 1);
         const gInv = inventoryList.find((i) => i.sku === gItem.sku);
         const gTier = storeInventoryTiers.find(
-          (t) => t.sku === gItem.sku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
+          (t) => t.sku === gItem.sku && t.storeId === storeId
         );
         const gIsConsignment = Boolean(gInv?.isConsignment || gTier?.isConsignment);
         const gUnitCost = Math.max(0, roundIDR(gTier?.unitCost ?? gInv?.wacUnitCost ?? gInv?.unitCost ?? 0));
@@ -21720,7 +22044,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       id: `AUD-2026-${(auditTrail.length + 1).toString().padStart(4, '0')}`,
       qrisReference:
         effectivePaymentMethod === 'qris' || normalizedSplitLegs.some((l) => l.method === 'QRIS')
-          ? `QRIS-POS-${shortCode}`
+          ? `QRIS-POS-${posUid}`
           : undefined,
       orderId: receiptNumber,
       customerName,
@@ -21820,7 +22144,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       cashChange: resolvedCashChange,
       qrisRef:
         effectivePaymentMethod === 'qris' || normalizedSplitLegs.some((l) => l.method === 'QRIS')
-          ? `QRIS-POS-${shortCode}`
+          ? `QRIS-POS-${posUid}`
           : undefined,
       cardLast4:
         effectivePaymentMethod.includes('card') || normalizedSplitLegs.some((l) => l.method === 'CARD')
@@ -23200,7 +23524,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
         destTier.updatedAt = timestamp;
       }
 
-      const transitLots = inTransitTransferLots.get(id) || [
+      const persistedRecordLots = (record as unknown as { transitLots?: typeof movedLotsFallback }).transitLots;
+      const movedLotsFallback = [
         {
           lotNumber: `TRF-LOT-${id.slice(-4)}`,
           expiryDate: new Date(Date.now() + 86400000 * 14).toISOString(),
@@ -23211,6 +23536,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
           supplierName: record.sourceStoreName,
         },
       ];
+      const transitLots =
+        inTransitTransferLots.get(id) ||
+        (Array.isArray(persistedRecordLots) && persistedRecordLots.length > 0 ? persistedRecordLots : movedLotsFallback);
       transitLots.forEach((lot, idx) => {
         const diffMs = new Date(lot.expiryDate).getTime() - Date.now();
         const isExpiredLot = !Number.isFinite(diffMs) || diffMs <= 0;
@@ -24807,6 +25135,18 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (b2bPeriodLock.locked) {
       return sendAccountingPeriodLockResponse(res, b2bPeriodLock);
     }
+    const b2bIdempKey =
+      extractRequestIdempotencyKey(req) ||
+      (req.body?.clientIdempotencyKey ? String(req.body.clientIdempotencyKey).trim() : '');
+    const cachedB2bResponse = await lookupIdempotencyHybrid('b2b_checkout', b2bIdempKey);
+    if (cachedB2bResponse) {
+      return res.json({
+        ...cachedB2bResponse,
+        deduplicated: true,
+        message: `Duplicate B2B checkout ignored by idempotency guard (${b2bIdempKey}).`,
+      });
+    }
+
     const {
       customerId,
       items = [],
@@ -24846,8 +25186,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    if (!items || items.length === 0) {
+    if (!items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Wholesale cart cannot be empty' });
+    }
+
+    if (paymentMethod === 'bilyet_giro' && giroDetails?.giroNumber) {
+      const requestedGiroNo = String(giroDetails.giroNumber).trim();
+      if (
+        requestedGiroNo &&
+        giroRecordsList.some((g) => g.giroNumber.toLowerCase() === requestedGiroNo.toLowerCase())
+      ) {
+        return res.status(409).json({
+          success: false,
+          code: 'DUPLICATE_GIRO_NUMBER',
+          error: `Bilyet Giro #${requestedGiroNo} sudah terdaftar pada sistem.`,
+        });
+      }
     }
 
     const matchedB2bCrmAccount = crmAccountId
@@ -24865,7 +25219,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     }
 
-    // Validate PWP (Tebus Murah) non-cumulative max 1 unit cap & restricted category exclusion
+    // Validate PWP (Tebus Murah) non-cumulative max 1 unit cap
     const pwpItems = items.filter((it: any) => Boolean(it.isPwpRedemption));
     if (pwpItems.length > 1 || pwpItems.some((it: any) => (Number(it.quantity) || 1) > 1)) {
       return res.status(400).json({
@@ -24873,33 +25227,129 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
     const primaryPwp = pwpRulesList[0];
-    if (pwpItems.length === 1 && primaryPwp) {
-      const eligibleSpend = items.reduce((sum: number, it: any) => {
-        if (it.isPwpRedemption) return sum;
-        const prod = wholesaleProductsList.find((p) => p.sku === (it.product?.sku || it.sku));
-        const isRestricted = Boolean(it.product?.isRestrictedForPwp ?? prod?.isRestrictedForPwp);
-        return isRestricted ? sum : sum + (Number(it.lineTotal) || 0);
-      }, 0);
-      if (eligibleSpend < primaryPwp.minSpendIDR) {
+
+    // STEP 1: Strictly resolve server-authoritative UOM multiplier, baseUnits, catalog unit price, and lineTotal BEFORE PWP & ATP checks.
+    // Never trust client-supplied lineTotal, baseUnitsCalculated, unitPrice, or isRestrictedForPwp.
+    let rawSubtotalIDR = 0;
+    let pwpDiscountIDR = 0;
+    let totalBaseUnits = 0;
+    let totalCogsIDR = 0;
+    let totalPpnIDR = 0;
+    let totalPb1IDR = 0;
+    let serverEligiblePwpSpend = 0;
+
+    const b2bReqBySku = new Map<string, number>();
+    const b2bLineSpecs: Array<{ lineNet: number; taxCat: IndonesianTaxCategory; stdRate: number }> = [];
+
+    for (const item of items) {
+      const prod = wholesaleProductsList.find(
+        (p) => p.id === (item.product?.id || item.productId) || p.sku === (item.product?.sku || item.sku)
+      );
+      const targetSku = String(prod?.sku || item.product?.sku || item.sku || '').trim();
+      const invRef = inventoryList.find((i) => i.sku === targetSku);
+      const qty = Number(item.quantity);
+      if (!targetSku || !Number.isFinite(qty) || qty <= 0) {
         return res.status(400).json({
-          error: `PWP Tebus Murah requires Rp ${primaryPwp.minSpendIDR.toLocaleString('id-ID')} eligible spend (excluding restricted cigarettes/infant formula). Current eligible spend: Rp ${eligibleSpend.toLocaleString('id-ID')}.`,
+          success: false,
+          code: 'INVALID_B2B_LINE',
+          error: `Invalid wholesale SKU or positive quantity required (${targetSku || 'unknown'}).`,
+        });
+      }
+
+      const rawSelectedUom =
+        item.selectedUoM || item.uom ? String(item.selectedUoM || item.uom).trim() : '';
+      const uomTier =
+        rawSelectedUom && prod?.uomTiers?.length
+          ? prod.uomTiers.find(
+              (u) => u.uom === rawSelectedUom || u.label?.toLowerCase() === rawSelectedUom.toLowerCase()
+            )
+          : undefined;
+      if (
+        rawSelectedUom &&
+        rawSelectedUom.toLowerCase() !== 'pcs' &&
+        rawSelectedUom.toLowerCase() !== 'unit' &&
+        rawSelectedUom.toLowerCase() !== String(prod?.baseUnit || invRef?.unit || '').toLowerCase() &&
+        !uomTier
+      ) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_WHOLESALE_UOM',
+          error: `UOM '${rawSelectedUom}' tidak valid untuk produk grosir SKU ${targetSku}.`,
+        });
+      }
+      const multiplierToBase = uomTier && uomTier.multiplierToBase > 0 ? uomTier.multiplierToBase : 1;
+      const serverBaseUnits = Number((qty * multiplierToBase).toFixed(3));
+      item.baseUnitsCalculated = serverBaseUnits;
+
+      const catalogUnitPrice = item.isPwpRedemption
+        ? Number(primaryPwp?.promoPriceIDR || 0)
+        : uomTier?.unitPrice
+        ? Number(uomTier.unitPrice)
+        : Number(prod?.baseUnitPrice || invRef?.sellingPrice || 0);
+      if (!Number.isFinite(catalogUnitPrice) || catalogUnitPrice <= 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_CATALOG_PRICE',
+          error: `Harga katalog server tidak valid atau <= 0 untuk SKU ${targetSku}; harga dari klien ditolak.`,
+        });
+      }
+
+      let resolvedUnitPrice = catalogUnitPrice;
+      if (
+        (rawSelectedUom === 'pcs' || !rawSelectedUom) &&
+        !item.isPwpRedemption &&
+        prod?.wholesaleTiers?.length
+      ) {
+        const tierRes = resolveWholesaleTierPrice(
+          prod.wholesaleTiers,
+          qty,
+          Number(prod.baseUnitPrice || resolvedUnitPrice)
+        );
+        if (tierRes.appliedTier && tierRes.unitPriceIDR > 0 && tierRes.unitPriceIDR < resolvedUnitPrice) {
+          resolvedUnitPrice = tierRes.unitPriceIDR;
+          item.appliedWholesaleTierLabel = tierRes.appliedTier.label;
+        }
+      }
+
+      item.unitPrice = roundIDR(resolvedUnitPrice);
+      const lineNet = Math.max(0, roundIDR(item.unitPrice * qty));
+      item.lineTotal = lineNet;
+      rawSubtotalIDR += lineNet;
+      totalBaseUnits = Number((totalBaseUnits + serverBaseUnits).toFixed(3));
+
+      if (item.isPwpRedemption) {
+        const normalPrice = primaryPwp?.normalPriceIDR || 38000;
+        pwpDiscountIDR += Math.max(0, roundIDR(normalPrice - item.unitPrice));
+      } else {
+        const isRestrictedServer = Boolean(prod?.isRestrictedForPwp);
+        if (!isRestrictedServer) {
+          serverEligiblePwpSpend += lineNet;
+        }
+      }
+
+      b2bReqBySku.set(targetSku, Number(((b2bReqBySku.get(targetSku) || 0) + serverBaseUnits).toFixed(3)));
+
+      const rule = skuTaxRulesList.find((r) => r.sku === targetSku);
+      const taxCat: IndonesianTaxCategory =
+        rule?.taxCategory || inferDefaultTaxCategory(prod?.category || item.product?.category || '', prod?.name || item.product?.name || '');
+      const stdRate = rule?.taxRatePercent ?? posCheckoutConfig.ppnTaxPercent ?? 11;
+      b2bLineSpecs.push({ lineNet, taxCat, stdRate });
+    }
+
+    // Validate PWP minimum spend strictly against server-computed eligible spend (never client lineTotal)
+    if (pwpItems.length === 1 && primaryPwp) {
+      if (serverEligiblePwpSpend < primaryPwp.minSpendIDR) {
+        return res.status(400).json({
+          success: false,
+          code: 'PWP_MIN_SPEND_NOT_MET',
+          eligibleSpendIDR: serverEligiblePwpSpend,
+          minSpendIDR: primaryPwp.minSpendIDR,
+          error: `PWP Tebus Murah requires Rp ${primaryPwp.minSpendIDR.toLocaleString('id-ID')} eligible spend (excluding restricted cigarettes/infant formula). Current server-verified eligible spend: Rp ${serverEligiblePwpSpend.toLocaleString('id-ID')}.`,
         });
       }
     }
 
-    // Atomic non-expired ATP stock pre-check across all wholesale cart items BEFORE any mutation
-    const b2bReqBySku = new Map<string, number>();
-    for (const cartIt of items) {
-      const prod = wholesaleProductsList.find(
-        (p) => p.id === (cartIt.product?.id || cartIt.productId) || p.sku === (cartIt.product?.sku || cartIt.sku)
-      );
-      const targetSku = String(prod?.sku || cartIt.product?.sku || cartIt.sku || '').trim();
-      const unitsToDeduct = Number(cartIt.baseUnitsCalculated) || Number(cartIt.quantity) || 1;
-      if (!targetSku || !Number.isFinite(unitsToDeduct) || unitsToDeduct <= 0) {
-        return res.status(400).json({ error: `Invalid wholesale SKU or quantity (${targetSku || 'unknown'}).` });
-      }
-      b2bReqBySku.set(targetSku, Number(((b2bReqBySku.get(targetSku) || 0) + unitsToDeduct).toFixed(3)));
-    }
+    // Atomic non-expired ATP stock pre-check using server-calculated base units BEFORE any mutation
     const resolvedDeductionBranchBySku = new Map<string, string>();
     for (const [targetSku, totalUnits] of b2bReqBySku.entries()) {
       const prod = wholesaleProductsList.find((p) => p.sku === targetSku);
@@ -24925,72 +25375,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
           error: `Insufficient non-expired ATP stock for SKU ${targetSku} at branch '${effectiveDeductionBranch}': requested ${totalUnits}, available ${avail}.`,
         });
       }
-    }
-
-    // Calculate subtotal, PWP discounts, optional CRM points discount before VAT, and base units (server-authoritative catalog pricing)
-    let rawSubtotalIDR = 0;
-    let pwpDiscountIDR = 0;
-    let totalBaseUnits = 0;
-    let totalCogsIDR = 0;
-    let totalPpnIDR = 0;
-    let totalPb1IDR = 0;
-
-    const b2bLineSpecs: Array<{ lineNet: number; taxCat: IndonesianTaxCategory; stdRate: number }> = [];
-    for (const item of items) {
-      const prod = wholesaleProductsList.find(
-        (p) => p.id === (item.product?.id || item.productId) || p.sku === (item.product?.sku || item.sku)
-      );
-      const invRef = inventoryList.find((i) => i.sku === (prod?.sku || item.product?.sku || item.sku));
-      const targetSku = prod?.sku || item.product?.sku || item.sku || '';
-      const qty = Math.max(1, Number(item.quantity) || 1);
-      const uomTier =
-        item.selectedUoM && prod?.uomTiers?.length
-          ? prod.uomTiers.find(
-              (u) => u.uom === item.selectedUoM || u.label?.toLowerCase() === String(item.selectedUoM).toLowerCase()
-            )
-          : undefined;
-      if (uomTier && uomTier.multiplierToBase > 0) {
-        item.baseUnitsCalculated = Number((qty * uomTier.multiplierToBase).toFixed(2));
-      }
-      const catalogUnitPrice = item.isPwpRedemption
-        ? Number(primaryPwp?.promoPriceIDR || 10000)
-        : uomTier?.unitPrice
-        ? Number(uomTier.unitPrice)
-        : Number(prod?.baseUnitPrice || invRef?.sellingPrice || 0);
-      let resolvedUnitPrice =
-        catalogUnitPrice > 0
-          ? catalogUnitPrice
-          : Math.max(0, Number(item.unitPrice ?? item.price ?? 0));
-      if (
-        (item.selectedUoM === 'pcs' || !item.selectedUoM) &&
-        !item.isPwpRedemption &&
-        prod?.wholesaleTiers?.length
-      ) {
-        const tierRes = resolveWholesaleTierPrice(
-          prod.wholesaleTiers,
-          qty,
-          Number(prod.baseUnitPrice || resolvedUnitPrice)
-        );
-        if (tierRes.appliedTier && tierRes.unitPriceIDR < resolvedUnitPrice) {
-          resolvedUnitPrice = tierRes.unitPriceIDR;
-          item.appliedWholesaleTierLabel = tierRes.appliedTier.label;
-        }
-      }
-      item.unitPrice = roundIDR(resolvedUnitPrice);
-      const lineNet = Math.max(0, roundIDR(resolvedUnitPrice * qty));
-      item.lineTotal = lineNet;
-      rawSubtotalIDR += lineNet;
-      totalBaseUnits += Number(item.baseUnitsCalculated) || qty || 0;
-      if (item.isPwpRedemption) {
-        const normalPrice = primaryPwp?.normalPriceIDR || 38000;
-        pwpDiscountIDR += Math.max(0, roundIDR(normalPrice - resolvedUnitPrice));
-      }
-
-      const rule = skuTaxRulesList.find((r) => r.sku === targetSku);
-      const taxCat: IndonesianTaxCategory =
-        rule?.taxCategory || inferDefaultTaxCategory(prod?.category || item.product?.category || '', prod?.name || item.product?.name || '');
-      const stdRate = rule?.taxRatePercent ?? posCheckoutConfig.ppnTaxPercent ?? 11;
-      b2bLineSpecs.push({ lineNet, taxCat, stdRate });
     }
 
     rawSubtotalIDR = roundIDR(rawSubtotalIDR);
@@ -25053,7 +25437,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let totalB2bConsignmentPayableIDR = 0;
     const pendingB2bConsignmentEntries: ConsignmentLedgerEntry[] = [];
     const orderTimestamp = new Date().toISOString();
-    const orderId = `B2B-2026-${(b2bOrdersList.length + 80).toString().padStart(4, '0')}`;
+    const orderId = `B2B-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
     const b2bOperatorName = getEffectiveOperatorName(req);
     const b2bOperatorRole = getEffectiveRequestRole(req);
 
@@ -25580,7 +25964,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    res.json({
+    const b2bCheckoutPayload = {
       success: true,
       order: newOrder,
       customerUpdated: customer,
@@ -25589,15 +25973,31 @@ async function initializeServerRoutes(): Promise<express.Express> {
       message: requiresApproval
         ? `Order #${orderId} created and submitted to Executive Approval Matrix queue.`
         : `Wholesale Order #${orderId} placed successfully. Stock deducted via FEFO.`,
+    };
+    await saveIdempotencyHybrid('b2b_checkout', b2bIdempKey, b2bCheckoutPayload, {
+      entityType: 'B2B_CHECKOUT',
+      branchId: resolvedB2bStoreId,
+      userId: getEffectiveOperatorId(req),
     });
+    res.json(b2bCheckoutPayload);
   });
 
   // Standalone Post-Dated Bilyet Giro Registration (INCOMING COA #1030 / OUTGOING COA #2030)
-  app.post('/api/b2b/giro', (req: Request, res: Response) => {
+  app.post('/api/b2b/giro', async (req: Request, res: Response) => {
     const giroPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate || (req.body as any)?.issueDate);
     if (giroPeriodLock.locked) {
       return sendAccountingPeriodLockResponse(res, giroPeriodLock);
     }
+    const giroCreateIdempKey = extractRequestIdempotencyKey(req);
+    const cachedGiroCreate = await lookupIdempotencyHybrid('b2b_giro_create', giroCreateIdempKey);
+    if (cachedGiroCreate) {
+      return res.json({
+        ...cachedGiroCreate,
+        deduplicated: true,
+        message: `Duplicate Bilyet Giro registration ignored by idempotency guard (${giroCreateIdempKey}).`,
+      });
+    }
+
     const {
       direction = 'INCOMING',
       counterpartyName,
@@ -25626,15 +26026,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    ensureRegulatoryCoaAccounts();
-    const timestamp = new Date().toISOString();
-    const giroId = `GIRO-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
-    const dueIso = clearingDueDate || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
-    const gle1 = generateUniqueGlEntryId();
-    const gle2 = generateUniqueGlEntryId();
-    const isOutgoing = direction === 'OUTGOING';
-    const settlementCoaCode = isOutgoing ? '2030' : '1030';
+    // Reject duplicate giroNumber (case-insensitive)
+    const duplicateGiro = giroRecordsList.find(
+      (g) => g.giroNumber.trim().toLowerCase() === cleanGiroNo.toLowerCase()
+    );
+    if (duplicateGiro) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_GIRO_NUMBER',
+        existingGiroId: duplicateGiro.id,
+        error: `Bilyet Giro #${cleanGiroNo} sudah terdaftar (${duplicateGiro.id}). Nomor giro harus unik.`,
+      });
+    }
 
+    const isOutgoing = direction === 'OUTGOING';
     const matchedCust = b2bCustomersList.find(
       (c) => c.companyName.toLowerCase() === cleanCounterparty.toLowerCase()
     );
@@ -25659,6 +26064,46 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ? rawGiroBranch
         : storeSchedules[0]?.storeId || 'store-jkt-senopati';
     const resolvedGiroStoreName = resolveBranchNameById(resolvedGiroStoreId);
+
+    const giroBranchViolation = checkBranchIsolationViolation(req, resolvedGiroStoreId);
+    if (giroBranchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'BRANCH_SCOPE_FORBIDDEN',
+        error: giroBranchViolation,
+      });
+    }
+    if (matchedBill) {
+      const billBranchViolation = checkBranchIsolationViolation(req, matchedBill.storeId);
+      if (billBranchViolation) {
+        return res.status(403).json({
+          success: false,
+          code: 'BRANCH_SCOPE_FORBIDDEN',
+          error: billBranchViolation,
+        });
+      }
+      if (matchedBill.status === 'VOID') {
+        return res.status(400).json({ error: `Cannot issue outgoing Giro against VOID Vendor Bill #${matchedBill.billNumber}.` });
+      }
+      const exRate = Math.max(1, Number(matchedBill.exchangeRate) || 1);
+      const openIDR =
+        matchedBill.remainingBalanceIDR !== undefined
+          ? roundIDR(matchedBill.remainingBalanceIDR)
+          : roundIDR(matchedBill.remainingDue * exRate);
+      if (nominal > openIDR) {
+        return res.status(400).json({
+          error: `Outgoing Giro amount (Rp ${nominal.toLocaleString('id-ID')}) exceeds open Vendor Bill balance (Rp ${openIDR.toLocaleString('id-ID')}).`,
+        });
+      }
+    }
+
+    ensureRegulatoryCoaAccounts();
+    const timestamp = new Date().toISOString();
+    const giroId = `GIRO-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    const dueIso = clearingDueDate || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0];
+    const gle1 = generateUniqueGlEntryId();
+    const gle2 = generateUniqueGlEntryId();
+    const settlementCoaCode = isOutgoing ? '2030' : '1030';
 
     if (isOutgoing) {
       commitBalancedGlBatch(
@@ -25694,6 +26139,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ],
         true
       );
+      if (matchedBill) {
+        const exRate = Math.max(1, Number(matchedBill.exchangeRate) || 1);
+        const billGiroDelta = exRate > 1 ? Number((nominal / exRate).toFixed(2)) : nominal;
+        (matchedBill as any).giroSettledAmount =
+          exRate > 1
+            ? Number(((Number((matchedBill as any).giroSettledAmount) || 0) + billGiroDelta).toFixed(2))
+            : roundIDR((Number((matchedBill as any).giroSettledAmount) || 0) + billGiroDelta);
+        matchedBill.remainingDue = Math.max(
+          0,
+          exRate > 1
+            ? Number((matchedBill.remainingDue - billGiroDelta).toFixed(2))
+            : roundIDR(matchedBill.remainingDue - billGiroDelta)
+        );
+        matchedBill.remainingBalanceIDR = Math.max(0, Math.round(matchedBill.remainingDue * exRate));
+        if (matchedBill.remainingDue <= 0) {
+          matchedBill.paymentStatus = 'PAID';
+          matchedBill.status = 'PAID';
+        } else {
+          matchedBill.paymentStatus = 'PARTIALLY_PAID';
+          if (matchedBill.status === 'APPROVED') matchedBill.status = 'PARTIALLY_PAID';
+        }
+      }
     } else {
       commitBalancedGlBatch(
         [
@@ -25728,6 +26195,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ],
         true
       );
+      // Keep B2B customer AR sub-ledger in lockstep with GL #1200 credit on incoming Giro receipt
+      if (matchedCust) {
+        matchedCust.outstandingAR = Math.max(0, roundIDR(matchedCust.outstandingAR - nominal));
+        matchedCust.availableCredit = Math.max(0, roundIDR(matchedCust.creditLimit - matchedCust.outstandingAR));
+        if (
+          matchedCust.status === 'CREDIT_LOCKED' &&
+          matchedCust.outstandingAR < matchedCust.creditLimit &&
+          matchedCust.overdueDaysMax <= 7
+        ) {
+          matchedCust.status = 'ACTIVE';
+          matchedCust.lockReason = undefined;
+        }
+      }
     }
 
     const newGiro: GiroPaymentRecord = {
@@ -25746,13 +26226,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
       settlementCoaCode,
       journalEntryIds: [gle1, gle2],
     };
-    (newGiro as unknown as { storeId?: string; storeName?: string }).storeId = resolvedGiroStoreId;
-    (newGiro as unknown as { storeId?: string; storeName?: string }).storeName = resolvedGiroStoreName;
+    (newGiro as unknown as { storeId?: string; storeName?: string; arReducedOnIssue?: boolean }).storeId = resolvedGiroStoreId;
+    (newGiro as unknown as { storeId?: string; storeName?: string; arReducedOnIssue?: boolean }).storeName = resolvedGiroStoreName;
+    if (!isOutgoing) {
+      (newGiro as unknown as { arReducedOnIssue?: boolean }).arReducedOnIssue = true;
+    }
 
     giroRecordsList.unshift(newGiro);
     appendAuditTrailLog({
       req,
-      branchScope: 'CONSOLIDATED',
+      branchScope: resolvedGiroStoreId,
       module: 'FINANCE',
       action: 'BILYET_GIRO_REGISTERED',
       referenceId: cleanGiroNo,
@@ -25760,26 +26243,76 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
     scheduleStateSave();
 
-    res.json({
+    const giroCreatePayload = {
       success: true,
       giro: newGiro,
       glEntryIds: [gle1, gle2],
       message: `${direction} Bilyet Giro #${cleanGiroNo} (Rp ${nominal.toLocaleString('id-ID')}) registered on COA #${settlementCoaCode}.`,
+    };
+    await saveIdempotencyHybrid('b2b_giro_create', giroCreateIdempKey, giroCreatePayload, {
+      entityType: 'B2B_GIRO_CREATE',
+      branchId: resolvedGiroStoreId,
+      userId: getEffectiveOperatorId(req),
     });
+    res.json(giroCreatePayload);
   });
 
   // Giro Clearing Action
-  app.post('/api/b2b/giro/:id/clear', (req: Request, res: Response) => {
+  app.post('/api/b2b/giro/:id/clear', async (req: Request, res: Response) => {
     const giroClearLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
     if (giroClearLock.locked) {
       return sendAccountingPeriodLockResponse(res, giroClearLock);
     }
+    const giroClearIdempKey = extractRequestIdempotencyKey(req);
+    const cachedGiroClear = await lookupIdempotencyHybrid('b2b_giro_clear', giroClearIdempKey);
+    if (cachedGiroClear) {
+      return res.json({
+        ...cachedGiroClear,
+        deduplicated: true,
+        message: `Duplicate Giro clearing ignored by idempotency guard (${giroClearIdempKey}).`,
+      });
+    }
+
     const { id } = req.params;
     const giro = giroRecordsList.find((g) => g.id === id);
     if (!giro) return res.status(404).json({ error: 'Giro record not found' });
-    if (giro.status === 'CLEARED') return res.status(400).json({ error: 'Giro has already been cleared' });
-    if (giro.status === 'BOUNCED') {
-      return res.status(400).json({ error: 'Cannot clear a Bilyet Giro that has already BOUNCED.' });
+
+    const linkedOrder = b2bOrdersList.find((o) => o.id === giro.orderId);
+    const linkedBillForClear = giro.vendorBillId
+      ? vendorBillsList.find((vb) => vb.id === giro.vendorBillId)
+      : undefined;
+    const clearScope = resolveRequestBranchScope(req);
+    const rawClearBranch = String(
+      (req.body as { storeId?: string; branchId?: string } | undefined)?.storeId ||
+        (giro as unknown as { storeId?: string }).storeId ||
+        (linkedOrder as unknown as { storeId?: string } | undefined)?.storeId ||
+        (linkedBillForClear as unknown as { storeId?: string } | undefined)?.storeId ||
+        (clearScope.isBranchScoped ? clearScope.storeId : '') ||
+        storeSchedules[0]?.storeId ||
+        'store-jkt-senopati'
+    ).trim();
+    const resolvedClearStoreId =
+      rawClearBranch && rawClearBranch !== 'CONSOLIDATED' && rawClearBranch !== 'ALL'
+        ? rawClearBranch
+        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
+    const resolvedClearStoreName = resolveBranchNameById(resolvedClearStoreId);
+
+    const clearBranchViolation = checkBranchIsolationViolation(req, resolvedClearStoreId);
+    if (clearBranchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'BRANCH_SCOPE_FORBIDDEN',
+        error: clearBranchViolation,
+      });
+    }
+
+    if (giro.status !== 'PENDING_CLEARING') {
+      return res.status(409).json({
+        success: false,
+        code: 'GIRO_NOT_PENDING_CLEARING',
+        currentStatus: giro.status,
+        error: `Bilyet Giro #${giro.giroNumber} berstatus '${giro.status}' dan tidak dapat dikliring ulang.`,
+      });
     }
 
     ensureRegulatoryCoaAccounts();
@@ -25802,26 +26335,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
       requestedDest === '1010'
         ? 'Cash on Hand & Store Registers'
         : 'Bank BCA Operational Clearing';
-
-    const linkedOrder = b2bOrdersList.find((o) => o.id === giro.orderId);
-    const linkedBillForClear = giro.vendorBillId
-      ? vendorBillsList.find((vb) => vb.id === giro.vendorBillId)
-      : undefined;
-    const clearScope = resolveRequestBranchScope(req);
-    const rawClearBranch = String(
-      (req.body as { storeId?: string; branchId?: string } | undefined)?.storeId ||
-        (giro as unknown as { storeId?: string }).storeId ||
-        (linkedOrder as unknown as { storeId?: string } | undefined)?.storeId ||
-        (linkedBillForClear as unknown as { storeId?: string } | undefined)?.storeId ||
-        (clearScope.isBranchScoped ? clearScope.storeId : '') ||
-        storeSchedules[0]?.storeId ||
-        'store-jkt-senopati'
-    ).trim();
-    const resolvedClearStoreId =
-      rawClearBranch && rawClearBranch !== 'CONSOLIDATED' && rawClearBranch !== 'ALL'
-        ? rawClearBranch
-        : storeSchedules[0]?.storeId || 'store-jkt-senopati';
-    const resolvedClearStoreName = resolveBranchNameById(resolvedClearStoreId);
 
     if (isOutgoing) {
       commitBalancedGlBatch(
@@ -25901,20 +26414,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
       if (linkedOrder.status === 'PENDING_FINANCE') linkedOrder.status = 'CONFIRMED';
     }
 
-    // Update customer available credit for incoming B2B giros
+    // Update customer available credit ONLY if AR was not already reduced upon standalone incoming Giro registration
+    const alreadyReducedArOnIssue = Boolean((giro as unknown as { arReducedOnIssue?: boolean }).arReducedOnIssue);
     const customer = !isOutgoing ? b2bCustomersList.find((c) => c.id === giro.customerId) : undefined;
-    if (customer) {
-      customer.outstandingAR = Math.max(0, customer.outstandingAR - giro.amountIDR);
-      customer.availableCredit = Math.max(0, customer.creditLimit - customer.outstandingAR);
+    if (customer && !alreadyReducedArOnIssue) {
+      customer.outstandingAR = Math.max(0, roundIDR(customer.outstandingAR - giro.amountIDR));
+      customer.availableCredit = Math.max(0, roundIDR(customer.creditLimit - customer.outstandingAR));
       if (customer.status === 'CREDIT_LOCKED' && customer.outstandingAR < customer.creditLimit && customer.overdueDaysMax <= 7) {
         customer.status = 'ACTIVE';
         customer.lockReason = undefined;
       }
     }
 
+    giro.journalEntryIds = [...(giro.journalEntryIds || []), gle1, gle2];
     appendAuditTrailLog({
       req,
-      branchScope: 'CONSOLIDATED',
+      branchScope: resolvedClearStoreId,
       module: 'FINANCE',
       action: 'BILYET_GIRO_CLEARED',
       referenceId: giro.giroNumber,
@@ -25922,12 +26437,18 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
     scheduleStateSave();
 
-    res.json({
+    const clearPayload = {
       success: true,
       giro,
       journalEntryIds: [gle1, gle2],
       message: `Bilyet Giro #${giro.giroNumber} marked as CLEARED (COA #${requestedDest}).`,
+    };
+    await saveIdempotencyHybrid('b2b_giro_clear', giroClearIdempKey, clearPayload, {
+      entityType: 'B2B_GIRO_CLEAR',
+      branchId: resolvedClearStoreId,
+      userId: getEffectiveOperatorId(req),
     });
+    res.json(clearPayload);
   });
 
   // Giro Bounced / Tolak Kliring Action
@@ -25940,38 +26461,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const { reason = 'Insufficient funds in drawer / Saldo giro nasabah tidak mencukupi (SKNBI Tolakan)' } = req.body || {};
     const giro = giroRecordsList.find((g) => g.id === id);
     if (!giro) return res.status(404).json({ error: 'Giro record not found' });
-    if (giro.status === 'BOUNCED') {
-      const existingCustomer = b2bCustomersList.find((c) => c.id === giro.customerId);
-      return res.json({
-        success: true,
-        alreadyBounced: true,
-        giro,
-        customer: existingCustomer,
-        penaltyFee: giro.penaltyFeeIDR || 0,
-        journalEntryIds: giro.journalEntryIds || [],
-        message: `Giro #${giro.giroNumber} is already BOUNCED — duplicate GL posting and penalty prevented (idempotent).`,
-      });
-    }
-    if (giro.status === 'CLEARED') {
-      return res.status(400).json({ error: 'Cannot bounce a Bilyet Giro that has already CLEARED into Bank BCA.' });
-    }
 
-    ensureRegulatoryCoaAccounts();
-    const timestamp = new Date().toISOString();
-    const isOutgoing = giro.direction === 'OUTGOING' || giro.settlementCoaCode === '2030';
-    const penaltyFee = isOutgoing ? 0 : 150000; // Rp 150,000 standard bounced check administrative penalty fee for incoming customer checks
-    giro.status = 'BOUNCED';
-    giro.bouncedAt = timestamp;
-    giro.bounceReason = reason;
-    giro.penaltyFeeIDR = penaltyFee;
-
-    const gle1 = generateUniqueGlEntryId();
-    const gle2 = generateUniqueGlEntryId();
-    const gle3 = generateUniqueGlEntryId();
-    const gle4 = generateUniqueGlEntryId();
-    const journalEntryIds: string[] = [gle1, gle2];
-
-    let customer: B2BCustomer | undefined;
     const linkedBillForBounce = giro.vendorBillId
       ? vendorBillsList.find((vb) => vb.id === giro.vendorBillId)
       : undefined;
@@ -25993,6 +26483,52 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ? rawBounceBranch
         : storeSchedules[0]?.storeId || 'store-jkt-senopati';
     const resolvedBounceStoreName = resolveBranchNameById(resolvedBounceStoreId);
+
+    const bounceBranchViolation = checkBranchIsolationViolation(req, resolvedBounceStoreId);
+    if (bounceBranchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'BRANCH_SCOPE_FORBIDDEN',
+        error: bounceBranchViolation,
+      });
+    }
+
+    if (giro.status === 'BOUNCED') {
+      const existingCustomer = b2bCustomersList.find((c) => c.id === giro.customerId);
+      return res.json({
+        success: true,
+        alreadyBounced: true,
+        giro,
+        customer: existingCustomer,
+        penaltyFee: giro.penaltyFeeIDR || 0,
+        journalEntryIds: giro.journalEntryIds || [],
+        message: `Giro #${giro.giroNumber} is already BOUNCED — duplicate GL posting and penalty prevented (idempotent).`,
+      });
+    }
+    if (giro.status === 'CLEARED') {
+      return res.status(409).json({
+        success: false,
+        code: 'GIRO_ALREADY_CLEARED',
+        error: 'Cannot bounce a Bilyet Giro that has already CLEARED into Bank BCA.',
+      });
+    }
+
+    ensureRegulatoryCoaAccounts();
+    const timestamp = new Date().toISOString();
+    const isOutgoing = giro.direction === 'OUTGOING' || giro.settlementCoaCode === '2030';
+    const penaltyFee = isOutgoing ? 0 : 150000; // Rp 150,000 standard bounced check administrative penalty fee for incoming customer checks
+    giro.status = 'BOUNCED';
+    giro.bouncedAt = timestamp;
+    giro.bounceReason = reason;
+    giro.penaltyFeeIDR = penaltyFee;
+
+    const gle1 = generateUniqueGlEntryId();
+    const gle2 = generateUniqueGlEntryId();
+    const gle3 = generateUniqueGlEntryId();
+    const gle4 = generateUniqueGlEntryId();
+    const journalEntryIds: string[] = [gle1, gle2];
+
+    let customer: B2BCustomer | undefined;
 
     if (isOutgoing) {
       commitBalancedGlBatch(
@@ -26031,20 +26567,47 @@ async function initializeServerRoutes(): Promise<express.Express> {
       if (giro.vendorBillId) {
         const linkedBill = linkedBillForBounce;
         if (linkedBill) {
+          // Restore ONLY the bounced Giro settlement amount without corrupting cash amountPaid, pphAmount, or Debit Note credits
           const exRate = Math.max(1, Number(linkedBill.exchangeRate) || 1);
-          const billPaidDelta = roundIDR(giro.amountIDR / exRate);
-          linkedBill.amountPaid = Math.max(0, roundIDR((linkedBill.amountPaid || 0) - billPaidDelta));
-          linkedBill.remainingDue = Math.max(0, roundIDR(linkedBill.grandTotal - linkedBill.amountPaid));
-          linkedBill.remainingBalanceIDR = Math.max(0, roundIDR(linkedBill.grandTotalIDR - roundIDR(linkedBill.amountPaid * exRate)));
-          linkedBill.paymentStatus = linkedBill.amountPaid > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
-          linkedBill.status = linkedBill.amountPaid > 0 ? 'PARTIALLY_PAID' : 'APPROVED';
+          const billGiroDelta = exRate > 1 ? Number((giro.amountIDR / exRate).toFixed(2)) : giro.amountIDR;
+          const prevGiroSettled = Number((linkedBill as any).giroSettledAmount || 0);
+          if (prevGiroSettled > 0) {
+            (linkedBill as any).giroSettledAmount = Math.max(
+              0,
+              exRate > 1 ? Number((prevGiroSettled - billGiroDelta).toFixed(2)) : roundIDR(prevGiroSettled - billGiroDelta)
+            );
+          }
+          const dnOffsetInBillCcy =
+            exRate > 1
+              ? Number(((Number((linkedBill as any).debitNoteOffsetIDR) || 0) / exRate).toFixed(2))
+              : roundIDR(Number((linkedBill as any).debitNoteOffsetIDR) || 0);
+          const maxNetPayable = Math.max(
+            0,
+            linkedBill.grandTotal - (Number((linkedBill as any).pphAmount) || 0) - dnOffsetInBillCcy
+          );
+          linkedBill.remainingDue = Math.min(
+            maxNetPayable,
+            exRate > 1
+              ? Number((linkedBill.remainingDue + billGiroDelta).toFixed(2))
+              : roundIDR(linkedBill.remainingDue + billGiroDelta)
+          );
+          linkedBill.remainingBalanceIDR = Math.max(0, Math.round(linkedBill.remainingDue * exRate));
+          const hasAnyPaid =
+            (Number(linkedBill.amountPaid) || 0) > 0 ||
+            (Number((linkedBill as any).giroSettledAmount) || 0) > 0;
+          linkedBill.paymentStatus = linkedBill.remainingDue <= 0 ? 'PAID' : hasAnyPaid ? 'PARTIALLY_PAID' : 'UNPAID';
+          linkedBill.status = linkedBill.remainingDue <= 0 ? 'PAID' : hasAnyPaid ? 'PARTIALLY_PAID' : 'APPROVED';
         }
       }
     } else {
       customer = b2bCustomersList.find((c) => c.id === giro.customerId);
+      const arReducedOnIssue = Boolean((giro as unknown as { arReducedOnIssue?: boolean }).arReducedOnIssue);
       if (customer) {
-        customer.outstandingAR += penaltyFee;
-        customer.availableCredit = Math.max(0, customer.creditLimit - customer.outstandingAR);
+        // Restore principal + penalty if AR was reduced on issue, else add penalty to match GL #1200 exactly
+        customer.outstandingAR = roundIDR(
+          customer.outstandingAR + (arReducedOnIssue ? giro.amountIDR + penaltyFee : penaltyFee)
+        );
+        customer.availableCredit = Math.max(0, roundIDR(customer.creditLimit - customer.outstandingAR));
         customer.status = 'CREDIT_LOCKED';
         customer.lockReason = `DISHONORED BILYET GIRO: Giro #${giro.giroNumber} bounced (${reason}). Credit facility frozen pending full cashier restitution.`;
       }
@@ -26146,7 +26709,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     appendAuditTrailLog({
       req,
-      branchScope: 'CONSOLIDATED',
+      branchScope: resolvedBounceStoreId,
       module: 'FINANCE',
       action: 'BILYET_GIRO_BOUNCED',
       referenceId: giro.giroNumber,
@@ -26689,15 +27252,82 @@ async function initializeServerRoutes(): Promise<express.Express> {
       resolvedLinkedGrIds.unshift(primaryGrId);
     }
 
-    if (!billNumber || !poId || !primaryGrId) {
+    const cleanBillNumber = String(billNumber || '').trim();
+    if (!cleanBillNumber || !poId || !primaryGrId) {
       return res.status(400).json({ error: 'billNumber, poId, and goodsReceiptId are required.' });
     }
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Vendor Bill must contain at least one item line.' });
+    }
 
+    // Strict existence and branch-parity validation on linked PO & GR(s)
     const po = purchaseOrders.find((p) => p.id === poId || p.poNumber === poId);
+    if (!po) {
+      return res.status(404).json({
+        success: false,
+        code: 'PO_NOT_FOUND',
+        error: `Purchase Order '${poId}' tidak ditemukan.`,
+      });
+    }
     const matchedGrRecords = resolvedLinkedGrIds
       .map((gid) => goodsReceipts.find((g) => g.id === gid))
       .filter((g): g is GoodsReceiptRecord => Boolean(g));
-    const gr = matchedGrRecords[0] || goodsReceipts.find((g) => g.id === primaryGrId);
+    const gr = matchedGrRecords[0];
+    if (!gr || matchedGrRecords.length !== resolvedLinkedGrIds.length) {
+      return res.status(404).json({
+        success: false,
+        code: 'GR_NOT_FOUND',
+        error: `Goods Receipt '${primaryGrId}' tidak ditemukan.`,
+      });
+    }
+    const mismatchedPoGr = matchedGrRecords.find((g) => g.poId !== po.id);
+    if (mismatchedPoGr) {
+      return res.status(400).json({
+        success: false,
+        code: 'GR_PO_MISMATCH',
+        error: `Goods Receipt '${mismatchedPoGr.id}' tidak cocok dengan PO '${po.id}'.`,
+      });
+    }
+    if (po.storeId !== storeId || matchedGrRecords.some((g) => g.storeId !== storeId)) {
+      return res.status(400).json({
+        success: false,
+        code: 'BRANCH_MISMATCH',
+        error: `Cabang Vendor Bill ('${storeId}') harus sesuai dengan cabang PO ('${po.storeId}') dan Goods Receipt terkait.`,
+      });
+    }
+
+    // Duplicate invoice guard: reject duplicate billNumber per supplier OR already-billed goodsReceiptId (409)
+    const activeBillsForDuplicateCheck = vendorBillsList.filter(
+      (b) => b.status !== 'VOID' && b.status !== 'REJECTED'
+    );
+    const dupBillByNumber = activeBillsForDuplicateCheck.find(
+      (b) =>
+        b.billNumber.trim().toLowerCase() === cleanBillNumber.toLowerCase() &&
+        b.supplierName.trim().toLowerCase() === String(supplierName || po.supplierName || '').trim().toLowerCase()
+    );
+    if (dupBillByNumber) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_VENDOR_BILL',
+        existingBillId: dupBillByNumber.id,
+        error: `Duplicate Vendor Bill: Nomor faktur '${cleanBillNumber}' dari supplier '${supplierName}' sudah terdaftar (${dupBillByNumber.id}).`,
+      });
+    }
+    const dupBillByGr = activeBillsForDuplicateCheck.find((b) =>
+      resolvedLinkedGrIds.some(
+        (gid) =>
+          b.goodsReceiptId === gid ||
+          (Array.isArray(b.linkedGrIds) && b.linkedGrIds.includes(gid))
+      )
+    );
+    if (dupBillByGr) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_VENDOR_BILL',
+        existingBillId: dupBillByGr.id,
+        error: `Duplicate Vendor Bill: Goods Receipt '${primaryGrId}' sudah ditagihkan pada Vendor Bill aktif '${dupBillByGr.id}' (${dupBillByGr.billNumber}).`,
+      });
+    }
 
     const enforcementMode = enterpriseSettings.threeWayMatching.enforcementMode || 'TOLERANCE_3_WAY';
     const qtyTolPercent =
@@ -26712,17 +27342,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let hasAnyPriceVariance = false;
     let hasAnyQtyVariance = false;
 
+    for (const rawIt of items) {
+      const bq = Number(rawIt?.billedQuantity);
+      const bp = Number(rawIt?.unitCost);
+      if (!rawIt?.sku || !Number.isFinite(bq) || bq <= 0 || !Number.isFinite(bp) || bp < 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_BILL_LINE',
+          error: `Setiap baris Vendor Bill wajib memiliki SKU, billedQuantity > 0, dan unitCost >= 0.`,
+        });
+      }
+    }
+
     const validatedItems: VendorBillItem[] = items.map((it: any) => {
-      const poItem = po?.items.find((p) => p.sku === it.sku);
+      const poItem = po.items.find((p) => p.sku === it.sku);
       const totalMatchedGrQty = matchedGrRecords.reduce((sum, rec) => {
         const line = rec.items.find((g) => g.sku === it.sku);
         return sum + (line ? Number(line.quantityReceived) || 0 : 0);
       }, 0);
       const hasAnyGrLine = matchedGrRecords.some((rec) => rec.items.some((g) => g.sku === it.sku));
 
-      const poQty = poItem ? poItem.orderedQuantity : it.billedQuantity;
+      // Out-of-PO SKUs strictly have poQty = 0 and poPrice = 0 so 3-Way Match flags variance (never bypassed via it.unitCost)
+      const poQty = poItem ? poItem.orderedQuantity : 0;
+      // Scope QC rejection strictly to the linked Goods Receipt(s), not globally across all GRs on the PO
       const qcRejectedQty = qcInspectionsList
-        .filter((q) => q.referenceId === poId && q.sku === it.sku && q.disposition === 'REJECTED')
+        .filter((q) => {
+          const qcGrId = String((q as any).goodsReceiptId || q.referenceId || '').trim();
+          return (
+            resolvedLinkedGrIds.includes(qcGrId) &&
+            q.sku === it.sku &&
+            q.disposition === 'REJECTED'
+          );
+        })
         .reduce((sum, q) => sum + (Number(q.totalBatchQuantity) || 0), 0);
       const grQty =
         enforcementMode === 'TWO_WAY'
@@ -26730,7 +27381,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           : (hasAnyGrLine ? Math.max(0, totalMatchedGrQty - qcRejectedQty) : 0);
       const billedQty = Number(it.billedQuantity) || 0;
 
-      const poPrice = poItem ? (currency === 'IDR' ? poItem.unitCost : poItem.unitCost / safeExchangeRate) : it.unitCost;
+      const poPrice = poItem ? (currency === 'IDR' ? poItem.unitCost : poItem.unitCost / safeExchangeRate) : 0;
       const billedPrice = Number(it.unitCost) || 0;
 
       const compareQty = enforcementMode === 'TWO_WAY' ? poQty : grQty;
@@ -26738,10 +27389,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
         compareQty > 0
           ? (Math.abs(billedQty - compareQty) / compareQty) * 100
           : (billedQty > 0 ? 100 : 0);
-      const priceDiffPercent = poPrice > 0 ? (Math.abs(billedPrice - poPrice) / poPrice) * 100 : 0;
+      const priceDiffPercent =
+        poItem && poPrice > 0
+          ? (Math.abs(billedPrice - poPrice) / poPrice) * 100
+          : billedPrice > 0
+          ? 100
+          : 0;
 
-      const hasQtyVar = qtyDiffPercent > qtyTolPercent;
-      const hasPriceVar = priceDiffPercent > priceTolPercent;
+      const hasQtyVar = !poItem || qtyDiffPercent > qtyTolPercent;
+      const hasPriceVar = !poItem || priceDiffPercent > priceTolPercent;
 
       if (hasQtyVar) hasAnyQtyVariance = true;
       if (hasPriceVar) hasAnyPriceVariance = true;
@@ -26756,7 +27412,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         totalCost: Math.round(billedQty * billedPrice),
         hasQuantityVariance: hasQtyVar,
         hasPriceVariance: hasPriceVar,
-        notes: it.notes || '',
+        notes: !poItem ? `[OUT-OF-PO SKU] ${it.notes || ''}`.trim() : it.notes || '',
       };
     });
 
@@ -26766,6 +27422,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const pphAmount = safePphPercent > 0 ? Math.round(subtotal * (safePphPercent / 100)) : 0;
     const grandTotal = subtotal + taxAmount;
     const grandTotalIDR = Math.round(grandTotal * safeExchangeRate);
+    // Deduct PPh withholding from initial net payable balance so remainingDue matches AP #2010
+    const initialNetPayable = Math.max(0, grandTotal - pphAmount);
+    const initialNetPayableIDR = Math.round(initialNetPayable * safeExchangeRate);
 
     let billStatus: VendorBillStatus = 'MATCHED';
     if (hasAnyPriceVariance) {
@@ -26787,19 +27446,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const newBill: VendorBill = {
       id,
-      billNumber,
+      billNumber: cleanBillNumber,
       supplierName,
       supplierContact,
       storeId,
       storeName,
-      poId: po?.id || poId,
-      sourcePoId: po?.id || poId,
+      poId: po.id,
+      sourcePoId: po.id,
       goodsReceiptId: primaryGrId,
       linkedGrIds: resolvedLinkedGrIds,
       deliveryNoteNumber:
         deliveryNoteNumber ||
         matchedGrRecords.map((g) => g.deliveryNoteNumber).filter(Boolean).join(', ') ||
-        gr?.deliveryNoteNumber,
+        gr.deliveryNoteNumber,
       billDate,
       dueDate: calculatedDueDate,
       paymentTerms: paymentTerms as any,
@@ -26814,8 +27473,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       grandTotal,
       grandTotalIDR,
       amountPaid: 0,
-      remainingDue: grandTotal,
-      remainingBalanceIDR: grandTotalIDR,
+      remainingDue: initialNetPayable,
+      remainingBalanceIDR: initialNetPayableIDR,
       status: billStatus,
       paymentStatus: 'UNPAID',
       notes,
@@ -27034,12 +27693,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(400).json({ error: 'Payment amount must be greater than zero.' });
     }
     const payAmt = Math.min(bill.remainingDue, requestedAmt);
-    const netPayableTotal = Math.max(0, bill.grandTotal - (Number((bill as any).pphAmount) || 0));
-    bill.amountPaid += payAmt;
-    bill.remainingDue = Math.max(0, netPayableTotal - bill.amountPaid);
-    bill.remainingBalanceIDR = Math.round(bill.remainingDue * (bill.exchangeRate || 1));
+    const payExRate = Math.max(1, Number(bill.exchangeRate) || 1);
+    // Reduce existing remainingDue directly so prior Debit Note credits, PPh withholdings, and Giro offsets are preserved
+    bill.amountPaid =
+      payExRate > 1
+        ? Number(((bill.amountPaid || 0) + payAmt).toFixed(2))
+        : roundIDR((bill.amountPaid || 0) + payAmt);
+    bill.remainingDue = Math.max(
+      0,
+      payExRate > 1
+        ? Number((bill.remainingDue - payAmt).toFixed(2))
+        : roundIDR(bill.remainingDue - payAmt)
+    );
+    bill.remainingBalanceIDR = Math.max(0, Math.round(bill.remainingDue * payExRate));
     bill.paymentStatus = bill.remainingDue <= 0 ? 'PAID' : 'PARTIALLY_PAID';
-    if (bill.paymentStatus === 'PAID') bill.status = 'PAID';
+    bill.status = bill.paymentStatus === 'PAID' ? 'PAID' : 'PARTIALLY_PAID';
     bill.paymentMethod = paymentMethod as VendorBillPaymentMethod;
     bill.paymentReference = paymentReference;
     bill.paidAt = new Date().toISOString();
@@ -27131,8 +27799,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
         error: vbVoidBranchViolation,
       });
     }
-    if (bill.paymentStatus === 'PAID' || bill.status === 'PAID') {
-      return res.status(400).json({ error: 'Cannot void a Vendor Bill that has already been paid in full.' });
+    if (
+      bill.paymentStatus === 'PAID' ||
+      bill.status === 'PAID' ||
+      bill.paymentStatus === 'PARTIALLY_PAID' ||
+      bill.status === 'PARTIALLY_PAID' ||
+      (Number(bill.amountPaid) || 0) > 0 ||
+      (Number((bill as any).debitNoteOffsetIDR) || 0) > 0 ||
+      (Number((bill as any).giroSettledAmount) || 0) > 0
+    ) {
+      return res.status(409).json({
+        success: false,
+        code: 'BILL_HAS_PAYMENTS_USE_REVERSAL',
+        error: `Vendor Bill #${bill.billNumber} sudah memiliki pembayaran/offset (status ${bill.status}/${bill.paymentStatus}) dan tidak dapat di-VOID langsung. Gunakan alur reversal pembayaran.`,
+      });
     }
     if (bill.status === 'VOID') {
       return res.status(400).json({ error: `Vendor Bill #${id} is already voided.` });
@@ -28691,6 +29371,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
           }
         : {}),
     };
+    if (normalizedStatus !== 'completed' && movedLots.length > 0) {
+      (record as unknown as { transitLots?: typeof movedLots }).transitLots = movedLots;
+    }
 
     stockTransfersList.unshift(record);
     const directTransferLedgerEntries: StockLedgerEntry[] = [];
@@ -29240,7 +29923,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       destTier.updatedAt = timestamp;
     }
 
-    const transitLots = inTransitTransferLots.get(id) || [
+    const fallbackTransitLots = [
       {
         lotNumber: `TRF-LOT-${id.slice(-4)}`,
         expiryDate: new Date(Date.now() + 86400000 * 14).toISOString(),
@@ -29251,6 +29934,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
         supplierName: record.sourceStoreName,
       },
     ];
+    const recordPersistedLots = (record as unknown as { transitLots?: typeof fallbackTransitLots }).transitLots;
+    const transitLots =
+      inTransitTransferLots.get(id) ||
+      (Array.isArray(recordPersistedLots) && recordPersistedLots.length > 0
+        ? recordPersistedLots
+        : fallbackTransitLots);
     transitLots.forEach((lot, idx) => {
       const diffMs = new Date(lot.expiryDate).getTime() - Date.now();
       const isExpiredLot = !Number.isFinite(diffMs) || diffMs <= 0;
@@ -29258,7 +29947,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ? Math.min(0, Math.floor((Number.isFinite(diffMs) ? diffMs : 0) / 86400000))
         : Math.max(1, Math.ceil(diffMs / 86400000));
       inventoryBatches.unshift({
-        batchId: `BAT-TRF-RCV-${Date.now().toString().slice(-5)}-${idx + 1}`,
+        batchId: `BAT-TRF-RCV-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}-${idx + 1}`,
         sku: record.sku,
         productName: record.productName,
         storeId: record.destinationStoreId,
@@ -29280,6 +29969,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     });
     inTransitTransferLots.delete(id);
+    delete (record as unknown as { transitLots?: unknown }).transitLots;
 
     record.status = 'completed';
     markEnterpriseNotificationReadByDedupeKey(`TRANSFER_IN_TRANSIT:${id}`);
@@ -39712,7 +40402,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           notes: `Cross-Dock Direct · Exp ${expiryDate.slice(0, 10)}`,
         });
 
-        inTransitTransferLots.set(trfId, [
+        const crossDockLots = [
           {
             lotNumber: batchNumber,
             expiryDate,
@@ -39722,7 +40412,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
             sellingPrice: destTier.sellingPrice,
             supplierName: po.supplierName,
           },
-        ]);
+        ];
+        inTransitTransferLots.set(trfId, crossDockLots);
 
         const trfRecord: StockTransferRecord = {
           id: trfId,
@@ -39741,6 +40432,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           suratJalanNumber: sjNumber,
           notes: `Cross-Dock Direct from PO #${po.id} (${po.supplierName}) — Zero CDC shelf storage`,
         };
+        (trfRecord as unknown as { transitLots?: typeof crossDockLots }).transitLots = crossDockLots;
         stockTransfersList.unshift(trfRecord);
         createdTransfers.push(trfRecord);
       }
@@ -40661,7 +41353,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const sj = trf.suratJalanNumber
         ? suratJalanList.find((s) => s.documentNumber === trf.suratJalanNumber)
         : undefined;
-      const inTransitLots = inTransitTransferLots.get(trf.id) || [];
+      const inTransitLots =
+        inTransitTransferLots.get(trf.id) ||
+        ((trf as unknown as { transitLots?: unknown[] }).transitLots as any[]) ||
+        [];
       const lotMatch =
         inTransitLots.some((l: any) => String(l.lotNumber || '').toLowerCase() === resolvedLot.toLowerCase()) ||
         Boolean(
@@ -40944,6 +41639,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     }
 
+    // Reject mixed multi-supplier or multi-branch consignment settlements to preserve AP/branch GL integrity
+    const distinctSuppliers = new Set(
+      targets.map((t) => String(t.supplierName || '').trim().toLowerCase()).filter(Boolean)
+    );
+    if (distinctSuppliers.size > 1) {
+      return res.status(400).json({
+        success: false,
+        code: 'MIXED_SUPPLIER_SETTLEMENT_FORBIDDEN',
+        error: `Settlement konsinyasi tidak boleh mencampur beberapa supplier sekaligus (${distinctSuppliers.size} supplier terdeteksi). Proses per supplier.`,
+      });
+    }
+    const distinctBranches = new Set(
+      targets.map((t) => String(t.storeId || '').trim()).filter(Boolean)
+    );
+    if (distinctBranches.size > 1) {
+      return res.status(400).json({
+        success: false,
+        code: 'MIXED_BRANCH_SETTLEMENT_FORBIDDEN',
+        error: `Settlement konsinyasi tidak boleh mencampur beberapa cabang sekaligus (${distinctBranches.size} cabang terdeteksi). Proses per cabang.`,
+      });
+    }
+
     ensureRegulatoryCoaAccounts();
     const resolvedSupplier = supplierName || targets[0].supplierName;
     const totalPayableIDR = roundIDR(
@@ -40961,8 +41678,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
       bySku.set(t.sku, cur);
     });
 
-    const billId = `VB-CSG-${(vendorBillsList.length + 1).toString().padStart(3, '0')}`;
-    const billNumber = `INV-CSG-${Date.now().toString().slice(-6)}`;
+    const csgUid = crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
+    const billId = `VB-CSG-${csgUid}`;
+    const billNumber = `INV-CSG-${csgUid}`;
     const billItems: VendorBillItem[] = Array.from(bySku.values()).map((it) => ({
       sku: it.sku,
       productName: `${it.productName} (Titip Jual Settlement)`,
@@ -41027,8 +41745,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       id: billId,
       billNumber,
       supplierName: resolvedSupplier,
-      storeId: targets[0].storeId || 'store-jkt-senopati',
-      storeName: targets[0].storeName || 'GroceMart Central Operations',
+      storeId: resolvedCsgStoreId,
+      storeName: resolvedCsgStoreName,
       poId: `CSG-STL-${billNumber}`,
       goodsReceiptId: `GR-CSG-${targets.length}SALES`,
       billDate: timestamp.split('T')[0],
@@ -41059,6 +41777,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
       t.status = 'SETTLED';
       t.vendorBillId = billId;
       t.settledAt = timestamp;
+      t.glVoucherIds = Array.from(new Set([...(t.glVoucherIds || []), gle1, gle2]));
+    });
+
+    appendAuditTrailLog({
+      req,
+      actorName,
+      branchScope: resolvedCsgStoreId,
+      module: 'FINANCE',
+      action: 'CONSIGNMENT_SETTLED',
+      referenceId: billId,
+      summary: `Settled ${targets.length} consignment sale(s) for ${resolvedSupplier} -> ${billNumber} (Rp ${totalPayableIDR.toLocaleString('id-ID')}).`,
     });
 
     scheduleStateSave();
@@ -41092,10 +41821,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
         error: rtvBranchViolation,
       });
     }
-    const qtyToReturn =
-      quantity !== undefined && Number(quantity) > 0
-        ? Math.min(batch.currentStock, Number(quantity))
-        : batch.currentStock;
+    // Strictly validate quantity when explicitly supplied (never silently convert negative/zero quantity into full batch return)
+    let qtyToReturn: number;
+    if (quantity !== undefined && quantity !== null && String(quantity).trim() !== '') {
+      const parsedQty = Number(quantity);
+      if (!Number.isFinite(parsedQty) || parsedQty <= 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_QUANTITY',
+          error: `Jumlah retur konsinyasi (quantity) harus angka positif > 0 (diterima: ${quantity}).`,
+        });
+      }
+      if (parsedQty > batch.currentStock) {
+        return res.status(400).json({
+          success: false,
+          code: 'INSUFFICIENT_CONSIGNMENT_STOCK',
+          error: `Jumlah retur (${parsedQty}) melebihi sisa stok batch konsinyasi (${batch.currentStock}).`,
+        });
+      }
+      qtyToReturn = parsedQty;
+    } else {
+      qtyToReturn = batch.currentStock;
+    }
     if (qtyToReturn <= 0) {
       return res.status(400).json({ error: 'Batch has 0 remaining consignment stock to return.' });
     }
@@ -41142,6 +41889,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
       actorRole: getEffectiveRequestRole(req),
       notes: String(reason || 'Unsold Titip Jual Return to Partner'),
       timestamp,
+    });
+
+    appendAuditTrailLog({
+      req,
+      actorName,
+      branchScope: batch.storeId,
+      module: 'INVENTORY',
+      action: 'CONSIGNMENT_RTV_PROCESSED',
+      referenceId: batch.batchId,
+      summary: `Returned ${qtyToReturn} unsold consignment units of ${batch.sku} (${batch.batchId}) to ${batch.consignmentSupplier || batch.supplierName}: ${reason}`,
     });
 
     syncWarehouseRackOccupancy();
@@ -43646,7 +44403,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  app.post('/api/admin/accounting/pph-withholding', (req: Request, res: Response) => {
+  app.post('/api/admin/accounting/pph-withholding', async (req: Request, res: Response) => {
+    const pphIdempKey = extractRequestIdempotencyKey(req);
+    const cachedPphResp = await lookupIdempotencyHybrid('pph_withholding', pphIdempKey);
+    if (cachedPphResp) {
+      return res.json({
+        ...cachedPphResp,
+        deduplicated: true,
+        message: `Duplicate PPh withholding ignored by idempotency guard (${pphIdempKey}).`,
+      });
+    }
+
     const {
       pphType = 'PPH_23',
       counterpartyName,
@@ -43680,14 +44447,18 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return sendAccountingPeriodLockResponse(res, periodLock);
     }
 
-    const erp = getErpSettings();
-    const ratePercent = pphType === 'PPH_22' ? Number(erp.pph22RatePct || 1.5) : Number(erp.pph23RatePct || 2.0);
-    const withheldAmountIDR = Math.max(1, Math.round((dpp * ratePercent) / 100));
-    const nowIso = new Date().toISOString();
-    const actorName = getEffectiveOperatorName(req);
-    const recId = `PPH-2026-${(pphWithholdingList.length + 1).toString().padStart(4, '0')}`;
-    const gle1 = `GLE-PPH-${Date.now().toString().slice(-6)}-1`;
-    const gle2 = `GLE-PPH-${Date.now().toString().slice(-6)}-2`;
+    // Duplicate invoiceRef + pphType guard
+    const duplicatePph = pphWithholdingList.find(
+      (r) => r.invoiceRef.trim().toLowerCase() === cleanInv.toLowerCase() && r.pphType === pphType
+    );
+    if (duplicatePph) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_PPH_WITHHOLDING',
+        existingRecordId: duplicatePph.id,
+        error: `Bukti Potong ${pphType} untuk referensi faktur '${cleanInv}' sudah tercatat (${duplicatePph.id}).`,
+      });
+    }
 
     const linkedB2bOrderForPph = b2bOrdersList.find((o) => o.id === cleanInv);
     const pphScope = resolveRequestBranchScope(req);
@@ -43705,40 +44476,88 @@ async function initializeServerRoutes(): Promise<express.Express> {
         : storeSchedules[0]?.storeId || 'store-jkt-senopati';
     const resolvedPphStoreName = resolveBranchNameById(resolvedPphStoreId);
 
+    const pphBranchViolation = checkBranchIsolationViolation(req, resolvedPphStoreId);
+    if (pphBranchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'BRANCH_SCOPE_FORBIDDEN',
+        error: pphBranchViolation,
+      });
+    }
+
+    const erp = getErpSettings();
+    // Preserve explicit 0% tax rate using nullish check instead of truthy `||` fallback
+    const configuredRateRaw =
+      pphType === 'PPH_22' ? erp.pph22RatePct ?? 1.5 : erp.pph23RatePct ?? 2.0;
+    const ratePercent =
+      Number.isFinite(Number(configuredRateRaw)) && Number(configuredRateRaw) >= 0
+        ? Number(configuredRateRaw)
+        : pphType === 'PPH_22'
+        ? 1.5
+        : 2.0;
+    const withheldAmountIDR =
+      ratePercent === 0 ? 0 : Math.max(1, Math.round((dpp * ratePercent) / 100));
+    const nowIso = new Date().toISOString();
+    const actorName = getEffectiveOperatorName(req);
+    const recId = `PPH-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+    const pphGlIds: string[] = [];
+
     ensureRegulatoryCoaAccounts();
-    commitBalancedGlBatch(
-      [
-        {
-          id: gle1,
-          timestamp: nowIso,
-          storeId: resolvedPphStoreId,
-          storeName: resolvedPphStoreName,
-          accountCode: '1160',
-          accountName: 'Prepaid Tax PPh Pasal 22/23 (PPh Dipungut/Dipotong)',
-          category: 'Asset',
-          debit: withheldAmountIDR,
-          credit: 0,
-          referenceType: 'PPH_WITHHOLDING',
-          referenceId: cleanInv,
-          description: `Kredit Pajak ${pphType === 'PPH_22' ? `PPh Pasal 22 (${ratePercent}%)` : `PPh Pasal 23 (${ratePercent}%)`} atas ${cleanInv} (${cleanName})`,
-        },
-        {
-          id: gle2,
-          timestamp: nowIso,
-          storeId: resolvedPphStoreId,
-          storeName: resolvedPphStoreName,
-          accountCode: '1200',
-          accountName: 'Accounts Receivable - B2B Wholesale',
-          category: 'Asset',
-          debit: 0,
-          credit: withheldAmountIDR,
-          referenceType: 'PPH_WITHHOLDING',
-          referenceId: cleanInv,
-          description: `Pengurang Piutang B2B atas pemotongan ${pphType} oleh ${cleanName} (${cleanInv})`,
-        },
-      ],
-      true
-    );
+    if (withheldAmountIDR > 0) {
+      const gle1 = generateUniqueGlEntryId('PPH');
+      const gle2 = generateUniqueGlEntryId('PPH');
+      pphGlIds.push(gle1, gle2);
+      commitBalancedGlBatch(
+        [
+          {
+            id: gle1,
+            timestamp: nowIso,
+            storeId: resolvedPphStoreId,
+            storeName: resolvedPphStoreName,
+            accountCode: '1160',
+            accountName: 'Prepaid Tax PPh Pasal 22/23 (PPh Dipungut/Dipotong)',
+            category: 'Asset',
+            debit: withheldAmountIDR,
+            credit: 0,
+            referenceType: 'PPH_WITHHOLDING',
+            referenceId: cleanInv,
+            description: `Kredit Pajak ${pphType === 'PPH_22' ? `PPh Pasal 22 (${ratePercent}%)` : `PPh Pasal 23 (${ratePercent}%)`} atas ${cleanInv} (${cleanName})`,
+          },
+          {
+            id: gle2,
+            timestamp: nowIso,
+            storeId: resolvedPphStoreId,
+            storeName: resolvedPphStoreName,
+            accountCode: '1200',
+            accountName: 'Accounts Receivable - B2B Wholesale',
+            category: 'Asset',
+            debit: 0,
+            credit: withheldAmountIDR,
+            referenceType: 'PPH_WITHHOLDING',
+            referenceId: cleanInv,
+            description: `Pengurang Piutang B2B atas pemotongan ${pphType} oleh ${cleanName} (${cleanInv})`,
+          },
+        ],
+        true
+      );
+
+      // Sync B2B Customer sub-ledger AR with GL #1200 credit
+      const matchedPphCustomer =
+        (linkedB2bOrderForPph
+          ? b2bCustomersList.find((c) => c.id === linkedB2bOrderForPph.customerId)
+          : undefined) ||
+        b2bCustomersList.find((c) => c.companyName.toLowerCase() === cleanName.toLowerCase());
+      if (matchedPphCustomer) {
+        matchedPphCustomer.outstandingAR = Math.max(
+          0,
+          roundIDR(matchedPphCustomer.outstandingAR - withheldAmountIDR)
+        );
+        matchedPphCustomer.availableCredit = Math.max(
+          0,
+          roundIDR(matchedPphCustomer.creditLimit - matchedPphCustomer.outstandingAR)
+        );
+      }
+    }
 
     const newRec: PphWithholdingRecord = {
       id: recId,
@@ -43750,7 +44569,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       invoiceRef: cleanInv,
       grossDppIDR: dpp,
       withheldAmountIDR,
-      glEntryIds: [gle1, gle2],
+      glEntryIds: pphGlIds,
       notes: notes ? String(notes).trim() : undefined,
       recordedBy: actorName,
     };
@@ -43759,7 +44578,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     appendAuditTrailLog({
       req,
       actorName,
-      branchScope: 'CONSOLIDATED',
+      branchScope: resolvedPphStoreId,
       module: 'FINANCE',
       action: 'PPH_WITHHOLDING_POSTED',
       referenceId: recId,
@@ -43774,7 +44593,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       .filter((r) => r.pphType === 'PPH_23')
       .reduce((s, r) => s + r.withheldAmountIDR, 0);
 
-    res.json({
+    const pphPayload = {
       success: true,
       record: newRec,
       summary: {
@@ -43783,7 +44602,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
         totalWithheldIDR: totalPph22IDR + totalPph23IDR,
       },
       message: `Bukti Potong ${pphType} (${ratePercent}%) Rp ${withheldAmountIDR.toLocaleString('id-ID')} berhasil diposting (DR 1160 / CR 1200).`,
+    };
+    await saveIdempotencyHybrid('pph_withholding', pphIdempKey, pphPayload, {
+      entityType: 'PPH_WITHHOLDING',
+      branchId: resolvedPphStoreId,
+      userId: getEffectiveOperatorId(req),
     });
+    res.json(pphPayload);
   });
 
   // =============================================================
@@ -44230,8 +45055,18 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (debitNoteLock.locked) {
       return sendAccountingPeriodLockResponse(res, debitNoteLock);
     }
+    const dnIdempKey = extractRequestIdempotencyKey(req);
+    const cachedDnResp = await lookupIdempotencyHybrid('supplier_debit_note', dnIdempKey);
+    if (cachedDnResp) {
+      return res.json({
+        ...cachedDnResp,
+        deduplicated: true,
+        message: `Duplicate Supplier Debit Note ignored by idempotency guard (${dnIdempKey}).`,
+      });
+    }
+
     const {
-      storeId = 'store-jkt-senopati',
+      storeId: rawDnStoreId,
       supplierName,
       category = 'RAFAKSI_HARGA',
       sku,
@@ -44263,25 +45098,48 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    const outlet = resolveOutletFromCodeOrId(storeId) || {
-      storeId: 'store-jkt-senopati',
-      storeName: 'GroceMart Senopati Flagship',
+    const linkedBill = vendorBillId
+      ? vendorBillsList.find((b) => b.id === vendorBillId || b.billNumber === vendorBillId)
+      : undefined;
+
+    const effectiveDnStoreId = String(rawDnStoreId || linkedBill?.storeId || 'store-jkt-senopati').trim();
+    const outlet = resolveOutletFromCodeOrId(effectiveDnStoreId) || {
+      storeId: effectiveDnStoreId || 'store-jkt-senopati',
+      storeName: resolveBranchNameById(effectiveDnStoreId || 'store-jkt-senopati'),
     };
     const branchViolation = checkBranchIsolationViolation(req, outlet.storeId);
     if (branchViolation) {
       return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
     }
 
-    const linkedBill = vendorBillId
-      ? vendorBillsList.find((b) => b.id === vendorBillId || b.billNumber === vendorBillId)
-      : undefined;
-
     if (vendorBillId) {
       if (!linkedBill) return res.status(404).json({ error: `Vendor Bill '${vendorBillId}' not found.` });
+      const linkedBillBranchViolation = checkBranchIsolationViolation(req, linkedBill.storeId);
+      if (linkedBillBranchViolation) {
+        return res.status(403).json({
+          success: false,
+          code: 'BRANCH_SCOPE_FORBIDDEN',
+          error: linkedBillBranchViolation,
+        });
+      }
+      if (rawDnStoreId && outlet.storeId !== linkedBill.storeId) {
+        return res.status(400).json({
+          success: false,
+          code: 'BRANCH_MISMATCH',
+          error: `Cabang Debit Note ('${outlet.storeId}') harus sama dengan cabang Vendor Bill terkait ('${linkedBill.storeId}').`,
+        });
+      }
+      if (linkedBill.supplierName.trim().toLowerCase() !== cleanSupplier.toLowerCase()) {
+        return res.status(400).json({
+          success: false,
+          code: 'SUPPLIER_MISMATCH',
+          error: `Supplier Debit Note ('${cleanSupplier}') tidak cocok dengan supplier Vendor Bill '${linkedBill.billNumber}' ('${linkedBill.supplierName}').`,
+        });
+      }
       if (linkedBill.status === 'VOID') {
         return res.status(400).json({ error: `Cannot apply Debit Note to VOID Vendor Bill #${linkedBill.billNumber}.` });
       }
-      const exRate = linkedBill.exchangeRate || 1;
+      const exRate = Math.max(1, Number(linkedBill.exchangeRate) || 1);
       const openIDR =
         linkedBill.remainingBalanceIDR !== undefined
           ? roundIDR(linkedBill.remainingBalanceIDR)
@@ -44292,17 +45150,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
         });
       }
       const nextDueIDR = Math.max(0, openIDR - nominal);
-      const deductionInBillCurrency = exRate > 1 ? Number((nominal / exRate).toFixed(2)) : nominal;
-      linkedBill.amountPaid =
-        exRate > 1
-          ? Number(((linkedBill.amountPaid || 0) + deductionInBillCurrency).toFixed(2))
-          : roundIDR((linkedBill.amountPaid || 0) + deductionInBillCurrency);
+      // Track Debit Note offset separately without inflating cash amountPaid
+      (linkedBill as any).debitNoteOffsetIDR = roundIDR((Number((linkedBill as any).debitNoteOffsetIDR) || 0) + nominal);
       linkedBill.remainingBalanceIDR = nextDueIDR;
       linkedBill.remainingDue = exRate > 1 ? Number((nextDueIDR / exRate).toFixed(2)) : nextDueIDR;
-      linkedBill.paymentStatus = nextDueIDR === 0 ? 'PAID' : 'PARTIALLY_PAID';
       if (nextDueIDR === 0) {
+        linkedBill.paymentStatus = 'PAID';
         linkedBill.status = 'PAID';
         linkedBill.paidAt = new Date().toISOString();
+      } else if ((Number(linkedBill.amountPaid) || 0) > 0) {
+        linkedBill.paymentStatus = 'PARTIALLY_PAID';
       }
       const dnNoteTag = `Debit Note offset Rp ${nominal.toLocaleString('id-ID')} (${category})`;
       linkedBill.notes = linkedBill.notes ? `${linkedBill.notes} | ${dnNoteTag}` : dnNoteTag;
@@ -44318,7 +45175,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const actorName = getEffectiveOperatorName(req);
     const actorRole = getEffectiveRequestRole(req);
 
-    // PPN Masukan (#2026) reversal calculation for BKP / taxable debit notes & RTV
+    // VAT calculation: GONDOLA_REBATE credits Output VAT (#2025 PPN Keluaran); RAFAKSI/RTV reverses Input VAT (#2026 PPN Masukan)
     const rawTaxPct =
       taxPercent !== undefined
         ? Number(taxPercent)
@@ -44371,26 +45228,48 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const dnGlIds = [g1, g2];
     if (vatReversalIDR > 0) {
       const gVat = generateUniqueGlEntryId('DN-VAT');
-      const inputVatCoa = resolveMappedCoaAccount(
-        'input_vat',
-        '2026',
-        'PPN Masukan (VAT Input Creditable)'
-      );
       dnGlIds.push(gVat);
-      dnGlBatch.push({
-        id: gVat,
-        timestamp,
-        storeId: outlet.storeId,
-        storeName: outlet.storeName,
-        accountCode: inputVatCoa.accountCode,
-        accountName: inputVatCoa.accountName,
-        category: 'Asset',
-        debit: 0,
-        credit: vatReversalIDR,
-        referenceType: 'TAX_ADJUSTMENT',
-        referenceId: dnId,
-        description: `PPN Masukan (${effectiveTaxPct}%) reversed on Nota Debet #${dnId} for ${cleanSupplier}`,
-      });
+      if (isRebate) {
+        const outputVatCoa = resolveMappedCoaAccount(
+          'output_vat',
+          '2025',
+          'PPN Keluaran (VAT Output Payable 11%/12%)'
+        );
+        dnGlBatch.push({
+          id: gVat,
+          timestamp,
+          storeId: outlet.storeId,
+          storeName: outlet.storeName,
+          accountCode: outputVatCoa.accountCode,
+          accountName: outputVatCoa.accountName,
+          category: 'Liability',
+          debit: 0,
+          credit: vatReversalIDR,
+          referenceType: 'TAX_ADJUSTMENT',
+          referenceId: dnId,
+          description: `PPN Keluaran (${effectiveTaxPct}%) accrued on Gondola Rebate Nota Debet #${dnId} for ${cleanSupplier}`,
+        });
+      } else {
+        const inputVatCoa = resolveMappedCoaAccount(
+          'input_vat',
+          '2026',
+          'PPN Masukan (VAT Input Creditable)'
+        );
+        dnGlBatch.push({
+          id: gVat,
+          timestamp,
+          storeId: outlet.storeId,
+          storeName: outlet.storeName,
+          accountCode: inputVatCoa.accountCode,
+          accountName: inputVatCoa.accountName,
+          category: 'Asset',
+          debit: 0,
+          credit: vatReversalIDR,
+          referenceType: 'TAX_ADJUSTMENT',
+          referenceId: dnId,
+          description: `PPN Masukan (${effectiveTaxPct}%) reversed on Nota Debet #${dnId} for ${cleanSupplier}`,
+        });
+      }
     }
 
     commitBalancedGlBatch(dnGlBatch, true);
@@ -44405,22 +45284,23 @@ async function initializeServerRoutes(): Promise<express.Express> {
         invItem.unitCost || 0,
         false
       );
-      const deductedTotal = Number(
-        fefoResult.allocations.reduce((s, a) => s + a.allocatedQty, 0).toFixed(4)
-      );
-      const qtyToDeduct = deductedTotal > 0 ? deductedTotal : safeReturnQty;
-      invItem.currentStock = Math.max(0, Number(((invItem.currentStock || 0) - qtyToDeduct).toFixed(4)));
-      invItem.stockLevel = invItem.currentStock;
-      const tier = storeInventoryTiers.find(
-        (t) => t.sku === invItem.sku && t.storeId === outlet.storeId
-      );
-      if (tier) {
-        tier.physicalStock = Math.max(0, Number((tier.physicalStock - qtyToDeduct).toFixed(4)));
-        tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(4)));
-        tier.totalValuation = tier.isConsignment ? 0 : Math.round(tier.physicalStock * tier.unitCost);
-        tier.updatedAt = timestamp;
-      }
+      // Only deduct inventory/tier/stock_ledger when actual FEFO batches were allocated (prevent phantom negative drift)
       if (fefoResult.allocations.length > 0) {
+        const deductedTotal = Number(
+          fefoResult.allocations.reduce((s, a) => s + a.allocatedQty, 0).toFixed(4)
+        );
+        invItem.currentStock = Math.max(0, Number(((invItem.currentStock || 0) - deductedTotal).toFixed(4)));
+        invItem.stockLevel = invItem.currentStock;
+        const tier = storeInventoryTiers.find(
+          (t) => t.sku === invItem.sku && t.storeId === outlet.storeId
+        );
+        if (tier) {
+          tier.physicalStock = Math.max(0, Number((tier.physicalStock - deductedTotal).toFixed(4)));
+          tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
+          tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(4)));
+          tier.totalValuation = tier.isConsignment ? 0 : Math.round(tier.physicalStock * tier.unitCost);
+          tier.updatedAt = timestamp;
+        }
         for (const alloc of fefoResult.allocations) {
           const slEntry = appendStockLedgerEntry({
             storeId: outlet.storeId,
@@ -44442,26 +45322,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           });
           dnStockLedgerEntries.push(slEntry);
         }
-      } else {
-        const slEntry = appendStockLedgerEntry({
-          storeId: outlet.storeId,
-          storeName: outlet.storeName,
-          sku: invItem.sku,
-          productName: invItem.productName,
-          movementType: 'RTV_OUT',
-          quantityDisplayDelta: -Math.abs(qtyToDeduct),
-          displayUnit: invItem.unit || 'pcs',
-          unitCostIDR: invItem.unitCost || 0,
-          referenceType: 'SUPPLIER_DEBIT_NOTE',
-          referenceId: dnId,
-          actorName,
-          actorRole,
-          notes: `Owned-stock RTV physical return on Nota Debet ${dnId} (${cleanSupplier})`,
-          timestamp,
-        });
-        dnStockLedgerEntries.push(slEntry);
+        syncWarehouseRackOccupancy();
       }
-      syncWarehouseRackOccupancy();
     } else if (!isRebate && netBaseIDR > 0) {
       const rafaksiSkus = invItem?.sku
         ? [invItem.sku]
@@ -44499,7 +45361,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       module: 'PROCUREMENT',
       action: 'SUPPLIER_DEBIT_NOTE_ISSUED',
       referenceId: dnId,
-      summary: `Issued Supplier Debit Note ${dnId} (${category}) to ${cleanSupplier} for Rp ${nominal.toLocaleString('id-ID')}${vatReversalIDR > 0 ? ` (incl. PPN reversal Rp ${vatReversalIDR.toLocaleString('id-ID')})` : ''}.`,
+      summary: `Issued Supplier Debit Note ${dnId} (${category}) to ${cleanSupplier} for Rp ${nominal.toLocaleString('id-ID')}${vatReversalIDR > 0 ? ` (incl. PPN ${isRebate ? 'Keluaran' : 'reversal'} Rp ${vatReversalIDR.toLocaleString('id-ID')})` : ''}.`,
     });
 
     await withErpTransaction(async (client) => {
@@ -44531,7 +45393,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       await flushSnapshotAtomic();
     }
 
-    res.json({
+    const dnPayload = {
       success: true,
       debitNote: newDn,
       glEntryIds: dnGlIds,
@@ -44539,7 +45401,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
       netBaseIDR,
       stockLedgerEntryIds: dnStockLedgerEntries.map((s) => s.id),
       message: `Nota Debet ${dnId} (${category}) Rp ${nominal.toLocaleString('id-ID')} posted cleanly.`,
+    };
+    await saveIdempotencyHybrid('supplier_debit_note', dnIdempKey, dnPayload, {
+      entityType: 'SUPPLIER_DEBIT_NOTE',
+      branchId: outlet.storeId,
+      userId: getEffectiveOperatorId(req),
     });
+    res.json(dnPayload);
   });
 
   app.get('/api/admin/accounting/settlement-reconcile', (_req: Request, res: Response) => {

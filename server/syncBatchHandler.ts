@@ -316,8 +316,7 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
       !isOwner &&
       Boolean(user.branchId) &&
       user.branchId !== 'ALL' &&
-      user.branchId !== 'CONSOLIDATED' &&
-      user.branchId !== 'WH-CDC-01';
+      user.branchId !== 'CONSOLIDATED';
 
     const results: SyncBatchMutationResult[] = [];
     let syncedCount = 0;
@@ -328,7 +327,16 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
       const mutationId = String(m?.client_mutation_id || '').trim();
       const entityType = String(m?.entity_type || '').trim() as SyncEntityType;
       const payload = m?.payload && typeof m.payload === 'object' ? { ...(m.payload as Record<string, unknown>) } : {};
-      const explicitBranchId = String(m?.branch_id || (payload.storeId as string) || (payload.branchId as string) || '').trim();
+      const branchAliases = [
+        m?.branch_id,
+        payload.storeId,
+        payload.branchId,
+        payload.sourceBranchId,
+        payload.sourceStoreId,
+      ]
+        .map((v) => String(v || '').trim())
+        .filter((v) => v.length > 0);
+      const explicitBranchId = branchAliases[0] || '';
       const branchId = explicitBranchId || String(user.branchId || 'ALL');
 
       if (!mutationId || !VALID_ENTITY_TYPES.has(entityType)) {
@@ -343,19 +351,17 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
         continue;
       }
 
-      // 1. Branch-scope RBAC guard per queued mutation (before claiming idempotency)
+      // 1. Branch-scope RBAC guard per queued mutation across ALL branch aliases (before claiming idempotency)
       if (isBranchBound) {
-        if (
-          explicitBranchId &&
-          explicitBranchId !== user.branchId
-        ) {
+        const violatingBranch = branchAliases.find((b) => b !== user.branchId);
+        if (violatingBranch) {
           conflictCount += 1;
           results.push({
             client_mutation_id: mutationId,
             entity_type: entityType,
             status: 'CONFLICT',
             code: 'BRANCH_SCOPE_FORBIDDEN',
-            error: `Branch-bound user (${user.branchId}) cannot sync mutation for branch '${explicitBranchId}'.`,
+            error: `Branch-bound user (${user.branchId}) cannot sync mutation for branch '${violatingBranch}'.`,
           });
           continue;
         }
@@ -363,10 +369,31 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
         if (!payload.storeId && user.branchId) {
           payload.storeId = user.branchId;
         }
+        if (entityType === 'STOCK_TRANSFER' && !payload.sourceStoreId && user.branchId) {
+          payload.sourceStoreId = user.branchId;
+        }
       }
 
-      // 2. Check existing completed idempotency BEFORE any side effect
-      const cached = await deps.lookupIdempotency('sync_batch', mutationId);
+      // Scope idempotency namespace strictly by branch + authenticated user + client mutation ID
+      // so one tenant/user/branch cannot collide with or read another user's cached mutation response.
+      const effectiveBranchForScope = isBranchBound ? String(user.branchId) : branchId;
+      const scopedMutationKey = `${effectiveBranchForScope}:${user.id}:${mutationId}`;
+
+      // 2. Check existing completed idempotency BEFORE any side effect (fail-closed if DB lookup throws)
+      let cached: unknown = null;
+      try {
+        cached = await deps.lookupIdempotency('sync_batch', scopedMutationKey);
+      } catch (lookupErr: any) {
+        failedCount += 1;
+        results.push({
+          client_mutation_id: mutationId,
+          entity_type: entityType,
+          status: 'FAILED',
+          code: lookupErr?.code || 'IDEMPOTENCY_STORE_UNAVAILABLE',
+          error: lookupErr?.message || 'Idempotency store unavailable (fail-closed).',
+        });
+        continue;
+      }
       if (cached) {
         syncedCount += 1;
         results.push({
@@ -393,7 +420,7 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
       }
 
       // 3. Atomic in-flight claim (prevents double execution across concurrent sync retries)
-      if (inFlightSyncMutations.has(mutationId)) {
+      if (inFlightSyncMutations.has(scopedMutationKey)) {
         conflictCount += 1;
         results.push({
           client_mutation_id: mutationId,
@@ -404,14 +431,14 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
         });
         continue;
       }
-      inFlightSyncMutations.add(mutationId);
+      inFlightSyncMutations.add(scopedMutationKey);
 
       let dbClaimed = false;
       try {
         if (deps.claimIdempotency) {
-          const claim = await deps.claimIdempotency(mutationId, {
+          const claim = await deps.claimIdempotency(scopedMutationKey, {
             entityType,
-            branchId,
+            branchId: effectiveBranchForScope,
             userId: user.id,
           });
           if (!claim.claimed) {
@@ -439,11 +466,11 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
           dbClaimed = true;
         }
 
-        const dispatchRes = await dispatchInProcessExpress(deps.app, req, target, mutationId);
+        const dispatchRes = await dispatchInProcessExpress(deps.app, req, target, scopedMutationKey);
         if (dispatchRes.statusCode >= 200 && dispatchRes.statusCode < 300 && dispatchRes.body?.success !== false) {
-          await deps.saveIdempotency('sync_batch', mutationId, dispatchRes.body, {
+          await deps.saveIdempotency('sync_batch', scopedMutationKey, dispatchRes.body, {
             entityType,
-            branchId,
+            branchId: effectiveBranchForScope,
             userId: user.id,
             status: 'SYNCED',
           });
@@ -456,8 +483,10 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
             result: dispatchRes.body,
           });
         } else {
-          if (dbClaimed && deps.releaseIdempotencyClaim) {
-            await deps.releaseIdempotencyClaim(mutationId);
+          // Only release the PROCESSING claim on deterministic 4xx client rejections (where no commit occurred).
+          // On 5xx uncertain outcomes, keep PROCESSING until the 120s stale TTL reaper prevents duplicate double-commits.
+          if (dbClaimed && deps.releaseIdempotencyClaim && dispatchRes.statusCode >= 400 && dispatchRes.statusCode < 500) {
+            await deps.releaseIdempotencyClaim(scopedMutationKey);
           }
           if (dispatchRes.statusCode === 409 || dispatchRes.statusCode === 422 || dispatchRes.statusCode === 403) {
             conflictCount += 1;
@@ -482,8 +511,15 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
           }
         }
       } catch (err: any) {
-        if (dbClaimed && deps.releaseIdempotencyClaim) {
-          await deps.releaseIdempotencyClaim(mutationId).catch(() => {});
+        // Only release claim if failure is clearly a deterministic 4xx validation error; keep PROCESSING on uncertain 5xx/timeout errors.
+        if (
+          dbClaimed &&
+          deps.releaseIdempotencyClaim &&
+          typeof err?.statusCode === 'number' &&
+          err.statusCode >= 400 &&
+          err.statusCode < 500
+        ) {
+          await deps.releaseIdempotencyClaim(scopedMutationKey).catch(() => {});
         }
         failedCount += 1;
         results.push({
@@ -494,7 +530,7 @@ export function createSyncBatchHandler(deps: SyncBatchHandlerDeps) {
           error: err?.message || 'Unexpected error while processing queued mutation.',
         });
       } finally {
-        inFlightSyncMutations.delete(mutationId);
+        inFlightSyncMutations.delete(scopedMutationKey);
       }
     }
 

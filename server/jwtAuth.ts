@@ -102,10 +102,27 @@ export function verifyAuthToken(token: string, nowMs: number = Date.now()): {
       return { valid: false, reason: 'MALFORMED' };
     }
     const payload = JSON.parse(base64UrlDecode(encodedPayload)) as AuthJwtPayload;
-    if (!payload || typeof payload.sub !== 'string' || typeof payload.exp !== 'number') {
+    if (
+      !payload ||
+      typeof payload.sub !== 'string' ||
+      payload.sub.trim().length === 0 ||
+      typeof payload.roleCode !== 'string' ||
+      payload.roleCode.trim().length === 0 ||
+      typeof payload.jti !== 'string' ||
+      payload.jti.trim().length === 0 ||
+      typeof payload.iat !== 'number' ||
+      !Number.isFinite(payload.iat) ||
+      typeof payload.exp !== 'number' ||
+      !Number.isFinite(payload.exp) ||
+      payload.iat >= payload.exp
+    ) {
       return { valid: false, reason: 'MALFORMED' };
     }
     const nowSec = Math.floor(nowMs / 1000);
+    // Reject future-dated tokens beyond 5 minutes clock skew
+    if (payload.iat > nowSec + 300) {
+      return { valid: false, reason: 'MALFORMED' };
+    }
     if (nowSec >= payload.exp) {
       return { valid: false, reason: 'EXPIRED' };
     }
