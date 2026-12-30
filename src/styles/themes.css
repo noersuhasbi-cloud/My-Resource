@@ -503,6 +503,148 @@
     background-color: #06181B;
   }
 
+  /* ======================================================================== */
+  /* PHASE 3: INNER SURFACES — CARDS, MODALS, TABS, TABLES & MODULE CONTROLS  */
+  /* Strictly preserves #0F172A numeric readability & locked semantic colors  */
+  /* ======================================================================== */
+
+  /* Crisp Light-Mode Inner Cards, Modals & Secondary Surfaces */
+  html:not(.dark)[data-theme] .gm-theme-card {
+    background-color: var(--theme-card-bg);
+    border-color: var(--theme-border);
+    color: #0F172A;
+  }
+
+  html:not(.dark)[data-theme] .gm-theme-subcard {
+    background-color: color-mix(in srgb, var(--theme-surface) 72%, var(--theme-card-bg));
+    border-color: var(--theme-border);
+    color: #0F172A;
+  }
+
+  /* Crisp, High-Contrast Table Headers Across All Modules */
+  html:not(.dark)[data-theme] .gm-theme-thead {
+    background-color: color-mix(in srgb, var(--theme-surface) 78%, var(--theme-card-bg));
+    border-color: var(--theme-border);
+    color: #334155;
+  }
+
+  /* Theme-Driven Secondary Pill Highlights & Action Links (Non-Semantic) */
+  html:not(.dark)[data-theme] .gm-theme-pill {
+    background-color: var(--theme-accent-soft);
+    border-color: var(--theme-border);
+    color: var(--theme-primary-hover);
+  }
+
+  html.dark[data-theme] .gm-theme-pill {
+    background-color: color-mix(in srgb, var(--theme-primary) 24%, transparent);
+    border-color: color-mix(in srgb, var(--theme-accent) 32%, transparent);
+    color: var(--theme-accent);
+  }
+
+  html:not(.dark)[data-theme] .gm-theme-link {
+    color: var(--theme-primary);
+  }
+
+  html.dark[data-theme] .gm-theme-link {
+    color: var(--theme-accent);
+  }
+
+  /* Locked Operational Currency, Quantity & Accounting Total Readability */
+  html:not(.dark)[data-theme] .gm-numeric-value {
+    color: #0F172A !important;
+  }
+
+  html.dark[data-theme] .gm-numeric-value {
+    color: #F8FAFC !important;
+  }
+
+  /* Locked Semantic Status Helpers (Invariant Across All 5 Themes) */
+  html[data-theme] .gm-status-danger {
+    color: var(--status-danger) !important;
+  }
+
+  html[data-theme] .gm-status-warning {
+    color: var(--status-warning) !important;
+  }
+
+  html[data-theme] .gm-status-success {
+    color: var(--status-success) !important;
+  }
+
+  /* Active Module Sub-Tabs (Underline & Segmented; Never Overrides Danger/Red Recall Tabs) */
+  html:not(.dark)[data-theme] [role="tab"][aria-selected="true"]:not([class*="rose"]):not([class*="red"]):not([data-status-badge]),
+  html:not(.dark)[data-theme] .gm-theme-tab-active {
+    border-color: var(--theme-primary) !important;
+    color: var(--theme-primary) !important;
+  }
+
+  html.dark[data-theme] [role="tab"][aria-selected="true"]:not([class*="rose"]):not([class*="red"]):not([data-status-badge]),
+  html.dark[data-theme] .gm-theme-tab-active {
+    border-color: var(--theme-accent) !important;
+    color: var(--theme-accent) !important;
+  }
+
+  /* Dark-Mode Focus Rings & Module Primary Action Buttons Follow Active Theme */
+  html.dark[data-theme] input:not([type="checkbox"]):not([type="radio"]):focus,
+  html.dark[data-theme] select:focus,
+  html.dark[data-theme] textarea:focus {
+    border-color: var(--theme-accent) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-accent) 22%, transparent);
+    outline: none;
+  }
+
+  html.dark[data-theme] button:is(.bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\], .bg-emerald-700, .bg-emerald-600):not(:disabled):not([data-status-badge]) {
+    background-color: var(--theme-primary) !important;
+    border-color: var(--theme-primary) !important;
+    color: var(--theme-primary-contrast) !important;
+  }
+
+  html.dark[data-theme] button:is(.bg-\[\#0F4C3A\], .bg-\[\#0A4D3C\], .bg-\[\#164E29\], .bg-emerald-700, .bg-emerald-600):not(:disabled):not([data-status-badge]):hover {
+    background-color: var(--theme-primary-hover) !important;
+    border-color: var(--theme-accent) !important;
+  }
+
+  /* Dark-Mode Inner Card & Border Harmony per Curated Palette (No Clashing Emerald Borders) */
+  html.dark[data-theme="ocean-holst"] :is(.bg-\[\#0B1714\], .bg-\[\#0B1714\]\/90, .bg-\[\#0B1714\]\/80, .gm-theme-card) {
+    background-color: #081C27;
+  }
+  html.dark[data-theme="ocean-holst"] :is(.bg-\[\#0F1F1B\]\/80, .bg-\[\#0F1F1B\], .gm-theme-subcard) {
+    background-color: #0C2533;
+  }
+  html.dark[data-theme="ocean-holst"] :is(.border-\[\#1A312A\]\/80, .border-\[\#1A312A\], .divide-\[\#1A312A\]\/80) {
+    border-color: rgba(79, 179, 218, 0.22);
+  }
+
+  html.dark[data-theme="glacier-mint"] :is(.bg-\[\#0B1714\], .bg-\[\#0B1714\]\/90, .bg-\[\#0B1714\]\/80, .gm-theme-card) {
+    background-color: #0A2026;
+  }
+  html.dark[data-theme="glacier-mint"] :is(.bg-\[\#0F1F1B\]\/80, .bg-\[\#0F1F1B\], .gm-theme-subcard) {
+    background-color: #0F2B32;
+  }
+  html.dark[data-theme="glacier-mint"] :is(.border-\[\#1A312A\]\/80, .border-\[\#1A312A\], .divide-\[\#1A312A\]\/80) {
+    border-color: rgba(76, 207, 192, 0.22);
+  }
+
+  html.dark[data-theme="persimmon-teal"] :is(.bg-\[\#0B1714\], .bg-\[\#0B1714\]\/90, .bg-\[\#0B1714\]\/80, .gm-theme-card) {
+    background-color: #082227;
+  }
+  html.dark[data-theme="persimmon-teal"] :is(.bg-\[\#0F1F1B\]\/80, .bg-\[\#0F1F1B\], .gm-theme-subcard) {
+    background-color: #0C2D33;
+  }
+  html.dark[data-theme="persimmon-teal"] :is(.border-\[\#1A312A\]\/80, .border-\[\#1A312A\], .divide-\[\#1A312A\]\/80) {
+    border-color: rgba(124, 196, 176, 0.22);
+  }
+
+  html.dark[data-theme="alpine-dusk"] :is(.bg-\[\#0B1714\], .bg-\[\#0B1714\]\/90, .bg-\[\#0B1714\]\/80, .gm-theme-card) {
+    background-color: #121A36;
+  }
+  html.dark[data-theme="alpine-dusk"] :is(.bg-\[\#0F1F1B\]\/80, .bg-\[\#0F1F1B\], .gm-theme-subcard) {
+    background-color: #192347;
+  }
+  html.dark[data-theme="alpine-dusk"] :is(.border-\[\#1A312A\]\/80, .border-\[\#1A312A\], .divide-\[\#1A312A\]\/80) {
+    border-color: rgba(125, 91, 168, 0.30);
+  }
+
   /* Zero-State-Loss Skeleton Handoff Shimmer */
   @keyframes gmThemeSkeletonPulse {
     0%, 100% {
@@ -526,6 +668,7 @@
 
 /* ========================================================================== */
 /* STRICT PRINT / PDF LOCK — PURE BLACK TEXT ON PURE WHITE BACKGROUND         */
+/* Covers Thermal Receipts (80mm), Shelf Labels, Invoices, POs & GL Reports   */
 /* ========================================================================== */
 @media print {
   :root,
@@ -535,16 +678,29 @@
   body,
   .gm-shell-canvas,
   .gm-shell-header,
-  .gm-shell-ticker {
+  .gm-shell-ticker,
+  #printable-document-root,
+  #printable-document-root *,
+  #gr-receipt-print-sheet,
+  #gr-receipt-print-sheet *,
+  .print-page-a4,
+  .print-page-a4 *,
+  .print-page-thermal80,
+  .print-page-thermal80 *,
+  .print-page-label50x30,
+  .print-page-label50x30 * {
     background: #FFFFFF !important;
     background-color: #FFFFFF !important;
     background-image: none !important;
     color: #000000 !important;
+    box-shadow: none !important;
     --theme-surface: #FFFFFF !important;
     --theme-card-bg: #FFFFFF !important;
     --theme-text-primary: #000000 !important;
     --theme-text-muted: #000000 !important;
-    --theme-border: #D4D4D4 !important;
+    --theme-border: #000000 !important;
+    --theme-primary: #000000 !important;
+    --theme-accent: #000000 !important;
   }
 
   [data-theme-switcher],

@@ -1,10 +1,10 @@
 import React, { useId } from 'react';
+import { useThemeChartColors } from '../styles/themeChartColors';
 
 /**
- * GroceMart ERP — "Botanical Precision" Signature SVG Design System
+ * GroceMart ERP — Signature Multi-Theme Inline SVG Design System
  * Pure inline SVG motifs (zero external image requests, zero layout shift, print:hidden).
- * Adapts seamlessly between Light Mode ("Botanical Porcelain & Deep Forest")
- * and Dark Mode ("Nocturnal Pine & Luminous Emerald").
+ * Dynamically adapts to all 5 curated ERP themes via useThemeChartColors() with zero API calls.
  */
 
 interface GroceBrandEmblemProps {
@@ -21,12 +21,13 @@ const EMBLEM_SIZE_CLASS: Record<NonNullable<GroceBrandEmblemProps['size']>, stri
 
 /**
  * 1. <GroceBrandEmblem />
- * Iconic 3-pillar layered folded emerald ribbon / fresh leaf mark inside a sleek rounded emblem container.
+ * Iconic 3-pillar layered folded ribbon / fresh leaf mark inside a sleek rounded emblem container.
  */
 export const GroceBrandEmblem: React.FC<GroceBrandEmblemProps> = ({
   size = 'md',
   className = '',
 }) => {
+  const colors = useThemeChartColors();
   const uid = useId().replace(/:/g, '');
   const bgGrad = `gm-emb-bg-${uid}`;
   const ribbonBack = `gm-emb-back-${uid}`;
@@ -37,7 +38,7 @@ export const GroceBrandEmblem: React.FC<GroceBrandEmblemProps> = ({
     <div
       data-testid="groce-brand-emblem"
       aria-hidden="true"
-      className={`relative inline-flex items-center justify-center shrink-0 overflow-hidden select-none shadow-[0_4px_14px_-2px_rgba(10,77,60,0.34)] dark:shadow-[0_4px_16px_-2px_rgba(16,185,129,0.28)] ring-1 ring-inset ring-white/20 dark:ring-emerald-300/25 ${EMBLEM_SIZE_CLASS[size]} ${className}`}
+      className={`relative inline-flex items-center justify-center shrink-0 overflow-hidden select-none shadow-md ring-1 ring-inset ring-white/25 ${EMBLEM_SIZE_CLASS[size]} ${className}`}
     >
       <svg
         viewBox="0 0 48 48"
@@ -48,33 +49,33 @@ export const GroceBrandEmblem: React.FC<GroceBrandEmblemProps> = ({
       >
         <defs>
           <linearGradient id={bgGrad} x1="4" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#083B2E" />
-            <stop offset="52%" stopColor="#0A4D3C" />
-            <stop offset="100%" stopColor="#0F6B54" />
+            <stop offset="0%" stopColor={colors.secondary} />
+            <stop offset="52%" stopColor={colors.secondary} />
+            <stop offset="100%" stopColor={colors.primary} />
           </linearGradient>
           <linearGradient id={ribbonBack} x1="10" y1="10" x2="26" y2="39" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#149673" />
-            <stop offset="100%" stopColor="#0C5D48" />
+            <stop offset="0%" stopColor={colors.series[1]} />
+            <stop offset="100%" stopColor={colors.secondary} />
           </linearGradient>
           <linearGradient id={ribbonMid} x1="18" y1="8" x2="36" y2="38" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#34D399" />
-            <stop offset="55%" stopColor="#10B981" />
-            <stop offset="100%" stopColor="#0D9488" />
+            <stop offset="0%" stopColor={colors.accent} />
+            <stop offset="55%" stopColor={colors.series[1]} />
+            <stop offset="100%" stopColor={colors.primary} />
           </linearGradient>
           <linearGradient id={ribbonFront} x1="25" y1="12" x2="39" y2="36" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#D1FAE5" />
-            <stop offset="45%" stopColor="#6EE7B7" />
-            <stop offset="100%" stopColor="#10B981" />
+            <stop offset="0%" stopColor={colors.softFill} />
+            <stop offset="45%" stopColor={colors.accent} />
+            <stop offset="100%" stopColor={colors.series[1]} />
           </linearGradient>
         </defs>
 
-        {/* Deep Forest Base Container */}
+        {/* Theme Base Container */}
         <rect width="48" height="48" rx="11" fill={`url(#${bgGrad})`} />
 
-        {/* Subtle luminous botanical radial sheen */}
-        <circle cx="38" cy="10" r="14" fill="#34D399" fillOpacity="0.14" />
+        {/* Subtle luminous radial sheen */}
+        <circle cx="38" cy="10" r="14" fill={colors.accent} fillOpacity="0.18" />
 
-        {/* Pillar 1 (Left Folded Deep-Jade Ribbon) */}
+        {/* Pillar 1 (Left Folded Ribbon) */}
         <path
           d="M11 33.5V19.5C11 14.2 15.2 10.5 20.4 10.5H22.2C18.8 13.1 17.2 16.5 17.2 21.1V33.5C17.2 35.6 15.5 37.2 13.4 37.2H11.8C11.35 37.2 11 36.85 11 36.4V33.5Z"
           fill={`url(#${ribbonBack})`}
@@ -87,7 +88,7 @@ export const GroceBrandEmblem: React.FC<GroceBrandEmblemProps> = ({
           fill={`url(#${ribbonMid})`}
         />
 
-        {/* Pillar 3 (Front Luminous Mint-Emerald Leaf Crest) */}
+        {/* Pillar 3 (Front Luminous Leaf Crest) */}
         <path
           d="M27.6 31.8V22.4C27.6 16.7 31.8 12.6 37.3 12.6H38.2C38.64 12.6 39 12.96 39 13.4V21.8C39 29.4 33.6 35.5 26.2 36.8C27.1 35.4 27.6 33.7 27.6 31.8Z"
           fill={`url(#${ribbonFront})`}
@@ -97,8 +98,8 @@ export const GroceBrandEmblem: React.FC<GroceBrandEmblemProps> = ({
         {/* Crisp Precision Specular Fold Line */}
         <path
           d="M27.9 22.8C27.9 17.8 31.4 14 36.2 13.2"
-          stroke="#ECFDF5"
-          strokeOpacity="0.55"
+          stroke={colors.softFill}
+          strokeOpacity="0.6"
           strokeWidth="1.2"
           strokeLinecap="round"
         />
@@ -114,12 +115,13 @@ interface FluidSilkWavePatternProps {
 
 /**
  * 2. <FluidSilkWavePattern />
- * Translucent mint-emerald organic Bezier silk ribbons for Login hero, Workspace canvas edges, and POS Shift margins.
+ * Translucent organic Bezier silk ribbons for Login hero, Workspace canvas edges, and POS Shift margins.
  */
 export const FluidSilkWavePattern: React.FC<FluidSilkWavePatternProps> = ({
   variant = 'workspace',
   className = '',
 }) => {
+  const colors = useThemeChartColors();
   const uid = useId().replace(/:/g, '');
   const g1 = `gm-silk-1-${uid}`;
   const g2 = `gm-silk-2-${uid}`;
@@ -148,19 +150,19 @@ export const FluidSilkWavePattern: React.FC<FluidSilkWavePatternProps> = ({
       >
         <defs>
           <linearGradient id={g1} x1="0" y1="680" x2="1440" y2="80" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#147A61" stopOpacity="0.72" />
-            <stop offset="48%" stopColor="#2E9E84" stopOpacity="0.48" />
-            <stop offset="100%" stopColor="#56B49E" stopOpacity="0.22" />
+            <stop offset="0%" stopColor={colors.primary} stopOpacity="0.72" />
+            <stop offset="48%" stopColor={colors.series[1]} stopOpacity="0.48" />
+            <stop offset="100%" stopColor={colors.accent} stopOpacity="0.22" />
           </linearGradient>
           <linearGradient id={g2} x1="80" y1="760" x2="1380" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#147A61" stopOpacity="0.56" />
-            <stop offset="50%" stopColor="#2E9E84" stopOpacity="0.40" />
-            <stop offset="100%" stopColor="#56B49E" stopOpacity="0.16" />
+            <stop offset="0%" stopColor={colors.primary} stopOpacity="0.56" />
+            <stop offset="50%" stopColor={colors.series[1]} stopOpacity="0.40" />
+            <stop offset="100%" stopColor={colors.accent} stopOpacity="0.16" />
           </linearGradient>
           <linearGradient id={g3} x1="0" y1="540" x2="1440" y2="220" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#56B49E" stopOpacity="0.24" />
-            <stop offset="55%" stopColor="#2E9E84" stopOpacity="0.46" />
-            <stop offset="100%" stopColor="#147A61" stopOpacity="0.30" />
+            <stop offset="0%" stopColor={colors.accent} stopOpacity="0.24" />
+            <stop offset="55%" stopColor={colors.series[1]} stopOpacity="0.46" />
+            <stop offset="100%" stopColor={colors.primary} stopOpacity="0.30" />
           </linearGradient>
         </defs>
 
@@ -184,10 +186,10 @@ export const FluidSilkWavePattern: React.FC<FluidSilkWavePatternProps> = ({
           strokeLinecap="round"
         />
 
-        {/* Whisper-Fine Botanical Filigree Stroke */}
+        {/* Whisper-Fine Filigree Stroke */}
         <path
           d="M-60 635 C 240 500, 485 570, 790 380 C 1080 200, 1270 215, 1540 20"
-          stroke="#2E9E84"
+          stroke={colors.accent}
           strokeOpacity="0.45"
           strokeWidth="1.5"
         />
@@ -211,12 +213,14 @@ export const ModularEcosystemPattern: React.FC<ModularEcosystemPatternProps> = (
   withAmberAccent = false,
   className = '',
 }) => {
+  const colors = useThemeChartColors();
+
   if (variant === 'kpi-micro') {
     return (
       <div
         data-brand-pattern="modular-ecosystem-kpi"
         aria-hidden="true"
-        className={`pointer-events-none select-none print:hidden opacity-[0.08] dark:opacity-[0.11] ${className}`}
+        className={`pointer-events-none select-none print:hidden opacity-[0.08] dark:opacity-[0.13] ${className}`}
       >
         <svg
           viewBox="0 0 120 120"
@@ -226,15 +230,15 @@ export const ModularEcosystemPattern: React.FC<ModularEcosystemPatternProps> = (
           aria-hidden="true"
         >
           {/* Quarter-Circle Architectural Tile */}
-          <path d="M120 0H60C60 33.1371 86.8629 60 120 60V0Z" fill="#0A4D3C" className="dark:fill-emerald-400" />
+          <path d="M120 0H60C60 33.1371 86.8629 60 120 60V0Z" fill={colors.primary} />
           {/* Concentric Precision Rings */}
-          <circle cx="120" cy="0" r="82" stroke="#0D9488" className="dark:stroke-emerald-400" strokeWidth="1.5" strokeDasharray="3 4" />
-          <circle cx="120" cy="0" r="46" stroke="#10B981" className="dark:stroke-emerald-300" strokeWidth="1.5" />
+          <circle cx="120" cy="0" r="82" stroke={colors.series[1]} strokeWidth="1.5" strokeDasharray="3 4" />
+          <circle cx="120" cy="0" r="46" stroke={colors.accent} strokeWidth="1.5" />
           {/* Secondary Semi-Circle & Node Dot */}
-          <path d="M24 0A24 24 0 0 0 72 0H24Z" fill="#10B981" fillOpacity="0.45" className="dark:fill-teal-400" />
-          <circle cx="38" cy="48" r="5" fill="#0D9488" fillOpacity="0.65" className="dark:fill-emerald-300" />
-          <circle cx="86" cy="84" r="3.5" fill="#0A4D3C" fillOpacity="0.55" className="dark:fill-emerald-400" />
-          <path d="M60 60H120V120C86.8629 120 60 93.1371 60 60Z" stroke="#0A4D3C" strokeOpacity="0.45" className="dark:stroke-emerald-400/60" strokeWidth="1.2" />
+          <path d="M24 0A24 24 0 0 0 72 0H24Z" fill={colors.accent} fillOpacity="0.45" />
+          <circle cx="38" cy="48" r="5" fill={colors.series[1]} fillOpacity="0.65" />
+          <circle cx="86" cy="84" r="3.5" fill={colors.primary} fillOpacity="0.55" />
+          <path d="M60 60H120V120C86.8629 120 60 93.1371 60 60Z" stroke={colors.primary} strokeOpacity="0.45" strokeWidth="1.2" />
         </svg>
       </div>
     );
@@ -245,7 +249,7 @@ export const ModularEcosystemPattern: React.FC<ModularEcosystemPatternProps> = (
       <div
         data-brand-pattern="modular-ecosystem-header"
         aria-hidden="true"
-        className={`pointer-events-none select-none print:hidden opacity-[0.07] dark:opacity-[0.10] ${className}`}
+        className={`pointer-events-none select-none print:hidden opacity-[0.07] dark:opacity-[0.11] ${className}`}
       >
         <svg
           viewBox="0 0 180 96"
@@ -254,12 +258,12 @@ export const ModularEcosystemPattern: React.FC<ModularEcosystemPatternProps> = (
           className="w-full h-full block"
           aria-hidden="true"
         >
-          <path d="M180 0H124C124 30.9279 149.072 56 180 56V0Z" fill="#0A4D3C" className="dark:fill-emerald-400" />
-          <circle cx="124" cy="56" r="24" stroke="#10B981" strokeWidth="1.5" />
-          <circle cx="124" cy="56" r="10" fill="#0D9488" fillOpacity="0.55" />
-          <path d="M68 0A28 28 0 0 0 124 0H68Z" fill="#10B981" fillOpacity="0.38" />
-          <circle cx="52" cy="42" r="4" fill="#0A4D3C" className="dark:fill-emerald-300" />
-          <circle cx="82" cy="70" r="3" fill="#0D9488" className="dark:fill-teal-300" />
+          <path d="M180 0H124C124 30.9279 149.072 56 180 56V0Z" fill={colors.primary} />
+          <circle cx="124" cy="56" r="24" stroke={colors.accent} strokeWidth="1.5" />
+          <circle cx="124" cy="56" r="10" fill={colors.series[1]} fillOpacity="0.55" />
+          <path d="M68 0A28 28 0 0 0 124 0H68Z" fill={colors.accent} fillOpacity="0.38" />
+          <circle cx="52" cy="42" r="4" fill={colors.primary} />
+          <circle cx="82" cy="70" r="3" fill={colors.series[1]} />
         </svg>
       </div>
     );
@@ -280,28 +284,28 @@ export const ModularEcosystemPattern: React.FC<ModularEcosystemPatternProps> = (
         aria-hidden="true"
       >
         {/* Row 1 */}
-        <path d="M0 0H70C70 38.6599 38.6599 70 0 70V0Z" fill="#0A4D3C" className="dark:fill-emerald-500" />
-        <circle cx="105" cy="35" r="30" stroke="#0D9488" className="dark:stroke-emerald-400" strokeWidth="1.75" />
-        <circle cx="105" cy="35" r="14" fill="#10B981" fillOpacity="0.45" />
-        <path d="M140 70A70 70 0 0 1 210 0V70H140Z" fill="#10B981" fillOpacity="0.28" />
-        <circle cx="245" cy="35" r="6" fill={withAmberAccent ? '#F59E0B' : '#0D9488'} fillOpacity={withAmberAccent ? '0.85' : '0.55'} />
+        <path d="M0 0H70C70 38.6599 38.6599 70 0 70V0Z" fill={colors.primary} />
+        <circle cx="105" cy="35" r="30" stroke={colors.series[1]} strokeWidth="1.75" />
+        <circle cx="105" cy="35" r="14" fill={colors.accent} fillOpacity="0.45" />
+        <path d="M140 70A70 70 0 0 1 210 0V70H140Z" fill={colors.accent} fillOpacity="0.28" />
+        <circle cx="245" cy="35" r="6" fill={withAmberAccent ? '#D97706' : colors.series[1]} fillOpacity={withAmberAccent ? '0.85' : '0.55'} />
 
         {/* Row 2 */}
-        <circle cx="35" cy="105" r="24" stroke="#0A4D3C" strokeOpacity="0.5" className="dark:stroke-emerald-400/60" strokeWidth="1.5" strokeDasharray="3 4" />
-        <path d="M70 70H140V140C101.34 140 70 108.66 70 70Z" fill="#0D9488" fillOpacity="0.34" />
-        <rect x="154" y="84" width="42" height="42" rx="10" stroke="#10B981" strokeWidth="1.5" strokeOpacity="0.65" />
-        <circle cx="175" cy="105" r="6" fill="#0A4D3C" className="dark:fill-emerald-300" />
+        <circle cx="35" cy="105" r="24" stroke={colors.primary} strokeOpacity="0.5" strokeWidth="1.5" strokeDasharray="3 4" />
+        <path d="M70 70H140V140C101.34 140 70 108.66 70 70Z" fill={colors.series[1]} fillOpacity="0.34" />
+        <rect x="154" y="84" width="42" height="42" rx="10" stroke={colors.accent} strokeWidth="1.5" strokeOpacity="0.65" />
+        <circle cx="175" cy="105" r="6" fill={colors.primary} />
 
         {/* Row 3 */}
-        <path d="M0 140A70 70 0 0 1 70 210H0V140Z" fill="#10B981" fillOpacity="0.38" />
-        <circle cx="105" cy="175" r="32" stroke="#0A4D3C" strokeOpacity="0.4" className="dark:stroke-teal-400/60" strokeWidth="1.5" />
-        <circle cx="105" cy="175" r="18" stroke="#10B981" strokeWidth="1.5" />
-        <circle cx="105" cy="175" r="5" fill={withAmberAccent ? '#F59E0B' : '#0A4D3C'} fillOpacity={withAmberAccent ? '0.85' : '0.65'} />
+        <path d="M0 140A70 70 0 0 1 70 210H0V140Z" fill={colors.accent} fillOpacity="0.38" />
+        <circle cx="105" cy="175" r="32" stroke={colors.primary} strokeOpacity="0.4" strokeWidth="1.5" />
+        <circle cx="105" cy="175" r="18" stroke={colors.accent} strokeWidth="1.5" />
+        <circle cx="105" cy="175" r="5" fill={withAmberAccent ? '#D97706' : colors.primary} fillOpacity={withAmberAccent ? '0.85' : '0.65'} />
 
         {/* Row 4 */}
-        <path d="M0 210H70C70 248.66 38.6599 280 0 280V210Z" fill="#0A4D3C" fillOpacity="0.55" className="dark:fill-emerald-400/70" />
-        <path d="M70 280A35 35 0 0 1 140 280H70Z" fill="#0D9488" fillOpacity="0.4" />
-        <circle cx="175" cy="245" r="4.5" fill="#10B981" fillOpacity="0.65" />
+        <path d="M0 210H70C70 248.66 38.6599 280 0 280V210Z" fill={colors.primary} fillOpacity="0.55" />
+        <path d="M70 280A35 35 0 0 1 140 280H70Z" fill={colors.series[1]} fillOpacity="0.4" />
+        <circle cx="175" cy="245" r="4.5" fill={colors.accent} fillOpacity="0.65" />
       </svg>
     </div>
   );
@@ -321,9 +325,10 @@ export const BauhausMosaicAccent: React.FC<BauhausMosaicAccentProps> = ({
   variant = 'sidebar',
   className = '',
 }) => {
+  const colors = useThemeChartColors();
   const toneClass =
     variant === 'sidebar'
-      ? 'opacity-[0.06] dark:opacity-[0.085]'
+      ? 'opacity-[0.07] dark:opacity-[0.09]'
       : 'opacity-[0.085] dark:opacity-[0.11]';
 
   return (
@@ -340,25 +345,25 @@ export const BauhausMosaicAccent: React.FC<BauhausMosaicAccentProps> = ({
         aria-hidden="true"
       >
         {/* Top Sparse Geometric Nodes */}
-        <circle cx="42" cy="34" r="14" stroke="#0A4D3C" className="dark:stroke-emerald-400" strokeWidth="1.5" />
-        <path d="M126 18L164 56H126V18Z" fill="#0D9488" fillOpacity="0.65" className="dark:fill-teal-400" />
-        <circle cx="186" cy="40" r="4.5" fill="#10B981" />
+        <circle cx="42" cy="34" r="14" stroke={colors.accent} strokeWidth="1.5" />
+        <path d="M126 18L164 56H126V18Z" fill={colors.series[1]} fillOpacity="0.65" />
+        <circle cx="186" cy="40" r="4.5" fill={colors.accent} />
 
         {/* Mid Minimalist Half-Circle & Square Balance */}
-        <path d="M18 96A34 34 0 0 1 86 96H18Z" fill="#0A4D3C" className="dark:fill-emerald-400" />
-        <rect x="104" y="76" width="38" height="38" rx="6" stroke="#10B981" strokeWidth="1.5" />
-        <path d="M158 76H202V120C177.7 120 158 100.3 158 76Z" fill="#10B981" fillOpacity="0.45" />
+        <path d="M18 96A34 34 0 0 1 86 96H18Z" fill={colors.primary} />
+        <rect x="104" y="76" width="38" height="38" rx="6" stroke={colors.accent} strokeWidth="1.5" />
+        <path d="M158 76H202V120C177.7 120 158 100.3 158 76Z" fill={colors.accent} fillOpacity="0.45" />
 
         {/* Lower Architectural Arcs & Triangles */}
-        <path d="M22 142H78L22 198V142Z" fill="#0D9488" fillOpacity="0.55" className="dark:fill-teal-400" />
-        <circle cx="118" cy="170" r="26" stroke="#0A4D3C" className="dark:stroke-emerald-300" strokeWidth="1.5" strokeDasharray="4 4" />
-        <circle cx="118" cy="170" r="10" fill="#10B981" fillOpacity="0.7" />
-        <path d="M164 146A28 28 0 0 0 164 202V146Z" fill="#0A4D3C" fillOpacity="0.75" className="dark:fill-emerald-500" />
+        <path d="M22 142H78L22 198V142Z" fill={colors.series[1]} fillOpacity="0.55" />
+        <circle cx="118" cy="170" r="26" stroke={colors.accent} strokeWidth="1.5" strokeDasharray="4 4" />
+        <circle cx="118" cy="170" r="10" fill={colors.accent} fillOpacity="0.7" />
+        <path d="M164 146A28 28 0 0 0 164 202V146Z" fill={colors.primary} fillOpacity="0.75" />
 
         {/* Grounding Bottom Row */}
-        <rect x="18" y="214" width="32" height="32" rx="6" fill="#0A4D3C" fillOpacity="0.6" className="dark:fill-emerald-400" />
-        <path d="M68 246A32 32 0 0 1 132 246H68Z" fill="#10B981" fillOpacity="0.55" />
-        <path d="M152 246L194 204V246H152Z" fill="#0D9488" fillOpacity="0.7" className="dark:fill-teal-400" />
+        <rect x="18" y="214" width="32" height="32" rx="6" fill={colors.primary} fillOpacity="0.6" />
+        <path d="M68 246A32 32 0 0 1 132 246H68Z" fill={colors.accent} fillOpacity="0.55" />
+        <path d="M152 246L194 204V246H152Z" fill={colors.series[1]} fillOpacity="0.7" />
       </svg>
     </div>
   );

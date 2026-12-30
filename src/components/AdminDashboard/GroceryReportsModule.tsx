@@ -181,7 +181,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
 
   const cardClass = `rounded-xl border transition-colors ${
     isLight
-      ? 'bg-[#F8FAF9] border-[#CFDAD4]'
+      ? 'gm-theme-card bg-[var(--theme-card-bg)] border-[var(--theme-border)]'
       : 'bg-[#0B1714] border-[#1A312A]'
   }`;
 
@@ -192,16 +192,12 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
         {/* Row 1: Slim Title + Status Tag + (?) Tooltip + Icon Refresh + Print (~42px) */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
           <div className="flex items-center gap-2 min-w-0">
-            <BarChart3 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-            <h1 className={`text-sm sm:text-base font-bold tracking-tight truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+            <BarChart3 className="w-4 h-4 gm-theme-link shrink-0" />
+            <h1 className={`text-sm sm:text-base font-bold tracking-tight truncate ${isLight ? 'text-[#0F172A]' : 'text-slate-100'}`}>
               {t('compactModules.reports.title')}
             </h1>
             <span
-              className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border whitespace-nowrap shrink-0 ${
-                isLight
-                  ? 'bg-[#EFF4F1] text-[#0F4C3A] border-[#C4D2CB]'
-                  : 'bg-emerald-950/80 text-emerald-300 border-emerald-800/50'
-              }`}
+              className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border whitespace-nowrap shrink-0 gm-theme-pill"
             >
               {t('compactModules.reports.syncBadge')}
             </span>
@@ -264,7 +260,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
         <div
           role="tablist"
           className={`px-3.5 flex items-center gap-4 border-t overflow-x-auto no-scrollbar flex-nowrap rounded-b-xl ${
-            isLight ? 'border-[#D1DCD6] bg-[#EFF4F1]/60' : 'border-[#1A312A] bg-[#0F1F1B]/70'
+            isLight ? 'border-[var(--theme-border)] bg-[var(--theme-surface)]/70' : 'border-[#1A312A] bg-[#0F1F1B]/70'
           }`}
         >
           <button
@@ -274,9 +270,9 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
             onClick={() => setActiveTab('all')}
             className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer ${
               activeTab === 'all'
-                ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
+                ? 'gm-theme-tab-active font-semibold'
                 : isLight
-                ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
+                ? 'border-transparent text-slate-600 hover:text-[#0F172A] font-medium'
                 : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
             }`}
           >
@@ -289,9 +285,9 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
             onClick={() => setActiveTab('fifo')}
             className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === 'fifo'
-                ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
+                ? 'gm-theme-tab-active font-semibold'
                 : isLight
-                ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
+                ? 'border-transparent text-slate-600 hover:text-[#0F172A] font-medium'
                 : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
             }`}
           >
@@ -305,9 +301,9 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
             onClick={() => setActiveTab('waste')}
             className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === 'waste'
-                ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
+                ? 'gm-theme-tab-active font-semibold'
                 : isLight
-                ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
+                ? 'border-transparent text-slate-600 hover:text-[#0F172A] font-medium'
                 : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
             }`}
           >
@@ -321,9 +317,9 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
             onClick={() => setActiveTab('fulfillment')}
             className={`py-2 text-xs whitespace-nowrap shrink-0 border-b-2 -mb-[1px] transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === 'fulfillment'
-                ? 'border-[#0F4C3A] dark:border-emerald-400 text-[#0F4C3A] dark:text-emerald-300 font-semibold'
+                ? 'gm-theme-tab-active font-semibold'
                 : isLight
-                ? 'border-transparent text-[#4F635B] hover:text-[#1A2822] font-medium'
+                ? 'border-transparent text-slate-600 hover:text-[#0F172A] font-medium'
                 : 'border-transparent text-slate-400 hover:text-slate-200 font-medium'
             }`}
           >
@@ -357,17 +353,17 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
           {/* SECTION 1: FIFO & BATCH EXPIRY INTELLIGENCE */}
           {(activeTab === 'all' || activeTab === 'fifo') && (
             <div className={`${cardClass} p-3.5 sm:p-4 space-y-3.5`}>
-              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[#D1DCD6]' : 'border-[#1A312A]'}`}>
+              <div className={`flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b ${isLight ? 'border-[var(--theme-border)]' : 'border-[#1A312A]'}`}>
                 <div className="flex items-center gap-2 min-w-0">
-                  <Clock className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#1A2822]' : 'text-slate-100'}`}>
+                  <Clock className="w-4 h-4 gm-theme-link shrink-0" />
+                  <h3 className={`font-bold text-sm truncate ${isLight ? 'text-[#0F172A]' : 'text-slate-100'}`}>
                     FIFO Expiry Risk &amp; Batch Aging Distribution
                   </h3>
                 </div>
 
                 <div className="flex items-center gap-1.5 text-xs whitespace-nowrap">
-                  <span className={isLight ? 'text-[#5C7269]' : 'text-slate-400'}>At-Risk (&lt;7d):</span>
-                  <span className="font-mono font-bold tabular-nums text-rose-600 dark:text-rose-400">
+                  <span className={isLight ? 'text-slate-500' : 'text-slate-400'}>At-Risk (&lt;7d):</span>
+                  <span className="font-mono font-bold tabular-nums text-[#DC2626] dark:text-rose-400">
                     {formatIDR(reportData.fifoExpiryMetrics.atRiskInventoryValueIDR)}
                   </span>
                 </div>
@@ -384,7 +380,7 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
                         : idx === 1
                         ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
                         : isLight
-                        ? 'bg-[#EFF4F1] border-[#CFDAD4] text-[#1A2822]'
+                        ? 'gm-theme-subcard bg-[var(--theme-surface)]/75 border-[var(--theme-border)] text-[#0F172A]'
                         : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
                     }`}
                   >
@@ -402,17 +398,17 @@ export const GroceryReportsModule: React.FC<GroceryReportsModuleProps> = ({
               </div>
 
               {/* Compact VIVO Recovery Strip */}
-              <div className="px-3.5 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="px-3.5 py-2.5 rounded-xl border gm-theme-pill text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                  <p className="text-emerald-900 dark:text-emerald-200 text-[11.5px] leading-snug">
-                    <strong className="text-emerald-950 dark:text-emerald-300">VIVO Clearance Recovery:</strong>{' '}
+                  <Sparkles className="w-4 h-4 gm-theme-link shrink-0" />
+                  <p className="text-[#0F172A] dark:text-slate-100 text-[11.5px] leading-snug">
+                    <strong className="gm-theme-link">VIVO Clearance Recovery:</strong>{' '}
                     {reportData.fifoExpiryMetrics.vivoDiscountSoldUnits} units liquidated at 25% near-expiry discount, recovering{' '}
                     <strong className="font-mono tabular-nums">{formatIDR(reportData.fifoExpiryMetrics.vivoRevenueRecoveredIDR)}</strong>.
                   </p>
                 </div>
 
-                <div className="font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-300 whitespace-nowrap shrink-0">
+                <div className="font-mono text-[11px] font-bold gm-theme-link whitespace-nowrap shrink-0">
                   Turnover: {reportData.fifoExpiryMetrics.batchTurnoverRateDays}d
                 </div>
               </div>

@@ -450,11 +450,19 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                           <span className="text-slate-600 dark:text-slate-300 font-semibold">
                             {order.pickedItems}/{order.totalItems} {tp.itemsPickedLabel}
                           </span>
-                          <span className="font-bold font-mono text-[#0F4C3A] dark:text-emerald-400">{percentPicked}%</span>
+                          <span
+                            className={`font-bold font-mono ${
+                              percentPicked >= 100 ? 'text-[#16A34A] dark:text-emerald-400' : 'gm-theme-link'
+                            }`}
+                          >
+                            {percentPicked}%
+                          </span>
                         </div>
                         <div className="w-full bg-slate-200/80 dark:bg-[#06100D] h-1.5 rounded-full overflow-hidden">
                           <div
-                            className="bg-emerald-600 h-full rounded-full transition-all duration-300"
+                            className={`h-full rounded-full transition-all duration-300 ${
+                              percentPicked >= 100 ? 'bg-[#16A34A]' : 'bg-[var(--theme-primary)]'
+                            }`}
                             style={{ width: `${percentPicked}%` }}
                           />
                         </div>

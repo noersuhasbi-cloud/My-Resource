@@ -3,6 +3,7 @@ import type { OmzetAnalyticsReport } from '../../types/index.ts';
 import { InfoTooltip } from '../InfoTooltip.tsx';
 import { ModularEcosystemPattern } from '../BrandPatterns';
 import { useTranslation } from '../../i18n/I18nContext.tsx';
+import { useThemeChartColors } from '../../styles/themeChartColors';
 import {
   TrendingUp,
   Package,
@@ -34,6 +35,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
   onNavigateToInventory,
 }) => {
   const { dict, formatRp, formatNumber } = useTranslation();
+  const chartColors = useThemeChartColors();
   const t = dict.overview;
 
   const isConsolidated = !selectedStore || selectedStore === 'CONSOLIDATED' || selectedStore === 'ALL';
@@ -73,15 +75,15 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
   const informalVouchers = omzetData?.informalLandedCostSummary?.voucherCount ?? 0;
 
   const cardClass =
-    'bg-white dark:bg-[#0B1714] border border-[#D8E8E0] dark:border-emerald-400/15 shadow-[0_4px_20px_-4px_rgba(10,77,60,0.06)] text-[#0F241D] dark:text-emerald-50 rounded-2xl';
+    'gm-theme-card bg-[var(--theme-card-bg)] dark:bg-[#0B1714] border border-[var(--theme-border)] dark:border-[#1A312A]/80 shadow-sm text-[#0F172A] dark:text-slate-100 rounded-2xl';
   const kpiCardClass =
-    `${cardClass} relative overflow-hidden p-5 transition-all duration-200 hover:border-emerald-500/40 dark:hover:border-emerald-400/35 hover:shadow-[0_10px_28px_-6px_rgba(10,77,60,0.12)] dark:hover:shadow-[0_10px_28px_-6px_rgba(16,185,129,0.14)]`;
+    `${cardClass} relative overflow-hidden p-5 transition-all duration-200 hover:border-[var(--theme-primary)]/40 hover:shadow-md`;
   const subCardClass =
-    'bg-white dark:bg-[#06100D]/80 border border-[#D8E8E0] dark:border-emerald-400/15 text-[#0F241D] dark:text-emerald-50 rounded-xl shadow-xs';
-  const textTitle = 'text-[#0F241D] dark:text-emerald-50';
-  const textMuted = 'text-[#4B635B] dark:text-emerald-100/60';
+    'gm-theme-subcard bg-[var(--theme-surface)]/70 dark:bg-[#0F1F1B]/80 border border-[var(--theme-border)] dark:border-[#1A312A]/80 text-[#0F172A] dark:text-slate-100 rounded-xl shadow-xs';
+  const textTitle = 'text-[#0F172A] dark:text-slate-100';
+  const textMuted = 'text-slate-500 dark:text-slate-400';
   const tableHeaderClass =
-    'border-b border-[#DDECE4] dark:border-emerald-400/15 bg-[#F2F7F5] dark:bg-[#06100D] text-[#4B635B] dark:text-emerald-100/65 font-semibold uppercase text-[10px]';
+    'gm-theme-thead border-b border-[var(--theme-border)] dark:border-[#1A312A]/80 bg-[var(--theme-surface)]/75 dark:bg-[#0B1714]/90 text-slate-600 dark:text-slate-300 font-semibold uppercase text-[10px]';
 
   return (
     <div className="space-y-6">
@@ -92,7 +94,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
           <div className="relative z-10">
             <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
               <span>{t.grossRevenueMtd}</span>
-              <span className="p-1.5 bg-emerald-500/10 text-[#0A4D3C] dark:text-emerald-400 rounded-lg shrink-0">
+              <span className="p-1.5 gm-theme-pill border rounded-lg shrink-0">
                 <TrendingUp className="w-4 h-4" />
               </span>
             </div>
@@ -100,7 +102,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
               {formatRp(scopedOmzetMTD)}
             </div>
             <div className="mt-2 space-y-0.5 text-[11.5px]">
-              <div className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold font-mono whitespace-nowrap">
+              <div className="inline-flex items-center text-[#16A34A] dark:text-emerald-400 font-semibold font-mono whitespace-nowrap">
                 <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
                 <span>{formatRp(scopedDailyTurnover)}{dict.ticker.perDay}</span>
               </div>
@@ -187,7 +189,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
               <h2 className={`text-base font-bold ${textTitle}`}>{t.revenueByBranch}</h2>
               <InfoTooltip text={t.revenueByBranchTip} />
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 rounded-lg border border-emerald-500/20 whitespace-nowrap">
+            <span className="gm-theme-pill text-xs font-semibold px-2.5 py-1 rounded-lg border whitespace-nowrap">
               {visibleStores.length} {t.branchesCount}
             </span>
           </div>
@@ -204,9 +206,9 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
                   <th className="py-2 px-2.5 text-right whitespace-nowrap">{t.colStatus}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-[#1A312A]/80">
+              <tbody className="divide-y divide-[var(--theme-border)] dark:divide-[#1A312A]/80">
                 {visibleStores.map((store) => (
-                  <tr key={store.storeId} className="transition-colors hover:bg-slate-50/80 dark:hover:bg-[#0B1714]/60">
+                  <tr key={store.storeId} className="transition-colors hover:bg-[var(--theme-surface)]/70 dark:hover:bg-white/[0.03]">
                     <td
                       className={`py-2.5 px-2.5 font-semibold whitespace-nowrap max-w-[180px] truncate ${textTitle}`}
                       title={store.storeName}
@@ -216,26 +218,31 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
                     <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {store.city}
                     </td>
-                    <td className="py-2.5 px-2.5 text-slate-600 dark:text-slate-300 font-mono tabular-nums text-right whitespace-nowrap">
+                    <td className="py-2.5 px-2.5 text-[#0F172A] dark:text-slate-200 font-mono tabular-nums text-right whitespace-nowrap">
                       {formatNumber(store.orderCount)}
                     </td>
-                    <td className="py-2.5 px-2.5 font-mono tabular-nums font-semibold text-[#0F4C3A] dark:text-emerald-400 text-right whitespace-nowrap">
+                    <td className="py-2.5 px-2.5 font-mono tabular-nums font-semibold text-[#0F172A] dark:text-slate-100 text-right whitespace-nowrap">
                       {formatRp(store.omzet)}
                     </td>
                     <td className="py-2.5 px-2.5 whitespace-nowrap">
                       <div className="flex items-center gap-2">
-                        <div className="w-14 bg-slate-200 dark:bg-[#0F1F1B] h-1.5 rounded-full overflow-hidden shrink-0">
+                        <div
+                          className="w-14 h-1.5 rounded-full overflow-hidden shrink-0 bg-slate-200/80 dark:bg-slate-800/80"
+                        >
                           <div
-                            className="bg-[#0F4C3A] dark:bg-emerald-500 h-full rounded-full"
-                            style={{ width: `${store.sharePercent}%` }}
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{ width: `${store.sharePercent}%`, backgroundColor: chartColors.primary }}
                           />
                         </div>
                         <span className={`text-[11px] ${textMuted} font-mono tabular-nums`}>{store.sharePercent}%</span>
                       </div>
                     </td>
                     <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      <span
+                        data-status-badge="success"
+                        className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#16A34A]/10 text-[#16A34A] dark:text-emerald-300 border border-[#16A34A]/25"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
                         {t.statusOpen}
                       </span>
                     </td>
@@ -254,21 +261,24 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
           </div>
 
           <div className="space-y-3">
-            {(omzetData?.categoryBreakdown || []).map((cat) => (
+            {(omzetData?.categoryBreakdown || []).map((cat, idx) => (
               <div key={cat.category} className="space-y-1">
                 <div className="flex justify-between text-xs">
                   <span className={`${textTitle} font-medium`}>{cat.label}</span>
-                  <span className="text-[#0F4C3A] dark:text-emerald-400 font-mono font-semibold">{cat.sharePercent}%</span>
+                  <span className="gm-theme-link font-mono font-semibold tabular-nums">{cat.sharePercent}%</span>
                 </div>
-                <div className="w-full bg-slate-200 dark:bg-[#0F1F1B] h-2 rounded-full overflow-hidden">
+                <div className="w-full bg-slate-200/80 dark:bg-slate-800/80 h-2 rounded-full overflow-hidden">
                   <div
-                    className="bg-[#0F4C3A] dark:bg-emerald-500 h-full rounded-full"
-                    style={{ width: `${cat.sharePercent}%` }}
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${cat.sharePercent}%`,
+                      backgroundColor: chartColors.series[idx % chartColors.series.length],
+                    }}
                   />
                 </div>
                 <div className={`flex justify-between text-[11px] ${textMuted}`}>
                   <span>{formatNumber(cat.unitsSold)} {t.sold}</span>
-                  <span className="font-mono">{formatRp(cat.omzet)}</span>
+                  <span className={`font-mono font-semibold ${textTitle}`}>{formatRp(cat.omzet)}</span>
                 </div>
               </div>
             ))}
@@ -280,19 +290,25 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className={`${cardClass} p-5 space-y-4`}>
           <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <Building2 className="w-4 h-4 gm-theme-link" />
             <h2 className={`text-base font-bold ${textTitle}`}>{t.retailVsWholesale}</h2>
             <InfoTooltip text={t.retailVsWholesaleTip} />
           </div>
 
           <div className="space-y-1.5">
-            <div className="h-3 w-full bg-slate-200 dark:bg-[#0F1F1B] rounded-full overflow-hidden flex">
-              <div className="bg-emerald-600 dark:bg-emerald-500 h-full" style={{ width: `${b2cShare}%` }} />
-              <div className="bg-indigo-600 dark:bg-indigo-500 h-full" style={{ width: `${b2bShare}%` }} />
+            <div className="h-3 w-full bg-slate-200/80 dark:bg-slate-800/80 rounded-full overflow-hidden flex">
+              <div
+                className="h-full transition-all duration-300"
+                style={{ width: `${b2cShare}%`, backgroundColor: chartColors.primary }}
+              />
+              <div
+                className="h-full transition-all duration-300"
+                style={{ width: `${b2bShare}%`, backgroundColor: chartColors.accent }}
+              />
             </div>
             <div className="flex justify-between text-[11px] font-mono">
-              <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{t.retail}: {b2cShare}%</span>
-              <span className="text-indigo-700 dark:text-indigo-400 font-semibold">{t.wholesale}: {b2bShare}%</span>
+              <span className="gm-theme-link font-semibold">{t.retail}: {b2cShare}%</span>
+              <span className="font-semibold text-slate-600 dark:text-slate-300">{t.wholesale}: {b2bShare}%</span>
             </div>
           </div>
 
@@ -349,14 +365,14 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
 
         <div className={`${cardClass} p-5 space-y-4`}>
           <div className="flex items-center gap-2">
-            <Coins className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <Coins className="w-4 h-4 gm-theme-link" />
             <h2 className={`text-base font-bold ${textTitle}`}>{t.informalCostTitle}</h2>
             <InfoTooltip text={t.informalCostTip} />
           </div>
 
           <div>
             <div className={`text-xs ${textMuted}`}>{t.totalAbsorbedCost}</div>
-            <div className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-400 mt-0.5">
+            <div className={`text-xl font-bold font-mono ${textTitle} mt-0.5`}>
               {formatRp(informalCost)}
             </div>
           </div>
@@ -380,7 +396,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
           {onNavigateToInventory && (
             <button
               onClick={onNavigateToInventory}
-              className="text-xs text-[#0F4C3A] dark:text-emerald-400 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+              className="text-xs gm-theme-link hover:underline font-semibold flex items-center gap-1 cursor-pointer"
             >
               {t.viewWarehouseStock}
               <ChevronRight className="w-3.5 h-3.5" />
@@ -394,7 +410,7 @@ export const ExecutiveOverviewTab: React.FC<ExecutiveOverviewTabProps> = ({
               <span className={`text-[10px] font-mono ${textMuted}`}>{sku.sku}</span>
               <h3 className={`text-xs font-bold ${textTitle} line-clamp-1`}>{sku.productName}</h3>
               <p className={`text-[11px] ${textMuted}`}>{sku.unitsSold} {t.sold}</p>
-              <p className="text-xs font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{formatRp(sku.revenue)}</p>
+              <p className={`text-xs font-mono font-bold ${textTitle}`}>{formatRp(sku.revenue)}</p>
             </div>
           ))}
         </div>

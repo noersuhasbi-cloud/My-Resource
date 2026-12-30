@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useDarkMode } from '../../context/DarkModeContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useThemeChartColors } from '../../styles/themeChartColors';
 import { usePrint } from '../../context/PrintContext';
 import { ThemeSwitcherDropdown } from '../ThemeSwitcherDropdown';
 import type {
@@ -168,6 +169,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Theme Toggle: Synchronized with global DarkModeContext + Multi-Theme Engine
   const { theme, toggleDarkMode: toggleTheme } = useDarkMode();
   const { hydrateUserTheme } = useTheme();
+  const chartColors = useThemeChartColors();
   const { triggerPrint } = usePrint();
 
   const isLight = theme === 'light';
@@ -1137,21 +1139,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   });
 
   const cardClass = isLight
-    ? 'gm-surface-card bg-white border border-slate-200 shadow-sm text-slate-900 rounded-2xl'
+    ? 'gm-surface-card gm-theme-card bg-[var(--theme-card-bg)] border border-[var(--theme-border)] shadow-sm text-[#0F172A] rounded-2xl'
     : 'bg-[#0B1714] border border-[#1A312A]/80 text-slate-100 rounded-2xl';
   const subCardClass = isLight
-    ? 'gm-surface-muted bg-slate-50/80 border border-slate-200 text-slate-900 rounded-xl shadow-xs'
+    ? 'gm-surface-muted gm-theme-subcard bg-[var(--theme-surface)]/75 border border-[var(--theme-border)] text-[#0F172A] rounded-xl shadow-xs'
     : 'bg-[#0F1F1B]/80 border border-[#1A312A]/80 text-slate-100 rounded-xl';
-  const textTitle = isLight ? 'text-slate-900' : 'text-slate-100';
+  const textTitle = isLight ? 'text-[#0F172A]' : 'text-slate-100';
   const textMuted = isLight ? 'text-slate-500' : 'text-slate-400';
   const tableHeaderClass = isLight
-    ? 'border-b border-slate-200 bg-slate-50/80 text-slate-600 font-semibold uppercase text-[10px]'
+    ? 'gm-theme-thead border-b border-[var(--theme-border)] bg-[var(--theme-surface)]/75 text-slate-600 font-semibold uppercase text-[10px]'
     : 'border-b border-[#1A312A]/80 bg-[#0B1714]/90 text-slate-400 font-bold uppercase text-[10px]';
   const inputClass = isLight
-    ? 'bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600'
-    : 'bg-[#06100D] border border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500';
+    ? 'bg-white border border-[var(--theme-border)] text-[#0F172A] placeholder:text-slate-400 focus:outline-none focus:border-[var(--theme-primary)] focus:ring-1 focus:ring-[var(--theme-primary)]'
+    : 'bg-[#06100D] border border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[var(--theme-accent)]';
   const modalClass = isLight
-    ? 'gm-surface-card bg-white border border-slate-200 text-slate-900 shadow-2xl rounded-2xl'
+    ? 'gm-surface-card gm-theme-card bg-[var(--theme-card-bg)] border border-[var(--theme-border)] text-[#0F172A] shadow-2xl rounded-2xl'
     : 'bg-[#0B1714] border border-[#1A312A]/80 text-slate-100 shadow-2xl rounded-2xl';
 
   const currentModuleTitle = (() => {
@@ -1993,7 +1995,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     {dict.overview.grossRevenueMtd}
                     <InfoTooltip text={dict.overview.grossRevenueTip} />
                   </span>
-                  <span className="p-1.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-lg shrink-0">
+                  <span className="p-1.5 gm-theme-pill border rounded-lg shrink-0">
                     <TrendingUp className="w-3.5 h-3.5" />
                   </span>
                 </div>
@@ -2001,7 +2003,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {formatIDR(liveOmzetMTD)}
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight">
-                  <span className="inline-flex items-center text-emerald-600 dark:text-emerald-400 font-semibold font-mono tabular-nums whitespace-nowrap">
+                  <span className="inline-flex items-center text-[#16A34A] dark:text-emerald-400 font-semibold font-mono tabular-nums whitespace-nowrap">
                     <ArrowUpRight className="w-3 h-3 shrink-0" />
                     {formatIDR(liveDailyTurnover)}{dict.ticker.perDay}
                   </span>
@@ -2109,7 +2111,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <h2 className={`text-sm font-bold ${textTitle}`}>{dict.overview.revenueByBranch}</h2>
                     <InfoTooltip text={dict.overview.revenueByBranchTip} />
                   </div>
-                  <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2 py-0.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 rounded-md border border-emerald-500/20 tabular-nums">
+                  <span className="gm-theme-pill inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2 py-0.5 rounded-md border tabular-nums">
                     {openOutletsCount} / {scopedBreakdown.length} {dict.overview.openBranchesUnit}
                   </span>
                 </div>
@@ -2126,23 +2128,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <th className="py-2 px-3 text-right">{dict.overview.colStatus}</th>
                       </tr>
                     </thead>
-                    <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#1A312A]/80'}`}>
+                    <tbody className={`divide-y ${isLight ? 'divide-[var(--theme-border)]' : 'divide-[#1A312A]/80'}`}>
                       {scopedBreakdown.map((store) => (
-                        <tr key={store.storeId} className={`transition-colors ${isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}`}>
+                        <tr key={store.storeId} className={`transition-colors ${isLight ? 'hover:bg-[var(--theme-surface)]/70' : 'hover:bg-white/[0.03]'}`}>
                           <td className={`py-2.5 px-3 font-semibold ${textTitle} whitespace-nowrap`}>
                             {store.storeName}
                           </td>
                           <td className={`py-2.5 px-3 ${isLight ? 'text-slate-600' : 'text-slate-300'} whitespace-nowrap`}>{store.city}</td>
-                          <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>{store.orderCount}</td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#0F4C3A] dark:text-emerald-400 whitespace-nowrap">
+                          <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${isLight ? 'text-[#0F172A]' : 'text-slate-200'}`}>{store.orderCount}</td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#0F172A] dark:text-slate-100 whitespace-nowrap">
                             {formatIDR(store.omzet)}
                           </td>
                           <td className="py-2.5 px-3">
                             <div className="flex items-center gap-2">
-                              <div className={`w-14 ${isLight ? 'bg-slate-200' : 'bg-slate-800'} h-1.5 rounded-full overflow-hidden shrink-0`}>
+                              <div className={`w-14 ${isLight ? 'bg-slate-200/80' : 'bg-slate-800/80'} h-1.5 rounded-full overflow-hidden shrink-0`}>
                                 <div
-                                  className="bg-[#0F4C3A] dark:bg-emerald-500 h-full rounded-full"
-                                  style={{ width: `${store.sharePercent}%` }}
+                                  className="h-full rounded-full transition-all duration-300"
+                                  style={{
+                                    width: `${store.sharePercent}%`,
+                                    backgroundColor: chartColors.primary,
+                                  }}
                                 />
                               </div>
                               <span className={`text-[11px] ${textMuted} font-mono tabular-nums whitespace-nowrap`}>
@@ -2152,13 +2157,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           </td>
                           <td className="py-2.5 px-3 text-right whitespace-nowrap">
                             {store.status === 'Closed' ? (
-                              <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20">
-                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                              <span
+                                data-status-badge="danger"
+                                className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#DC2626]/10 text-[#DC2626] dark:text-rose-300 border border-[#DC2626]/25"
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#DC2626]" />
                                 {dict.overview.statusClosed}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              <span
+                                data-status-badge="success"
+                                className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#16A34A]/10 text-[#16A34A] dark:text-emerald-300 border border-[#16A34A]/25"
+                              >
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#16A34A]" />
                                 {dict.overview.statusOpen}
                               </span>
                             )}
@@ -2178,21 +2189,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
 
                 <div className="space-y-2.5 flex-1 flex flex-col justify-between">
-                  {(omzetData?.categoryBreakdown || []).map((cat) => (
+                  {(omzetData?.categoryBreakdown || []).map((cat, idx) => (
                     <div key={cat.category} className="space-y-1">
                       <div className="flex justify-between items-baseline text-xs gap-2">
                         <span className={`${textTitle} font-medium truncate`}>{cat.label}</span>
-                        <span className="text-[#0F4C3A] dark:text-emerald-400 font-mono tabular-nums font-semibold shrink-0">{cat.sharePercent}%</span>
+                        <span className="gm-theme-link font-mono tabular-nums font-semibold shrink-0">{cat.sharePercent}%</span>
                       </div>
-                      <div className={`w-full ${isLight ? 'bg-slate-200' : 'bg-slate-800'} h-1.5 rounded-full overflow-hidden`}>
+                      <div className={`w-full ${isLight ? 'bg-slate-200/80' : 'bg-slate-800/80'} h-1.5 rounded-full overflow-hidden`}>
                         <div
-                          className="bg-[#0F4C3A] dark:bg-emerald-500 h-full rounded-full"
-                          style={{ width: `${cat.sharePercent}%` }}
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${cat.sharePercent}%`,
+                            backgroundColor: chartColors.series[idx % chartColors.series.length],
+                          }}
                         />
                       </div>
                       <div className={`flex justify-between text-[11px] ${textMuted} tabular-nums`}>
                         <span className="whitespace-nowrap">{cat.unitsSold.toLocaleString('id-ID')} {dict.overview.sold}</span>
-                        <span className="font-mono whitespace-nowrap">{formatIDR(cat.omzet)}</span>
+                        <span className={`font-mono font-semibold whitespace-nowrap ${textTitle}`}>{formatIDR(cat.omzet)}</span>
                       </div>
                     </div>
                   ))}
@@ -2209,7 +2223,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
                 <button
                   onClick={() => setActiveTab('inventory')}
-                  className="text-xs text-[#0F4C3A] dark:text-emerald-400 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                  className="text-xs gm-theme-link hover:underline font-semibold flex items-center gap-1 cursor-pointer"
                 >
                   {dict.overview.viewWarehouseStock}
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -2222,7 +2236,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <span className={`text-[10px] font-mono ${textMuted}`}>{sku.sku}</span>
                     <h3 className={`text-xs font-bold ${textTitle} line-clamp-1`}>{sku.productName}</h3>
                     <p className={`text-[11px] ${textMuted} tabular-nums`}>{sku.unitsSold} {dict.overview.sold}</p>
-                    <p className="text-xs font-mono tabular-nums font-bold text-[#0F4C3A] dark:text-emerald-400 whitespace-nowrap">{formatIDR(sku.revenue)}</p>
+                    <p className={`text-xs font-mono tabular-nums font-bold ${textTitle} whitespace-nowrap`}>{formatIDR(sku.revenue)}</p>
                   </div>
                 ))}
               </div>

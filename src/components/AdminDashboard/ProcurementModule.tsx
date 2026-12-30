@@ -2529,28 +2529,28 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2">
-                          <div className={`w-24 h-2 rounded-full overflow-hidden ${isLight ? 'bg-gray-200' : 'bg-slate-800'}`}>
+                          <div className={`w-24 h-2 rounded-full overflow-hidden ${isLight ? 'bg-slate-200/80' : 'bg-slate-800'}`}>
                             <div
                               className={`h-full rounded-full transition-all ${
                                 po.status === 'Completed'
-                                  ? 'bg-[#0F4C3A] dark:bg-emerald-500'
-                                  : 'bg-blue-500'
+                                  ? 'bg-[#16A34A]'
+                                  : 'bg-[var(--theme-primary)]'
                               }`}
                               style={{ width: `${percent}%` }}
                             />
                           </div>
-                          <span className={`font-mono text-xs font-semibold ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                          <span className={`font-mono text-xs font-semibold ${isLight ? 'text-[#0F172A]' : 'text-slate-200'}`}>
                             {percent}%
                           </span>
                         </div>
                         {totalBackorder > 0 && (
-                          <div className="text-[10px] text-amber-600 dark:text-amber-400 font-mono mt-0.5">
+                          <div className="text-[10px] text-[#D97706] dark:text-amber-400 font-mono mt-0.5">
                             {totalBackorder} units backorder
                           </div>
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4 font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400">
+                      <td className="py-3.5 px-4 font-mono font-semibold text-[#0F172A] dark:text-slate-100">
                         {formatIDR(po.totalCost)}
                       </td>
 
