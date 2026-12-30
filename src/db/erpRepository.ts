@@ -99,6 +99,7 @@ export async function deductBatchesFefoForUpdate(
        AND sku = $2
        AND current_stock > 0
        AND status NOT IN ('expired', 'quarantined', 'recalled', 'depleted')
+       AND (expiry_date IS NULL OR expiry_date > NOW())
      ORDER BY expiry_date ASC, batch_id ASC
      FOR UPDATE`,
     [branchId, sku]
@@ -148,8 +149,10 @@ export async function deductBatchesFefoForUpdate(
     id: string;
     physical_stock: string;
     reserved_stock: string;
+    unit_cost: string;
+    total_valuation: string;
   }>(
-    `SELECT id, physical_stock, reserved_stock
+    `SELECT id, physical_stock, reserved_stock, unit_cost, total_valuation
      FROM stock_quants
      WHERE branch_id = $1 AND sku = $2
      FOR UPDATE`,
@@ -160,19 +163,24 @@ export async function deductBatchesFefoForUpdate(
     const q = lockedQuant.rows[0];
     const currentPhys = Number(q.physical_stock) || 0;
     const reserved = Number(q.reserved_stock) || 0;
+    const unitCost = Math.max(0, Number(q.unit_cost) || 0);
+    const currentVal = Number(q.total_valuation) || 0;
+    const isConsignmentQuant = currentPhys > 0 && currentVal === 0;
     const nextPhys = Math.max(0, Number((currentPhys - reqQty).toFixed(3)));
     const nextReserved = Math.min(reserved, nextPhys);
     const nextAvail = Math.max(0, Number((nextPhys - nextReserved).toFixed(3)));
+    const nextTotalVal = isConsignmentQuant ? 0 : Number((nextPhys * unitCost).toFixed(2));
 
     await client.query(
       `UPDATE stock_quants
        SET physical_stock = $1,
            reserved_stock = $2,
            available_stock = $3,
+           total_valuation = $4,
            version = version + 1,
            updated_at = NOW()
-       WHERE id = $4`,
-      [nextPhys, nextReserved, nextAvail, q.id]
+       WHERE id = $5`,
+      [nextPhys, nextReserved, nextAvail, nextTotalVal, q.id]
     );
   }
 
@@ -447,6 +455,7 @@ export async function syncFullErpStateRelational(
       actorName: string;
       actorRole?: string | null;
       summary: string;
+      metadata?: Record<string, unknown>;
     }>;
     consignmentLedger?: Array<Record<string, unknown>>;
     batches?: Array<Record<string, unknown>>;
@@ -520,7 +529,7 @@ export async function syncFullErpStateRelational(
       }
     } else {
       const dbVersion = Number(currentRow.rows[0].version || 0);
-      if (!forceOverwrite && expectedVersion > 0 && dbVersion !== expectedVersion) {
+      if (!forceOverwrite && Number.isFinite(expectedVersion) && expectedVersion >= 0 && dbVersion !== expectedVersion) {
         const conflictErr: any = new Error(
           `CONCURRENT_STATE_CONFLICT: erp_runtime_state version advanced on another instance (expected=${expectedVersion}, current=${dbVersion}). Retry after re-hydrating latest state.`
         );
@@ -674,14 +683,18 @@ export async function syncFullErpStateRelational(
       }
       const balancedRows: GeneralLedgerInsertInput[] = [];
       for (const [voucher, lines] of grouped.entries()) {
-        const totalDebit = lines.reduce((sum, l) => sum + Number(l.debitIdr || 0), 0);
-        const totalCredit = lines.reduce((sum, l) => sum + Number(l.creditIdr || 0), 0);
+        const nonZeroLines = lines.filter(
+          (l) => Math.max(0, Number(l.debitIdr || 0)) > 0 || Math.max(0, Number(l.creditIdr || 0)) > 0
+        );
+        if (nonZeroLines.length === 0) continue;
+        const totalDebit = nonZeroLines.reduce((sum, l) => sum + Math.max(0, Number(l.debitIdr || 0)), 0);
+        const totalCredit = nonZeroLines.reduce((sum, l) => sum + Math.max(0, Number(l.creditIdr || 0)), 0);
         if (Math.abs(totalDebit - totalCredit) > 0.01) {
           throw new Error(
             `UNBALANCED_GL_VOUCHER: Voucher ${voucher} failed double-entry balance (Debit=${totalDebit}, Credit=${totalCredit}).`
           );
         }
-        balancedRows.push(...lines);
+        balancedRows.push(...nonZeroLines);
       }
       if (balancedRows.length > 0) {
         await client.query(
@@ -719,11 +732,11 @@ export async function syncFullErpStateRelational(
          )
          SELECT
            u.id, u.branch_id, u.module, u.action, u.reference_id, u.actor_id,
-           u.actor_name, u.actor_role, u.summary, '{}'::jsonb
+           u.actor_name, u.actor_role, u.summary, COALESCE(u.metadata, '{}'::jsonb)
          FROM UNNEST(
            $1::text[], $2::text[], $3::text[], $4::text[], $5::text[],
-           $6::text[], $7::text[], $8::text[], $9::text[]
-         ) AS u(id, branch_id, module, action, reference_id, actor_id, actor_name, actor_role, summary)
+           $6::text[], $7::text[], $8::text[], $9::text[], $10::jsonb[]
+         ) AS u(id, branch_id, module, action, reference_id, actor_id, actor_name, actor_role, summary, metadata)
          ON CONFLICT (id) DO NOTHING`,
         [
           newAuditLogs.map((al) => al.id),
@@ -735,6 +748,9 @@ export async function syncFullErpStateRelational(
           newAuditLogs.map((al) => al.actorName),
           newAuditLogs.map((al) => al.actorRole || null),
           newAuditLogs.map((al) => al.summary),
+          newAuditLogs.map((al) =>
+            JSON.stringify(al.metadata && typeof al.metadata === 'object' ? al.metadata : {})
+          ),
         ]
       );
     }
@@ -1278,21 +1294,25 @@ export async function upsertDestinationTransferStockTx(
         ? Number((((oldPhys * oldCost) + (params.quantityAdded * params.unitCostIdr)) / nextPhys).toFixed(2))
         : params.unitCostIdr;
 
+    const nextTotalVal = params.isConsignment ? 0 : Number((nextPhys * nextWac).toFixed(2));
+
     await client.query(
       `UPDATE stock_quants
        SET physical_stock = $1,
            available_stock = $2,
            unit_cost = $3,
+           total_valuation = $4,
            version = version + 1,
            updated_at = NOW()
-       WHERE id = $4`,
-      [nextPhys, nextAvail, nextWac, row.id]
+       WHERE id = $5`,
+      [nextPhys, nextAvail, nextWac, nextTotalVal, row.id]
     );
   } else {
     const quantId = `SQ-${params.destinationBranchId}-${params.sku}`;
     const qtyAdded = Number(params.quantityAdded || 0);
     const unitCost = Number(params.unitCostIdr || 0);
-    const totalVal = Number((qtyAdded * unitCost).toFixed(2));
+    const isConsignment = Boolean(params.isConsignment);
+    const totalVal = isConsignment ? 0 : Number((qtyAdded * unitCost).toFixed(2));
     await client.query(
       `INSERT INTO stock_quants (
          id, branch_id, sku, physical_stock, reserved_stock, available_stock, unit_cost, total_valuation
@@ -1301,7 +1321,15 @@ export async function upsertDestinationTransferStockTx(
        ON CONFLICT (branch_id, sku) DO UPDATE SET
          physical_stock = stock_quants.physical_stock + EXCLUDED.physical_stock,
          available_stock = GREATEST(0, (stock_quants.physical_stock + EXCLUDED.physical_stock) - stock_quants.reserved_stock),
-         total_valuation = ROUND(((stock_quants.physical_stock + EXCLUDED.physical_stock) * stock_quants.unit_cost)::numeric, 2),
+         unit_cost = CASE
+           WHEN (stock_quants.physical_stock + EXCLUDED.physical_stock) > 0
+           THEN ROUND((((stock_quants.physical_stock * stock_quants.unit_cost) + (EXCLUDED.physical_stock * EXCLUDED.unit_cost)) / (stock_quants.physical_stock + EXCLUDED.physical_stock))::numeric, 2)
+           ELSE EXCLUDED.unit_cost
+         END,
+         total_valuation = CASE
+           WHEN $7::boolean THEN 0
+           ELSE ROUND(((stock_quants.physical_stock * stock_quants.unit_cost) + (EXCLUDED.physical_stock * EXCLUDED.unit_cost))::numeric, 2)
+         END,
          version = stock_quants.version + 1,
          updated_at = NOW()`,
       [
@@ -1311,6 +1339,7 @@ export async function upsertDestinationTransferStockTx(
         qtyAdded,
         unitCost,
         totalVal,
+        isConsignment,
       ]
     );
   }

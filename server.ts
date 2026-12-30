@@ -287,6 +287,7 @@ import {
   getPgPool,
   isDatabaseConfigured,
   lookupSyncIdempotencyLog,
+  markLocalRuntimeStateVersion,
   releaseSyncIdempotencyClaim,
   saveSyncIdempotencyLog,
   withTransaction,
@@ -803,26 +804,94 @@ function resolveFeatureFlagForApiPath(urlPath: string): ActiveModuleFlagKey | nu
   return null;
 }
 
-function checkAccountingPeriodLock(dateInput?: string): {
+function parseStrictIsoAccountingDate(rawInput: string): string | null {
+  const trimmed = rawInput.trim();
+  const match = trimmed.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?)?$/
+  );
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+function checkAccountingPeriodLock(dateInput?: unknown): {
   locked: boolean;
+  invalidDate: boolean;
+  statusCode: number;
+  code: 'OK' | 'INVALID_ACCOUNTING_DATE' | 'ACCOUNTING_PERIOD_LOCKED';
   lockDate: string;
   checkedDate: string;
   message?: string;
 } {
   const erp = getErpSettings();
-  const lockDate = String(erp.accountingLockBeforeDate || '').trim().slice(0, 10);
-  const checkedDate = String(dateInput || new Date().toISOString()).trim().slice(0, 10);
-  if (lockDate && /^\d{4}-\d{2}-\d{2}$/.test(lockDate) && /^\d{4}-\d{2}-\d{2}$/.test(checkedDate)) {
-    if (checkedDate <= lockDate) {
+  const rawLockDate = String(erp.accountingLockBeforeDate || '').trim();
+  const lockDate = parseStrictIsoAccountingDate(rawLockDate) || '';
+
+  const hasExplicitInput =
+    dateInput !== undefined && dateInput !== null && String(dateInput).trim() !== '';
+  let checkedDate = new Date().toISOString().slice(0, 10);
+
+  if (hasExplicitInput) {
+    const rawStr = typeof dateInput === 'string' ? dateInput : String(dateInput);
+    const parsed = parseStrictIsoAccountingDate(rawStr);
+    if (!parsed) {
       return {
         locked: true,
+        invalidDate: true,
+        statusCode: 400,
+        code: 'INVALID_ACCOUNTING_DATE',
         lockDate,
-        checkedDate,
-        message: `Accounting Period Locked: GL posting/modification for date ${checkedDate} is blocked on or before ${lockDate}.`,
+        checkedDate: rawStr.trim(),
+        message: `Invalid accounting date '${rawStr.trim()}'. Strict ISO format YYYY-MM-DD is required.`,
       };
     }
+    checkedDate = parsed;
   }
-  return { locked: false, lockDate, checkedDate };
+
+  if (lockDate && checkedDate <= lockDate) {
+    return {
+      locked: true,
+      invalidDate: false,
+      statusCode: 403,
+      code: 'ACCOUNTING_PERIOD_LOCKED',
+      lockDate,
+      checkedDate,
+      message: `Accounting Period Locked: GL posting/modification for date ${checkedDate} is blocked on or before ${lockDate}.`,
+    };
+  }
+  return {
+    locked: false,
+    invalidDate: false,
+    statusCode: 200,
+    code: 'OK',
+    lockDate,
+    checkedDate,
+  };
+}
+
+function sendAccountingPeriodLockResponse(
+  res: Response,
+  lock: ReturnType<typeof checkAccountingPeriodLock>
+) {
+  return res.status(lock.invalidDate ? 400 : 403).json({
+    success: false,
+    code: lock.code,
+    error: lock.code,
+    lockDate: lock.lockDate,
+    checkedDate: lock.checkedDate,
+    message: lock.message,
+  });
 }
 let landedCostsList: LandedCostRecord[] = JSON.parse(JSON.stringify(INITIAL_LANDED_COSTS));
 let warehouseBins: WarehouseBinLocation[] = JSON.parse(JSON.stringify(INITIAL_WAREHOUSE_BINS));
@@ -3576,55 +3645,54 @@ function findLinkedVendorBillForRtv(params: {
   poId?: string;
   qcInspectionId?: string;
   supplierName?: string;
+  storeId?: string;
   sku?: string;
 }): VendorBill | undefined {
-  const activeBills = vendorBillsList.filter((b) => b.status !== 'VOID');
+  const activeBills = vendorBillsList.filter((b) => {
+    const st = String(b.status || '').toUpperCase();
+    if (st === 'VOID' || st === 'DRAFT') return false;
+    if (params.storeId && b.storeId && b.storeId !== params.storeId) return false;
+    return true;
+  });
+  const normSupp = (params.supplierName || '').trim().toLowerCase();
+  const matchesSupplier = (b: VendorBill): boolean => {
+    if (!normSupp) return true;
+    const bSupp = String(b.supplierName || '').trim().toLowerCase();
+    return Boolean(bSupp && (bSupp.includes(normSupp) || normSupp.includes(bSupp)));
+  };
+
   if (params.vendorBillId) {
-    const exact = activeBills.find((b) => b.id === params.vendorBillId);
+    const exact = activeBills.find((b) => b.id === params.vendorBillId && matchesSupplier(b));
     if (exact) return exact;
   }
   if (params.qcInspectionId) {
     const qc = qcInspectionsList.find((q) => q.id === params.qcInspectionId);
     if (qc?.referenceId) {
       const byQcPo = activeBills.find(
-        (b) => b.poId === qc.referenceId || b.goodsReceiptId === qc.referenceId
+        (b) =>
+          (b.poId === qc.referenceId || b.goodsReceiptId === qc.referenceId) && matchesSupplier(b)
       );
       if (byQcPo) return byQcPo;
     }
   }
   if (params.poId) {
-    const byPo = activeBills.find((b) => b.poId === params.poId);
+    const byPo = activeBills.find((b) => b.poId === params.poId && matchesSupplier(b));
     if (byPo) return byPo;
   }
 
-  const normSupp = (params.supplierName || '').trim().toLowerCase();
-  const candidates = activeBills.filter((b) => {
-    const suppMatch =
-      normSupp &&
-      (b.supplierName.toLowerCase().includes(normSupp) ||
-        normSupp.includes(b.supplierName.toLowerCase()));
-    const skuMatch = params.sku ? b.items.some((it) => it.sku === params.sku) : false;
-    return suppMatch && skuMatch;
-  });
-  if (candidates.length > 0) {
-    return (
-      candidates.find((b) => b.status !== 'PAID' && (b.remainingDue ?? 0) > 0) || candidates[0]
-    );
-  }
   if (normSupp) {
-    const bySupp = activeBills.filter(
-      (b) =>
-        b.supplierName.toLowerCase().includes(normSupp) ||
-        normSupp.includes(b.supplierName.toLowerCase())
-    );
+    const candidates = activeBills.filter((b) => {
+      const skuMatch = params.sku ? b.items.some((it) => it.sku === params.sku) : false;
+      return matchesSupplier(b) && skuMatch;
+    });
+    if (candidates.length > 0) {
+      return (
+        candidates.find((b) => b.status !== 'PAID' && (b.remainingDue ?? 0) > 0) || candidates[0]
+      );
+    }
+    const bySupp = activeBills.filter((b) => matchesSupplier(b));
     if (bySupp.length > 0) {
       return bySupp.find((b) => b.status !== 'PAID' && (b.remainingDue ?? 0) > 0) || bySupp[0];
-    }
-  }
-  if (params.sku) {
-    const bySku = activeBills.filter((b) => b.items.some((it) => it.sku === params.sku));
-    if (bySku.length > 0) {
-      return bySku.find((b) => b.status !== 'PAID' && (b.remainingDue ?? 0) > 0) || bySku[0];
     }
   }
   return undefined;
@@ -10057,20 +10125,33 @@ function flushSnapshotAtomic(force: boolean = false): Promise<void> {
                     notes: le.notes || null,
                   })),
                   generalLedgerEntries: mapGlEntriesToRepoInputs(generalLedger, 'System'),
-                  auditLogs: auditTrailLogs.map((al) => ({
-                    id: al.id,
-                    branchId: al.branchScope || 'ALL',
-                    module: al.module,
-                    action: al.action,
-                    referenceId: al.referenceId || null,
-                    actorId: null,
-                    actorName: al.actorName || 'System',
-                    actorRole: al.actorRole || null,
-                    summary: al.summary || '',
-                  })),
+                  auditLogs: auditTrailLogs.map((al) => {
+                    const extraMeta = (al as unknown as { metadata?: Record<string, unknown> }).metadata;
+                    return {
+                      id: al.id,
+                      branchId: al.branchScope || 'ALL',
+                      module: al.module,
+                      action: al.action,
+                      referenceId: al.referenceId || null,
+                      actorId: null,
+                      actorName: al.actorName || 'System',
+                      actorRole: al.actorRole || null,
+                      summary: al.summary || '',
+                      metadata:
+                        extraMeta && typeof extraMeta === 'object'
+                          ? extraMeta
+                          : {
+                              timestamp: al.timestamp,
+                              branchScope: al.branchScope || 'ALL',
+                              actorRole: al.actorRole || null,
+                            },
+                    };
+                  }),
                 }
               );
             } catch (err) {
+              markLocalRuntimeStateVersion(0, null);
+              resetRelationalSyncWatermarks();
               console.error('[CloudSQL] Relational state sync FAILED:', err instanceof Error ? err.message : err);
               throw err;
             }
@@ -11215,6 +11296,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     if (isMutating && !skipAutoPersist) {
       if (isDatabaseConfigured()) {
+        const preRequestSnapshot =
+          getDbMode() === 'cloud_sql' ? captureServerState({ includeAuthTokens: true }) : null;
         const originalJson = res.json.bind(res);
         (res as any).json = (body: any) => {
           if (res.statusCode < 400 && !isResettingState && getDbMode() === 'cloud_sql') {
@@ -11224,8 +11307,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
                   originalJson(body);
                 }
               })
-              .catch((err: any) => {
+              .catch(async (err: any) => {
                 console.error('[CloudSQL] Awaited relational flush failed:', err instanceof Error ? err.message : err);
+                // Synchronously rollback phantom RAM mutations, invalidate watermarks, and re-hydrate from Neon
+                if (preRequestSnapshot) {
+                  try {
+                    applyServerState(preRequestSnapshot);
+                  } catch (rbErr) {
+                    console.error('[CloudSQL] RAM rollback failed:', rbErr instanceof Error ? rbErr.message : rbErr);
+                  }
+                }
+                markLocalRuntimeStateVersion(0, null);
+                resetRelationalSyncWatermarks();
+                try {
+                  await ensureLatestRuntimeStateFromDb(applyHydratedRuntimePayloadFromDb, { force: true });
+                } catch (rehydrateErr) {
+                  console.error(
+                    '[CloudSQL] Post-failure re-hydration failed:',
+                    rehydrateErr instanceof Error ? rehydrateErr.message : rehydrateErr
+                  );
+                }
                 if (!res.headersSent) {
                   const isConflict = err?.code === 'CONCURRENT_STATE_CONFLICT' || err?.statusCode === 409;
                   res.status(isConflict ? 409 : 503);
@@ -11326,6 +11427,74 @@ async function initializeServerRoutes(): Promise<express.Express> {
         } else {
           scheduleStateSave();
         }
+      },
+      validateBranchAndStock: (branchId: string, reqItems: Array<{ sku: string; quantity: number }>) => {
+        if (!storeStatus.isOpen || storeStatus.isHolidayMode) {
+          return {
+            ok: false,
+            status: 400,
+            code: 'STOREFRONT_CLOSED',
+            error: storeStatus.noticeBanner || 'Storefront network is currently closed.',
+          };
+        }
+        const outlet = storeSchedules.find((s) => s.storeId === branchId);
+        if (!outlet) {
+          return {
+            ok: false,
+            status: 400,
+            code: 'INVALID_BRANCH',
+            error: `Selected branch '${branchId}' does not exist.`,
+          };
+        }
+        if (outlet.isEmergencyClosed) {
+          return {
+            ok: false,
+            status: 400,
+            code: 'BRANCH_EMERGENCY_CLOSED',
+            error: `Outlet '${outlet.storeName}' is currently under emergency closure.`,
+          };
+        }
+        const totalsBySku = new Map<string, number>();
+        for (const it of reqItems) {
+          totalsBySku.set(it.sku, (totalsBySku.get(it.sku) || 0) + Number(it.quantity || 0));
+        }
+        for (const [sku, totalQty] of totalsBySku.entries()) {
+          const tier = storeInventoryTiers.find((t) => t.sku === sku && t.storeId === branchId);
+          const invItem = inventoryList.find((i) => i.sku === sku);
+          if (!tier && !invItem) {
+            return {
+              ok: false,
+              status: 404,
+              code: 'SKU_NOT_FOUND',
+              error: `SKU '${sku}' is not available at branch '${branchId}'.`,
+            };
+          }
+          const skuClass = resolveSkuClassification(sku, invItem?.itemClassification ?? tier?.itemClassification);
+          if (skuClass !== 'MERCHANDISE') {
+            return {
+              ok: false,
+              status: 422,
+              code: 'NON_SELLABLE_ASSET_OR_CONSUMABLE',
+              error: `Item '${sku}' (${skuClass}) cannot be sold on Customer Portal.`,
+            };
+          }
+          const branchAvail = tier
+            ? Math.max(0, Number(tier.availableStock) || 0)
+            : Math.max(0, Number(invItem?.currentStock) || 0);
+          const atp = getSellableNonExpiredAtpStock(sku, branchId);
+          const effectiveAvail = atp.hasBatchTracking
+            ? Math.min(branchAvail, atp.batchSellableQty)
+            : branchAvail;
+          if (totalQty > effectiveAvail) {
+            return {
+              ok: false,
+              status: 422,
+              code: 'INSUFFICIENT_STOCK',
+              error: `Insufficient stock for SKU '${sku}' at '${outlet.storeName}'. Available: ${effectiveAvail}, Requested: ${totalQty}.`,
+            };
+          }
+        }
+        return { ok: true };
       },
       defaultBranchId: storeSchedules[0]?.storeId || 'store-jkt-senopati',
     })
@@ -13285,6 +13454,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.post('/api/admin/inventory/sku-price', handleUpdateSkuPrice);
 
   app.post('/api/admin/inventory/adjust', (req: Request, res: Response) => {
+    const adjustPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (adjustPeriodLock.locked) {
+      return sendAccountingPeriodLockResponse(res, adjustPeriodLock);
+    }
     const { sku, adjustmentQty, reason = 'Inventory Stocktake Variance', storeId = 'store-jkt-senopati' } = req.body;
     const item = inventoryList.find((i) => i.sku === sku);
     if (!item) {
@@ -13419,11 +13592,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const periodLock = checkAccountingPeriodLock(transactionDate);
     if (periodLock.locked) {
-      return res.status(403).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: periodLock.lockDate,
-        message: periodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, periodLock);
     }
 
     const scope = resolveRequestBranchScope(req);
@@ -14219,6 +14388,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const branchViolation = checkBranchIsolationViolation(req, wasteRec.storeId);
     if (branchViolation) {
       return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
+    }
+
+    const wasteApprovePeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (wasteApprovePeriodLock.locked) {
+      return sendAccountingPeriodLockResponse(res, wasteApprovePeriodLock);
     }
 
     const timestamp = new Date().toISOString();
@@ -15208,23 +15382,62 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.post('/api/storefront/orders', async (req: Request, res: Response) => {
     try {
+      // FLF-01: Require verified Customer JWT (active customer account) OR verified Staff ERP session
+      const rawCustomerToken = extractCustomerToken(req);
+      const verifiedCustomerPayload = rawCustomerToken ? verifyCustomerToken(rawCustomerToken) : null;
+      const matchedCustomerAccount = verifiedCustomerPayload
+        ? customerAccounts.find((acc) => {
+            const meta = acc as StoredCustomerAccount & {
+              isActive?: boolean;
+              deletedAt?: string | null;
+              status?: string;
+            };
+            return (
+              acc.id === verifiedCustomerPayload.sub &&
+              meta.isActive !== false &&
+              !meta.deletedAt &&
+              String(meta.status || '').toUpperCase() !== 'DEACTIVATED'
+            );
+          })
+        : undefined;
+      const staffAuth = !matchedCustomerAccount ? validateSessionTokenAndHeaders(req) : null;
+      if (!matchedCustomerAccount && (!staffAuth || !staffAuth.ok || !staffAuth.user)) {
+        return res.status(401).json({
+          success: false,
+          code: 'UNAUTHENTICATED',
+          error: 'Authentication required: provide a valid Customer JWT or Staff ERP session token.',
+        });
+      }
+
       const {
         orderId: rawOrderId,
         storeId: rawStoreId = 'store-jkt-senopati',
         fulfillmentType: rawFulfillmentType,
         deliveryMethod: rawDeliveryMethod,
-        customerName = 'GroceMart Customer',
-        customerEmail = 'customer@grocemart.co.id',
-        customerPhone = '+62 812 8899 0000',
+        customerName: rawCustomerName = 'GroceMart Customer',
+        customerEmail: rawCustomerEmail = 'customer@grocemart.co.id',
+        customerPhone: rawCustomerPhone = '+62 812 8899 0000',
         deliveryAddress = 'Jl. Senopati No. 42, Jakarta Selatan',
-        crmAccountId,
+        crmAccountId: rawCrmAccountId,
         voucherCode,
-        discount = 0,
-        deliveryFee = 0,
-        paymentStatus = 'pending',
         notes,
         items = [],
       } = req.body || {};
+
+      const customerName = matchedCustomerAccount
+        ? String(rawCustomerName || matchedCustomerAccount.name).trim().slice(0, 100)
+        : String(rawCustomerName || 'GroceMart Customer').trim().slice(0, 100);
+      const customerEmail = matchedCustomerAccount
+        ? matchedCustomerAccount.email
+        : String(rawCustomerEmail || 'customer@grocemart.co.id').trim().slice(0, 150);
+      const customerPhone = matchedCustomerAccount
+        ? String(rawCustomerPhone || matchedCustomerAccount.phone).trim().slice(0, 32)
+        : String(rawCustomerPhone || '+62 812 8899 0000').trim().slice(0, 32);
+      const crmAccountId = matchedCustomerAccount
+        ? matchedCustomerAccount.id
+        : rawCrmAccountId
+        ? String(rawCrmAccountId).trim()
+        : undefined;
 
       if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ success: false, error: 'At least one order item is required.' });
@@ -15287,7 +15500,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           (inv) => (it.sku && inv.sku === it.sku) || (prodId && inv.productId === prodId)
         );
         const sku = String(it.sku || invItem?.sku || '').trim();
-        const qty = Math.max(0, Number(it.quantity ?? it.orderedQty ?? 1) || 0);
+        const rawQty = it.quantity ?? it.orderedQty;
+        const qty = Number(rawQty);
         return { raw: it, invItem, sku, qty, idx };
       });
 
@@ -15297,8 +15511,31 @@ async function initializeServerRoutes(): Promise<express.Express> {
         // 1. Validate live branch availableStock >= requestedQty across aggregated SKUs
         const skuQtyTotals = new Map<string, number>();
         for (const entry of normalizedReqItems) {
-          if (!entry.sku || entry.qty <= 0) {
+          if (!entry.sku || !Number.isFinite(entry.qty) || entry.qty <= 0 || entry.qty > 1000) {
             const err: any = new Error('Every order item must specify a valid SKU and positive quantity.');
+            err.statusCode = 400;
+            throw err;
+          }
+          const tierCheck = storeInventoryTiers.find(
+            (t) => t.sku === entry.sku && t.storeId === targetStoreId
+          );
+          const invCheck = entry.invItem || inventoryList.find((i) => i.sku === entry.sku);
+          const serverUnit = String(tierCheck?.unit || invCheck?.unit || 'pack').trim();
+          const serverCategory = String(tierCheck?.category || invCheck?.category || 'produce');
+          const isWeightedServerItem =
+            /\b(kg|g|gram|gr|ons|lb|oz)\b/i.test(serverUnit) || serverCategory === 'meat_seafood';
+          if (isWeightedServerItem) {
+            if (entry.qty < 0.05) {
+              const err: any = new Error(
+                `Weighted item '${entry.sku}' requires quantity >= 0.05 ${serverUnit}.`
+              );
+              err.statusCode = 400;
+              throw err;
+            }
+          } else if (!Number.isInteger(entry.qty) || entry.qty < 1) {
+            const err: any = new Error(
+              `Non-weighted item '${entry.sku}' (${serverUnit}) requires an integer quantity >= 1.`
+            );
             err.statusCode = 400;
             throw err;
           }
@@ -15419,28 +15656,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
             batchIds: reservedAllocations.map((a) => a.batchId),
           });
 
-          const unitPrice = roundIDR(
-            Number(raw.product?.price ?? raw.unitPrice ?? raw.price ?? tier?.sellingPrice ?? invItem?.sellingPrice ?? 25000) || 0
+          const catalogProduct = PRODUCTS.find(
+            (p) =>
+              String((p as any).sku || '') === sku ||
+              (invItem?.productId && String(p.id) === String(invItem.productId)) ||
+              (tier?.productId && String(p.id) === String(tier.productId))
           );
+          const serverUnitPriceRaw = Number(
+            tier?.sellingPrice ?? invItem?.sellingPrice ?? catalogProduct?.price ?? 0
+          );
+          if (!Number.isFinite(serverUnitPriceRaw) || serverUnitPriceRaw <= 0) {
+            const err: any = new Error(`Catalog selling price missing for SKU '${sku}'.`);
+            err.statusCode = 400;
+            throw err;
+          }
+          const unitPrice = roundIDR(serverUnitPriceRaw);
           const prodName = String(
-            raw.product?.name || raw.productName || raw.name || tier?.productName || invItem?.productName || sku
+            tier?.productName || invItem?.productName || catalogProduct?.name || sku
           );
           const category = String(
-            raw.product?.category || raw.category || tier?.category || invItem?.category || 'produce'
+            tier?.category || invItem?.category || catalogProduct?.category || 'produce'
           );
+          const serverUnitLabel = String(tier?.unit || invItem?.unit || catalogProduct?.unit || 'pack');
           const isCatchWeight = Boolean(
-            raw.isCatchWeight ||
-              raw.product?.isCatchWeight ||
+            /\b(kg|g|gram|gr|ons|lb|oz)\b/i.test(serverUnitLabel) ||
               category === 'meat_seafood' ||
               prodName.toLowerCase().includes('wagyu') ||
               prodName.toLowerCase().includes('salmon') ||
               prodName.toLowerCase().includes('steak')
           );
-          const estGrams = isCatchWeight
-            ? Number(raw.estimatedWeightGrams || raw.product?.estimatedWeightGrams || 250)
-            : undefined;
+          const estGrams = isCatchWeight ? 250 : undefined;
           const pricePer100g = isCatchWeight
-            ? Number(raw.pricePer100g || Math.round((unitPrice / ((estGrams || 250) / 100))))
+            ? Math.round(unitPrice / ((estGrams || 250) / 100))
             : undefined;
 
           const rule = skuTaxRulesList.find((r) => r.sku === sku);
@@ -15455,7 +15702,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           pickerItems.push({
             id: `${orderId}-ITM-${idx + 1}`,
             orderId,
-            productId: String(raw.product?.id || raw.productId || tier?.productId || invItem?.productId || sku),
+            productId: String(tier?.productId || invItem?.productId || catalogProduct?.id || sku),
             productName: prodName,
             sku,
             barcode: `899${sku.replace(/\D/g, '').padStart(4, '0')}${(idx + 1).toString().padStart(3, '0')}12`,
@@ -15469,7 +15716,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
             storageZone,
             orderedQty: qty,
             pickedQty: 0,
-            unit: String(raw.unit || tier?.unit || invItem?.unit || 'pack'),
+            unit: serverUnitLabel,
             pricePerUnit: unitPrice,
             isCatchWeight,
             pricePer100g,
@@ -15484,9 +15731,29 @@ async function initializeServerRoutes(): Promise<express.Express> {
         }
 
         const subtotal = pickerItems.reduce((sum, it) => sum + it.finalPrice, 0);
-        const appliedDiscountIDR = Math.min(subtotal, Math.max(0, roundIDR(Number(discount) || 0)));
+        // FLF-01: Never trust client discount, deliveryFee, or paymentStatus
+        let appliedDiscountIDR = 0;
+        const cleanVoucher = typeof voucherCode === 'string' ? voucherCode.trim().toUpperCase() : '';
+        if (cleanVoucher) {
+          const todayStr = nowIso.slice(0, 10);
+          const matchedRule = promotionRulesList.find(
+            (r) =>
+              r.active &&
+              String(r.code || '').trim().toUpperCase() === cleanVoucher &&
+              (!r.startDate || todayStr >= String(r.startDate).slice(0, 10)) &&
+              (!r.endDate || todayStr <= String(r.endDate).slice(0, 10)) &&
+              subtotal >= Number(r.minOrderSubtotalIDR || 0)
+          );
+          if (matchedRule) {
+            const pctDisc = matchedRule.discountPercent
+              ? roundIDR((subtotal * Math.min(100, Math.max(0, Number(matchedRule.discountPercent)))) / 100)
+              : 0;
+            const fixedDisc = Math.max(0, roundIDR(Number(matchedRule.discountAmountIDR || 0)));
+            appliedDiscountIDR = Math.min(subtotal, Math.max(pctDisc, fixedDisc));
+          }
+        }
         const appliedDeliveryFeeIDR =
-          fulfillmentType === 'PICKUP_IN_STORE' ? 0 : Math.max(0, roundIDR(Number(deliveryFee) || 0));
+          fulfillmentType === 'PICKUP_IN_STORE' ? 0 : subtotal >= 250000 ? 0 : 15000;
         const grandTotalIDR = Math.max(0, subtotal - appliedDiscountIDR + appliedDeliveryFeeIDR);
 
         const newFulfillmentOrder: PickerOrder = {
@@ -15512,11 +15779,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
           hasCatchWeight: pickerItems.some((i) => i.isCatchWeight),
           notes: notes || `Omnichannel ${fulfillmentType} order reserved from Storefront`,
           crmAccountId: crmAccountId ? String(crmAccountId) : undefined,
-          voucherCode: voucherCode ? String(voucherCode) : undefined,
+          voucherCode: cleanVoucher && appliedDiscountIDR > 0 ? cleanVoucher : undefined,
           discountIDR: appliedDiscountIDR,
           deliveryFeeIDR: appliedDeliveryFeeIDR,
           deliveryAddress: fulfillmentType === 'PICKUP_IN_STORE' ? targetOutlet?.storeName : deliveryAddress,
-          paymentStatus: paymentStatus === 'paid' ? 'paid' : 'pending',
+          paymentStatus: 'pending',
           stockReserved: true,
           totalFinalIDR: grandTotalIDR,
           createdAt: nowIso,
@@ -15548,33 +15815,35 @@ async function initializeServerRoutes(): Promise<express.Express> {
             items: normalizedReqItems.map((entry, idx) => {
               const matchedProd = PRODUCTS.find((p) => p.id === pickerItems[idx].productId);
               return {
-                product: matchedProd || {
-                  id: pickerItems[idx].productId,
-                  name: pickerItems[idx].productName,
-                  category: (entry.invItem?.category || 'produce') as ProductCategory,
-                  categoryLabel: String(entry.invItem?.category || 'Fresh Grocery'),
-                  price: pickerItems[idx].pricePerUnit,
-                  unit: pickerItems[idx].unit,
-                  origin: 'Indonesia',
-                  rating: 5,
-                  reviewCount: 1,
-                  stock: 0,
-                  description: '',
-                  image: '',
-                  fallbackGradient: 'from-emerald-600 to-teal-700',
-                  isFresh: true,
-                  shelfLifeDays: 7,
-                },
+                product: matchedProd
+                  ? { ...matchedProd, price: pickerItems[idx].pricePerUnit }
+                  : {
+                      id: pickerItems[idx].productId,
+                      name: pickerItems[idx].productName,
+                      category: (entry.invItem?.category || 'produce') as ProductCategory,
+                      categoryLabel: String(entry.invItem?.category || 'Fresh Grocery'),
+                      price: pickerItems[idx].pricePerUnit,
+                      unit: pickerItems[idx].unit,
+                      origin: 'Indonesia',
+                      rating: 5,
+                      reviewCount: 1,
+                      stock: 0,
+                      description: '',
+                      image: '',
+                      fallbackGradient: 'from-emerald-600 to-teal-700',
+                      isFresh: true,
+                      shelfLifeDays: 7,
+                    },
                 quantity: pickerItems[idx].orderedQty,
               };
             }),
             subtotal,
             deliveryFee: appliedDeliveryFeeIDR,
             discount: appliedDiscountIDR,
-            voucherApplied: voucherCode ? String(voucherCode) : undefined,
+            voucherApplied: cleanVoucher && appliedDiscountIDR > 0 ? cleanVoucher : undefined,
             total: grandTotalIDR,
             paymentMethod: 'qris',
-            paymentStatus: paymentStatus === 'paid' ? 'paid' : 'unpaid',
+            paymentStatus: 'unpaid',
             status: 'packing',
             timeline: [
               {
@@ -17839,11 +18108,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const reqLock = checkAccountingPeriodLock(req.body?.transactionDate || original.timestamp);
     if (reqLock.locked) {
-      return res.status(400).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: reqLock.lockDate,
-        message: reqLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, reqLock);
     }
 
     if (original.isReversed) {
@@ -17874,17 +18139,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const refCr = sameRefGroup.reduce((s, g) => s + Number(g.credit || 0), 0);
 
     const targetBatch =
-      sameTimestampGroup.length >= 2 && tsDr === tsCr
+      sameTimestampGroup.length >= 2 && Math.abs(tsDr - tsCr) < 0.01
         ? sameTimestampGroup
-        : sameRefGroup.length >= 2 && refDr === refCr
+        : sameRefGroup.length >= 2 && Math.abs(refDr - refCr) < 0.01
           ? sameRefGroup
-          : [original];
+          : null;
+
+    if (!targetBatch) {
+      return res.status(422).json({
+        success: false,
+        code: 'UNBALANCED_GL_VOUCHER',
+        error: `Cannot reverse GL entry #${id}: unable to resolve a balanced multi-line journal voucher (SUM(Dr) must equal SUM(Cr) with >= 2 lines).`,
+      });
+    }
 
     const timestamp = new Date().toISOString();
+    const reversalVoucherRef = `REV-${original.referenceId || original.id}-${crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
     const reversalEntries: GeneralLedgerEntry[] = [];
     let mainReversingEntry: GeneralLedgerEntry | null = null;
 
-    targetBatch.forEach((line, idx) => {
+    targetBatch.forEach((line) => {
       const reversingId = generateUniqueGlEntryId('REV');
       const revEntry: GeneralLedgerEntry = {
         id: reversingId,
@@ -17897,14 +18171,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
         debit: line.credit,  // Flipped
         credit: line.debit,  // Flipped
         referenceType: 'REVERSING_ENTRY',
-        referenceId: line.id,
+        referenceId: reversalVoucherRef,
         description: `[REVERSAL] ${reason} (Counter-entry for ${line.id} / ${line.referenceId})`,
         isReversal: true,
         reversesVoucherId: line.id,
         reversalReason: reason,
       };
-      line.isReversed = true;
-      line.reversedByVoucherId = reversingId;
       reversalEntries.push(revEntry);
       if (line.id === original.id) {
         mainReversingEntry = revEntry;
@@ -17913,14 +18185,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const batchDr = reversalEntries.reduce((s, e) => s + Number(e.debit || 0), 0);
     const batchCr = reversalEntries.reduce((s, e) => s + Number(e.credit || 0), 0);
-    if (batchDr === batchCr) {
-      commitBalancedGlBatch(reversalEntries);
-    } else {
-      for (const entry of reversalEntries) {
-        generalLedger.unshift(entry);
-        updateCoaLedgerBalance(entry.accountCode, entry.debit, entry.credit);
-      }
+    if (Math.abs(batchDr - batchCr) >= 0.01) {
+      return res.status(422).json({
+        success: false,
+        code: 'UNBALANCED_GL_VOUCHER',
+        error: `Reversal voucher ${reversalVoucherRef} is unbalanced (Dr=${batchDr}, Cr=${batchCr}).`,
+      });
     }
+
+    commitBalancedGlBatch(reversalEntries);
+    targetBatch.forEach((line, idx) => {
+      line.isReversed = true;
+      line.reversedByVoucherId = reversalEntries[idx].id;
+    });
 
     const primaryRevId = (mainReversingEntry || reversalEntries[0])?.id || id;
     appendAuditTrailLog({
@@ -17928,14 +18205,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       branchScope: original.storeId || 'CONSOLIDATED',
       module: 'FINANCE',
       action: 'GL_ENTRY_REVERSED',
-      referenceId: primaryRevId,
-      summary: `Reversed GL voucher #${original.id} (${reversalEntries.length} balanced journal line${reversalEntries.length > 1 ? 's' : ''}) via #${primaryRevId}. Mandatory Audit Reason: "${reason}"`,
+      referenceId: reversalVoucherRef,
+      summary: `Reversed GL voucher #${original.id} (${reversalEntries.length} balanced journal line${reversalEntries.length > 1 ? 's' : ''}) via ${reversalVoucherRef}. Mandatory Audit Reason: "${reason}"`,
     });
     scheduleStateSave();
 
     res.json({
       success: true,
-      message: `Reversing journal batch #${primaryRevId} (${reversalEntries.length} line${reversalEntries.length > 1 ? 's' : ''}) successfully posted. Original voucher #${original.id} marked as reversed.`,
+      reversalVoucherRef,
+      message: `Reversing journal batch #${reversalVoucherRef} (${reversalEntries.length} line${reversalEntries.length > 1 ? 's' : ''}) successfully posted. Original voucher #${original.id} marked as reversed.`,
       originalVoucher: original,
       reversingVoucher: mainReversingEntry || reversalEntries[0],
       reversingVouchers: reversalEntries,
@@ -18370,11 +18648,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const resolvedDate = String(effectiveDate || new Date().toISOString().slice(0, 10)).trim().slice(0, 10);
     const periodLock = checkAccountingPeriodLock(resolvedDate);
     if (periodLock.locked) {
-      return res.status(403).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: periodLock.lockDate,
-        message: periodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, periodLock);
     }
 
     const scope = resolveRequestBranchScope(req);
@@ -18843,11 +19117,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const periodLock = checkAccountingPeriodLock(req.body?.transactionDate);
     if (periodLock.locked) {
-      return res.status(400).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: periodLock.lockDate,
-        message: periodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, periodLock);
     }
 
     const item = inventoryList.find((i) => i.sku === sku);
@@ -20344,11 +20614,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const posPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
     if (posPeriodLock.locked) {
-      return res.status(403).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: posPeriodLock.lockDate,
-        message: posPeriodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, posPeriodLock);
     }
 
     const cleanIdempotencyKey = extractRequestIdempotencyKey(req) || (clientIdempotencyKey ? String(clientIdempotencyKey).trim() : '');
@@ -24210,12 +24476,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       (req.body as { transactionDate?: string } | undefined)?.transactionDate || timestamp
     );
     if (lcPeriodLock.locked) {
-      return res.status(400).json({
-        success: false,
-        code: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: lcPeriodLock.lockDate,
-        error: lcPeriodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, lcPeriodLock);
     }
 
     const id = `LC-2026-${(landedCostsList.length + 1).toString().padStart(3, '0')}`;
@@ -24405,7 +24666,106 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const { id } = req.params;
     const cust = b2bCustomersList.find((c) => c.id === id);
     if (!cust) return res.status(404).json({ error: 'Customer not found' });
-    Object.assign(cust, req.body);
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    if ('outstandingAR' in body || 'availableCredit' in body) {
+      return res.status(403).json({
+        success: false,
+        code: 'AR_MUTATION_FORBIDDEN',
+        error: 'Direct modification of outstandingAR or availableCredit is strictly forbidden. Use payment/giro settlement endpoints.',
+      });
+    }
+
+    const custBranch = String(
+      (cust as unknown as { storeId?: string; preferredBranchId?: string }).storeId ||
+        (cust as unknown as { preferredBranchId?: string }).preferredBranchId ||
+        'store-jkt-senopati'
+    );
+    const branchViolation = checkBranchIsolationViolation(req, custBranch);
+    if (branchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'BRANCH_SCOPE_FORBIDDEN',
+        error: branchViolation,
+      });
+    }
+
+    const actorRoleCode = String(getEffectiveRequestRole(req) || '').toUpperCase();
+    const canModifyCreditGovernance =
+      isOwnerRoleCode(actorRoleCode) ||
+      ['OWNER', 'SUPER_ADMIN', 'FINANCE_MANAGER', 'FINANCE_DIRECTOR'].includes(actorRoleCode);
+
+    const touchesCreditGovernance =
+      'creditLimit' in body || 'status' in body || 'lockReason' in body || 'overdueDaysMax' in body;
+    if (touchesCreditGovernance && !canModifyCreditGovernance) {
+      return res.status(403).json({
+        success: false,
+        code: 'PRIVILEGED_B2B_FIELD_FORBIDDEN',
+        error: 'Only Owner or Finance Manager may update B2B creditLimit, status, or lockReason.',
+      });
+    }
+
+    const changedFields: string[] = [];
+    const safeStringFields = [
+      'companyName',
+      'contactPerson',
+      'phone',
+      'email',
+      'address',
+      'deliveryAddress',
+      'npwp',
+      'paymentTerms',
+      'tier',
+      'notes',
+      'preferredBranchId',
+    ] as const;
+    for (const key of safeStringFields) {
+      if (key in body && body[key] !== undefined && body[key] !== null) {
+        (cust as unknown as Record<string, unknown>)[key] = String(body[key]).trim().slice(0, 250);
+        changedFields.push(key);
+      }
+    }
+
+    if ('creditLimit' in body) {
+      const nextLimit = Number(body.creditLimit);
+      if (!Number.isFinite(nextLimit) || nextLimit < 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_CREDIT_LIMIT',
+          error: 'creditLimit must be a finite non-negative number.',
+        });
+      }
+      cust.creditLimit = roundIDR(nextLimit);
+      changedFields.push('creditLimit');
+    }
+    if ('status' in body && body.status !== undefined) {
+      const nextStatus = String(body.status).trim().toUpperCase();
+      if (!['ACTIVE', 'CREDIT_LOCKED', 'SUSPENDED', 'INACTIVE'].includes(nextStatus)) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_B2B_STATUS',
+          error: `Invalid B2B customer status '${nextStatus}'.`,
+        });
+      }
+      (cust as unknown as { status: string }).status = nextStatus;
+      changedFields.push('status');
+    }
+    if ('lockReason' in body) {
+      cust.lockReason = body.lockReason ? String(body.lockReason).trim().slice(0, 250) : undefined;
+      changedFields.push('lockReason');
+    }
+
+    cust.availableCredit = Math.max(0, roundIDR(cust.creditLimit - cust.outstandingAR));
+
+    appendAuditTrailLog({
+      req,
+      branchScope: custBranch,
+      module: 'FINANCE',
+      action: 'B2B_CUSTOMER_UPDATED',
+      referenceId: cust.id,
+      summary: `Updated B2B customer ${cust.companyName} (${cust.id}) fields: ${changedFields.join(', ') || 'none'}. CreditLimit=${cust.creditLimit}, OutstandingAR=${cust.outstandingAR}.`,
+    });
+    scheduleStateSave();
     res.json(cust);
   });
 
@@ -24443,6 +24803,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   // B2B Wholesale Checkout Endpoint
   app.post('/api/b2b/checkout', async (req: Request, res: Response) => {
+    const b2bPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (b2bPeriodLock.locked) {
+      return sendAccountingPeriodLockResponse(res, b2bPeriodLock);
+    }
     const {
       customerId,
       items = [],
@@ -25230,6 +25594,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   // Standalone Post-Dated Bilyet Giro Registration (INCOMING COA #1030 / OUTGOING COA #2030)
   app.post('/api/b2b/giro', (req: Request, res: Response) => {
+    const giroPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate || (req.body as any)?.issueDate);
+    if (giroPeriodLock.locked) {
+      return sendAccountingPeriodLockResponse(res, giroPeriodLock);
+    }
     const {
       direction = 'INCOMING',
       counterpartyName,
@@ -25402,6 +25770,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   // Giro Clearing Action
   app.post('/api/b2b/giro/:id/clear', (req: Request, res: Response) => {
+    const giroClearLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (giroClearLock.locked) {
+      return sendAccountingPeriodLockResponse(res, giroClearLock);
+    }
     const { id } = req.params;
     const giro = giroRecordsList.find((g) => g.id === id);
     if (!giro) return res.status(404).json({ error: 'Giro record not found' });
@@ -25560,6 +25932,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   // Giro Bounced / Tolak Kliring Action
   app.post('/api/b2b/giro/:id/bounce', (req: Request, res: Response) => {
+    const giroBounceLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (giroBounceLock.locked) {
+      return sendAccountingPeriodLockResponse(res, giroBounceLock);
+    }
     const { id } = req.params;
     const { reason = 'Insufficient funds in drawer / Saldo giro nasabah tidak mencukupi (SKNBI Tolakan)' } = req.body || {};
     const giro = giroRecordsList.find((g) => g.id === id);
@@ -26296,11 +26672,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const vbCreateLock = checkAccountingPeriodLock(billDate);
     if (vbCreateLock.locked) {
-      return res.status(403).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: vbCreateLock.lockDate,
-        message: vbCreateLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, vbCreateLock);
     }
 
     const resolvedLinkedGrIds: string[] = [];
@@ -26554,11 +26926,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
     const vbApproveLock = checkAccountingPeriodLock((req.body as any)?.transactionDate || bill.billDate);
     if (vbApproveLock.locked) {
-      return res.status(403).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: vbApproveLock.lockDate,
-        message: vbApproveLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, vbApproveLock);
     }
 
     bill.status = 'APPROVED';
@@ -26627,11 +26995,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const { amountPaid, paymentMethod = 'BANK_TRANSFER', paymentReference } = req.body;
     const vbPayLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
     if (vbPayLock.locked) {
-      return res.status(403).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: vbPayLock.lockDate,
-        message: vbPayLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, vbPayLock);
     }
     const bill = vendorBillsList.find((b) => b.id === id);
     if (!bill) return res.status(404).json({ error: 'Vendor Bill not found.' });
@@ -26751,6 +27115,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/procurement/vendor-bills/:id/void', (req: Request, res: Response) => {
+    const vbVoidLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (vbVoidLock.locked) {
+      return sendAccountingPeriodLockResponse(res, vbVoidLock);
+    }
     const { id } = req.params;
     const { reason = 'Invoice cancelled or superseded by supplier credit note' } = req.body || {};
     const bill = vendorBillsList.find((b) => b.id === id);
@@ -28814,6 +29182,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/inventory/transfer/:id/receive', async (req: Request, res: Response) => {
+    const trfRecvLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (trfRecvLock.locked) {
+      return sendAccountingPeriodLockResponse(res, trfRecvLock);
+    }
     const trfRecvIdempKey = extractRequestIdempotencyKey(req);
     const cachedTrfRecvResponse = await lookupIdempotencyHybrid('transfer_receive', trfRecvIdempKey);
     if (cachedTrfRecvResponse) {
@@ -33276,11 +33648,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const timestamp = new Date().toISOString();
     const periodLock = checkAccountingPeriodLock(rawBody.transactionDate || timestamp);
     if (periodLock.locked) {
-      return res.status(403).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: periodLock.lockDate,
-        message: periodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, periodLock);
     }
 
     // Aggregate cumulative already-returned quantities per SKU for idempotent over-return prevention
@@ -33955,7 +34323,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
       quantityReturned,
       quantity,
       unit: rawUnit,
-      unitCostIDR,
       reason = 'QC Rejected / Damaged Batch Return-to-Vendor',
       transactionDate,
     } = req.body || {};
@@ -33994,11 +34361,43 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const periodLock = checkAccountingPeriodLock(transactionDate);
     if (periodLock.locked) {
-      return res.status(403).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: periodLock.lockDate,
-        message: periodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, periodLock);
+    }
+
+    // Validate explicit vendorBillId (block VOID, DRAFT, cross-branch, or cross-supplier bills)
+    if (vendorBillId) {
+      const explicitBill = vendorBillsList.find((b) => b.id === vendorBillId);
+      if (!explicitBill) {
+        return res.status(404).json({
+          success: false,
+          code: 'VENDOR_BILL_NOT_FOUND',
+          error: `Vendor Bill '${vendorBillId}' not found.`,
+        });
+      }
+      const billStatusUpper = String(explicitBill.status || '').toUpperCase();
+      if (billStatusUpper === 'VOID' || billStatusUpper === 'DRAFT') {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_VENDOR_BILL_STATUS',
+          error: `Cannot link RTV Debit Note to Vendor Bill '${explicitBill.id}' with status '${explicitBill.status}'.`,
+        });
+      }
+      if (explicitBill.storeId && explicitBill.storeId !== storeId) {
+        return res.status(403).json({
+          success: false,
+          code: 'CROSS_BRANCH_VENDOR_BILL_FORBIDDEN',
+          error: `Vendor Bill '${explicitBill.id}' belongs to branch '${explicitBill.storeId}', not '${storeId}'.`,
+        });
+      }
+      const normBillSupp = String(explicitBill.supplierName || '').trim().toLowerCase();
+      const normReqSupp = supplierName.trim().toLowerCase();
+      if (normBillSupp && normReqSupp && !normBillSupp.includes(normReqSupp) && !normReqSupp.includes(normBillSupp)) {
+        return res.status(400).json({
+          success: false,
+          code: 'SUPPLIER_MISMATCH_VENDOR_BILL',
+          error: `Vendor Bill '${explicitBill.id}' belongs to '${explicitBill.supplierName}', not '${supplierName}'.`,
+        });
+      }
     }
 
     // Validate cumulative return quantity against GR received quantity when linked to a GR
@@ -34025,11 +34424,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const tier = storeInventoryTiers.find((t) => t.sku === sku && t.storeId === storeId);
     const unit = String(rawUnit || inv?.unit || tier?.unit || 'pack');
 
-    // Validate matching batch / stock cap so ATP >= 0 strictly holds
+    // FLF-04: Strictly enforce branch-scoped batch lookup (NO cross-branch batch fallback)
     const matchingBatch = effectiveLotNumber
-      ? inventoryBatches.find((b) => b.sku === sku && b.storeId === storeId && b.lotNumber === effectiveLotNumber) ||
-        inventoryBatches.find((b) => b.sku === sku && b.lotNumber === effectiveLotNumber)
+      ? inventoryBatches.find((b) => b.sku === sku && b.storeId === storeId && b.lotNumber === effectiveLotNumber)
       : inventoryBatches.find((b) => b.sku === sku && b.storeId === storeId && (b.status === 'quarantined' || b.currentStock > 0));
+
+    if (effectiveLotNumber && !matchingBatch) {
+      const otherBranchBatch = inventoryBatches.find(
+        (b) => b.sku === sku && b.lotNumber === effectiveLotNumber && b.storeId !== storeId
+      );
+      if (otherBranchBatch) {
+        return res.status(403).json({
+          success: false,
+          code: 'CROSS_BRANCH_BATCH_FORBIDDEN',
+          error: `Lot '${effectiveLotNumber}' for SKU '${sku}' belongs to branch '${otherBranchBatch.storeId}', not '${storeId}'.`,
+        });
+      }
+      return res.status(404).json({
+        success: false,
+        code: 'BATCH_NOT_FOUND',
+        error: `Batch lot '${effectiveLotNumber}' for SKU '${sku}' not found in branch '${storeId}'.`,
+      });
+    }
+
+    // FLF-04: Reject consignment (Titip Jual) items from financial RTV Debit Note
+    if (matchingBatch?.isConsignment || tier?.isConsignment || inv?.isConsignment) {
+      return res.status(400).json({
+        success: false,
+        code: 'CONSIGNMENT_RTV_REQUIRED',
+        error: `SKU '${sku}' is a Consignment (Titip Jual) item. Use /api/admin/accounting/consignment/rtv for zero-GL consignment returns.`,
+      });
+    }
+
     const wasQuarantined = matchingBatch?.status === 'quarantined';
 
     if (effectiveLotNumber && matchingBatch && qty > matchingBatch.currentStock + 1e-6) {
@@ -34052,11 +34478,24 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    // FLF-04: Strictly derive unit cost server-side (NEVER trust req.body.unitCostIDR)
+    const poLine = po?.items.find((it) => it.sku === sku);
+    const serverUnitCostRaw = Number(
+      matchingBatch?.unitCost || poLine?.unitCost || tier?.unitCost || inv?.wacUnitCost || inv?.unitCost || 0
+    );
+    if (!Number.isFinite(serverUnitCostRaw) || serverUnitCostRaw <= 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'SERVER_UNIT_COST_MISSING',
+        error: `Unable to determine server-side inventory unit cost for SKU '${sku}'.`,
+      });
+    }
+    const resolvedUnitCost = roundIDR(serverUnitCostRaw);
+
     const timestamp = new Date().toISOString();
-    const seq = (vendorRtvList.length + 1).toString().padStart(4, '0');
+    const seq = crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
     const rtvId = `RTV-2026-${seq}`;
     const debitNoteNumber = `NRP-2026-${seq}`;
-    const resolvedUnitCost = Number(unitCostIDR) || tier?.unitCost || inv?.wacUnitCost || 18000;
     const subtotalReturnedIDR = Math.round(qty * resolvedUnitCost);
     const rule = skuTaxRulesList.find((r) => r.sku === sku);
     const taxCat: IndonesianTaxCategory =
@@ -34086,7 +34525,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     } else {
       let rem = qty;
       const candidateBatches = inventoryBatches
-        .filter((b) => b.sku === sku && b.storeId === storeId && b.currentStock > 0)
+        .filter((b) => b.sku === sku && b.storeId === storeId && b.currentStock > 0 && !b.isConsignment)
         .sort((a, b) => Date.parse(a.expiryDate || '') - Date.parse(b.expiryDate || ''));
       for (const b of candidateBatches) {
         if (rem <= 0) break;
@@ -34103,6 +34542,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       poId: resolvedPoId,
       qcInspectionId,
       supplierName,
+      storeId,
       sku,
     });
     const billRemainingIDR = linkedBill
@@ -34113,7 +34553,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let apOffsetIDR = 0;
     let prepaymentAdvanceIDR = 0;
     if (linkedBill) {
-      if (linkedBill.status !== 'PAID' && billRemainingIDR > 0 && ap2010Balance > 0) {
+      const linkedBillStatusUpper = String(linkedBill.status || '').toUpperCase();
+      if (
+        linkedBillStatusUpper !== 'PAID' &&
+        linkedBillStatusUpper !== 'VOID' &&
+        linkedBillStatusUpper !== 'DRAFT' &&
+        billRemainingIDR > 0 &&
+        ap2010Balance > 0
+      ) {
         apOffsetIDR = Math.min(totalDebitNoteIDR, billRemainingIDR, ap2010Balance);
         prepaymentAdvanceIDR = Math.max(0, totalDebitNoteIDR - apOffsetIDR);
         const newRemIDR = Math.max(0, billRemainingIDR - apOffsetIDR);
@@ -34133,11 +34580,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
         apOffsetIDR = 0;
         prepaymentAdvanceIDR = totalDebitNoteIDR;
       }
-    } else if (ap2010Balance >= totalDebitNoteIDR) {
-      apOffsetIDR = totalDebitNoteIDR;
     } else {
-      apOffsetIDR = 0;
-      prepaymentAdvanceIDR = totalDebitNoteIDR;
+      // FLF-04: Scope fallback AP #2010 offset strictly to THIS supplier & branch's approved open bills
+      const normSuppName = supplierName.trim().toLowerCase();
+      const supplierOpenApIDR = vendorBillsList
+        .filter((b) => {
+          const st = String(b.status || '').toUpperCase();
+          if (st === 'VOID' || st === 'DRAFT' || st === 'PAID') return false;
+          if (b.storeId && b.storeId !== storeId) return false;
+          const bSupp = String(b.supplierName || '').trim().toLowerCase();
+          return Boolean(normSuppName && bSupp && (bSupp.includes(normSuppName) || normSuppName.includes(bSupp)));
+        })
+        .reduce(
+          (sum, b) =>
+            sum +
+            Math.max(
+              0,
+              b.remainingBalanceIDR ?? Math.round((b.remainingDue ?? 0) * (b.exchangeRate || 1))
+            ),
+          0
+        );
+      apOffsetIDR = Math.min(totalDebitNoteIDR, supplierOpenApIDR, Math.max(0, ap2010Balance));
+      prepaymentAdvanceIDR = Math.max(0, totalDebitNoteIDR - apOffsetIDR);
     }
 
     const g1 = `GLE-RTV-${seq}-AP`;
@@ -35088,6 +35552,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/pos/shifts/close', async (req: Request, res: Response) => {
+    const shiftCloseLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (shiftCloseLock.locked) {
+      return sendAccountingPeriodLockResponse(res, shiftCloseLock);
+    }
     ensureRegulatoryCoaAccounts();
     const actorRole = getEffectiveRequestRole(req);
     const {
@@ -39055,6 +39523,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // MODULE 2: CROSS-DOCKING DIRECT FULFILLMENT FLOW
   // =============================================================
   app.post('/api/admin/procurement/cross-dock', (req: Request, res: Response) => {
+    const crossDockLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (crossDockLock.locked) {
+      return sendAccountingPeriodLockResponse(res, crossDockLock);
+    }
     const {
       poId,
       deliveryNoteNumber = `XDOCK-SJ-${Date.now().toString().slice(-6)}`,
@@ -39401,6 +39873,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // MODULE 3: WAREHOUSE REPACKING (BREAK-BULK) & BUNDLING ASSEMBLY
   // =============================================================
   app.post('/api/admin/inventory/repack-bundle', (req: Request, res: Response) => {
+    const repackLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (repackLock.locked) {
+      return sendAccountingPeriodLockResponse(res, repackLock);
+    }
     const body = (req.body || {}) as RepackBundleRequest;
     const mode = body.mode;
     const outlet = resolveOutletFromCodeOrId(body.storeId || 'store-jkt-senopati');
@@ -40421,6 +40897,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/accounting/consignment/settle', async (req: Request, res: Response) => {
+    const csgSettleLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (csgSettleLock.locked) {
+      return sendAccountingPeriodLockResponse(res, csgSettleLock);
+    }
     const csgSettleIdempKey = extractRequestIdempotencyKey(req);
     const cachedCsgSettleResponse = await lookupIdempotencyHybrid('consignment_settle', csgSettleIdempKey);
     if (cachedCsgSettleResponse) {
@@ -40691,6 +41171,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/pos/safe-drop', (req: Request, res: Response) => {
+    const safeDropLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (safeDropLock.locked) {
+      return sendAccountingPeriodLockResponse(res, safeDropLock);
+    }
     const {
       storeId = 'store-jkt-senopati',
       shiftId,
@@ -43193,11 +43677,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const periodLock = checkAccountingPeriodLock(req.body?.transactionDate);
     if (periodLock.locked) {
-      return res.status(400).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: periodLock.lockDate,
-        message: periodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, periodLock);
     }
 
     const erp = getErpSettings();
@@ -43746,6 +44226,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/procurement/debit-notes', async (req: Request, res: Response) => {
+    const debitNoteLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (debitNoteLock.locked) {
+      return sendAccountingPeriodLockResponse(res, debitNoteLock);
+    }
     const {
       storeId = 'store-jkt-senopati',
       supplierName,
@@ -44141,11 +44625,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.post('/api/admin/accounting/settlement-reconcile', (req: Request, res: Response) => {
     const periodLock = checkAccountingPeriodLock(req.body?.transactionDate);
     if (periodLock.locked) {
-      return res.status(400).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: periodLock.lockDate,
-        message: periodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, periodLock);
     }
 
     const {
@@ -44494,11 +44974,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.post('/api/admin/accounting/bank-mutation-reconcile', (req: Request, res: Response) => {
     const periodLock = checkAccountingPeriodLock(req.body?.transactionDate);
     if (periodLock.locked && !req.body?.previewOnly) {
-      return res.status(400).json({
-        error: 'ACCOUNTING_PERIOD_LOCKED',
-        lockDate: periodLock.lockDate,
-        message: periodLock.message,
-      });
+      return sendAccountingPeriodLockResponse(res, periodLock);
     }
 
     const {

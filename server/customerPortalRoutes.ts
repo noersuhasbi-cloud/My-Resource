@@ -50,6 +50,10 @@ export interface CustomerPortalDeps {
   ) => { ppnIDR: number; pb1IDR: number };
   scheduleStateSave: () => void;
   persistStateNow?: () => Promise<void>;
+  validateBranchAndStock?: (
+    branchId: string,
+    items: Array<{ sku: string; quantity: number }>
+  ) => { ok: boolean; status?: number; code?: string; error?: string };
   defaultBranchId?: string;
 }
 
@@ -148,17 +152,21 @@ export function createSeedCustomerAccounts(): StoredCustomerAccount[] {
 }
 
 function ensureSeededCustomerAccounts(list: StoredCustomerAccount[]): StoredCustomerAccount[] {
+  const isProd = process.env.NODE_ENV === 'production';
   if (list.length === 0) {
-    list.push(...createSeedCustomerAccounts());
+    if (!isProd) {
+      list.push(...createSeedCustomerAccounts());
+    }
   } else {
     for (const acc of list) {
       if (!acc.passwordHash) {
-        acc.passwordHash =
-          acc.id === 'CUST-DEMO-SARAH'
+        acc.passwordHash = !isProd
+          ? acc.id === 'CUST-DEMO-SARAH'
             ? hashCustomerPasswordScrypt('Sarah@2026')
             : acc.id === 'CUST-DEMO-BUDI'
             ? hashCustomerPasswordScrypt('Budi@2026')
-            : hashCustomerPasswordScrypt(crypto.randomBytes(24).toString('hex'));
+            : hashCustomerPasswordScrypt(crypto.randomBytes(24).toString('hex'))
+          : hashCustomerPasswordScrypt(crypto.randomBytes(24).toString('hex'));
       }
     }
   }
@@ -260,7 +268,13 @@ function parseCookieValue(cookieHeader: string | undefined, name: string): strin
     const eq = part.indexOf('=');
     if (eq === -1) continue;
     const k = part.slice(0, eq).trim();
-    if (k === name) return decodeURIComponent(part.slice(eq + 1).trim());
+    if (k === name) {
+      try {
+        return decodeURIComponent(part.slice(eq + 1).trim());
+      } catch {
+        return undefined;
+      }
+    }
   }
   return undefined;
 }
@@ -346,23 +360,21 @@ export function createCustomerPortalRouter(deps: CustomerPortalDeps): Router {
     const payload = verifyCustomerToken(token);
     if (!payload) return null;
     const accounts = getAccountsList();
-    let account = accounts.find((a) => a.id === payload.sub);
+    const account = accounts.find((a) => a.id === payload.sub);
     if (!account) {
-      account = {
-        id: payload.sub,
-        name: payload.email
-          .split('@')[0]
-          .replace(/[._-]/g, ' ')
-          .replace(/\b\w/g, (c) => c.toUpperCase()),
-        email: payload.email,
-        phone: '',
-        passwordHash: hashCustomerPasswordScrypt(crypto.randomBytes(24).toString('hex')),
-        memberTier: 'Silver Member',
-        grocePoints: 0,
-        memberSince: 'Active',
-        savedAddresses: [],
-      };
-      accounts.push(account);
+      return null;
+    }
+    const accountMeta = account as StoredCustomerAccount & {
+      isActive?: boolean;
+      deletedAt?: string | null;
+      status?: string;
+    };
+    if (
+      accountMeta.isActive === false ||
+      Boolean(accountMeta.deletedAt) ||
+      String(accountMeta.status || '').toUpperCase() === 'DEACTIVATED'
+    ) {
+      return null;
     }
     return { account, token, payload };
   };
@@ -551,6 +563,7 @@ export function createCustomerPortalRouter(deps: CustomerPortalDeps): Router {
     }
 
     const pricedItems: Order['items'] = [];
+    const branchStockRequests: Array<{ sku: string; quantity: number }> = [];
     let serverSubtotalIDR = 0;
     let serverPpnIDR = 0;
     let serverPb1IDR = 0;
@@ -586,9 +599,30 @@ export function createCustomerPortalRouter(deps: CustomerPortalDeps): Router {
         });
       }
 
+      const unitLabel = String(catalogItem.unit || 'pcs').trim();
+      const isWeightedUnit = /\b(kg|g|gram|gr|ons|lb|oz)\b/i.test(unitLabel);
+      if (isWeightedUnit) {
+        if (!Number.isFinite(qty) || qty < 0.05 || qty > 1000) {
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_ITEM_QUANTITY',
+            error: `Weighted item '${catalogItem.sku}' requires a quantity between 0.05 and 1000 ${unitLabel}.`,
+          });
+        }
+      } else {
+        if (!Number.isInteger(qty) || qty < 1 || qty > 1000) {
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_ITEM_QUANTITY',
+            error: `Non-weighted item '${catalogItem.sku}' (${unitLabel}) requires a positive integer quantity >= 1.`,
+          });
+        }
+      }
+
       const unitPrice = Math.round(catalogItem.price);
       const lineSubtotal = Math.round(unitPrice * qty);
       serverSubtotalIDR += lineSubtotal;
+      branchStockRequests.push({ sku: catalogItem.sku, quantity: qty });
 
       if (deps.computeTaxForLine) {
         const tax = deps.computeTaxForLine(
@@ -602,24 +636,44 @@ export function createCustomerPortalRouter(deps: CustomerPortalDeps): Router {
       }
 
       pricedItems.push({
-        ...(rawItem as any),
         product: {
-          ...((rawItem?.product as any) || {}),
           id: catalogItem.id,
           sku: catalogItem.sku,
           name: catalogItem.name,
           price: unitPrice,
-          category: catalogItem.category || rawItem?.product?.category || 'Groceries',
-          unit: catalogItem.unit || rawItem?.product?.unit || 'pcs',
-          image: catalogItem.image || rawItem?.product?.image || '',
-        },
+          category: (catalogItem.category || 'produce') as Order['items'][number]['product']['category'],
+          categoryLabel: catalogItem.category || 'Groceries',
+          unit: unitLabel,
+          origin: 'Indonesia',
+          rating: 5,
+          reviewCount: 0,
+          stock: 0,
+          description: '',
+          image: catalogItem.image || '',
+          fallbackGradient: 'from-emerald-600 to-teal-700',
+          isFresh: true,
+          shelfLifeDays: 7,
+        } as Order['items'][number]['product'],
         sku: catalogItem.sku,
         name: catalogItem.name,
         quantity: qty,
         unitPrice,
         price: unitPrice,
         lineTotal: lineSubtotal,
-      });
+      } as unknown as Order['items'][number]);
+    }
+
+    const branchId =
+      String(raw.storeId || raw.branchId || fallbackBranchId).trim() || fallbackBranchId;
+    if (deps.validateBranchAndStock) {
+      const check = deps.validateBranchAndStock(branchId, branchStockRequests);
+      if (!check.ok) {
+        return res.status(check.status || 400).json({
+          success: false,
+          code: check.code || 'BRANCH_OR_STOCK_VALIDATION_FAILED',
+          error: check.error || 'Selected branch or item stock is unavailable.',
+        });
+      }
     }
 
     const serverTaxIDR = serverPpnIDR + serverPb1IDR;
@@ -629,20 +683,39 @@ export function createCustomerPortalRouter(deps: CustomerPortalDeps): Router {
     const serverGrandTotalIDR = serverSubtotalIDR + serverTaxIDR + serverDeliveryFeeIDR;
 
     const orderId = `ORD-B2C-${crypto.randomUUID().replace(/-/g, '').slice(0, 10).toUpperCase()}`;
-    const branchId =
-      String(raw.storeId || raw.branchId || fallbackBranchId).trim() || fallbackBranchId;
     const nowIso = new Date().toISOString();
 
     const safeAccount = sanitizeCustomerAccount(auth.account);
+    const rawAddr =
+      raw.deliveryAddress && typeof raw.deliveryAddress === 'object'
+        ? (raw.deliveryAddress as Partial<SavedAddress>)
+        : undefined;
+    const sanitizedDeliveryAddress =
+      !isPickup && rawAddr
+        ? {
+            label: String(rawAddr.label || 'Delivery Address').trim().slice(0, 60),
+            recipient: String(rawAddr.recipient || raw.customerName || safeAccount.name).trim().slice(0, 100),
+            phone: String(rawAddr.phone || raw.customerPhone || safeAccount.phone).trim().slice(0, 32),
+            addressLine: String(rawAddr.addressLine || '').trim().slice(0, 250),
+            city: String(rawAddr.city || 'Jakarta').trim().slice(0, 80),
+            postalCode: rawAddr.postalCode ? String(rawAddr.postalCode).trim().slice(0, 20) : undefined,
+          }
+        : undefined;
+    const sanitizedNotes =
+      typeof (raw as { notes?: unknown }).notes === 'string'
+        ? String((raw as { notes?: string }).notes).trim().slice(0, 500)
+        : undefined;
+
     const order: Order = {
-      ...(raw as Order),
       id: orderId,
       createdAt: nowIso,
       userId: safeAccount.id,
       customerEmail: safeAccount.email,
-      customerName: String(raw.customerName || safeAccount.name).trim(),
-      customerPhone: String(raw.customerPhone || safeAccount.phone).trim(),
+      customerName: String(raw.customerName || safeAccount.name).trim().slice(0, 100),
+      customerPhone: String(raw.customerPhone || safeAccount.phone).trim().slice(0, 32),
       deliveryMethod: isPickup ? 'pickup' : raw.deliveryMethod === 'scheduled' ? 'scheduled' : 'instant',
+      ...(sanitizedDeliveryAddress ? { deliveryAddress: sanitizedDeliveryAddress } : {}),
+      ...(sanitizedNotes ? { notes: sanitizedNotes } : {}),
       items: pricedItems,
       subtotal: serverSubtotalIDR,
       deliveryFee: serverDeliveryFeeIDR,
@@ -767,15 +840,22 @@ export function createCustomerPortalRouter(deps: CustomerPortalDeps): Router {
         error: 'Format daftar alamat pengiriman tidak valid.',
       });
     }
+    if (savedAddresses.length > 10) {
+      return res.status(400).json({
+        success: false,
+        code: 'TOO_MANY_ADDRESSES',
+        error: 'Maksimal 10 alamat pengiriman tersimpan per akun pelanggan.',
+      });
+    }
     auth.account.savedAddresses = savedAddresses.map((addr, idx) => ({
-      id: addr.id || `addr-${crypto.randomUUID().slice(0, 8)}`,
-      label: String(addr.label || `Address ${idx + 1}`).trim(),
-      recipient: String(addr.recipient || auth.account.name).trim(),
-      phone: String(addr.phone || auth.account.phone).trim(),
-      addressLine: String(addr.addressLine || '').trim(),
-      city: String(addr.city || 'Jakarta').trim(),
-      postalCode: String(addr.postalCode || '10220').trim(),
-      isDefault: Boolean(addr.isDefault),
+      id: String(addr?.id || `addr-${crypto.randomUUID().slice(0, 8)}`).trim().slice(0, 64),
+      label: String(addr?.label || `Address ${idx + 1}`).trim().slice(0, 60),
+      recipient: String(addr?.recipient || auth.account.name).trim().slice(0, 100),
+      phone: String(addr?.phone || auth.account.phone).trim().slice(0, 32),
+      addressLine: String(addr?.addressLine || '').trim().slice(0, 250),
+      city: String(addr?.city || 'Jakarta').trim().slice(0, 80),
+      postalCode: String(addr?.postalCode || '10220').trim().slice(0, 20),
+      isDefault: Boolean(addr?.isDefault),
     }));
     await persistUpdate();
     return res.json({
