@@ -1623,6 +1623,24 @@ export const apiClient = {
     return data;
   },
 
+  async updateUserThemePreference(theme: string): Promise<{
+    success: boolean;
+    userId?: string;
+    roleCode?: string;
+    themePreference?: string;
+  }> {
+    const res = await fetchApi('/api/user/preferences/theme', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme }),
+    });
+    const data = await res.json().catch(() => ({ success: false }));
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to save theme preference');
+    }
+    return data;
+  },
+
   async switchRbacSession(userId: string): Promise<{
     success: boolean;
     token?: string;

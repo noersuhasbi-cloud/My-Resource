@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS users (
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   hide_financial_cost BOOLEAN NOT NULL DEFAULT FALSE,
   preferred_language VARCHAR(5),
+  theme_preference VARCHAR(30) NOT NULL DEFAULT 'emerald-night',
   module_permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
   version INTEGER NOT NULL DEFAULT 1,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -758,6 +759,7 @@ GROUP BY branch_id;
 -- Idempotent column upgrades for pre-existing databases
 ALTER TABLE users ADD COLUMN IF NOT EXISTS supervisor_pin_hash TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS theme_preference VARCHAR(30) NOT NULL DEFAULT 'emerald-night';
 ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS governance_policy JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE batches ADD COLUMN IF NOT EXISTS dynamic_discount_sku TEXT;

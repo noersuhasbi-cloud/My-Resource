@@ -1453,6 +1453,13 @@ export interface ModulePermissionSet {
 
 export type ModulePermissionsMap = Record<ModulePermissionKey, ModulePermissionSet>;
 
+export type ErpThemeId =
+  | 'emerald-night'
+  | 'ocean-holst'
+  | 'glacier-mint'
+  | 'persimmon-teal'
+  | 'alpine-dusk';
+
 export interface SystemUserAccount {
   id: string;
   fullName: string;
@@ -1469,6 +1476,7 @@ export interface SystemUserAccount {
   viewCost?: boolean;
   hideFinancialCost: boolean;
   defaultLandingTab: string;
+  themePreference?: ErpThemeId;
   modulePermissions: ModulePermissionsMap;
   updatedAt?: string;
   updatedBy?: string;
@@ -1487,6 +1495,7 @@ export interface StaffShiftSession {
   viewCost?: boolean;
   hideFinancialCost?: boolean;
   defaultLandingTab?: string;
+  themePreference?: ErpThemeId;
   modulePermissions?: ModulePermissionsMap;
   storeId: string; // Assigned physical store/hub or 'ALL' for multi-branch roles
   branchId?: string; // Canonical branchId mirror for branch-scoped checks

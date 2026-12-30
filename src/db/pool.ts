@@ -243,6 +243,7 @@ export interface ErpSeedSource {
       divisionLabel: string;
       isActive: boolean;
       hideFinancialCost: boolean;
+      themePreference?: string;
       modulePermissions: Record<string, unknown>;
     }>;
     products: Array<{
@@ -445,9 +446,9 @@ export async function ensureSchemaAndSeed(source: ErpSeedSource): Promise<boolea
                   `INSERT INTO users (
                      id, tenant_id, branch_id, username, email, full_name,
                      password_hash, supervisor_pin_hash, role, role_code,
-                     division_label, is_active, hide_financial_cost, module_permissions
+                     division_label, is_active, hide_financial_cost, theme_preference, module_permissions
                    )
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb)
                    ON CONFLICT (id) DO NOTHING`,
                   [
                     u.id,
@@ -463,6 +464,7 @@ export async function ensureSchemaAndSeed(source: ErpSeedSource): Promise<boolea
                     u.divisionLabel,
                     u.isActive,
                     u.hideFinancialCost,
+                    u.themePreference || 'emerald-night',
                     JSON.stringify(u.modulePermissions || {}),
                   ]
                 );
@@ -920,4 +922,25 @@ export async function releaseSyncIdempotencyClaim(
     console.warn('[CloudSQL] Sync idempotency release notice:', err instanceof Error ? err.message : err);
   }
 }
+
+/**
+ * Lightweight single-row per-user theme preference update (zero full-state sync overhead).
+ */
+export async function updateUserThemePreferenceInDb(
+  userId: string,
+  themePreference: string
+): Promise<boolean> {
+  if (getDbMode() !== 'cloud_sql') return false;
+  const pool = getPgPool();
+  if (!pool) return false;
+  const res = await pool.query(
+    `UPDATE users
+        SET theme_preference = $1,
+            updated_at = NOW()
+      WHERE id = $2`,
+    [themePreference, userId]
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
 

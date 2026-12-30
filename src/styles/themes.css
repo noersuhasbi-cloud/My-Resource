@@ -1,0 +1,383 @@
+/* ========================================================================== */
+/* GROCEMART ERP — MULTI-THEME CSS VARIABLE ENGINE (5 CURATED PALETTES)       */
+/* Zero-overhead semantic tokens + locked status colors + print B&W lock      */
+/* ========================================================================== */
+
+:root,
+:root[data-theme="emerald-night"] {
+  /* 1. Emerald Night (Default — Fresh & Store Ops) */
+  --theme-sidebar-bg: #0B4534;
+  --theme-sidebar-deep: #04140F;
+  --theme-sidebar-text: #ECFDF5;
+  --theme-sidebar-muted: #A7F3D0;
+  --theme-sidebar-active-bg: rgba(94, 214, 160, 0.18);
+  --theme-sidebar-active-text: #DCFBE9;
+  --theme-primary: #0F7D55;
+  --theme-primary-hover: #0B4534;
+  --theme-primary-contrast: #FFFFFF;
+  --theme-accent: #5ED6A0;
+  --theme-accent-soft: #DCFBE9;
+  --theme-warm-accent: #5ED6A0;
+  --theme-surface: #F3FAF7;
+  --theme-card-bg: #FFFFFF;
+  --theme-border: #D5EAE1;
+  --theme-text-primary: #0F172A;
+  --theme-text-muted: #475569;
+  --theme-gradient: linear-gradient(135deg, #04140F 0%, #0B4534 45%, #0F7D55 80%, #5ED6A0 100%);
+  --theme-sidebar-border: rgba(167, 243, 208, 0.14);
+  --theme-sidebar-hover-bg: rgba(94, 214, 160, 0.12);
+
+  /* Locked Semantic Status Tokens (Identical across all 5 themes) */
+  --status-danger: #DC2626;
+  --status-warning: #D97706;
+  --status-success: #16A34A;
+}
+
+:root[data-theme="ocean-holst"] {
+  /* 2. Ocean Holst (Finance & Cold-Chain) */
+  --theme-sidebar-bg: #0A3C55;
+  --theme-sidebar-deep: #04202E;
+  --theme-sidebar-text: #F0F9FF;
+  --theme-sidebar-muted: #98D5EE;
+  --theme-sidebar-active-bg: rgba(79, 179, 218, 0.22);
+  --theme-sidebar-active-text: #E1F2FA;
+  --theme-primary: #0F5E83;
+  --theme-primary-hover: #0A3C55;
+  --theme-primary-contrast: #FFFFFF;
+  --theme-accent: #1786B4;
+  --theme-accent-soft: #E1F2FA;
+  --theme-warm-accent: #4FB3DA;
+  --theme-surface: #EEF6FC;
+  --theme-card-bg: #FFFFFF;
+  --theme-border: #CFE5F3;
+  --theme-text-primary: #0F172A;
+  --theme-text-muted: #475569;
+  --theme-gradient: linear-gradient(135deg, #04202E 0%, #0B3A52 40%, #1786B4 78%, #A7E3F5 100%);
+  --theme-sidebar-border: rgba(152, 213, 238, 0.16);
+  --theme-sidebar-hover-bg: rgba(79, 179, 218, 0.14);
+
+  /* Locked Semantic Status Tokens */
+  --status-danger: #DC2626;
+  --status-warning: #D97706;
+  --status-success: #16A34A;
+}
+
+:root[data-theme="glacier-mint"] {
+  /* 3. Glacier Mint (Bright Daylight POS — Light Sidebar) */
+  --theme-sidebar-bg: #FFFFFF;
+  --theme-sidebar-deep: #EEFFF9;
+  --theme-sidebar-text: #0B3A52;
+  --theme-sidebar-muted: #475569;
+  --theme-sidebar-active-bg: #DCF7EE;
+  --theme-sidebar-active-text: #0B3A52;
+  --theme-primary: #1A8C9C;
+  --theme-primary-hover: #0B3A52;
+  --theme-primary-contrast: #FFFFFF;
+  --theme-accent: #4CCFC0;
+  --theme-accent-soft: #A9F0DC;
+  --theme-warm-accent: #4CCFC0;
+  --theme-surface: #EEFFF9;
+  --theme-card-bg: #FFFFFF;
+  --theme-border: #C8ECE2;
+  --theme-text-primary: #0F172A;
+  --theme-text-muted: #475569;
+  --theme-gradient: linear-gradient(135deg, #0B3A52 0%, #1A8C9C 45%, #4CCFC0 80%, #A9F0DC 100%);
+  --theme-sidebar-border: #C8ECE2;
+  --theme-sidebar-hover-bg: rgba(26, 140, 156, 0.08);
+
+  /* Locked Semantic Status Tokens */
+  --status-danger: #DC2626;
+  --status-warning: #D97706;
+  --status-success: #16A34A;
+}
+
+:root[data-theme="persimmon-teal"] {
+  /* 4. Persimmon Teal (Purchasing & Retail Ops) */
+  --theme-sidebar-bg: #063B44;
+  --theme-sidebar-deep: #04272D;
+  --theme-sidebar-text: #F0FDFA;
+  --theme-sidebar-muted: #99D5C9;
+  --theme-sidebar-active-bg: rgba(124, 196, 176, 0.22);
+  --theme-sidebar-active-text: #FFC58F;
+  --theme-primary: #117C82;
+  --theme-primary-hover: #063B44;
+  --theme-primary-contrast: #FFFFFF;
+  --theme-accent: #7CC4B0;
+  --theme-accent-soft: #E6F5F1;
+  --theme-warm-accent: #FFC58F;
+  --theme-surface: #F4F9F8;
+  --theme-card-bg: #FFFFFF;
+  --theme-border: #D3E6E3;
+  --theme-text-primary: #0F172A;
+  --theme-text-muted: #475569;
+  --theme-gradient: linear-gradient(135deg, #063B44 0%, #117C82 42%, #7CC4B0 74%, #FFC58F 100%);
+  --theme-sidebar-border: rgba(153, 213, 201, 0.16);
+  --theme-sidebar-hover-bg: rgba(124, 196, 176, 0.13);
+
+  /* Locked Semantic Status Tokens */
+  --status-danger: #DC2626;
+  --status-warning: #D97706;
+  --status-success: #16A34A;
+}
+
+:root[data-theme="alpine-dusk"] {
+  /* 5. Alpine Dusk (Executive Evening Focus) */
+  --theme-sidebar-bg: #101B3A;
+  --theme-sidebar-deep: #090F24;
+  --theme-sidebar-text: #F1F5F9;
+  --theme-sidebar-muted: #C4B5FD;
+  --theme-sidebar-active-bg: rgba(125, 91, 168, 0.28);
+  --theme-sidebar-active-text: #FFE0C7;
+  --theme-primary: #35427F;
+  --theme-primary-hover: #101B3A;
+  --theme-primary-contrast: #FFFFFF;
+  --theme-accent: #7D5BA8;
+  --theme-accent-soft: #EDE9F8;
+  --theme-warm-accent: #FFE0C7;
+  --theme-surface: #F6F5FA;
+  --theme-card-bg: #FFFFFF;
+  --theme-border: #DFDCEB;
+  --theme-text-primary: #0F172A;
+  --theme-text-muted: #475569;
+  --theme-gradient: linear-gradient(135deg, #101B3A 0%, #35427F 38%, #7D5BA8 72%, #F09AA8 90%, #FFE0C7 100%);
+  --theme-sidebar-border: rgba(196, 181, 253, 0.16);
+  --theme-sidebar-hover-bg: rgba(125, 91, 168, 0.18);
+
+  /* Locked Semantic Status Tokens */
+  --status-danger: #DC2626;
+  --status-warning: #D97706;
+  --status-success: #16A34A;
+}
+
+/* ========================================================================== */
+/* THEME-AWARE SHELL BINDINGS (SIDEBAR, SURFACE, CARDS, BORDERS & PRIMARY CTA) */
+/* ========================================================================== */
+@media screen {
+  html:not(.dark)[data-theme] {
+    --gm-canvas-bg: linear-gradient(155deg, var(--theme-surface) 0%, var(--theme-surface) 100%);
+    --gm-surface-card: linear-gradient(180deg, var(--theme-card-bg) 0%, var(--theme-card-bg) 100%);
+    --gm-surface-card-solid: var(--theme-card-bg);
+    --gm-surface-chrome: color-mix(in srgb, var(--theme-card-bg) 94%, var(--theme-surface));
+    --gm-surface-hero: linear-gradient(135deg, var(--theme-accent-soft) 0%, var(--theme-surface) 100%);
+    --gm-surface-hero-kpi: var(--theme-card-bg);
+    --gm-surface-muted: var(--theme-surface);
+    --gm-surface-hover: color-mix(in srgb, var(--theme-accent-soft) 55%, var(--theme-card-bg));
+    --gm-surface-input: color-mix(in srgb, var(--theme-surface) 65%, var(--theme-card-bg));
+    --gm-btn-primary: linear-gradient(135deg, var(--theme-primary-hover) 0%, var(--theme-primary) 100%);
+    --gm-btn-primary-hover: linear-gradient(135deg, var(--theme-primary) 0%, var(--theme-primary-hover) 100%);
+    --gm-border-hairline: var(--theme-border);
+    --gm-border-chrome: var(--theme-border);
+    --gm-border-hero: var(--theme-border);
+    --gm-border-hero-kpi: var(--theme-border);
+    --gm-border-table: var(--theme-border);
+    --gm-border-input: var(--theme-border);
+    --gm-border-btn-primary: var(--theme-primary-hover);
+    --gm-text-primary: var(--theme-text-primary);
+    --gm-text-muted: var(--theme-text-muted);
+    --gm-accent-mint: var(--theme-accent-soft);
+  }
+
+  /* Light-mode canvas tint */
+  html:not(.dark)[data-theme],
+  html:not(.dark)[data-theme] body,
+  html:not(.dark)[data-theme] .gm-daylight-canvas,
+  html:not(.dark)[data-theme] .min-h-screen {
+    background-color: var(--theme-surface);
+    background-image: var(--gm-canvas-bg);
+    color: var(--theme-text-primary);
+  }
+
+  /* Theme-Driven Sidebar Surface (Both Light Mode & Dark Mode honour curated sidebar palette) */
+  html[data-theme] aside.gm-themed-sidebar {
+    background-color: var(--theme-sidebar-bg) !important;
+    background-image: linear-gradient(180deg, var(--theme-sidebar-bg) 0%, var(--theme-sidebar-deep) 100%) !important;
+    border-color: var(--theme-sidebar-border) !important;
+    color: var(--theme-sidebar-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-header-surface {
+    background-color: transparent !important;
+    border-color: var(--theme-sidebar-border) !important;
+    color: var(--theme-sidebar-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-title {
+    color: var(--theme-sidebar-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-subtitle,
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-muted {
+    color: var(--theme-sidebar-muted) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-search {
+    background-color: color-mix(in srgb, var(--theme-sidebar-deep) 70%, transparent) !important;
+    border-color: var(--theme-sidebar-border) !important;
+    color: var(--theme-sidebar-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-search::placeholder {
+    color: var(--theme-sidebar-muted) !important;
+    opacity: 0.8;
+  }
+
+  html[data-theme="glacier-mint"] aside.gm-themed-sidebar .gm-sidebar-search {
+    background-color: var(--theme-surface) !important;
+    color: var(--theme-sidebar-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-group-btn {
+    color: var(--theme-sidebar-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-group-btn:hover {
+    background-color: var(--theme-sidebar-hover-bg) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-group-btn[data-active="true"] {
+    background-color: var(--theme-sidebar-active-bg) !important;
+    color: var(--theme-sidebar-active-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-panel-divider {
+    border-color: var(--theme-sidebar-border) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-item-btn {
+    color: var(--theme-sidebar-muted) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-item-btn:hover {
+    background-color: var(--theme-sidebar-hover-bg) !important;
+    color: var(--theme-sidebar-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-item-btn[data-active="true"] {
+    background-color: var(--theme-primary) !important;
+    background-image: linear-gradient(90deg, var(--theme-primary) 0%, color-mix(in srgb, var(--theme-primary) 82%, var(--theme-accent)) 100%) !important;
+    color: var(--theme-primary-contrast) !important;
+    box-shadow: 0 2px 10px -2px color-mix(in srgb, var(--theme-primary) 45%, transparent);
+  }
+
+  html[data-theme="glacier-mint"] aside.gm-themed-sidebar .gm-sidebar-item-btn[data-active="true"] {
+    background-color: var(--theme-sidebar-active-bg) !important;
+    background-image: none !important;
+    color: var(--theme-sidebar-active-text) !important;
+    box-shadow: inset 3px 0 0 var(--theme-primary);
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-rail-btn[data-active="true"] {
+    background-color: var(--theme-primary) !important;
+    background-image: var(--theme-gradient) !important;
+    color: var(--theme-primary-contrast) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-rail-btn:not([data-active="true"]) {
+    color: var(--theme-sidebar-muted) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-rail-btn:not([data-active="true"]):hover {
+    background-color: var(--theme-sidebar-hover-bg) !important;
+    color: var(--theme-sidebar-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-footer-bar {
+    background-color: color-mix(in srgb, var(--theme-sidebar-deep) 85%, var(--theme-sidebar-bg)) !important;
+    border-color: var(--theme-sidebar-border) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-footer-btn {
+    background-color: var(--theme-sidebar-active-bg) !important;
+    border-color: var(--theme-sidebar-border) !important;
+    color: var(--theme-sidebar-text) !important;
+  }
+
+  html[data-theme] aside.gm-themed-sidebar .gm-sidebar-footer-btn:hover {
+    background-color: var(--theme-primary) !important;
+    color: var(--theme-primary-contrast) !important;
+  }
+
+  /* Header language slider & active primary highlights follow theme primary */
+  html[data-theme] [data-testid="header-lang-pill"] {
+    background-color: var(--theme-primary) !important;
+  }
+
+  html:not(.dark)[data-theme] [data-testid="header-user-pill"] {
+    background-color: var(--theme-accent-soft) !important;
+    border-color: var(--theme-border) !important;
+    color: var(--theme-primary-hover) !important;
+  }
+
+  /* Dark mode subtly tints canvas/chrome accent towards the active theme */
+  html.dark[data-theme="ocean-holst"],
+  html.dark[data-theme="ocean-holst"] body,
+  html.dark[data-theme="ocean-holst"] .min-h-screen {
+    background-color: #04131B;
+  }
+
+  html.dark[data-theme="persimmon-teal"],
+  html.dark[data-theme="persimmon-teal"] body,
+  html.dark[data-theme="persimmon-teal"] .min-h-screen {
+    background-color: #04181C;
+  }
+
+  html.dark[data-theme="alpine-dusk"],
+  html.dark[data-theme="alpine-dusk"] body,
+  html.dark[data-theme="alpine-dusk"] .min-h-screen {
+    background-color: #090F24;
+  }
+
+  html.dark[data-theme="glacier-mint"],
+  html.dark[data-theme="glacier-mint"] body,
+  html.dark[data-theme="glacier-mint"] .min-h-screen {
+    background-color: #06181B;
+  }
+
+  /* Zero-State-Loss Skeleton Handoff Shimmer */
+  @keyframes gmThemeSkeletonPulse {
+    0%, 100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 0.95;
+    }
+  }
+
+  .gm-theme-skeleton-shimmer {
+    animation: gmThemeSkeletonPulse 420ms ease-in-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gm-theme-skeleton-shimmer {
+      animation: none !important;
+    }
+  }
+}
+
+/* ========================================================================== */
+/* STRICT PRINT / PDF LOCK — PURE BLACK TEXT ON PURE WHITE BACKGROUND         */
+/* ========================================================================== */
+@media print {
+  :root,
+  :root[data-theme],
+  html,
+  html[data-theme],
+  body {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    background-image: none !important;
+    color: #000000 !important;
+    --theme-surface: #FFFFFF !important;
+    --theme-card-bg: #FFFFFF !important;
+    --theme-text-primary: #000000 !important;
+    --theme-text-muted: #000000 !important;
+    --theme-border: #D4D4D4 !important;
+  }
+
+  [data-theme-switcher],
+  [data-theme-skeleton-overlay],
+  .gm-no-print-theme-ui {
+    display: none !important;
+    visibility: hidden !important;
+  }
+}

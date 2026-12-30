@@ -600,6 +600,7 @@ export async function syncFullErpStateRelational(
           division_label: String(u.divisionLabel || u.roleCode || 'POS Cashier'),
           is_active: u.isActive !== false,
           hide_financial_cost: Boolean(u.hideFinancialCost),
+          theme_preference: typeof u.themePreference === 'string' && u.themePreference.trim() ? u.themePreference.trim() : 'emerald-night',
           module_permissions: u.modulePermissions || {},
         }))
       );
@@ -607,12 +608,12 @@ export async function syncFullErpStateRelational(
         `INSERT INTO users (
            id, tenant_id, branch_id, username, email, full_name,
            password_hash, supervisor_pin_hash, role, role_code,
-           division_label, is_active, hide_financial_cost, module_permissions
+           division_label, is_active, hide_financial_cost, theme_preference, module_permissions
          )
          SELECT
            id, tenant_id, branch_id, username, email, full_name,
            password_hash, supervisor_pin_hash, role, role_code,
-           division_label, is_active, hide_financial_cost, module_permissions
+           division_label, is_active, hide_financial_cost, theme_preference, module_permissions
          FROM jsonb_to_recordset($1::jsonb) AS x(
            id TEXT,
            tenant_id TEXT,
@@ -627,6 +628,7 @@ export async function syncFullErpStateRelational(
            division_label TEXT,
            is_active BOOLEAN,
            hide_financial_cost BOOLEAN,
+           theme_preference TEXT,
            module_permissions JSONB
          )
          ON CONFLICT (id) DO UPDATE SET
@@ -639,6 +641,7 @@ export async function syncFullErpStateRelational(
            division_label = EXCLUDED.division_label,
            is_active = EXCLUDED.is_active,
            hide_financial_cost = EXCLUDED.hide_financial_cost,
+           theme_preference = COALESCE(NULLIF(EXCLUDED.theme_preference, ''), users.theme_preference, 'emerald-night'),
            module_permissions = EXCLUDED.module_permissions,
            version = users.version + 1,
            updated_at = NOW()`,

@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useDarkMode } from '../../context/DarkModeContext';
+import { useTheme } from '../../context/ThemeContext';
 import { usePrint } from '../../context/PrintContext';
+import { ThemeSwitcherDropdown } from '../ThemeSwitcherDropdown';
 import type {
   StoreOperationalStatus,
   StoreOutletSchedule,
@@ -163,8 +165,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   companyBranding,
   onErpSettingsUpdated,
 }) => {
-  // Theme Toggle: Synchronized with global DarkModeContext
+  // Theme Toggle: Synchronized with global DarkModeContext + Multi-Theme Engine
   const { theme, toggleDarkMode: toggleTheme } = useDarkMode();
+  const { hydrateUserTheme } = useTheme();
   const { triggerPrint } = usePrint();
 
   const isLight = theme === 'light';
@@ -432,6 +435,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     apiClient.setOperatorContext(activeStaffSession);
   }, [activeStaffSession]);
+
+  // Hydrate per-user persisted ERP palette on session load or role switch
+  useEffect(() => {
+    if (activeStaffSession?.themePreference) {
+      hydrateUserTheme(activeStaffSession.themePreference);
+    }
+  }, [activeStaffSession?.userId, activeStaffSession?.themePreference, hydrateUserTheme]);
 
   useEffect(() => {
     if (!activeStaffSession) return;
@@ -805,6 +815,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ...matchedProfile,
               shiftName: currentTarget.shiftName || matchedProfile.shiftName,
               loginTimestamp: currentTarget.loginTimestamp || matchedProfile.loginTimestamp,
+              themePreference: matchedProfile.themePreference || currentTarget.themePreference,
             };
             setActiveStaffSession(syncedSession);
             apiClient.setOperatorContext(syncedSession);
@@ -1431,6 +1442,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   EN
                 </button>
               </div>
+
+              {/* Curated 5-Palette Workspace Theme Switcher Dropdown */}
+              <ThemeSwitcherDropdown />
 
               {/* Dark / Light Mode Instant Toggle Switch (Compact 32x32px) */}
               <button

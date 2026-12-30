@@ -262,6 +262,7 @@ import type {
   StockLedgerMovementType,
   StockLedgerEntry,
   PosRegisterDevice,
+  ErpThemeId,
 } from './src/types/index.ts';
 import {
   DEFAULT_MARKDOWN_CONFIG,
@@ -291,6 +292,7 @@ import {
   markLocalRuntimeStateVersion,
   releaseSyncIdempotencyClaim,
   saveSyncIdempotencyLog,
+  updateUserThemePreferenceInDb,
   withTransaction,
 } from './src/db/pool.ts';
 import {
@@ -6562,6 +6564,22 @@ function evaluateRouteGovernancePolicy(
   return { allowed: true, snapshot };
 }
 
+const VALID_ERP_THEMES = new Set<ErpThemeId>([
+  'emerald-night',
+  'ocean-holst',
+  'glacier-mint',
+  'persimmon-teal',
+  'alpine-dusk',
+]);
+
+function normalizeErpThemePreference(raw: unknown): ErpThemeId {
+  if (typeof raw === 'string') {
+    const clean = raw.trim().toLowerCase() as ErpThemeId;
+    if (VALID_ERP_THEMES.has(clean)) return clean;
+  }
+  return 'emerald-night';
+}
+
 function sanitizeSystemUserForClient(u: SystemUserAccount): SystemUserAccount {
   const { password, supervisorPin, ...rest } = u;
   const preset = DIVISION_ROLE_PRESETS[u.roleCode] || DIVISION_ROLE_PRESETS.POS_CASHIER;
@@ -6579,6 +6597,7 @@ function sanitizeSystemUserForClient(u: SystemUserAccount): SystemUserAccount {
     viewCost: !hideFinancialCost,
     hideFinancialCost,
     defaultLandingTab: u.defaultLandingTab || preset.defaultLandingTab,
+    themePreference: normalizeErpThemePreference(u.themePreference),
     modulePermissions: normalizeModulePermissionsInput(u.modulePermissions, u.roleCode),
   } as SystemUserAccount;
 }
@@ -6612,6 +6631,7 @@ function buildSessionFromSystemUser(
     viewCost: canViewCost,
     hideFinancialCost,
     defaultLandingTab,
+    themePreference: normalizeErpThemePreference(user.themePreference),
     modulePermissions: mp,
     storeId: user.branchId || 'ALL',
     branchId: user.branchId || 'ALL',
@@ -6892,6 +6912,12 @@ function evaluateSystemUserModulePermission(
     };
   }
   if (isOwnerRoleCode(user.roleCode)) {
+    return { allowed: true };
+  }
+  if (
+    urlPath === '/user/preferences/theme' ||
+    urlPath === '/auth/preferences/theme'
+  ) {
     return { allowed: true };
   }
 
@@ -9992,6 +10018,7 @@ function buildErpSeedSource() {
           divisionLabel: u.divisionLabel || u.roleCode,
           isActive: u.isActive !== false,
           hideFinancialCost: Boolean(u.hideFinancialCost),
+          themePreference: normalizeErpThemePreference(u.themePreference),
           modulePermissions: (u.modulePermissions || {}) as unknown as Record<string, unknown>,
         })),
         products: PRODUCTS.map((p) => {
@@ -19922,6 +19949,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       divisionLabel: check.user.divisionLabel,
       branchId: check.user.branchId,
       defaultLandingTab: sanitizedUser.defaultLandingTab,
+      themePreference: sanitizedUser.themePreference,
       hideFinancialCost: sanitizedUser.hideFinancialCost,
       modulePermissions: sanitizedUser.modulePermissions,
       trialGovernance: governance,
@@ -19931,6 +19959,64 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.get('/api/auth/session', handleGetAuthSession);
   app.get('/api/admin/auth/session', handleGetAuthSession);
+
+  // Per-User Multi-Theme Preference Persistence (Universal self-service across ALL 15 RBAC roles)
+  const handleUpdateUserThemePreference = async (req: Request, res: Response) => {
+    const auth = validateSessionTokenAndHeaders(req);
+    if (!auth.ok || !auth.user) {
+      return res.status(401).json({
+        success: false,
+        code: 'UNAUTHENTICATED',
+        error: 'Autentikasi diperlukan untuk menyimpan preferensi tema.',
+      });
+    }
+
+    const rawTheme = (req.body?.theme ?? req.body?.themePreference ?? req.body?.theme_preference) as unknown;
+    if (typeof rawTheme !== 'string' || !VALID_ERP_THEMES.has(rawTheme.trim().toLowerCase() as ErpThemeId)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_THEME_PREFERENCE',
+        allowedThemes: Array.from(VALID_ERP_THEMES),
+        error: 'Tema tidak valid. Pilih salah satu dari 5 tema ERP yang tersedia.',
+      });
+    }
+
+    const validTheme = rawTheme.trim().toLowerCase() as ErpThemeId;
+    const targetUser = systemUsers.find((u) => u.id === auth.user!.id);
+    if (!targetUser) {
+      return res.status(404).json({
+        success: false,
+        code: 'USER_NOT_FOUND',
+        error: 'Akun pengguna tidak ditemukan.',
+      });
+    }
+
+    targetUser.themePreference = validTheme;
+    targetUser.updatedAt = new Date().toISOString();
+    if (currentActiveStaffSession && currentActiveStaffSession.userId === targetUser.id) {
+      currentActiveStaffSession.themePreference = validTheme;
+    }
+
+    if (getDbMode() === 'cloud_sql') {
+      try {
+        await updateUserThemePreferenceInDb(targetUser.id, validTheme);
+      } catch (err) {
+        console.warn('[ThemePreference] Direct DB update failed, falling back to state sync:', err);
+      }
+    }
+    scheduleStateSave();
+
+    return res.json({
+      success: true,
+      userId: targetUser.id,
+      roleCode: targetUser.roleCode,
+      themePreference: validTheme,
+    });
+  };
+
+  app.patch('/api/user/preferences/theme', handleUpdateUserThemePreference);
+  app.put('/api/user/preferences/theme', handleUpdateUserThemePreference);
+  app.patch('/api/auth/preferences/theme', handleUpdateUserThemePreference);
 
   // Unified Authentication Handler (Dual Email OR Username + Password for 15-User Database + Legacy Compatibility)
   const handleEnterpriseAuthLogin = (req: Request, res: Response) => {
@@ -20089,6 +20175,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         divisionLabel: matchedSystemUser.divisionLabel,
         branchId: matchedSystemUser.branchId,
         defaultLandingTab: sanitizedUser.defaultLandingTab,
+        themePreference: sanitizedUser.themePreference,
         hideFinancialCost: sanitizedUser.hideFinancialCost,
         modulePermissions: sanitizedUser.modulePermissions,
         trialGovernance: governance,
