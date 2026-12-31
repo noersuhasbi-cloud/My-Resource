@@ -103,6 +103,9 @@ export function sanitizeCustomerAccount(account: StoredCustomerAccount): Custome
 }
 
 export function createSeedCustomerAccounts(): StoredCustomerAccount[] {
+  if (process.env.NODE_ENV === 'production') {
+    return [];
+  }
   return [
     {
       id: 'CUST-DEMO-SARAH',
@@ -477,6 +480,23 @@ export function createCustomerPortalRouter(deps: CustomerPortalDeps): Router {
         success: false,
         code: 'INVALID_CUSTOMER_CREDENTIALS',
         error: 'Invalid email/phone or password.',
+      });
+    }
+
+    const accountMeta = account as StoredCustomerAccount & {
+      isActive?: boolean;
+      deletedAt?: string | null;
+      status?: string;
+    };
+    if (
+      accountMeta.isActive === false ||
+      Boolean(accountMeta.deletedAt) ||
+      String(accountMeta.status || '').toUpperCase() === 'DEACTIVATED'
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_DEACTIVATED',
+        error: 'This customer account has been deactivated.',
       });
     }
 

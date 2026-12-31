@@ -460,7 +460,8 @@ let wasteRecords: WasteRecord[] = [
 ];
 let pickerOrders: PickerOrder[] = JSON.parse(JSON.stringify(INITIAL_PICKER_ORDERS));
 let customerOrders: Order[] = JSON.parse(JSON.stringify(INITIAL_ORDERS));
-let customerAccounts: StoredCustomerAccount[] = createSeedCustomerAccounts();
+let customerAccounts: StoredCustomerAccount[] =
+  process.env.NODE_ENV === 'production' ? [] : createSeedCustomerAccounts();
 let enterpriseSettings: EnterpriseSettingsConfig = JSON.parse(JSON.stringify(INITIAL_ENTERPRISE_SETTINGS));
 
 function createInitialCompaniesList(): CompanyProfile[] {
@@ -17140,7 +17141,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/procurement/requests', (req: Request, res: Response) => {
-    const { sku, suggestedQuantity, reason = 'manual_request', priority = 'medium', requestedBy = 'Admin', storeId = 'store-jkt-senopati' } = req.body;
+    const { sku, suggestedQuantity, reason = 'manual_request', priority = 'medium', storeId = 'store-jkt-senopati' } = req.body || {};
+    const prBranchViolation = checkBranchIsolationViolation(req, storeId);
+    if (prBranchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'BRANCH_SCOPE_FORBIDDEN',
+        error: prBranchViolation,
+      });
+    }
+    const actorRequestedBy = getEffectiveOperatorName(req);
     const inv = inventoryList.find((i) => i.sku === sku);
     if (!inv) {
       return res.status(404).json({ error: 'SKU not found' });
@@ -17151,7 +17161,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const newPR: PurchaseRequest = {
       id: `PR-2026-${(purchaseRequests.length + 1).toString().padStart(3, '0')}`,
       createdAt: new Date().toISOString(),
-      requestedBy,
+      requestedBy: actorRequestedBy,
       sku: inv.sku,
       productId: inv.productId,
       productName: inv.productName,
@@ -19901,9 +19911,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.get('/api/auth/demo-accounts', (_req: Request, res: Response) => {
     const governance = buildServerTrialGovernanceSnapshot(Date.now());
     const isProdLic =
+      process.env.NODE_ENV === 'production' ||
       trialGovernanceConfig.mode === 'PRODUCTION' ||
       trialGovernanceConfig.licenseMode === 'ENTERPRISE_PRODUCTION';
-    // Never expose staff directory or demo quick-fill accounts in PRODUCTION / ENTERPRISE_PRODUCTION mode
+    // Never expose staff directory or demo quick-fill accounts in NODE_ENV=production or PRODUCTION / ENTERPRISE_PRODUCTION mode
     const quickFillEnabled = isProdLic
       ? false
       : !trialGovernanceConfig.enforceRestrictions || Boolean(trialGovernanceConfig.allowDemoQuickFill);
@@ -20287,10 +20298,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     if (
+      process.env.NODE_ENV === 'production' ||
+      trialGovernanceConfig.mode === 'PRODUCTION' ||
+      trialGovernanceConfig.licenseMode === 'ENTERPRISE_PRODUCTION'
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: 'LEGACY_LOGIN_DISABLED',
+        error: 'Legacy Employee ID / PIN login is disabled in production. Use your assigned Email & Password.',
+      });
+    }
+
+    if (
       target.userRole !== 'super_admin' &&
-      trialGovernanceConfig.enforceRestrictions &&
-      trialGovernanceConfig.mode !== 'PRODUCTION' &&
-      trialGovernanceConfig.licenseMode !== 'ENTERPRISE_PRODUCTION'
+      trialGovernanceConfig.enforceRestrictions
     ) {
       if (!trialGovernanceConfig.allowLegacyQuickIds) {
         return res.status(403).json({
@@ -20312,7 +20333,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     clearAuthFailures(rateKeys);
 
-    currentActiveStaffSession = {
+    const requestLegacySession: StaffShiftSession = {
       ...target,
       loginTimestamp: new Date(nowMs).toISOString(),
       shiftName: shiftName || target.shiftName,
@@ -20332,7 +20353,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       metadata: {
         loginMethod: 'legacy_pin_login',
         clientIp: getClientIpKey(req),
-        shift: currentActiveStaffSession.shiftName,
+        shift: requestLegacySession.shiftName,
         assignedBranchId: target.assignedBranchId || target.storeId,
         lockedRole: target.userRole,
       },
@@ -20361,8 +20382,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       success: true,
       token: legacyToken,
       trialGovernance: governance,
-      session: currentActiveStaffSession,
-      availableProfiles: [currentActiveStaffSession],
+      session: requestLegacySession,
+      availableProfiles: [requestLegacySession],
       message: `Authentication successful. Logged in as ${target.userName}`,
     });
   };
@@ -24047,8 +24068,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
       };
     });
 
+    const callerSysUser = resolveSystemUserForRequest(req);
     const callerUpdatedSession =
-      AVAILABLE_STAFF_USERS.find((u) => u.userId === callerOpId) || currentActiveStaffSession;
+      (callerSysUser ? buildSessionFromSystemUser(callerSysUser) : null) ||
+      AVAILABLE_STAFF_USERS.find((u) => u.userId === callerOpId) ||
+      AVAILABLE_STAFF_USERS.find((u) => u.userId === userId) ||
+      targetProfile;
 
     res.json({
       success: true,
@@ -24057,8 +24082,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       updatedProfile: AVAILABLE_STAFF_USERS.find((u) => u.userId === userId),
       currentSession: {
         ...callerUpdatedSession,
-        loginTimestamp: currentActiveStaffSession.loginTimestamp,
-        shiftName: currentActiveStaffSession.shiftName,
+        loginTimestamp: callerUpdatedSession.loginTimestamp || updatedAt,
+        shiftName: callerUpdatedSession.shiftName || 'Morning Shift (06:00 - 14:00)',
       },
       availableProfiles: AVAILABLE_STAFF_USERS,
     });

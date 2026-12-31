@@ -353,6 +353,11 @@ export function createDefaultTrialGovernanceConfig(nowMs: number = Date.now()): 
     subRoleAccess[code] = true;
   });
 
+  const isNodeProduction =
+    typeof window === 'undefined' &&
+    typeof process !== 'undefined' &&
+    process.env?.NODE_ENV === 'production';
+
   return {
     mode: 'TRIAL',
     licenseMode: 'ACTIVE_TRIAL',
@@ -363,8 +368,8 @@ export function createDefaultTrialGovernanceConfig(nowMs: number = Date.now()): 
     warningWindowDays: 5,
     graceHours: 0,
     manualStatusOverride: 'AUTO',
-    allowDemoQuickFill: true,
-    allowLegacyQuickIds: true,
+    allowDemoQuickFill: !isNodeProduction,
+    allowLegacyQuickIds: !isNodeProduction,
     restrictExternalExport: false,
     maxTrialImportRows: 500,
     maskSensitiveWorkflowMetadata: false,

@@ -1495,13 +1495,13 @@ export const PosModule: React.FC<PosModuleProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Left: Outlet & Operator Badge */}
           <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 border border-emerald-500/20 text-xs font-semibold">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[var(--theme-accent-soft)] text-[var(--theme-primary)] dark:text-[var(--theme-accent)] border border-[var(--theme-primary)]/25 text-xs font-semibold">
               <Store className="w-3.5 h-3.5 flex-shrink-0" />
               <span>{currentStoreInfo.storeName}</span>
             </div>
 
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#06100D] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-[#1A312A]/80 text-xs font-medium">
-              <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <UserCheck className="w-3.5 h-3.5 text-[var(--theme-primary)] dark:text-[var(--theme-accent)]" />
               <span className="font-bold">{activeStaffSession?.userName || 'Andi Wijaya'}</span>
               <span className="text-[10px] uppercase font-mono px-1 py-0.2 rounded bg-slate-200 dark:bg-[#0B1714]/90 text-slate-600 dark:text-slate-300">
                 {activeStaffSession?.userRole || 'cashier'}
@@ -1520,7 +1520,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
               onClick={() => setIsShiftModalOpen(true)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 activeShift
-                  ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20'
+                  ? 'bg-[var(--theme-accent-soft)] text-[var(--theme-primary)] dark:text-[var(--theme-accent)] border-[var(--theme-primary)]/35 hover:opacity-90'
                   : 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
               }`}
               title="Manage POS Cash Drawer Float & Blind Z-Report"
@@ -1555,7 +1555,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
             {/* Indonesia IDR Currency Lock */}
             <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-[#06100D] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-[#1A312A]/80">
-              <Globe className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <Globe className="w-3.5 h-3.5 text-[var(--theme-primary)] dark:text-[var(--theme-accent)]" />
               <span className="text-[11px] text-slate-600 dark:text-slate-300 font-semibold hidden sm:inline">Currency:</span>
               <span className="text-xs font-bold font-mono text-slate-800 dark:text-slate-200">
                 {CURRENCY_OPTIONS[0].code} ({CURRENCY_OPTIONS[0].symbol})
@@ -1639,21 +1639,21 @@ export const PosModule: React.FC<PosModuleProps> = ({
           <>
             <form onSubmit={handleBarcodeSubmit} className="mt-3 pt-3 border-t border-slate-200 dark:border-[#1A312A]/80 flex items-center gap-2">
               <div className="relative flex-1">
-                <Scan className="w-4 h-4 text-emerald-600 dark:text-emerald-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Scan className="w-4 h-4 text-[var(--theme-primary)] dark:text-[var(--theme-accent)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   ref={barcodeInputRef}
                   type="text"
                   value={barcodeInput}
                   onChange={(e) => setBarcodeInput(e.target.value)}
                   placeholder="Barcode Scanner Ready — Scan SKU (e.g. SKU-PRD-001) or press Enter to add..."
-                  className={`w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono ${
+                  className={`w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border focus:outline-none focus:ring-2 focus:ring-[var(--theme-primary)] font-mono ${
                     isLight ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                   }`}
                 />
               </div>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                className="gm-btn-primary px-4 py-2 rounded-xl bg-[var(--theme-primary)] hover:opacity-90 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
               >
                 <Scan className="w-3.5 h-3.5" />
                 <span>Scan / Add</span>
@@ -1663,7 +1663,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
             {/* Quick Scale Variable-Weight Barcode Test Buttons */}
             <div className="mt-2.5 flex items-center gap-1.5 flex-wrap text-[11px]">
               <span className="text-slate-600 dark:text-slate-300 font-bold flex items-center gap-1">
-                <Scale className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Scale className="w-3.5 h-3.5 text-[var(--theme-primary)] dark:text-[var(--theme-accent)]" />
                 Variable Scale Barcode Tests:
               </span>
               {SAMPLE_SCALE_BARCODES.map((s) => (
@@ -1674,11 +1674,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     setBarcodeInput(s.barcode);
                     handleBarcodeSubmit(undefined, s.barcode);
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800 font-mono transition-all flex items-center gap-1"
+                  className="px-2.5 py-1 rounded-lg bg-[var(--theme-accent-soft)] hover:opacity-90 text-[var(--theme-primary)] dark:text-[var(--theme-accent)] border border-[var(--theme-primary)]/30 font-mono transition-all flex items-center gap-1"
                   title={`Simulate scanning scale tag: ${s.barcode}`}
                 >
                   <span>{s.label}</span>
-                  <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">({s.weightGrams}g)</span>
+                  <span className="text-[10px] text-[var(--theme-primary)] dark:text-[var(--theme-accent)] font-bold">({s.weightGrams}g)</span>
                 </button>
               ))}
               <button
@@ -1818,21 +1818,21 @@ export const PosModule: React.FC<PosModuleProps> = ({
 
               <div
                 className={`relative z-10 max-w-2xl mx-auto rounded-2xl border shadow-[0_12px_36px_-8px_rgba(10,77,60,0.12)] dark:shadow-[0_18px_48px_-8px_rgba(0,0,0,0.6)] overflow-hidden ${
-                  isLight ? 'bg-white border-[#D8E8E0] text-[#0F241D]' : 'bg-[#0B1714] border-emerald-400/20 text-emerald-50'
+                  isLight ? 'bg-white border-[var(--theme-primary)]/25 text-[#0F241D]' : 'bg-[#0B1714] border-[var(--theme-accent)]/25 text-slate-100'
                 }`}
               >
-                {/* Crisp 3px Emerald-to-Teal Top Brand Accent Bar */}
+                {/* Crisp 3px Theme Top Brand Accent Bar */}
                 <div
                   aria-hidden="true"
-                  className="h-[3px] w-full bg-gradient-to-r from-[#0A4D3C] via-[#10B981] to-[#0D9488]"
+                  className="h-[3px] w-full bg-gradient-to-r from-[var(--theme-primary)] via-[var(--theme-accent)] to-[var(--theme-primary)]"
                 />
 
                 {/* Gate Header */}
                 <div
                   className={`relative overflow-hidden p-5 sm:p-6 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                     isLight
-                      ? 'border-[#DCEBE3] bg-gradient-to-r from-[#E6F4EE]/80 via-white to-[#F2F7F5]'
-                      : 'border-emerald-400/15 bg-gradient-to-r from-[#0B1714] via-[#0B1714] to-emerald-950/40'
+                      ? 'border-[var(--theme-primary)]/20 bg-gradient-to-r from-[var(--theme-accent-soft)] via-white to-[#F2F7F5]'
+                      : 'border-[var(--theme-accent)]/20 bg-gradient-to-r from-[#0B1714] via-[#0B1714] to-[var(--theme-accent-soft)]/25'
                   }`}
                 >
                   <ModularEcosystemPattern
@@ -1840,11 +1840,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     className="absolute top-0 right-0 w-44 h-24 z-0"
                   />
                   <div className="relative z-10 flex items-center gap-3.5">
-                    <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#0A4D3C] to-[#117A5E] text-white flex items-center justify-center shadow-[0_4px_14px_-2px_rgba(10,77,60,0.35)] shrink-0">
+                    <div className="w-11 h-11 rounded-xl bg-[var(--theme-primary)] text-white flex items-center justify-center shadow-[0_4px_14px_-2px_rgba(15,23,42,0.28)] shrink-0">
                       <Lock className="w-5 h-5" />
                     </div>
                     <div>
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#0A4D3C] dark:text-emerald-400 block">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--theme-primary)] dark:text-[var(--theme-accent)] block">
                         {tShift.badge}
                       </span>
                       <h2 className="text-lg sm:text-xl font-bold tracking-tight">
@@ -1858,15 +1858,15 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 <div
                   className={`mx-5 sm:mx-6 mt-5 p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                     isLight
-                      ? 'bg-[#EEF2F0]/70 border-emerald-200/80 text-[#18221D]'
+                      ? 'bg-[var(--theme-accent-soft)]/55 border-[var(--theme-primary)]/25 text-[#18221D]'
                       : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    <Calendar className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+                    <Calendar className="w-4 h-4 text-[var(--theme-primary)] dark:text-[var(--theme-accent)] shrink-0" />
                     <span className="text-sm font-bold">{liveWibDateStr}</span>
                   </div>
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0B1714] border border-gray-200 dark:border-[#1A312A]/80 font-mono font-extrabold text-sm text-[#0F4C3A] dark:text-emerald-400 tabular-nums self-start sm:self-auto">
+                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white dark:bg-[#0B1714] border border-gray-200 dark:border-[#1A312A]/80 font-mono font-extrabold text-sm text-[var(--theme-primary)] dark:text-[var(--theme-accent)] tabular-nums self-start sm:self-auto">
                     <Clock className="w-4 h-4" />
                     <span>{liveWibTimeStr}</span>
                   </div>
@@ -1954,7 +1954,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                         {tShift.openingFloatLabel}
                       </label>
-                      <span className="font-mono text-xs font-bold text-[#0F4C3A] dark:text-emerald-400">
+                      <span className="font-mono text-xs font-bold text-[var(--theme-primary)] dark:text-[var(--theme-accent)]">
                         {isValidPettyCash ? formatRp(Math.round(parsedPettyCash)) : '—'}
                       </span>
                     </div>
@@ -2030,7 +2030,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   onClick={() => setSelectedCategory(cat)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
                     selectedCategory === cat
-                      ? 'bg-emerald-600 text-white shadow-xs'
+                      ? 'gm-pill-active bg-[var(--theme-primary)] text-white shadow-xs'
                       : isLight
                       ? 'bg-white hover:bg-gray-100 text-gray-700 border border-gray-200'
                       : 'bg-[#0B1714]/90 hover:bg-[#132822] text-slate-300 border border-[#1A312A]/80'
@@ -2049,7 +2049,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter items..."
-                className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-[var(--theme-primary)] ${
                   isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                 }`}
               />
@@ -2059,7 +2059,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
           {/* Product Items Grid */}
           {isLoadingProducts ? (
             <div className="p-12 text-center text-xs text-slate-500 dark:text-slate-400">
-              <span className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin inline-block mb-2" />
+              <span className="w-6 h-6 border-2 border-[var(--theme-primary)] border-t-transparent rounded-full animate-spin inline-block mb-2" />
               <p>Loading POS Product Catalog...</p>
             </div>
           ) : filteredProducts.length === 0 ? (
@@ -2081,8 +2081,8 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       isOutOfStock ? 'opacity-50' : 'hover:shadow-md'
                     } ${
                       isLight
-                        ? 'bg-white border-gray-200/80 hover:border-emerald-500/50'
-                        : 'bg-[#0B1714] border-[#1A312A]/80 hover:border-emerald-500/50'
+                        ? 'bg-white border-gray-200/80 hover:border-[var(--theme-primary)]/50'
+                        : 'bg-[#0B1714] border-[#1A312A]/80 hover:border-[var(--theme-accent)]/50'
                     }`}
                   >
                     <div>
@@ -2143,7 +2143,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-[#1A312A]/80 flex items-center justify-between gap-1">
                       <div>
                         <div className="flex items-baseline gap-1.5 flex-wrap">
-                          <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-400 block">
+                          <span className="text-xs font-extrabold text-[var(--theme-primary)] dark:text-[var(--theme-accent)] block">
                             {formatCurrency(prod.sellingPrice)}
                           </span>
                           {prod.isDynamicDiscountSku && prod.originalSellingPrice && (
@@ -2175,7 +2175,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                           type="button"
                           onClick={() => addToCart(prod, 1)}
                           disabled={isOutOfStock}
-                          className="p-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white transition-all cursor-pointer shadow-xs"
+                          className="gm-btn-primary p-1.5 rounded-xl bg-[var(--theme-primary)] hover:opacity-90 disabled:opacity-40 text-white transition-all cursor-pointer shadow-xs"
                           title="Add unit to cart"
                         >
                           <Plus className="w-4 h-4" />
@@ -2199,11 +2199,11 @@ export const PosModule: React.FC<PosModuleProps> = ({
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
               <div className="flex items-center gap-2">
-                <ReceiptText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <ReceiptText className="w-4 h-4 text-[var(--theme-primary)] dark:text-[var(--theme-accent)]" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   Register Ticket
                 </h3>
-                <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                <span className="text-[11px] px-2 py-0.5 rounded-full font-bold bg-[var(--theme-accent-soft)] text-[var(--theme-primary)] dark:text-[var(--theme-accent)]">
                   {cart.length} line{cart.length !== 1 ? 's' : ''}
                 </span>
               </div>
@@ -2239,7 +2239,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder="Shopper / Member Name..."
-                  className={`flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-xl border focus:outline-none focus:ring-1 focus:ring-emerald-500 ${
+                  className={`flex-1 min-w-0 text-xs px-2.5 py-1.5 rounded-xl border focus:outline-none focus:ring-1 focus:ring-[var(--theme-primary)] ${
                     isLight ? 'bg-gray-50 border-gray-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 dark:placeholder:text-slate-500'
                   }`}
                 />
@@ -2248,7 +2248,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   onClick={() => setIsMemberLookupOpen((prev) => !prev)}
                   className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                     selectedCrmMember
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      ? 'bg-[var(--theme-accent-soft)] border-[var(--theme-primary)]/40 text-[var(--theme-primary)] dark:text-[var(--theme-accent)]'
                       : isLight
                       ? 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
                       : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'

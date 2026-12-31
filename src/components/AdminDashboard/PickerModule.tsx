@@ -765,7 +765,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                         data-testid={`picker-item-card-${item.sku}`}
                         className={`p-3.5 rounded-xl border transition-all space-y-2 ${
                           isPicked
-                            ? 'bg-emerald-50/45 dark:bg-emerald-950/20 border-emerald-500/35'
+                            ? 'bg-[var(--theme-accent-soft)]/55 border-[var(--theme-primary)]/40'
                             : isSubstituted
                             ? 'bg-purple-50/45 dark:bg-purple-950/20 border-purple-500/35'
                             : isLight
@@ -968,7 +968,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
                       isPending
                         ? 'border-amber-400/80 bg-amber-500/5 shadow-xs'
                         : isApproved
-                        ? 'border-emerald-500/40 bg-emerald-500/5'
+                        ? 'border-[var(--theme-primary)]/40 bg-[var(--theme-accent-soft)]/45'
                         : 'border-rose-500/40 bg-rose-500/5'
                     }`}
                   >
