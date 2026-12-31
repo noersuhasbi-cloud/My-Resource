@@ -751,6 +751,7 @@ export interface InventoryBatch {
   quantity?: number;
   remainingQuantity?: number;
   unitCost: number;
+  remainingCostIDR?: number;
   sellingPrice: number;
   receivedDate: string;
   expiryDate: string;
@@ -4427,7 +4428,7 @@ export interface ReturnableContainerRecord {
   notes?: string;
 }
 
-export type SupplierDebitNoteCategory = 'RAFAKSI_HARGA' | 'GONDOLA_REBATE';
+export type SupplierDebitNoteCategory = 'RAFAKSI_HARGA' | 'GONDOLA_REBATE' | 'RETUR_BARANG';
 
 export interface SupplierDebitNote {
   id: string;

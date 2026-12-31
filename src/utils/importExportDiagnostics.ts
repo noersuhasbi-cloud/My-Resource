@@ -339,7 +339,26 @@ export function analyzeInventoryImportRows(
         remediationHint: 'Enter a descriptive product name before staging or applying the draft.',
       });
     }
-    if (!Number.isFinite(qty) || qty <= 0) {
+    const isConsignmentRow =
+      row.isConsignment === true ||
+      String(row.isConsignment ?? '').trim().toLowerCase() === 'true' ||
+      String(row.is_consignment ?? '').trim().toLowerCase() === 'true';
+    const isCatalogOnlyRow =
+      String(row.importIntent ?? row.import_intent ?? '').trim().toUpperCase() === 'CATALOG_ONLY';
+
+    if (isCatalogOnlyRow) {
+      if (!Number.isFinite(qty) || qty !== 0) {
+        issues.push({
+          errorType: 'INVALID_VALUE_TYPE',
+          severity: 'error',
+          reference: refLabel,
+          field: 'physicalStock',
+          rowNumber: rowNo,
+          rootCause: `${refLabel} has invalid stock quantity (${String(row.physicalStock ?? row.initial_qty ?? '')}). CATALOG_ONLY rows require Qty = 0.`,
+          remediationHint: 'Set physicalStock to 0 for CATALOG_ONLY registration rows.',
+        });
+      }
+    } else if (!Number.isFinite(qty) || qty <= 0) {
       issues.push({
         errorType: 'INVALID_VALUE_TYPE',
         severity: 'error',
@@ -350,7 +369,19 @@ export function analyzeInventoryImportRows(
         remediationHint: 'Use a numeric quantity greater than 0 (remove currency symbols or text units).',
       });
     }
-    if (!Number.isFinite(unitCost) || unitCost <= 0) {
+    if (isConsignmentRow || isCatalogOnlyRow) {
+      if (!Number.isFinite(unitCost) || unitCost < 0) {
+        issues.push({
+          errorType: 'INVALID_VALUE_TYPE',
+          severity: 'error',
+          reference: refLabel,
+          field: 'unitCost',
+          rowNumber: rowNo,
+          rootCause: `${refLabel} has invalid unit cost (${String(row.unitCost ?? row.unit_cost_idr ?? '')}). Unit cost must be >= 0 IDR.`,
+          remediationHint: 'Provide a non-negative numeric IDR cost value (0 is allowed for Consignment or CATALOG_ONLY).',
+        });
+      }
+    } else if (!Number.isFinite(unitCost) || unitCost <= 0) {
       issues.push({
         errorType: 'INVALID_VALUE_TYPE',
         severity: 'error',

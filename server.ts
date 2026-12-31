@@ -50,6 +50,7 @@ import {
   divisionRoleToCanonicalRole,
   isOwnerRoleCode,
   DEFAULT_INVENTORY_SUB_MODULES_FLAGS,
+  BUSINESS_MODE_PRESETS,
   getPresetInventorySubModules,
   mergeInventorySubModules,
 } from './src/utils/rbac.ts';
@@ -3718,6 +3719,57 @@ function findLinkedVendorBillForRtv(params: {
   return undefined;
 }
 
+function getBatchValuationIDR(b: InventoryBatch): number {
+  if (b.isConsignment) return 0;
+  const stock = Math.max(0, Number(b.currentStock) || 0);
+  if (stock <= 0) return 0;
+  if (typeof b.remainingCostIDR === 'number' && Number.isFinite(b.remainingCostIDR)) {
+    return Math.max(0, roundIDR(b.remainingCostIDR));
+  }
+  return Math.round(stock * (Number(b.unitCost) || 0));
+}
+
+function deductBatchCostIDR(b: InventoryBatch, prevStock: number, take: number): number {
+  if (b.isConsignment || take <= 0) return 0;
+  const newStock = Math.max(0, Number((prevStock - take).toFixed(4)));
+  if (typeof b.remainingCostIDR === 'number' && Number.isFinite(b.remainingCostIDR)) {
+    const availCost = Math.max(0, roundIDR(b.remainingCostIDR));
+    const costToRelease =
+      newStock <= 0 || take >= prevStock
+        ? availCost
+        : Math.min(availCost, Math.round((availCost * take) / prevStock));
+    b.remainingCostIDR = Math.max(0, availCost - costToRelease);
+    return costToRelease;
+  }
+  return Math.round(take * (Number(b.unitCost) || 0));
+}
+
+function syncMasterSkuWacFromBatches(sku: string) {
+  const inv = inventoryList.find((i) => i.sku === sku);
+  if (!inv || inv.isConsignment) return;
+  const ownedBatches = inventoryBatches.filter(
+    (b) => b.sku === sku && !b.isConsignment && (Number(b.currentStock) || 0) > 0
+  );
+  const remQty = Number(
+    ownedBatches.reduce((s, b) => s + (Number(b.currentStock) || 0), 0).toFixed(4)
+  );
+  if (remQty <= 0) return;
+  const remVal = ownedBatches.reduce((s, b) => s + getBatchValuationIDR(b), 0);
+  const nextWac = Math.round(remVal / remQty);
+  inv.unitCost = nextWac;
+  inv.wacUnitCost = nextWac;
+  for (const tier of storeInventoryTiers) {
+    if (tier.sku !== sku || tier.isConsignment) continue;
+    const tBatches = ownedBatches.filter((b) => b.storeId === tier.storeId);
+    const tQty = Number(tBatches.reduce((s, b) => s + (Number(b.currentStock) || 0), 0).toFixed(4));
+    if (tQty > 0) {
+      const tVal = tBatches.reduce((s, b) => s + getBatchValuationIDR(b), 0);
+      tier.unitCost = Math.round(tVal / tQty);
+      tier.totalValuation = tVal;
+    }
+  }
+}
+
 function deductBatchesByStrategy(
   sku: string,
   qty: number,
@@ -3803,10 +3855,13 @@ function deductBatchesByStrategy(
     const unreservedBatchStock = Math.max(0, batch.currentStock - (batch.reservedQuantity || 0));
     const take = Math.min(unreservedBatchStock, remaining);
     if (take <= 0) continue;
+    const prevStock = batch.currentStock;
     batch.currentStock = Math.max(0, Number((batch.currentStock - take).toFixed(2)));
     remaining = Math.max(0, Number((remaining - take).toFixed(2)));
 
-    const subtotalCost = Math.round(take * batch.unitCost);
+    const subtotalCost = batch.isConsignment
+      ? Math.round(take * (Number(batch.unitCost) || 0))
+      : deductBatchCostIDR(batch, prevStock, take);
     totalCogs += subtotalCost;
 
     allocations.push({
@@ -3814,13 +3869,17 @@ function deductBatchesByStrategy(
       lotNumber: batch.lotNumber,
       expiryDate: batch.expiryDate,
       allocatedQty: take,
-      unitCost: batch.unitCost,
+      unitCost: take > 0 ? Math.round(subtotalCost / take) : batch.unitCost,
       subtotalCost,
     });
 
     if (batch.currentStock === 0) {
       batch.status = 'depleted';
     }
+  }
+
+  if (allocations.length > 0) {
+    syncMasterSkuWacFromBatches(sku);
   }
 
   if (remaining > 0) {
@@ -3985,8 +4044,10 @@ let coaMappingConfig: CoaMappingConfig = {
   qrisClearingAccountName: 'Piutang Penyelesaian QRIS',
   edcClearingAccountCode: '1020',
   edcClearingAccountName: 'Rekening Bank Operasional (EDC)',
-  taxPayableAccountCode: '2020',
-  taxPayableAccountName: 'Utang PPN Keluaran',
+  taxPayableAccountCode: '2025',
+  taxPayableAccountName: 'PPN Keluaran (VAT Output Payable 11%/12%)',
+  outputVatAccountCode: '2025',
+  outputVatAccountName: 'PPN Keluaran (VAT Output Payable 11%/12%)',
   cashShortAccountCode: '6090',
   cashShortAccountName: 'Beban Selisih Kas Kurang',
   cashOverAccountCode: '4090',
@@ -14781,7 +14842,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const qty = Math.max(0, Number(wasteRec.quantityScrapped) || 0);
     const merchBatchBefore = inventoryBatches
       .filter((b) => (!b.itemClassification || b.itemClassification === 'MERCHANDISE') && !b.isConsignment)
-      .reduce((s, b) => s + Math.round((Number(b.currentStock) || 0) * (Number(b.unitCost) || 0)), 0);
+      .reduce((s, b) => s + getBatchValuationIDR(b), 0);
 
     const deductedBatches: Array<{ batchId?: string; lotNumber?: string; take: number }> = [];
     if (targetSku && qty > 0) {
@@ -14789,8 +14850,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       if (wasteRec.batchId) {
         const exactBatch = inventoryBatches.find((b) => b.batchId === wasteRec.batchId);
         if (exactBatch && exactBatch.currentStock > 0) {
+          const prevStock = exactBatch.currentStock;
           const take = Math.min(exactBatch.currentStock, remainingToDeduct);
           exactBatch.currentStock = Math.max(0, Number((exactBatch.currentStock - take).toFixed(2)));
+          deductBatchCostIDR(exactBatch, prevStock, take);
           if (exactBatch.currentStock === 0) exactBatch.status = 'depleted';
           deductedBatches.push({ batchId: exactBatch.batchId, lotNumber: exactBatch.lotNumber, take });
           remainingToDeduct = Math.max(0, Number((remainingToDeduct - take).toFixed(2)));
@@ -14807,8 +14870,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
         for (const b of candidateBatches) {
           if (remainingToDeduct <= 0) break;
+          const prevStock = b.currentStock;
           const take = Math.min(b.currentStock, remainingToDeduct);
           b.currentStock = Math.max(0, Number((b.currentStock - take).toFixed(2)));
+          deductBatchCostIDR(b, prevStock, take);
           if (b.currentStock === 0) b.status = 'depleted';
           deductedBatches.push({ batchId: b.batchId, lotNumber: b.lotNumber, take });
           remainingToDeduct = Math.max(0, Number((remainingToDeduct - take).toFixed(2)));
@@ -14829,11 +14894,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
         inv.currentStock = Math.max(0, Number(((inv.currentStock || 0) - qty).toFixed(2)));
         inv.stockLevel = inv.currentStock;
       }
+      syncMasterSkuWacFromBatches(targetSku);
     }
 
     const merchBatchAfter = inventoryBatches
       .filter((b) => (!b.itemClassification || b.itemClassification === 'MERCHANDISE') && !b.isConsignment)
-      .reduce((s, b) => s + Math.round((Number(b.currentStock) || 0) * (Number(b.unitCost) || 0)), 0);
+      .reduce((s, b) => s + getBatchValuationIDR(b), 0);
     const actualBatchDeductedIDR = Math.max(0, merchBatchBefore - merchBatchAfter);
     const shrinkageIDR =
       actualBatchDeductedIDR > 0
@@ -17638,6 +17704,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   // GOODS RECEIPT WITH PARTIAL SHIPMENT FULFILLMENT + ADVANCED LANDED COST INJECTION
   const handleReceivePartialGoods = async (req: Request, res: Response) => {
+    const grPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (grPeriodLock.locked) {
+      return sendAccountingPeriodLockResponse(res, grPeriodLock);
+    }
+    const grGlTimestamp = (req.body as any)?.transactionDate
+      ? `${grPeriodLock.checkedDate}T${new Date().toISOString().slice(11)}`
+      : new Date().toISOString();
+
     const grIdempotencyKey = extractRequestIdempotencyKey(req);
     const cachedGrResponse = await lookupIdempotencyHybrid('gr', grIdempotencyKey);
     if (cachedGrResponse) {
@@ -17703,14 +17777,56 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(400).json({ error: 'At least one item must be received' });
     }
 
-    // Strict State Machine Pre-Validation: Validate no line item exceeds remaining backorder balance
+    // Helper to resolve Multi-UOM quantities & costs consistently (pack ordered qty -> base units ONCE; FOC bonus defaults to base units)
+    const resolveGrLineQuantities = (poItem: any, itemInput: any, catalogItem: any) => {
+      const receivedQty = Math.max(0, Number(itemInput.quantityReceived) || 0);
+      const bonusQty = Math.max(0, Number(itemInput.bonusQty) || 0);
+      const rawUomFactor = Number(
+        itemInput.uomConversionFactor ??
+          itemInput.conversionFactor ??
+          poItem.uomConversionFactor ??
+          poItem.conversionFactor ??
+          catalogItem?.uomConversionFactor ??
+          1
+      );
+      const uomFactor = Number.isFinite(rawUomFactor) && rawUomFactor > 0 ? rawUomFactor : 1;
+      const receivedUnitMode: 'PACK' | 'BASE' =
+        String(itemInput.receivedUnit || '').trim().toUpperCase() === 'BASE' ? 'BASE' : 'PACK';
+      const receivedBaseQty =
+        receivedUnitMode === 'BASE' ? Number(receivedQty.toFixed(4)) : Number((receivedQty * uomFactor).toFixed(4));
+      const bonusIsPack =
+        String(itemInput.bonusUnit || '').trim().toUpperCase() === 'PACK' || itemInput.bonusIsPack === true;
+      const bonusBaseQty = bonusIsPack ? Number((bonusQty * uomFactor).toFixed(4)) : Number(bonusQty.toFixed(4));
+      const totalStockAdded = Number((receivedBaseQty + bonusBaseQty).toFixed(4));
+      const poBaseUnitCost = Number(poItem.baseUnitCost ?? poItem.unitCost) || 0;
+      const poPackUnitPrice = Number(poItem.packUnitPrice) || 0;
+      const poUomFactor = Number(poItem.uomConversionFactor || 1);
+      const lineBaseCostIDR =
+        receivedUnitMode === 'PACK' && poPackUnitPrice > 0 && uomFactor > 1 && poUomFactor === uomFactor
+          ? roundIDR(receivedQty * poPackUnitPrice)
+          : roundIDR(receivedBaseQty * poBaseUnitCost);
+      return {
+        receivedQty,
+        bonusQty,
+        uomFactor,
+        receivedUnitMode,
+        receivedBaseQty,
+        bonusBaseQty,
+        totalStockAdded,
+        poBaseUnitCost,
+        lineBaseCostIDR,
+      };
+    };
+
+    // Strict State Machine Pre-Validation: Validate no line item exceeds remaining backorder balance (in base units)
     for (const itemInput of items) {
       const poItem = po.items.find((i) => i.sku === itemInput.sku);
       if (poItem) {
-        const receivedQty = Math.max(0, Number(itemInput.quantityReceived) || 0);
-        if (receivedQty > poItem.remainingBackorder) {
+        const catalogItem = inventoryList.find((i) => i.sku === poItem.sku);
+        const { receivedBaseQty } = resolveGrLineQuantities(poItem, itemInput, catalogItem);
+        if (receivedBaseQty > poItem.remainingBackorder) {
           return res.status(400).json({
-            error: `Strict State Machine Guard: Received quantity (${receivedQty}) exceeds remaining open backorder balance (${poItem.remainingBackorder}) for SKU ${poItem.sku}. Receipt rejected.`,
+            error: `Strict State Machine Guard: Received quantity (${receivedBaseQty} base units) exceeds remaining open backorder balance (${poItem.remainingBackorder}) for SKU ${poItem.sku}. Receipt rejected.`,
           });
         }
       }
@@ -17738,23 +17854,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
         const isConsignmentItem = Boolean(
           poItem.isConsignment || catalogItem?.isConsignment || itemInput.isConsignment
         );
-        const receivedQty = Math.max(0, Number(itemInput.quantityReceived) || 0);
-        const bonusQty = Math.max(0, Number(itemInput.bonusQty) || 0);
-        const rawUomFactor = Number(
-          itemInput.uomConversionFactor ??
-            itemInput.conversionFactor ??
-            (poItem as any).uomConversionFactor ??
-            (poItem as any).conversionFactor ??
-            (catalogItem as any)?.uomConversionFactor ??
-            1
-        );
-        const uomFactor = Number.isFinite(rawUomFactor) && rawUomFactor > 0 ? rawUomFactor : 1;
-        const totalAdded = Number(((receivedQty + bonusQty) * uomFactor).toFixed(4));
-        if (totalAdded <= 0 || isConsignmentItem) return null;
+        const { totalStockAdded, lineBaseCostIDR } = resolveGrLineQuantities(poItem, itemInput, catalogItem);
+        if (totalStockAdded <= 0 || isConsignmentItem) return null;
         return {
           sku: poItem.sku,
-          totalAdded,
-          baseCost: receivedQty * poItem.unitCost,
+          totalAdded: totalStockAdded,
+          baseCost: lineBaseCostIDR,
         };
       })
       .filter(Boolean) as Array<{ sku: string; totalAdded: number; baseCost: number }>;
@@ -17809,27 +17914,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const poItem = po.items.find((i) => i.sku === itemInput.sku);
       if (!poItem) return;
 
-      const receivedQty = Math.max(0, Number(itemInput.quantityReceived) || 0);
-      const bonusQty = Math.max(0, Number(itemInput.bonusQty) || 0);
+      const catalogItem = inventoryList.find((i) => i.sku === poItem.sku);
+      const {
+        receivedQty,
+        bonusQty,
+        uomFactor,
+        receivedBaseQty,
+        bonusBaseQty,
+        totalStockAdded,
+        poBaseUnitCost,
+        lineBaseCostIDR,
+      } = resolveGrLineQuantities(poItem, itemInput, catalogItem);
       if (receivedQty === 0 && bonusQty === 0) return;
 
-      const catalogItem = inventoryList.find((i) => i.sku === poItem.sku);
-      const rawUomFactor = Number(
-        itemInput.uomConversionFactor ??
-          itemInput.conversionFactor ??
-          (poItem as any).uomConversionFactor ??
-          (poItem as any).conversionFactor ??
-          (catalogItem as any)?.uomConversionFactor ??
-          1
-      );
-      const uomFactor = Number.isFinite(rawUomFactor) && rawUomFactor > 0 ? rawUomFactor : 1;
-      const totalStockAddedPoUnit = receivedQty + bonusQty;
-      const totalStockAdded = Number((totalStockAddedPoUnit * uomFactor).toFixed(4));
-      const receivedBaseQty = Number((receivedQty * uomFactor).toFixed(4));
-
-      // Update PO item line (only paid quantity reduces backorder, kept in PO unit)
-      poItem.receivedQuantity += receivedQty;
-      poItem.remainingBackorder = Math.max(0, poItem.orderedQuantity - poItem.receivedQuantity);
+      // Update PO item line in base units (only paid base quantity reduces backorder)
+      poItem.receivedQuantity = Number((poItem.receivedQuantity + receivedBaseQty).toFixed(4));
+      poItem.remainingBackorder = Math.max(0, Number((poItem.orderedQuantity - poItem.receivedQuantity).toFixed(4)));
 
       const lineClassification = resolveSkuClassification(
         poItem.sku,
@@ -17840,7 +17940,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       );
 
       // Base merchandise cost + allocated landed extras (Freight, Insurance, Customs, Cold-Chain)
-      const itemCost = receivedQty * poItem.unitCost;
+      const itemCost = lineBaseCostIDR;
       const lineLandedShare = isConsignmentItem ? 0 : (landedShareBySku.get(poItem.sku) || 0);
       const totalLineCostBasis = itemCost + lineLandedShare;
       grTotalCost += itemCost;
@@ -17850,7 +17950,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ownedGrTotalCost += itemCost;
         ownedGrByClass[lineClassification] += Math.round(itemCost);
       }
-      const fallbackBaseUnitCost = Math.round(poItem.unitCost / uomFactor);
+      const fallbackBaseUnitCost = poBaseUnitCost;
       const baseDilutedUnitCost =
         totalStockAdded > 0 ? Math.round(itemCost / totalStockAdded) : fallbackBaseUnitCost;
       const actualLandedUnitCost =
@@ -17876,14 +17976,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
         sku: poItem.sku,
         productName: poItem.productName,
         quantityOrdered: poItem.orderedQuantity,
-        quantityReceived: receivedQty,
-        bonusQty: bonusQty > 0 ? bonusQty : undefined,
+        quantityReceived: receivedBaseQty,
+        bonusQty: bonusBaseQty > 0 ? bonusBaseQty : undefined,
         batchNumber: lotCode,
         expiryDate: itemInput.expiryDate,
         qualityCondition: itemInput.qualityCondition || 'Passed - Grade A',
         tempCheckCelsius: itemInput.tempCheckCelsius,
         isConsignment: isConsignmentItem,
-      });
+        ...(uomFactor !== 1 ? { lineBaseCostIDR, receivedPackQuantity: receivedQty, uomConversionFactor: uomFactor } : { lineBaseCostIDR }),
+      } as any);
 
       // Update catalog inventory HPP / Moving Average Cost (WAC) — NEVER modifies sellingPrice
       if (catalogItem) {
@@ -17962,9 +18063,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
         initialQuantity: totalStockAdded,
         currentStock: totalStockAdded,
         unitCost: actualLandedUnitCost,
+        remainingCostIDR: isConsignmentItem ? 0 : roundIDR(totalLineCostBasis),
         landedCostPerUnitDelta: landedPerUnitDelta > 0 ? landedPerUnitDelta : undefined,
-        sellingPrice: catalogItem?.sellingPrice || Math.round(poItem.unitCost * 1.45),
-        receivedDate: new Date().toISOString(),
+        sellingPrice: catalogItem?.sellingPrice || Math.round(poBaseUnitCost * 1.45),
+        receivedDate: grGlTimestamp,
         expiryDate: expiryIso,
         daysUntilExpiry,
         status: isExpiredOnReceipt
@@ -17997,7 +18099,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const grLedgerUnitCost = isConsignmentItem ? 0 : actualLandedUnitCost;
       const grLedgerNotes = isConsignmentItem
         ? `Consignment GR ${grId} (PO #${po.id})${uomFactor !== 1 ? ` [UOM x${uomFactor}]` : ''}`
-        : `Goods Receipt ${grId} (PO #${po.id})${bonusQty > 0 ? ` incl. ${bonusQty} FOC` : ''}${uomFactor !== 1 ? ` [UOM x${uomFactor}]` : ''}`;
+        : `Goods Receipt ${grId} (PO #${po.id})${bonusBaseQty > 0 ? ` incl. ${bonusBaseQty} FOC` : ''}${uomFactor !== 1 ? ` [UOM x${uomFactor}]` : ''}`;
       const grLedgerEntry = appendStockLedgerEntry({
         storeId: po.storeId,
         storeName: po.storeName,
@@ -18087,7 +18189,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     // MERCHANDISE -> #1040, FIXED_ASSET -> #1510, CONSUMABLE -> #1050 (Titip Jual skips until sold)
     if (roundedOwnedCost > 0) {
       ensureRegulatoryCoaAccounts();
-      const grGlIso = new Date().toISOString();
+      const grGlIso = grGlTimestamp;
       const grBatchLines: GeneralLedgerEntry[] = [];
       const classOrder: ItemClassification[] = ['MERCHANDISE', 'FIXED_ASSET', 'CONSUMABLE'];
       let totalDebited = 0;
@@ -18161,7 +18263,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (effectiveTotalAbsorbed > 0 && landedAllocatedItems.length > 0) {
       const lcId = `LC-GR-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
       const lcGlIds: string[] = [];
-      const nowLcIso = new Date().toISOString();
+      const nowLcIso = grGlTimestamp;
       if (effectiveLandedExtrasOnly > 0) {
         const lcGlDrId = generateUniqueGlEntryId();
         const lcGlCrId = generateUniqueGlEntryId();
@@ -24837,23 +24939,40 @@ async function initializeServerRoutes(): Promise<express.Express> {
         : currentErp.language === 'en'
         ? 'en'
         : 'id';
+    const presetDef = body.businessModePreset
+      ? BUSINESS_MODE_PRESETS.find((p) => p.id === body.businessModePreset)
+      : undefined;
     const incomingInvSubRaw =
       body.inventorySubModules ??
       body.activeModules?.inventorySubModules ??
       (body.businessModePreset ? getPresetInventorySubModules(body.businessModePreset) : undefined);
     const fallbackInvSub =
       incomingInvSubRaw !== undefined
-        ? mergeInventorySubModules({
-            ...mergeInventorySubModules(
-              currentErp.activeModules?.inventorySubModules ?? currentErp.inventorySubModules
-            ),
-            ...incomingInvSubRaw,
-          })
+        ? body.inventorySubModules !== undefined || body.activeModules?.inventorySubModules !== undefined
+          ? mergeInventorySubModules({
+              ...mergeInventorySubModules(
+                presetDef?.inventorySubModules ??
+                  currentErp.activeModules?.inventorySubModules ??
+                  currentErp.inventorySubModules
+              ),
+              ...incomingInvSubRaw,
+            })
+          : mergeInventorySubModules(incomingInvSubRaw)
         : currentErp.activeModules?.inventorySubModules ?? currentErp.inventorySubModules;
     const nextActiveModules = body.activeModules
       ? mergeActiveModules(
           {
+            ...(presetDef ? presetDef.activeModules : currentErp.activeModules),
             ...body.activeModules,
+            inventorySubModules: fallbackInvSub,
+          },
+          fallbackInvSub
+        )
+      : presetDef
+      ? mergeActiveModules(
+          {
+            ...presetDef.activeModules,
+            iotColdChain: Boolean(currentErp.activeModules?.iotColdChain),
             inventorySubModules: fallbackInvSub,
           },
           fallbackInvSub
@@ -24881,6 +25000,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const nextEnableB2BAndStorefrontPortal =
       typeof body.enableB2BAndStorefrontPortal === 'boolean'
         ? body.enableB2BAndStorefrontPortal
+        : presetDef
+        ? presetDef.enableB2BAndStorefrontPortal
         : Boolean(currentErp.enableB2BFeatures ?? currentErp.enableB2BAndStorefrontPortal);
 
     const nowIso = new Date().toISOString();
@@ -27291,6 +27412,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let grAccruedIDR = 0;
     if (gr && !grAlreadyReconciled) {
       grAccruedIDR = gr.items.reduce((sum, grIt) => {
+        const storedLineCost = Number((grIt as any).lineBaseCostIDR);
+        if (Number.isFinite(storedLineCost) && storedLineCost >= 0 && (grIt as any).lineBaseCostIDR !== undefined) {
+          return sum + roundIDR(storedLineCost);
+        }
         const poIt = po?.items.find((p) => p.sku === grIt.sku);
         const billIt = bill.items.find((bi) => bi.sku === grIt.sku);
         const unitCost = poIt?.unitCost ?? (billIt ? Math.round(billIt.unitCost * exRate) : 0);
@@ -39838,12 +39963,29 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.get('/api/admin/inventory/import-drafts', (req: Request, res: Response) => {
     const { storeId } = req.query as { storeId?: string };
     const scope = resolveRequestBranchScope(req);
+    const hideCost = isWarehouseStaffRoleForRequest(req) || shouldHideFinancialCostForRequest(req);
     let list = [...inventoryImportDrafts];
     if (scope.isBranchScoped && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED') {
       list = list.filter((d) => d.storeId === scope.storeId);
     } else if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
       list = list.filter((d) => d.storeId === storeId);
     }
+    const payloadDrafts = hideCost
+      ? list.map((d) => ({
+          ...d,
+          costMasked: true,
+          summary: {
+            ...d.summary,
+            totalValuationIDR: 0,
+            costMasked: true,
+          },
+          rows: (d.rows || []).map((r) => ({
+            ...r,
+            unitCost: 0,
+            costMasked: true,
+          })),
+        }))
+      : list;
     const masterSkus = Array.from(
       new Set([
         ...inventoryList.map((i) => String(i.sku || '').trim().toUpperCase()),
@@ -39851,7 +39993,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ...storeInventoryTiers.map((t) => String(t.sku || '').trim().toUpperCase()),
       ].filter(Boolean))
     );
-    res.json({ drafts: list, masterSkus });
+    res.json({ drafts: payloadDrafts, masterSkus, costMasked: hideCost });
   });
 
   app.post('/api/admin/inventory/import-drafts', (req: Request, res: Response) => {
@@ -45863,6 +46005,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/inventory/returnable-containers', async (req: Request, res: Response) => {
+    const retPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (retPeriodLock.locked) {
+      return sendAccountingPeriodLockResponse(res, retPeriodLock);
+    }
+
     const {
       action = 'ISSUE',
       id,
@@ -45894,7 +46041,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
     };
 
     ensureRegulatoryCoaAccounts();
-    const timestamp = new Date().toISOString();
+    const timestamp = (req.body as any)?.transactionDate
+      ? `${retPeriodLock.checkedDate}T${new Date().toISOString().slice(11)}`
+      : new Date().toISOString();
     const actorName = getEffectiveOperatorName(req);
 
     if (action === 'RETURN') {
@@ -46305,6 +46454,61 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
     }
 
+    const isRebate = category === 'GONDOLA_REBATE';
+    const invItem = sku ? inventoryList.find((i) => i.sku === sku) : undefined;
+    const safeReturnQty = Math.max(0, Number(returnQty) || 0);
+
+    // Pre-validate owned FEFO batch stock availability for RETUR_BARANG BEFORE mutating Vendor Bill or posting GL
+    if (category === 'RETUR_BARANG' && !isRebate) {
+      const targetSkuForReturn = invItem?.sku || String(sku || '').trim();
+      const effectiveReturnQty = safeReturnQty > 0 ? safeReturnQty : 0;
+      if (!targetSkuForReturn && effectiveReturnQty <= 0 && !linkedBill) {
+        return res.status(400).json({
+          success: false,
+          code: 'INSUFFICIENT_STOCK_FOR_RETURN',
+          error: 'RETUR_BARANG requires a valid SKU, positive returnQty, or linked Vendor Bill.',
+        });
+      }
+      if (invItem && !invItem.isConsignment) {
+        const nowCheckMs = Date.now();
+        const eligibleForReturn = inventoryBatches.filter(
+          (b) =>
+            b.sku === invItem.sku &&
+            !b.isConsignment &&
+            (outlet.storeId === 'ALL' || outlet.storeId === 'CONSOLIDATED' || b.storeId === outlet.storeId) &&
+            Math.max(0, b.currentStock - (b.reservedQuantity || 0)) > 0 &&
+            b.status !== 'quarantined' &&
+            b.status !== 'recalled' &&
+            b.status !== 'expired' &&
+            b.status !== 'depleted' &&
+            new Date(b.expiryDate).getTime() > nowCheckMs
+        );
+        const availableReturnQty = Number(
+          eligibleForReturn
+            .reduce((s, b) => s + Math.max(0, b.currentStock - (b.reservedQuantity || 0)), 0)
+            .toFixed(4)
+        );
+        const requiredQty = effectiveReturnQty > 0 ? effectiveReturnQty : 1;
+        if (availableReturnQty < requiredQty) {
+          return res.status(400).json({
+            success: false,
+            code: 'INSUFFICIENT_STOCK_FOR_RETURN',
+            availableQty: availableReturnQty,
+            requestedQty: effectiveReturnQty,
+            error: `Insufficient owned FEFO stock to return ${requiredQty} ${invItem.unit || 'pcs'} of ${invItem.sku} at '${outlet.storeId}' (available: ${availableReturnQty}).`,
+          });
+        }
+      } else if (!invItem && effectiveReturnQty > 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INSUFFICIENT_STOCK_FOR_RETURN',
+          availableQty: 0,
+          requestedQty: effectiveReturnQty,
+          error: `SKU '${targetSkuForReturn}' not found in inventory; cannot process RETUR_BARANG with returnQty=${effectiveReturnQty}.`,
+        });
+      }
+    }
+
     if (vendorBillId) {
       if (!linkedBill) return res.status(404).json({ error: `Vendor Bill '${vendorBillId}' not found.` });
       const linkedBillBranchViolation = checkBranchIsolationViolation(req, linkedBill.storeId);
@@ -46363,8 +46567,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const dnId = `DN-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
     const g1 = generateUniqueGlEntryId('DN-AP');
     const g2 = generateUniqueGlEntryId('DN-CR');
-    const isRebate = category === 'GONDOLA_REBATE';
-    const invItem = sku ? inventoryList.find((i) => i.sku === sku) : undefined;
     const actorName = getEffectiveOperatorName(req);
     const actorRole = getEffectiveRequestRole(req);
 
@@ -46467,7 +46669,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     commitBalancedGlBatch(dnGlBatch, true);
 
-    const safeReturnQty = Math.max(0, Number(returnQty) || 0);
     const dnStockLedgerEntries: StockLedgerEntry[] = [];
     if (!isRebate && safeReturnQty > 0 && invItem && !invItem.isConsignment) {
       const fefoResult = deductBatchesByStrategy(
