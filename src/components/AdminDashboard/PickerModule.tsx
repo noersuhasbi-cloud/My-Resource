@@ -399,7 +399,7 @@ export const PickerModule: React.FC<PickerModuleProps> = ({
               </select>
             </div>
 
-            <div className="space-y-1.5 max-h-[680px] overflow-y-auto pr-0.5">
+            <div className="space-y-1.5 max-h-[calc(100vh-220px)] overflow-y-auto pr-0.5">
               {orders.length === 0 ? (
                 <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400 border border-[#CFDAD4] dark:border-[#1A312A] rounded-xl">
                   {tp.emptyQueue}

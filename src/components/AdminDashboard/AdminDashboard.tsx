@@ -1285,10 +1285,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
 
               <div className="flex items-center gap-1.5 min-w-0 flex-nowrap overflow-hidden">
-                <span className="text-xs font-medium whitespace-nowrap shrink-0 hidden 2xl:inline text-[var(--theme-text-muted)] dark:text-slate-400">
+                <span className="text-xs font-medium whitespace-nowrap shrink-0 hidden lg:inline text-[var(--theme-text-muted)] dark:text-slate-400">
                   GroceMart ERP
                 </span>
-                <ChevronRight className="w-3.5 h-3.5 text-[var(--theme-text-muted)] dark:text-slate-500 shrink-0 hidden 2xl:inline" />
+                <ChevronRight className="w-3.5 h-3.5 text-[var(--theme-text-muted)] dark:text-slate-500 shrink-0 hidden lg:inline" />
                 <h1
                   title={currentModuleTitle}
                   className="gm-shell-breadcrumb-active text-[13.5px] sm:text-[14.5px] font-semibold tracking-[-0.01em] whitespace-nowrap truncate"
@@ -1316,22 +1316,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 const cleanUserName =
                   activeStaffSession.userName.replace(/\s*\([^)]+\)\s*$/, '').trim() ||
                   activeStaffSession.userName;
+                const userInitials = cleanUserName
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((w) => w[0]?.toUpperCase() || '')
+                  .join('') || 'U';
                 return (
-                  <div
-                    data-testid="header-user-pill"
-                    className="hidden xl:flex items-center gap-1.5 h-8 px-2 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 max-w-[144px] 2xl:max-w-[225px] overflow-hidden transition-colors"
-                    title={`${cleanUserName} • ${roleBadgeText}`}
-                  >
-                    <span className="font-bold truncate min-w-0">
-                      {cleanUserName}
-                    </span>
-                    <span
-                      data-testid="header-user-role-chip"
-                      className="inline-flex items-center whitespace-nowrap shrink-0 text-[9.5px] leading-none px-1.5 py-0.5 rounded uppercase font-mono tracking-tight max-w-[66px] xl:max-w-[82px] 2xl:max-w-[116px] truncate"
+                  <>
+                    <div
+                      data-testid="header-user-pill-compact"
+                      className="hidden md:inline-flex 2xl:hidden items-center justify-center w-8 h-8 rounded-lg border text-[10.5px] font-bold font-mono shrink-0"
+                      title={`${cleanUserName} • ${roleBadgeText}`}
                     >
-                      {roleBadgeText}
-                    </span>
-                  </div>
+                      {userInitials}
+                    </div>
+                    <div
+                      data-testid="header-user-pill"
+                      className="hidden 2xl:flex items-center gap-1.5 h-8 px-2 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 max-w-[148px] 2xl:max-w-[210px] overflow-hidden transition-colors"
+                      title={`${cleanUserName} • ${roleBadgeText}`}
+                    >
+                      <span className="font-bold truncate min-w-0">
+                        {cleanUserName}
+                      </span>
+                      <span
+                        data-testid="header-user-role-chip"
+                        className="inline-flex items-center whitespace-nowrap shrink-0 text-[9.5px] leading-none px-1.5 py-0.5 rounded uppercase font-mono tracking-tight max-w-[96px] truncate"
+                      >
+                        {roleBadgeText}
+                      </span>
+                    </div>
+                  </>
                 );
               })()}
 
@@ -1354,7 +1369,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       );
                     }}
                     title={selectedGlobalStore === 'CONSOLIDATED' ? dict.common.allBranches : selectedGlobalStore}
-                    className="gm-shell-control h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition-all max-w-[116px] lg:max-w-[126px] xl:max-w-[138px] 2xl:max-w-[185px] truncate"
+                    className="gm-shell-control h-8 px-2 rounded-lg text-[11.5px] font-semibold border transition-all max-w-[106px] xl:max-w-[120px] 2xl:max-w-[148px] truncate"
                   >
                     <option value="CONSOLIDATED">{dict.common.allBranches}</option>
                     {storeOutlets.length > 0 ? (
@@ -1381,7 +1396,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               ) : (
                 <div
                   data-testid="header-branch-pill"
-                  className="gm-shell-control inline-flex items-center gap-1 h-8 px-2 rounded-lg text-[11.5px] font-semibold border whitespace-nowrap shrink-0 max-w-[126px] xl:max-w-[162px] 2xl:max-w-[210px] overflow-hidden"
+                  className="gm-shell-control inline-flex items-center gap-1 h-8 px-2 rounded-lg text-[11.5px] font-semibold border whitespace-nowrap shrink-0 max-w-[106px] xl:max-w-[120px] 2xl:max-w-[148px] overflow-hidden"
                   title={`${dict.header.lockedBranchTooltip} ${lockedBranchName}`}
                 >
                   <Lock className="w-3 h-3 gm-shell-accent-text shrink-0" />
@@ -1532,7 +1547,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <button
                   onClick={onLogout}
                   data-testid="header-signout-btn"
-                  className={`inline-flex items-center justify-center gap-1.5 h-8 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center justify-center gap-1.5 h-8 px-2 xl:px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                     isLight
                       ? 'bg-red-50/95 hover:bg-red-100 border-red-200/95 text-[#DC2626]'
                       : 'bg-red-950/45 hover:bg-red-900/55 border-red-800/50 text-red-300'
@@ -1651,6 +1666,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             storeOutlets={storeOutlets}
             lowStockCount={inventoryMetrics.lowStockCount}
             totalStockCount={inventoryMetrics.totalStockCount}
+            isCompact={['inventory', 'procurement', 'vendor_bills'].includes(activeTab)}
             onNavigateTab={(tab) => {
               const portalEnabled = Boolean(
                 enterpriseSettings?.erpSettings?.enableB2BAndStorefrontPortal ?? propEnableB2BPortal

@@ -1446,7 +1446,7 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                 : 'bg-[#0B1714] border-[#1A312A]/80'
             }`}
           >
-            <div className="p-4 sm:p-5 border-b border-slate-200/80 dark:border-[#1A312A]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-[#1A312A]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
                 <h3 className={`text-base font-bold ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   Return-to-Vendor (RTV) &amp; Vendor Credit Notes Ledger
@@ -1478,14 +1478,14 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   }`}
                 >
                   <tr>
-                    <th className="py-3 px-4 font-semibold">Credit Note &amp; RMA</th>
-                    <th className="py-3 px-4 font-semibold">Supplier / Vendor</th>
-                    <th className="py-3 px-4 font-semibold">Product &amp; SKU</th>
-                    <th className="py-3 px-4 font-semibold">Qty Returned</th>
-                    <th className="py-3 px-4 font-semibold">Total Credit Value</th>
-                    <th className="py-3 px-4 font-semibold">Defect / Breach Reason</th>
-                    <th className="py-3 px-4 font-semibold">Claim Status</th>
-                    <th className="py-3 px-4 font-semibold text-right">Actions</th>
+                    <th className="py-2 px-3 font-semibold">Credit Note &amp; RMA</th>
+                    <th className="py-2 px-3 font-semibold">Supplier / Vendor</th>
+                    <th className="py-2 px-3 font-semibold">Product &amp; SKU</th>
+                    <th className="py-2 px-3 font-semibold">Qty Returned</th>
+                    <th className="py-2 px-3 font-semibold">Total Credit Value</th>
+                    <th className="py-2 px-3 font-semibold">Defect / Breach Reason</th>
+                    <th className="py-2 px-3 font-semibold">Claim Status</th>
+                    <th className="py-2 px-3 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>

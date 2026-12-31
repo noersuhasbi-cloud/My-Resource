@@ -8700,7 +8700,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     >
                       <div
                         data-testid="manual-import-modal"
-                        className="max-w-5xl w-[95vw] max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden gm-modal-pop"
+                        className="max-w-6xl w-[95vw] max-h-[92vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden gm-modal-pop"
                         style={{
                           backgroundColor: 'var(--theme-card-bg)',
                           borderColor: 'var(--theme-border)',
@@ -8708,9 +8708,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         }}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {/* STICKY HEADER */}
+                        {/* STICKY HEADER (Compact ~104–118px) */}
                         <div
-                          className="shrink-0 p-3.5 sm:p-4 border-b space-y-2.5"
+                          className="shrink-0 px-3.5 sm:px-4 py-2.5 border-b space-y-2"
                           style={{
                             backgroundColor: 'var(--theme-card-bg)',
                             borderColor: 'var(--theme-border)',
@@ -8792,98 +8792,87 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             </div>
                           )}
 
-                          {/* 3 Compact Business Intent Cards */}
-                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                            {(
-                              [
-                                {
-                                  id: 'CATALOG_ONLY' as InventoryImportIntent,
-                                  title: mt.catalogTitle,
-                                  desc: mt.catalogDesc,
-                                  badge: '',
-                                },
-                                {
-                                  id: 'OPENING_BALANCE' as InventoryImportIntent,
-                                  title: mt.openingTitle,
-                                  desc: mt.openingDesc,
-                                  badge: '',
-                                },
-                                {
-                                  id: 'STOCK_ADJUSTMENT' as InventoryImportIntent,
-                                  title: mt.adjTitle,
-                                  desc: mt.adjDesc,
-                                  badge: '',
-                                },
-                              ] as const
-                            ).map((opt) => {
-                              const active = manualModalIntent === opt.id;
-                              return (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  data-testid={`manual-intent-${opt.id.toLowerCase()}`}
-                                  onClick={() => handleManualIntentChange(opt.id)}
-                                  className="text-left p-2 rounded-xl border transition-all duration-150 cursor-pointer flex flex-col gap-0.5"
+                          {/* Single-Row Segmented Business Intent Control (replaces 3 tall cards) */}
+                          {(() => {
+                            const intentOpts = [
+                              {
+                                id: 'CATALOG_ONLY' as InventoryImportIntent,
+                                title: mt.catalogTitle,
+                                desc: mt.catalogDesc,
+                              },
+                              {
+                                id: 'OPENING_BALANCE' as InventoryImportIntent,
+                                title: mt.openingTitle,
+                                desc: mt.openingDesc,
+                              },
+                              {
+                                id: 'STOCK_ADJUSTMENT' as InventoryImportIntent,
+                                title: mt.adjTitle,
+                                desc: mt.adjDesc,
+                              },
+                            ] as const;
+                            const activeIntent = intentOpts.find((o) => o.id === manualModalIntent) || intentOpts[0];
+                            return (
+                              <div className="space-y-1.5">
+                                <div
+                                  className="grid grid-cols-1 sm:grid-cols-3 gap-1 p-1 rounded-xl border"
+                                  role="tablist"
                                   style={{
-                                    backgroundColor: active ? 'var(--theme-accent-soft)' : 'var(--theme-card-elevated)',
-                                    borderColor: active ? 'var(--theme-primary)' : 'var(--theme-border)',
-                                    boxShadow: active ? '0 0 0 1px var(--theme-primary)' : 'none',
+                                    backgroundColor: 'var(--theme-card-elevated)',
+                                    borderColor: 'var(--theme-border)',
                                   }}
                                 >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span
-                                      className="text-[11px] font-bold leading-tight"
-                                      style={{ color: 'var(--theme-text-primary)' }}
-                                    >
-                                      {opt.title}
-                                    </span>
-                                    {opt.badge && (
-                                      <span
-                                        className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0"
+                                  {intentOpts.map((opt) => {
+                                    const active = manualModalIntent === opt.id;
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={active}
+                                        data-testid={`manual-intent-${opt.id.toLowerCase()}`}
+                                        title={opt.desc}
+                                        onClick={() => handleManualIntentChange(opt.id)}
+                                        className="h-9 px-2.5 rounded-lg text-[11px] font-bold transition-all duration-150 cursor-pointer truncate flex items-center justify-center border"
                                         style={
                                           active
                                             ? {
                                                 backgroundColor: 'var(--theme-primary)',
                                                 color: 'var(--theme-primary-contrast)',
+                                                borderColor: 'var(--theme-primary)',
                                               }
                                             : {
-                                                backgroundColor: 'var(--theme-card-bg)',
+                                                backgroundColor: 'transparent',
                                                 color: 'var(--theme-text-muted)',
-                                                border: '1px solid var(--theme-border)',
+                                                borderColor: 'transparent',
                                               }
                                         }
                                       >
-                                        {opt.badge}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <span className="text-[10px] leading-snug" style={{ color: 'var(--theme-text-muted)' }}>
-                                    {opt.desc}
+                                        <span className="truncate">{opt.title}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                <div
+                                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-1 text-[10.5px]"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  <span className="truncate">{activeIntent.desc}</span>
+                                  <span className="inline-flex items-center gap-1 shrink-0" style={{ color: 'var(--theme-text-primary)' }}>
+                                    <Info className="w-3 h-3 shrink-0" style={{ color: 'var(--theme-primary)' }} />
+                                    <span className="whitespace-nowrap">
+                                      <strong>{mt.guardrailPrefix}</strong>{' '}
+                                      <strong>PO → GR → Vendor Bill</strong>
+                                    </span>
                                   </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {/* Compact Purchasing Guardrail */}
-                          <div
-                            className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[11px]"
-                            style={{
-                              backgroundColor: 'var(--theme-accent-soft)',
-                              borderColor: 'var(--theme-border)',
-                              color: 'var(--theme-text-primary)',
-                            }}
-                          >
-                            <Info className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-primary)' }} />
-                            <span className="truncate">
-                              <strong>{mt.guardrailPrefix}</strong> {mt.guardrailMid}{' '}
-                              <strong>PO → GR → Vendor Bill</strong> {mt.guardrailEnd}
-                            </span>
-                          </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
                         </div>
 
-                        {/* SCROLLABLE BODY (ZONE A + ZONE B) */}
-                        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
+                        {/* SCROLLABLE BODY (RESPONSIVE 2-COLUMN SPLIT ON XL+: FORM col-span-7 | QUEUE col-span-5) */}
+                        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-start">
                           <datalist id="manual-entry-existing-skus">
                             {masterSkuList.map((sku) => (
                               <option key={sku} value={sku} />
@@ -8917,7 +8906,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             return (
                               <form
                                 onSubmit={handleAddOrSaveManualItem}
-                                className="p-3 rounded-xl border space-y-2.5"
+                                className="xl:col-span-7 min-w-0 p-3 rounded-xl border space-y-2.5"
                                 style={{
                                   backgroundColor: 'var(--theme-card-elevated)',
                                   borderColor: editingQueueKey ? 'var(--theme-primary)' : 'var(--theme-border)',
@@ -8985,9 +8974,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   </div>
                                 )}
 
-                                {/* Row 1: Identity & Classification (wider Rack = 2 cols) */}
+                                {/* Row 1: Identity & Classification (ergonomic sub-rows inside xl:col-span-7) */}
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
-                                  <div className="lg:col-span-2">
+                                  <div className="lg:col-span-4">
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.sku}
                                     </label>
@@ -9003,7 +8992,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       style={modalInputStyle}
                                     />
                                   </div>
-                                  <div className="lg:col-span-3">
+                                  <div className="lg:col-span-8">
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.productName}
                                     </label>
@@ -9017,7 +9006,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       style={modalInputStyle}
                                     />
                                   </div>
-                                  <div className="lg:col-span-2">
+                                  <div className="lg:col-span-4">
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.category}
                                     </label>
@@ -9036,7 +9025,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       <option value="consumable" style={modalOptionStyle}>Consumable</option>
                                     </select>
                                   </div>
-                                  <div className="lg:col-span-2">
+                                  <div className="lg:col-span-3">
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.tax}
                                     </label>
@@ -9056,7 +9045,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       <option value="PB1_10" style={modalOptionStyle}>PB1 10%</option>
                                     </select>
                                   </div>
-                                  <div className="lg:col-span-1">
+                                  <div className="lg:col-span-2">
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.unit}
                                     </label>
@@ -9073,7 +9062,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       <option value="carton" style={modalOptionStyle}>carton</option>
                                     </select>
                                   </div>
-                                  <div className="lg:col-span-2">
+                                  <div className="lg:col-span-3">
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.rack}
                                     </label>
@@ -9093,7 +9082,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                                 {/* Row 2: Pricing, Qty, Toggles */}
                                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2 items-end">
-                                  <div className="lg:col-span-2">
+                                  <div className="lg:col-span-4">
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.cost} {manualDraftForm.isConsignment ? '(0)' : ''}
                                     </label>
@@ -9109,7 +9098,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       style={modalInputStyle}
                                     />
                                   </div>
-                                  <div className="lg:col-span-2">
+                                  <div className="lg:col-span-4">
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.price}
                                     </label>
@@ -9124,7 +9113,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       style={modalInputStyle}
                                     />
                                   </div>
-                                  <div className="lg:col-span-2">
+                                  <div className="lg:col-span-4">
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.qty} {isCatalog ? mt.lockedZero : '*'}
                                     </label>
@@ -9142,7 +9131,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     />
                                   </div>
                                   <label
-                                    className="lg:col-span-2 h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none"
+                                    className="lg:col-span-3 h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none whitespace-nowrap"
                                     style={{
                                       backgroundColor: manualDraftForm.isWeighted ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
                                       borderColor: manualDraftForm.isWeighted ? 'var(--theme-primary)' : 'var(--theme-border)',
@@ -9158,7 +9147,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     <span>{mt.weighted}</span>
                                   </label>
                                   <label
-                                    className="lg:col-span-1 h-8 px-2 rounded-lg border flex items-center gap-1 text-[11px] font-semibold cursor-pointer select-none whitespace-nowrap"
+                                    className="lg:col-span-3 h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer select-none whitespace-nowrap"
                                     style={{
                                       backgroundColor: manualDraftForm.isConsignment ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
                                       borderColor: manualDraftForm.isConsignment ? 'var(--theme-primary)' : 'var(--theme-border)',
@@ -9177,7 +9166,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     type="button"
                                     data-testid="manual-form-toggle-optional"
                                     onClick={() => setManualFormShowOptional((v) => !v)}
-                                    className="lg:col-span-3 h-8 px-2.5 rounded-lg border flex items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                                    className="col-span-2 sm:col-span-3 lg:col-span-6 h-8 px-2.5 rounded-lg border flex items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap"
                                     style={{
                                       backgroundColor: manualFormShowOptional ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
                                       borderColor: manualFormShowOptional ? 'var(--theme-primary)' : 'var(--theme-border)',
@@ -9558,8 +9547,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             );
                           })()}
 
-                          {/* ZONE B: COMPACT SCROLLABLE QUEUE TABLE (NO ROW LIMIT) */}
-                          <div className="space-y-1.5">
+                          {/* ZONE B: LIVE SCROLLABLE QUEUE TABLE (NO ROW LIMIT) */}
+                          <div className="xl:col-span-5 min-w-0 space-y-1.5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--theme-text-muted)' }}>
                                 {mt.queueTitle} ({manualQueueItems.length} item)
@@ -9588,7 +9577,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             )}
 
                             <div
-                              className="max-h-[250px] overflow-y-auto overflow-x-auto rounded-xl border"
+                              className="overflow-x-auto xl:max-h-[calc(92vh-225px)] xl:overflow-y-auto rounded-xl border"
                               style={{
                                 backgroundColor: 'var(--theme-card-elevated)',
                                 borderColor: 'var(--theme-border)',

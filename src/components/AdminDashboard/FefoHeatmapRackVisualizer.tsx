@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -127,6 +128,14 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
   const [flashSaleBatchIds, setFlashSaleBatchIds] = useState<Set<string>>(new Set());
   const [flashSaleModalBatch, setFlashSaleModalBatch] = useState<InventoryBatch | null>(null);
   const hoverCloseTimerRef = useRef<number | null>(null);
+  const slotElementsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const [popoverLayout, setPopoverLayout] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+  } | null>(null);
 
   useEffect(() => {
     setLocalBatches(propBatches);
@@ -310,12 +319,76 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
     return Array.from(codes).sort();
   }, [localRacks, activeBatches]);
 
+  const activeOverlayBatchId = pinnedBatchId || hoveredBatchId;
+
+  const updatePopoverPosition = React.useCallback((batchId: string | null) => {
+    if (!batchId) {
+      setPopoverLayout(null);
+      return;
+    }
+    const el = slotElementsRef.current[batchId];
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const width = Math.min(288, window.innerWidth - 24);
+    const centerX = rect.left + rect.width / 2;
+    const left = Math.max(12, Math.min(window.innerWidth - width - 12, centerX - width / 2));
+    if (rect.top < 250) {
+      setPopoverLayout({ top: rect.bottom + 8, left, width });
+    } else {
+      setPopoverLayout({ bottom: window.innerHeight - rect.top + 8, left, width });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activeOverlayBatchId) {
+      setPopoverLayout(null);
+      return;
+    }
+    updatePopoverPosition(activeOverlayBatchId);
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (popoverRef.current?.contains(target)) return;
+      const activeSlotEl = slotElementsRef.current[activeOverlayBatchId];
+      if (activeSlotEl?.contains(target)) return;
+      setPinnedBatchId(null);
+      setHoveredBatchId(null);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPinnedBatchId(null);
+        setHoveredBatchId(null);
+      }
+    };
+    const handleReposition = () => updatePopoverPosition(activeOverlayBatchId);
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [activeOverlayBatchId, updatePopoverPosition]);
+
+  const activeOverlayEntry = useMemo(() => {
+    if (!activeOverlayBatchId) return null;
+    for (const rack of rackColumns) {
+      const found = rack.batches.find((b) => b.batchId === activeOverlayBatchId);
+      if (found) return { batch: found, rackBinCode: rack.rackBinCode };
+    }
+    return null;
+  }, [activeOverlayBatchId, rackColumns]);
+
   const openOverlay = (batchId: string) => {
     if (hoverCloseTimerRef.current) {
       window.clearTimeout(hoverCloseTimerRef.current);
       hoverCloseTimerRef.current = null;
     }
     setHoveredBatchId(batchId);
+    updatePopoverPosition(batchId);
   };
 
   const scheduleCloseOverlay = (batchId: string) => {
@@ -422,7 +495,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
     >
       {/* 1. SUMMARY HEADER (3-SECOND AUDIT BAR) */}
       <div className="rounded-xl p-4 border bg-white dark:bg-[#0B1714] border-slate-200 dark:border-[#1A312A]/80 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-col gap-3">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wide bg-[#164E29] text-white dark:bg-emerald-950 dark:text-emerald-400 dark:border dark:border-emerald-700/70">
@@ -439,7 +512,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
           </div>
 
           {/* 3-Second Audit Strip — Strict RBAC: Warehouse Staff sees physical lots/units ONLY (ZERO Rp) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 w-full">
             <button
               type="button"
               onClick={() => setTierFilter((prev) => (prev === 'SAFE' ? 'ALL' : 'SAFE'))}
@@ -506,12 +579,12 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
 
         {/* Filter Toolbar */}
         <div
-          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mt-3.5 pt-3 border-t ${
+          className={`flex flex-wrap items-center justify-between gap-2.5 mt-3.5 pt-3 border-t ${
             isLight ? 'border-slate-100' : 'border-[#1A312A]/80'
           }`}
         >
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="relative">
+          <div className="flex items-center gap-2 flex-wrap min-w-0 flex-1">
+            <div className="relative w-full sm:w-52">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -522,7 +595,7 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                     ? 'Cari item, SKU, lot, atau kode rak...'
                     : 'Search item, SKU, lot, or rack code...'
                 }
-                className={`pl-8 pr-3 py-1.5 rounded-lg text-xs border w-60 focus:outline-none focus:border-[#164E29] ${
+                className={`pl-8 pr-3 py-1.5 rounded-lg text-xs border w-full focus:outline-none focus:border-[#164E29] ${
                   isLight
                     ? 'bg-[#F8FAFC] border-slate-200 text-[#1E293B]'
                     : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
@@ -563,8 +636,8 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
             )}
           </div>
 
-          <div className="flex items-center gap-3 text-[11px]">
-            <span className={isLight ? 'text-slate-500' : 'text-slate-400'}>
+          <div className="flex items-center gap-2.5 text-[11px] shrink-0">
+            <span className={`hidden xl:inline ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
               {locale === 'id' ? (
                 <>
                   Ketuk atau arahkan kursor pada sel{' '}
@@ -684,9 +757,6 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                       const tier = classifyFefoTier(batch.daysUntilExpiry);
                       const isMarkdownEligible = batch.daysUntilExpiry <= 5;
                       const isPendingMarkdown = batch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL';
-                      const isOverlayVisible =
-                        hoveredBatchId === batch.batchId || pinnedBatchId === batch.batchId;
-                      const isBusy = busyBatchId === batch.batchId;
                       const activeDiscount =
                         batch.markdownDiscountPercent ||
                         (flashSaleBatchIds.has(batch.batchId) ? 50 : 0);
@@ -718,6 +788,9 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                       return (
                         <div
                           key={batch.batchId}
+                          ref={(el) => {
+                            slotElementsRef.current[batch.batchId] = el;
+                          }}
                           className="relative"
                           onMouseEnter={() => {
                             if (tier === 'CRITICAL') openOverlay(batch.batchId);
@@ -728,11 +801,13 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                         >
                           <button
                             type="button"
-                            onClick={() =>
-                              setPinnedBatchId((prev) =>
-                                prev === batch.batchId ? null : batch.batchId
-                              )
-                            }
+                            onClick={() => {
+                              setPinnedBatchId((prev) => {
+                                const next = prev === batch.batchId ? null : batch.batchId;
+                                if (next) updatePopoverPosition(next);
+                                return next;
+                              });
+                            }}
                             className={`w-full text-left p-2.5 rounded-lg border border-b-2 transition-transform duration-150 hover:-translate-y-0.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164E29] ${semanticCellClasses}`}
                           >
                             <div className="flex items-center justify-between gap-1 mb-1">
@@ -775,142 +850,6 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
                             </div>
                           </button>
 
-                          {/* 3. ACTIONABLE OVERLAY CARD (CRITICAL & INSPECTED CELLS) */}
-                          {isOverlayVisible && (
-                            <div
-                              onMouseEnter={() => openOverlay(batch.batchId)}
-                              onMouseLeave={() => scheduleCloseOverlay(batch.batchId)}
-                              className={`absolute z-30 left-0 right-0 sm:w-72 sm:left-1/2 sm:-translate-x-1/2 bottom-full mb-2 p-3 rounded-xl border shadow-xl ${
-                                isLight
-                                  ? 'bg-[#FFFFFF] border-slate-200 text-[#1E293B]'
-                                  : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
-                              }`}
-                            >
-                              <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-200 dark:border-[#1A312A]/80">
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
-                                    <span
-                                      className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
-                                        tier === 'CRITICAL'
-                                          ? 'bg-[#FEE2E2] text-[#991B1B]'
-                                          : tier === 'WARNING'
-                                          ? 'bg-[#FEF3C7] text-[#92400E]'
-                                          : 'bg-[#D1FAE5] text-[#065F46]'
-                                      }`}
-                                    >
-                                      {formatExpiryCountdown(batch.daysUntilExpiry, locale)}
-                                    </span>
-                                    <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                                      {batch.batchId}
-                                    </span>
-                                  </div>
-                                  <div className="text-xs font-bold mt-1 truncate">
-                                    {batch.productName}
-                                  </div>
-                                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                                    {isWarehouseStaff
-                                      ? `${batch.lotNumber} · ${batch.currentStock} pcs`
-                                      : `${batch.lotNumber} · ${batch.currentStock} pcs (${formatIDR(batchCostVal)})`}
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setPinnedBatchId(null);
-                                    setHoveredBatchId(null);
-                                  }}
-                                  aria-label={locale === 'id' ? 'Tutup aksi batch' : 'Close batch actions'}
-                                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                                >
-                                  <X className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-
-                              <div className="mt-2.5 flex flex-col gap-1.5">
-                                {isMarkdownEligible && (
-                                  isWarehouseStaff ? (
-                                    isPendingMarkdown ? (
-                                      <div className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
-                                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                                        <span className="truncate">{tf.statusPendingMarkdown}</span>
-                                      </div>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        disabled={isBusy}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setPinnedBatchId(null);
-                                          setHoveredBatchId(null);
-                                          setFlashSaleModalBatch(batch);
-                                        }}
-                                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-sm transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                                      >
-                                        <Send className="w-3.5 h-3.5" />
-                                        {isBusy
-                                          ? locale === 'id'
-                                            ? 'Memproses...'
-                                            : 'Processing...'
-                                          : tf.btnRequestMarkdown}
-                                      </button>
-                                    )
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      disabled={isBusy}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setPinnedBatchId(null);
-                                        setHoveredBatchId(null);
-                                        setFlashSaleModalBatch(batch);
-                                      }}
-                                      className="gm-btn-markdown w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                                    >
-                                      <Zap className="w-3.5 h-3.5" />
-                                      {isBusy
-                                        ? locale === 'id'
-                                          ? 'Memproses...'
-                                          : 'Processing...'
-                                        : locale === 'id'
-                                        ? 'Obral Kilat 50%'
-                                        : '50% Flash Markdown'}
-                                    </button>
-                                  )
-                                )}
-
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void handleMoveToFrontRack(batch);
-                                  }}
-                                  className="gm-btn-secondary w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                                >
-                                  <ArrowRightLeft className="w-3.5 h-3.5 gm-icon-accent" />
-                                  {isBusy
-                                    ? locale === 'id'
-                                      ? 'Memindahkan...'
-                                      : 'Moving...'
-                                    : locale === 'id'
-                                    ? 'Pindah ke Rak Depan'
-                                    : 'Move to Front Rack'}
-                                </button>
-                              </div>
-
-                              <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-[#1A312A]/80 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
-                                <span className="inline-flex items-center gap-1">
-                                  <MapPin className="w-3 h-3" />
-                                  {locale === 'id' ? 'Rak' : 'Rack'}: {rack.rackBinCode}
-                                </span>
-                                <span className="inline-flex items-center gap-1">
-                                  <ShieldCheck className="w-3 h-3 text-[#22C55E]" />
-                                  {locale === 'id' ? 'FEFO Aktif' : 'FEFO Active'}
-                                </span>
-                              </div>
-                            </div>
-                          )}
                         </div>
                       );
                     })
@@ -921,6 +860,165 @@ export const FefoHeatmapRackVisualizer: React.FC<FefoHeatmapRackVisualizerProps>
           })}
         </div>
       )}
+
+      {/* 3. PORTALED ACTIONABLE OVERLAY CARD (NEVER CLIPPED BY RACK OR VIEWPORT EDGES) */}
+      {activeOverlayEntry &&
+        popoverLayout &&
+        typeof document !== 'undefined' &&
+        (() => {
+          const { batch, rackBinCode } = activeOverlayEntry;
+          const tier = classifyFefoTier(batch.daysUntilExpiry);
+          const isMarkdownEligible = batch.daysUntilExpiry <= 5;
+          const isPendingMarkdown = batch.markdownRequestStatus === 'PENDING_MARKDOWN_APPROVAL';
+          const isBusy = busyBatchId === batch.batchId;
+          const batchCostVal = Math.round(batch.currentStock * resolveBatchUnitCost(batch));
+
+          return createPortal(
+            <div
+              ref={popoverRef}
+              data-testid="fefo-slot-popover"
+              onMouseEnter={() => openOverlay(batch.batchId)}
+              onMouseLeave={() => scheduleCloseOverlay(batch.batchId)}
+              style={{
+                position: 'fixed',
+                left: popoverLayout.left,
+                width: popoverLayout.width,
+                ...(popoverLayout.top !== undefined ? { top: popoverLayout.top } : {}),
+                ...(popoverLayout.bottom !== undefined ? { bottom: popoverLayout.bottom } : {}),
+              }}
+              className={`z-[9999] p-3 rounded-xl border shadow-2xl ${
+                isLight
+                  ? 'bg-[#FFFFFF] border-slate-200 text-[#1E293B]'
+                  : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-200 dark:border-[#1A312A]/80">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                        tier === 'CRITICAL'
+                          ? 'bg-[#FEE2E2] text-[#991B1B]'
+                          : tier === 'WARNING'
+                          ? 'bg-[#FEF3C7] text-[#92400E]'
+                          : 'bg-[#D1FAE5] text-[#065F46]'
+                      }`}
+                    >
+                      {formatExpiryCountdown(batch.daysUntilExpiry, locale)}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                      {batch.batchId}
+                    </span>
+                  </div>
+                  <div className="text-xs font-bold mt-1 truncate">
+                    {batch.productName}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                    {isWarehouseStaff
+                      ? `${batch.lotNumber} · ${batch.currentStock} pcs`
+                      : `${batch.lotNumber} · ${batch.currentStock} pcs (${formatIDR(batchCostVal)})`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPinnedBatchId(null);
+                    setHoveredBatchId(null);
+                  }}
+                  aria-label={locale === 'id' ? 'Tutup aksi batch' : 'Close batch actions'}
+                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-2.5 flex flex-col gap-1.5">
+                {isMarkdownEligible && (
+                  isWarehouseStaff ? (
+                    isPendingMarkdown ? (
+                      <div className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{tf.statusPendingMarkdown}</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPinnedBatchId(null);
+                          setHoveredBatchId(null);
+                          setFlashSaleModalBatch(batch);
+                        }}
+                        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-sm transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        {isBusy
+                          ? locale === 'id'
+                            ? 'Memproses...'
+                            : 'Processing...'
+                          : tf.btnRequestMarkdown}
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPinnedBatchId(null);
+                        setHoveredBatchId(null);
+                        setFlashSaleModalBatch(batch);
+                      }}
+                      className="gm-btn-markdown w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <Zap className="w-3.5 h-3.5" />
+                      {isBusy
+                        ? locale === 'id'
+                          ? 'Memproses...'
+                          : 'Processing...'
+                        : locale === 'id'
+                        ? 'Obral Kilat 50%'
+                        : '50% Flash Markdown'}
+                    </button>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleMoveToFrontRack(batch);
+                  }}
+                  className="gm-btn-secondary w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5 gm-icon-accent" />
+                  {isBusy
+                    ? locale === 'id'
+                      ? 'Memindahkan...'
+                      : 'Moving...'
+                    : locale === 'id'
+                    ? 'Pindah ke Rak Depan'
+                    : 'Move to Front Rack'}
+                </button>
+              </div>
+
+              <div className="mt-2 pt-1.5 border-t border-slate-100 dark:border-[#1A312A]/80 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1">
+                  <MapPin className="w-3 h-3" />
+                  {locale === 'id' ? 'Rak' : 'Rack'}: {rackBinCode}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="w-3 h-3 text-[#22C55E]" />
+                  {locale === 'id' ? 'FEFO Aktif' : 'FEFO Active'}
+                </span>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
 
       <FlashSaleClearanceModal
         isOpen={Boolean(flashSaleModalBatch)}

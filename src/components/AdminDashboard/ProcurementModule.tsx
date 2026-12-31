@@ -187,7 +187,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
   // Odoo Workspace UI State (More Tabs Dropdown, GR Control Panel, Slide-Over Inspector, Open-PO Picker, GR Print Preview)
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
+  const [moreMenuPos, setMoreMenuPos] = useState<{ top: number; left: number } | null>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const moreMenuBtnRef = useRef<HTMLButtonElement>(null);
+  const moreMenuPopupRef = useRef<HTMLDivElement>(null);
   const [grShipmentFilter, setGrShipmentFilter] = useState<'ALL' | 'partial' | 'full' | 'cold'>('ALL');
   const [isGrFilterOpen, setIsGrFilterOpen] = useState<boolean>(false);
   const grFilterRef = useRef<HTMLDivElement>(null);
@@ -198,12 +201,40 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   const [lastRecordedGr, setLastRecordedGr] = useState<GoodsReceiptRecord | null>(null);
   const [isPoPickerOpen, setIsPoPickerOpen] = useState<boolean>(false);
 
+  const updateMoreMenuPosition = React.useCallback(() => {
+    const trigger = moreMenuBtnRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const menuWidth = Math.min(240, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(window.innerWidth - menuWidth - 12, rect.left));
+    const top = rect.bottom + 4;
+    setMoreMenuPos({ top, left });
+  }, []);
+
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    updateMoreMenuPosition();
+    const handleReposition = () => updateMoreMenuPosition();
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [isMoreMenuOpen, updateMoreMenuPosition]);
+
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node | null;
+      if (
+        target &&
+        !moreMenuRef.current?.contains(target) &&
+        !moreMenuBtnRef.current?.contains(target) &&
+        !moreMenuPopupRef.current?.contains(target)
+      ) {
         setIsMoreMenuOpen(false);
       }
-      if (grFilterRef.current && !grFilterRef.current.contains(e.target as Node)) {
+      if (grFilterRef.current && target && !grFilterRef.current.contains(target)) {
         setIsGrFilterOpen(false);
       }
     };
@@ -337,6 +368,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   const [grUnloadingLaborFee, setGrUnloadingLaborFee] = useState<number>(0);
   const [grUnloadingPayerCoa, setGrUnloadingPayerCoa] = useState<'1011' | '1010' | '2010'>('1011');
   const [grCapitalizedToLandedCost, setGrCapitalizedToLandedCost] = useState<boolean>(false);
+  const [isLandedCostExpanded, setIsLandedCostExpanded] = useState<boolean>(false);
 
   // Direct Purchase Order Modal State
   const [isCreatingDirectPO, setIsCreatingDirectPO] = useState<boolean>(false);
@@ -1277,194 +1309,222 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-1 min-w-0 flex-wrap" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'pr'}
-                onClick={() => setActiveTab('pr')}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                  activeTab === 'pr'
-                    ? 'gm-theme-tab-active'
-                    : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
-                }`}
-              >
-                <Clock className="w-3.5 h-3.5 shrink-0" />
-                <span>{tp.tabPr}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)]">
-                  {pendingPRCount}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'po'}
-                onClick={() => setActiveTab('po')}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                  activeTab === 'po'
-                    ? 'gm-theme-tab-active'
-                    : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
-                }`}
-              >
-                <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{tp.tabPo}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)]">
-                  {purchaseOrders.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'gr'}
-                onClick={() => setActiveTab('gr')}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                  activeTab === 'gr'
-                    ? 'gm-theme-tab-active'
-                    : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
-                }`}
-              >
-                <Truck className="w-3.5 h-3.5 shrink-0" />
-                <span>{tp.tabGr}</span>
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)]">
-                  {goodsReceipts.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'vendor_scorecard'}
-                data-testid="proc-tab-srm"
-                onClick={() => setActiveTab('vendor_scorecard')}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                  activeTab === 'vendor_scorecard'
-                    ? 'gm-theme-tab-active'
-                    : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
-                }`}
-              >
-                <Award className="w-3.5 h-3.5 shrink-0 text-amber-500" />
-                <span>{tp.tabSrm}</span>
-                {scorecardData && (
-                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300">
-                    {scorecardData.summary.totalVendors}
-                  </span>
-                )}
-              </button>
-
-              {/* More ▾ Dropdown for Secondary Tabs (Zero Horizontal Scrollbar) */}
-              <div className="relative" ref={moreMenuRef}>
+            <div className="flex items-center gap-1 min-w-0 flex-1">
+              <div className="flex items-center gap-1 min-w-0 flex-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
                 <button
                   type="button"
-                  data-testid="proc-more-tabs-btn"
-                  onClick={() => setIsMoreMenuOpen((v) => !v)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-                    isMoreTabActive
+                  role="tab"
+                  aria-selected={activeTab === 'pr'}
+                  onClick={() => setActiveTab('pr')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeTab === 'pr'
                       ? 'gm-theme-tab-active'
                       : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                   }`}
                 >
-                  <MoreHorizontal className="w-3.5 h-3.5" />
-                  <span>{tp.tabMore}</span>
-                  <ChevronDown className="w-3 h-3 opacity-70" />
+                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tp.tabPr}</span>
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)]">
+                    {pendingPRCount}
+                  </span>
                 </button>
 
-                {isMoreMenuOpen && (
-                  <div className="gm-theme-card absolute left-0 mt-1 w-60 rounded-xl border p-1.5 shadow-xl z-40 space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('auto_replenishment');
-                        setIsMoreMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        activeTab === 'auto_replenishment'
-                          ? 'bg-[#0F4C3A] text-white'
-                          : isLight
-                          ? 'text-slate-700 hover:bg-slate-100'
-                          : 'text-slate-200 hover:bg-[#132822]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                        {tp.tabAutoReplenishment}
-                      </span>
-                      {replenishmentPlan && replenishmentPlan.skusNeedingRestockCount > 0 && (
-                        <span className="px-1.5 rounded-full text-[10px] bg-rose-500 text-white">
-                          {replenishmentPlan.skusNeedingRestockCount}
-                        </span>
-                      )}
-                    </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'po'}
+                  onClick={() => setActiveTab('po')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeTab === 'po'
+                      ? 'gm-theme-tab-active'
+                      : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
+                  }`}
+                >
+                  <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tp.tabPo}</span>
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)]">
+                    {purchaseOrders.length}
+                  </span>
+                </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('smart_forecast');
-                        setIsMoreMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        activeTab === 'smart_forecast'
-                          ? 'bg-[#0F4C3A] text-white'
-                          : isLight
-                          ? 'text-slate-700 hover:bg-slate-100'
-                          : 'text-slate-200 hover:bg-[#132822]'
-                      }`}
-                    >
-                      <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>{tp.tabSmartForecast}</span>
-                    </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'gr'}
+                  onClick={() => setActiveTab('gr')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeTab === 'gr'
+                      ? 'gm-theme-tab-active'
+                      : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
+                  }`}
+                >
+                  <Truck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tp.tabGr}</span>
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-[var(--theme-card-elevated)] text-[var(--theme-text-muted)]">
+                    {goodsReceipts.length}
+                  </span>
+                </button>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPreselectedPoId('');
-                        setPreselectedGrId('');
-                        setActiveTab('vendor_bills');
-                        setIsMoreMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        activeTab === 'vendor_bills'
-                          ? 'bg-[#0F4C3A] text-white'
-                          : isLight
-                          ? 'text-slate-700 hover:bg-slate-100'
-                          : 'text-slate-200 hover:bg-[#132822]'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Receipt className="w-3.5 h-3.5 text-indigo-500" />
-                        {tp.tabVendorBills}
-                      </span>
-                      {vendorBills.length > 0 && (
-                        <span className="px-1.5 rounded-full text-[10px] font-mono bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
-                          {vendorBills.length}
-                        </span>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('debit_notes');
-                        setIsMoreMenuOpen(false);
-                      }}
-                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                        activeTab === 'debit_notes'
-                          ? 'bg-[#0F4C3A] text-white'
-                          : isLight
-                          ? 'text-slate-700 hover:bg-slate-100'
-                          : 'text-slate-200 hover:bg-[#132822]'
-                      }`}
-                    >
-                      <Receipt className="w-3.5 h-3.5 text-rose-500" />
-                      <span>{tp.tabDebitNotes}</span>
-                    </button>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'vendor_scorecard'}
+                  data-testid="proc-tab-srm"
+                  onClick={() => setActiveTab('vendor_scorecard')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeTab === 'vendor_scorecard'
+                      ? 'gm-theme-tab-active'
+                      : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
+                  }`}
+                >
+                  <Award className="w-3.5 h-3.5 shrink-0 text-amber-500" />
+                  <span>{tp.tabSrm}</span>
+                  {scorecardData && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300">
+                      {scorecardData.summary.totalVendors}
+                    </span>
+                  )}
+                </button>
               </div>
 
-              <div className="pl-1 pb-1 shrink-0">
-                <InfoTooltip text={tp.tooltip} />
+              {/* More ▾ Dropdown & InfoTooltip OUTSIDE overflow-x-auto so nothing is clipped */}
+              <div className="flex items-center gap-1 shrink-0">
+                <div className="relative" ref={moreMenuRef}>
+                  <button
+                    ref={moreMenuBtnRef}
+                    type="button"
+                    data-testid="proc-more-tabs-btn"
+                    aria-expanded={isMoreMenuOpen}
+                    aria-haspopup="menu"
+                    onClick={() => {
+                      if (!isMoreMenuOpen) updateMoreMenuPosition();
+                      setIsMoreMenuOpen((v) => !v);
+                    }}
+                    className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                      isMoreTabActive
+                        ? 'gm-theme-tab-active'
+                        : 'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
+                    }`}
+                  >
+                    <MoreHorizontal className="w-3.5 h-3.5" />
+                    <span>{tp.tabMore}</span>
+                    <ChevronDown
+                      className={`w-3 h-3 opacity-70 transition-transform duration-150 ${
+                        isMoreMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {isMoreMenuOpen &&
+                    moreMenuPos &&
+                    typeof document !== 'undefined' &&
+                    createPortal(
+                      <div
+                        ref={moreMenuPopupRef}
+                        role="menu"
+                        data-testid="proc-more-tabs-menu"
+                        style={{ top: moreMenuPos.top, left: moreMenuPos.left }}
+                        className="gm-theme-card fixed w-60 max-w-[calc(100vw-24px)] rounded-xl border p-1.5 shadow-xl z-[9999] space-y-0.5"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActiveTab('auto_replenishment');
+                            setIsMoreMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                            activeTab === 'auto_replenishment'
+                              ? 'bg-[#0F4C3A] text-white'
+                              : isLight
+                              ? 'text-slate-700 hover:bg-slate-100'
+                              : 'text-slate-200 hover:bg-[#132822]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                            {tp.tabAutoReplenishment}
+                          </span>
+                          {replenishmentPlan && replenishmentPlan.skusNeedingRestockCount > 0 && (
+                            <span className="px-1.5 rounded-full text-[10px] bg-rose-500 text-white">
+                              {replenishmentPlan.skusNeedingRestockCount}
+                            </span>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActiveTab('smart_forecast');
+                            setIsMoreMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                            activeTab === 'smart_forecast'
+                              ? 'bg-[#0F4C3A] text-white'
+                              : isLight
+                              ? 'text-slate-700 hover:bg-slate-100'
+                              : 'text-slate-200 hover:bg-[#132822]'
+                          }`}
+                        >
+                          <TrendingUp className="w-3.5 h-3.5 text-indigo-500" />
+                          <span>{tp.tabSmartForecast}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setPreselectedPoId('');
+                            setPreselectedGrId('');
+                            setActiveTab('vendor_bills');
+                            setIsMoreMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                            activeTab === 'vendor_bills'
+                              ? 'bg-[#0F4C3A] text-white'
+                              : isLight
+                              ? 'text-slate-700 hover:bg-slate-100'
+                              : 'text-slate-200 hover:bg-[#132822]'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Receipt className="w-3.5 h-3.5 text-indigo-500" />
+                            {tp.tabVendorBills}
+                          </span>
+                          {vendorBills.length > 0 && (
+                            <span className="px-1.5 rounded-full text-[10px] font-mono bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+                              {vendorBills.length}
+                            </span>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setActiveTab('debit_notes');
+                            setIsMoreMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                            activeTab === 'debit_notes'
+                              ? 'bg-[#0F4C3A] text-white'
+                              : isLight
+                              ? 'text-slate-700 hover:bg-slate-100'
+                              : 'text-slate-200 hover:bg-[#132822]'
+                          }`}
+                        >
+                          <Receipt className="w-3.5 h-3.5 text-rose-500" />
+                          <span>{tp.tabDebitNotes}</span>
+                        </button>
+                      </div>,
+                      document.body
+                    )}
+                </div>
+
+                <div className="pl-1 pb-1 shrink-0">
+                  <InfoTooltip text={tp.tooltip} />
+                </div>
               </div>
             </div>
           )}
@@ -1898,13 +1958,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
                 }`}>
                   <th className="py-3 px-3 text-center w-10">Select</th>
-                  <th className="py-3 px-4">SKU &amp; Product Details</th>
+                  <th className="py-2 px-3">SKU &amp; Product Details</th>
                   <th className="py-3 px-3">Category / Zone</th>
                   <th className="py-3 px-3 text-center">Available / Safety</th>
                   <th className="py-3 px-3 text-center">Velocity &amp; Lead</th>
                   <th className="py-3 px-3 text-center">Reorder Point</th>
                   <th className="py-3 px-3 text-center">Suggested PO Qty</th>
-                  <th className="py-3 px-4">Est. Restock Cost</th>
+                  <th className="py-2 px-3">Est. Restock Cost</th>
                   <th className="py-3 px-3 text-center">Urgency</th>
                 </tr>
               </thead>
@@ -1937,7 +1997,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             className="rounded border-gray-300 text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer"
                           />
                         </td>
-                        <td className="py-3 px-4">
+                        <td className="py-2 px-3">
                           <div className={`font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                             {item.productName}
                           </div>
@@ -1975,7 +2035,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             {item.suggestedOrderQty > 0 ? `+${item.suggestedOrderQty}` : '0'}
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-slate-100">
+                        <td className="py-2 px-3 font-mono font-bold text-slate-900 dark:text-slate-100">
                           {canViewValuation ? (
                             <>
                               {formatIDR(item.estimatedOrderCostIDR)}
@@ -2199,13 +2259,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
                 isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
               }`}>
-                <th className="py-3 px-4">PR Number</th>
-                <th className="py-3 px-4">Outlet Hub</th>
-                <th className="py-3 px-4">Requested Item</th>
-                <th className="py-3 px-4 text-center">Quantity</th>
-                <th className="py-3 px-4">Est. Cost</th>
-                <th className="py-3 px-4">Trigger / Priority</th>
-                <th className="py-3 px-4 text-right">Status / Action</th>
+                <th className="py-2 px-3">PR Number</th>
+                <th className="py-2 px-3">Outlet Hub</th>
+                <th className="py-2 px-3">Requested Item</th>
+                <th className="py-2 px-3 text-center">Quantity</th>
+                <th className="py-2 px-3">Est. Cost</th>
+                <th className="py-2 px-3">Trigger / Priority</th>
+                <th className="py-2 px-3 text-right">Status / Action</th>
               </tr>
             </thead>
             <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
@@ -2229,7 +2289,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       isRowHighlighted ? 'gm-selected-row' : ''
                     }`}
                   >
-                    <td className="py-3.5 px-4 font-mono font-bold gm-theme-link">
+                    <td className="py-2 px-3 font-mono font-bold gm-theme-link">
                       <div>{pr.id}</div>
                       {linkedPoIds.length > 0 && (
                         <div className="flex flex-wrap gap-1 mt-1">
@@ -2252,10 +2312,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         </div>
                       )}
                     </td>
-                    <td className={`py-3.5 px-4 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                    <td className={`py-2 px-3 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                       {pr.storeName || 'Senopati Flagship'}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-2 px-3">
                       <div className={`font-semibold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                         {pr.productName}
                       </div>
@@ -2263,10 +2323,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         {pr.sku}
                       </div>
                     </td>
-                    <td className={`py-3.5 px-4 text-center font-mono font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                    <td className={`py-2 px-3 text-center font-mono font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                       {pr.suggestedQuantity}
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400">
+                    <td className="py-2 px-3 font-mono font-semibold text-[#0F4C3A] dark:text-emerald-400">
                       <div>{formatIDR(pr.totalEstimatedCost)}</div>
                       {(() => {
                         const hist = getLocalLastPoPrice(pr.sku);
@@ -2280,7 +2340,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         );
                       })()}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-2 px-3">
                       <div className="flex items-center gap-1.5">
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${
                           pr.priority === 'high'
@@ -2298,7 +2358,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         </span>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-2 px-3 text-right">
                       <div className="flex items-center justify-end gap-1.5">
                         {pr.status === 'pending' ? (
                           canApprovePrPo ? (
@@ -2423,13 +2483,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
                 isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
               }`}>
-                <th className="py-3 px-4">PO Number</th>
-                <th className="py-3 px-4">Vendor &amp; Destination</th>
-                <th className="py-3 px-4">Ordered Items</th>
-                <th className="py-3 px-4">Fulfillment Progress</th>
-                <th className="py-3 px-4">Total Value</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Action</th>
+                <th className="py-2 px-3">PO Number</th>
+                <th className="py-2 px-3">Vendor &amp; Destination</th>
+                <th className="py-2 px-3">Ordered Items</th>
+                <th className="py-2 px-3">Fulfillment Progress</th>
+                <th className="py-2 px-3">Total Value</th>
+                <th className="py-2 px-3">Status</th>
+                <th className="py-2 px-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
@@ -2479,7 +2539,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           : 'hover:bg-[#0B1714]/60'
                       }`}
                     >
-                      <td className="py-3.5 px-4">
+                      <td className="py-2 px-3">
                         <span className="font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">
                           {po.id}
                         </span>
@@ -2540,7 +2600,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4">
+                      <td className="py-2 px-3">
                         <div className={`font-semibold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                           {po.supplierName}
                         </div>
@@ -2549,7 +2609,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 max-w-xs">
+                      <td className="py-2 px-3 max-w-xs">
                         {po.items.map((item, idx) => (
                           <div key={idx} className="text-[11px]">
                             <span className={`font-medium ${isLight ? 'text-gray-800' : 'text-slate-200'}`}>
@@ -2562,7 +2622,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         ))}
                       </td>
 
-                      <td className="py-3.5 px-4">
+                      <td className="py-2 px-3">
                         <div className="flex items-center gap-2">
                           <div className={`w-24 h-2 rounded-full overflow-hidden ${isLight ? 'bg-slate-200/80' : 'bg-slate-800'}`}>
                             <div
@@ -2585,11 +2645,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4 font-mono font-semibold text-[#0F172A] dark:text-slate-100">
+                      <td className="py-2 px-3 font-mono font-semibold text-[#0F172A] dark:text-slate-100">
                         {formatIDR(po.totalCost)}
                       </td>
 
-                      <td className="py-3.5 px-4">
+                      <td className="py-2 px-3">
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                             po.status === 'Completed' || po.status === 'APPROVED'
@@ -2609,7 +2669,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-4 text-right">
+                      <td className="py-2 px-3 text-right">
                         {po.status !== 'Completed' && po.status !== 'Cancelled' && po.status !== 'REJECTED' ? (
                           <div className="flex items-center justify-end gap-1.5 flex-wrap">
                             {canApprovePrPo && (po.status === 'PENDING_APPROVAL' || po.status === 'pending_approval' || po.status === 'Draft') && (
@@ -3075,7 +3135,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                       : 'bg-indigo-950/40 border-indigo-800/60 text-indigo-300 hover:bg-indigo-900/60'
                                   }`}
                                 >
-                                  <span className="truncate max-w-[72px]">{bill.id}</span>
+                                  <span className="truncate max-w-[112px]">{bill.id}</span>
                                   <ExternalLink className="w-2.5 h-2.5 shrink-0" />
                                 </button>
                               ))}
@@ -3507,13 +3567,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <table className="w-full text-left text-xs">
               <thead className={`border-b ${isLight ? 'bg-gray-50 border-gray-200 text-gray-600' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-400'}`}>
                 <tr>
-                  <th className="py-3 px-4 font-semibold">Nota Debet #</th>
-                  <th className="py-3 px-4 font-semibold">Supplier</th>
-                  <th className="py-3 px-4 font-semibold">Category</th>
-                  <th className="py-3 px-4 font-semibold">Linked Bill</th>
-                  <th className="py-3 px-4 font-semibold">Credit Account</th>
-                  <th className="py-3 px-4 font-semibold">Amount (IDR)</th>
-                  <th className="py-3 px-4 font-semibold">Audit &amp; Memo</th>
+                  <th className="py-2 px-3 font-semibold">Nota Debet #</th>
+                  <th className="py-2 px-3 font-semibold">Supplier</th>
+                  <th className="py-2 px-3 font-semibold">Category</th>
+                  <th className="py-2 px-3 font-semibold">Linked Bill</th>
+                  <th className="py-2 px-3 font-semibold">Credit Account</th>
+                  <th className="py-2 px-3 font-semibold">Amount (IDR)</th>
+                  <th className="py-2 px-3 font-semibold">Audit &amp; Memo</th>
                 </tr>
               </thead>
               <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
@@ -3526,17 +3586,17 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 ) : (
                   debitNotesList.map((dn) => (
                     <tr key={dn.id} className="hover:bg-[#0B1714]/40">
-                      <td className="py-3 px-4 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{dn.id}</td>
-                      <td className="py-3 px-4 font-semibold">{dn.supplierName}</td>
-                      <td className="py-3 px-4">
+                      <td className="py-2 px-3 font-mono font-bold text-[#0F4C3A] dark:text-emerald-400">{dn.id}</td>
+                      <td className="py-2 px-3 font-semibold">{dn.supplierName}</td>
+                      <td className="py-2 px-3">
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
                           {dn.category.replace(/_/g, ' ')}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-mono text-[11px]">{dn.vendorBillId || 'General AP'}</td>
-                      <td className="py-3 px-4 font-mono text-[11px]">DR 2010 / CR {dn.category === 'GONDOLA_REBATE' ? '4080' : '1040'}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-emerald-700 dark:text-emerald-400">{formatIDR(dn.amountIDR)}</td>
-                      <td className="py-3 px-4">
+                      <td className="py-2 px-3 font-mono text-[11px]">{dn.vendorBillId || 'General AP'}</td>
+                      <td className="py-2 px-3 font-mono text-[11px]">DR 2010 / CR {dn.category === 'GONDOLA_REBATE' ? '4080' : '1040'}</td>
+                      <td className="py-2 px-3 font-mono font-bold text-emerald-700 dark:text-emerald-400">{formatIDR(dn.amountIDR)}</td>
+                      <td className="py-2 px-3">
                         <div className="text-xs">{dn.description}</div>
                         <div className="text-[10px] text-gray-400 font-mono">{dn.glEntryIds.join(', ')} · {dn.issuedBy}</div>
                       </td>
@@ -4069,28 +4129,52 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 }, 0);
                 const avgExtraPerUnit = ownedTotalQty > 0 ? Math.round(totalLandedExtras / ownedTotalQty) : 0;
 
+                const hasAnyLandedCost = totalLandedExtras > 0 || (Number(grUnloadingLaborFee) || 0) > 0;
+                const landedOpen = isLandedCostExpanded || hasAnyLandedCost;
+
                 return (
                   <div
-                    className={`p-3.5 rounded-xl border space-y-3 ${
+                    className={`rounded-xl border overflow-hidden ${
                       isLight
                         ? 'bg-slate-50/90 border-slate-200'
                         : 'bg-[#06100D] border-[#1A312A]/80'
                     }`}
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <h5 className={`text-xs font-bold flex items-center gap-1.5 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                          <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span>Import &amp; Landed Cost Allocation (HPP Basis Only)</span>
-                        </h5>
-                        <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                          Optional freight, insurance, customs &amp; cold-chain costs update FEFO batch HPP without altering selling price.
-                        </p>
+                    <button
+                      type="button"
+                      data-testid="gr-landed-cost-toggle"
+                      aria-expanded={landedOpen}
+                      onClick={() => setIsLandedCostExpanded((prev) => !prev)}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-slate-100/70 dark:hover:bg-[#0B1714]/70 transition-colors"
+                    >
+                      <div className="min-w-0 flex items-center gap-2">
+                        <Layers className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span className={`text-xs font-bold truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                          Import &amp; Landed Cost Allocation (Opsional — Freight, Insurance, Customs, Cold-Chain)
+                        </span>
+                        {hasAnyLandedCost && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shrink-0 whitespace-nowrap">
+                            +{formatIDR(totalLandedExtras + (Number(grUnloadingLaborFee) || 0))}
+                          </span>
+                        )}
                       </div>
+                      <ChevronDown
+                        className={`w-4 h-4 shrink-0 transition-transform duration-150 ${
+                          isLight ? 'text-slate-500' : 'text-slate-400'
+                        } ${landedOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+
+                    {landedOpen && (
+                    <div className="px-3.5 pb-3.5 pt-2 border-t border-slate-200/70 dark:border-[#1A312A]/80 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <p className={`text-[11px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                        Optional freight, insurance, customs &amp; cold-chain costs update FEFO batch HPP without altering selling price.
+                      </p>
                       <select
                         value={grLandedMethod}
                         onChange={(e) => setGrLandedMethod(e.target.value as 'BY_QUANTITY' | 'BY_VALUE')}
-                        className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border ${
+                        className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg border shrink-0 ${
                           isLight
                             ? 'bg-white border-slate-300 text-slate-800'
                             : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-200'
@@ -4243,6 +4327,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         </span>
                       </div>
                     )}
+                    </div>
+                    )}
                   </div>
                 );
               })()}
@@ -4336,19 +4422,19 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
       {/* MODAL: CREATE RESTOCK PR */}
       {isCreatingPR && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
+        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 gm-backdrop-fade">
           <div
-            className={`border rounded-2xl w-full max-w-[95vw] sm:max-w-md p-4 sm:p-6 space-y-4 shadow-2xl my-auto gm-modal-pop ${
+            className={`border rounded-2xl w-full max-w-[95vw] sm:max-w-md max-h-[90vh] flex flex-col overflow-hidden shadow-2xl gm-modal-pop ${
               isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
+            <div className={`px-5 py-3.5 flex items-center justify-between border-b shrink-0 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                 New Purchase Request (PR)
               </h3>
               <button
                 onClick={() => setIsCreatingPR(false)}
-                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] transition-colors ${
+                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] transition-colors cursor-pointer ${
                   isLight ? 'text-gray-500' : 'text-slate-400'
                 }`}
               >
@@ -4356,6 +4442,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </button>
             </div>
 
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
             <div>
               <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                 Target Store Hub
@@ -4480,7 +4567,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </select>
             </div>
 
-            <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
+            </div>
+
+            <div className={`px-5 py-3 flex justify-end gap-2 border-t shrink-0 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <button
                 onClick={() => setIsCreatingPR(false)}
                 className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors ${
@@ -4506,20 +4595,20 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
       {/* MODAL: CREATE DIRECT PURCHASE ORDER */}
       {isCreatingDirectPO && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade">
+        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 gm-backdrop-fade">
           <div
-            className={`border rounded-2xl w-full max-w-[95vw] sm:max-w-lg p-4 sm:p-6 space-y-4 shadow-2xl my-auto gm-modal-pop ${
+            className={`border rounded-2xl w-full max-w-[95vw] sm:max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl gm-modal-pop ${
               isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className={`flex items-center justify-between border-b pb-3 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
+            <div className={`px-5 py-3.5 flex items-center justify-between border-b shrink-0 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                 <FileCheck2 className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400" />
                 Create Direct Purchase Order (PO)
               </h3>
               <button
                 onClick={() => setIsCreatingDirectPO(false)}
-                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] transition-colors ${
+                className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] transition-colors cursor-pointer ${
                   isLight ? 'text-gray-500' : 'text-slate-400'
                 }`}
               >
@@ -4527,6 +4616,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </button>
             </div>
 
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                 Destination Store / Hub
@@ -4590,6 +4681,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   </p>
                 );
               })()}
+            </div>
             </div>
 
             <div>
@@ -4710,7 +4802,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               })()}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                   Order Qty (Paid)
@@ -4940,7 +5032,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               />
             </div>
 
-            <div className={`flex justify-end gap-2 pt-3 border-t ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
+            </div>
+
+            <div className={`px-5 py-3 flex justify-end gap-2 border-t shrink-0 ${isLight ? 'border-gray-200' : 'border-[#1A312A]/80'}`}>
               <button
                 type="button"
                 onClick={() => setIsCreatingDirectPO(false)}

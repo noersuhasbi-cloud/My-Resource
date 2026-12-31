@@ -68,6 +68,7 @@ import {
   MoreVertical,
   Package,
   PackageCheck,
+  Plus,
   RotateCcw,
   Search,
   Settings2,
@@ -300,6 +301,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   const [groupBy, setGroupBy] = useState<InventoryGroupBy>('none');
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [isMoreTabsOpen, setIsMoreTabsOpen] = useState<boolean>(false);
+  const [moreTabsPos, setMoreTabsPos] = useState<{ top: number; left: number } | null>(null);
   const [isFilterMenuOpen, setIsFilterMenuOpen] = useState<boolean>(false);
   const [openRowMenu, setOpenRowMenu] = useState<{
     rowId: string;
@@ -309,6 +311,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   } | null>(null);
   const [inspectedRowId, setInspectedRowId] = useState<string | null>(null);
   const moreTabsRef = useRef<HTMLDivElement | null>(null);
+  const moreTabsBtnRef = useRef<HTMLButtonElement | null>(null);
+  const moreTabsMenuRef = useRef<HTMLDivElement | null>(null);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
   const omniSearchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -329,10 +333,37 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   const [warehouseRacks, setWarehouseRacks] = useState<WarehouseRackConfig[]>([]);
   const [flashSaleTargetBatch, setFlashSaleTargetBatch] = useState<InventoryBatch | null>(null);
 
+  const updateMoreTabsPosition = React.useCallback(() => {
+    const trigger = moreTabsBtnRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const menuWidth = Math.min(240, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(window.innerWidth - menuWidth - 12, rect.right - menuWidth));
+    const top = rect.bottom + 4;
+    setMoreTabsPos({ top, left });
+  }, []);
+
+  useEffect(() => {
+    if (!isMoreTabsOpen) return;
+    updateMoreTabsPosition();
+    const handleReposition = () => updateMoreTabsPosition();
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [isMoreTabsOpen, updateMoreTabsPosition]);
+
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       const target = e.target as Node | null;
-      if (moreTabsRef.current && target && !moreTabsRef.current.contains(target)) {
+      if (
+        target &&
+        !moreTabsRef.current?.contains(target) &&
+        !moreTabsBtnRef.current?.contains(target) &&
+        !moreTabsMenuRef.current?.contains(target)
+      ) {
         setIsMoreTabsOpen(false);
       }
       if (filterMenuRef.current && target && !filterMenuRef.current.contains(target)) {
@@ -400,6 +431,8 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   const [retRefDoc, setRetRefDoc] = useState<string>('');
   const [retSettlementAccount, setRetSettlementAccount] = useState<'1010' | '1020' | '1200'>('1010');
   const [retPartialReturnMap, setRetPartialReturnMap] = useState<Record<string, number>>({});
+  const [isSecondaryTelemetryOpen, setIsSecondaryTelemetryOpen] = useState<boolean>(false);
+  const [isReturnableModalOpen, setIsReturnableModalOpen] = useState<boolean>(false);
 
   const loadReturnables = React.useCallback(async () => {
     setIsLoadingReturnables(true);
@@ -1487,7 +1520,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     <div className="space-y-2.5 text-[var(--theme-text-primary)]">
       {/* ===================================================================== */}
       {/* 1. SLEEK COLLAPSIBLE COLD-CHAIN TELEMETRY & KPI STRIP (~56px height)  */}
+      {/*    Shown by default ONLY on Stock List & FEFO Heatmap views;          */}
+      {/*    reclaims 48–88px on secondary operational views.                   */}
       {/* ===================================================================== */}
+      {(viewMode === 'list' || viewMode === 'fefo_heatmap' || isSecondaryTelemetryOpen) && (
       <div
         data-testid="inv-telemetry-strip"
         className="gm-theme-card relative overflow-hidden border rounded-xl shadow-xs transition-colors"
@@ -1665,6 +1701,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           </div>
         )}
       </div>
+      )}
 
       {/* ===================================================================== */}
       {/* 2. ZERO-SCROLLBAR SINGLE-LINE SUB-NAVIGATION BAR + "MORE" DROPDOWN    */}
@@ -1672,11 +1709,11 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* ROW 1: FULL-WIDTH CLEAN SUB-NAVIGATION BAR (ZERO ACTION BUTTONS OVERLAP) */}
       <div
         data-testid="inv-subnav-bar"
-        className="gm-theme-card w-full flex items-center gap-4 border-b px-2 rounded-t-xl"
+        className="gm-theme-card w-full flex items-center gap-2 border-b px-2 rounded-t-xl"
         role="tablist"
         aria-label={inv.tabStockList}
       >
-        <div className="flex items-center gap-1 flex-nowrap min-w-0">
+        <div className="flex items-center gap-1 flex-nowrap min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
             role="tab"
@@ -1767,115 +1804,143 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   {inv.tabStockAdjustmentImport}
                 </button>
               )}
-
-              {/* Secondary Tools Dropdown ("More ▾" / "Lainnya ▾") */}
-              {showMoreDropdown && (
-                <div ref={moreTabsRef} className="relative shrink-0">
-                  <button
-                    type="button"
-                    data-testid="inv-more-tabs-btn"
-                    aria-expanded={isMoreTabsOpen}
-                    aria-haspopup="menu"
-                    onClick={() => setIsMoreTabsOpen((prev) => !prev)}
-                    className={`${tabButtonBase} ${
-                      isSecondaryTabActive ? tabButtonActive : tabButtonInactive
-                    }`}
-                  >
-                    <span>
-                      {viewMode === 'stock_adjustment'
-                        ? inv.tabStockAdjustmentImport
-                        : viewMode === 'repack_bundle'
-                        ? inv.tabRepacking
-                        : viewMode === 'returnables'
-                        ? inv.tabCratesDeposits
-                        : inv.tabMore}
-                    </span>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
-                        isMoreTabsOpen ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
-
-                  {isMoreTabsOpen && (
-                    <div
-                      role="menu"
-                      data-testid="inv-more-tabs-menu"
-                      className="gm-theme-card absolute right-0 sm:left-0 sm:right-auto top-full mt-1 w-60 rounded-xl border shadow-lg py-1.5 z-40"
-                    >
-                      {canAccessStockAdjustment && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          data-testid="inv-tab-stock-adjustment"
-                          onClick={() => {
-                            setViewMode('stock_adjustment');
-                            setIsMoreTabsOpen(false);
-                          }}
-                          className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                            viewMode === 'stock_adjustment'
-                              ? 'gm-theme-pill font-semibold'
-                              : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                            {inv.tabStockAdjustmentImport}
-                          </span>
-                          {viewMode === 'stock_adjustment' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-                      )}
-
-                      {invSub.repacking && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          data-testid="inv-tab-repack"
-                          onClick={() => {
-                            setViewMode('repack_bundle');
-                            setIsMoreTabsOpen(false);
-                          }}
-                          className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                            viewMode === 'repack_bundle'
-                              ? 'gm-theme-pill font-semibold'
-                              : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <Scissors className="w-3.5 h-3.5 shrink-0" />
-                            {inv.tabRepacking}
-                          </span>
-                          {viewMode === 'repack_bundle' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-                      )}
-
-                      {invSub.cratesDeposits && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          data-testid="inv-tab-returnables"
-                          onClick={() => {
-                            setViewMode('returnables');
-                            setIsMoreTabsOpen(false);
-                          }}
-                          className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                            viewMode === 'returnables'
-                              ? 'gm-theme-pill font-semibold'
-                              : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
-                          }`}
-                        >
-                          <span className="inline-flex items-center gap-2">
-                            <Boxes className="w-3.5 h-3.5 shrink-0" />
-                            {isWarehouseStaff ? inv.retTitlePhysical : inv.tabCratesDeposits}
-                          </span>
-                          {viewMode === 'returnables' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
             </>
+          )}
+        </div>
+
+        {/* Right Controls OUTSIDE overflow-x-auto so dropdown menu is never clipped */}
+        <div className="flex items-center gap-1.5 shrink-0 pl-1">
+          {canManageWarehouseTopology && showMoreDropdown && (
+            <div ref={moreTabsRef} className="relative shrink-0">
+              <button
+                ref={moreTabsBtnRef}
+                type="button"
+                data-testid="inv-more-tabs-btn"
+                aria-expanded={isMoreTabsOpen}
+                aria-haspopup="menu"
+                onClick={() => {
+                  if (!isMoreTabsOpen) updateMoreTabsPosition();
+                  setIsMoreTabsOpen((prev) => !prev);
+                }}
+                className={`${tabButtonBase} ${
+                  isSecondaryTabActive ? tabButtonActive : tabButtonInactive
+                }`}
+              >
+                <span>
+                  {viewMode === 'stock_adjustment'
+                    ? inv.tabStockAdjustmentImport
+                    : viewMode === 'repack_bundle'
+                    ? inv.tabRepacking
+                    : viewMode === 'returnables'
+                    ? inv.tabCratesDeposits
+                    : inv.tabMore}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                    isMoreTabsOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {isMoreTabsOpen &&
+                moreTabsPos &&
+                typeof document !== 'undefined' &&
+                createPortal(
+                  <div
+                    ref={moreTabsMenuRef}
+                    role="menu"
+                    data-testid="inv-more-tabs-menu"
+                    style={{ top: moreTabsPos.top, left: moreTabsPos.left }}
+                    className="gm-theme-card fixed w-60 max-w-[calc(100vw-24px)] rounded-xl border shadow-xl py-1.5 z-[9999]"
+                  >
+                    {canAccessStockAdjustment && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="inv-tab-stock-adjustment"
+                        onClick={() => {
+                          setViewMode('stock_adjustment');
+                          setIsMoreTabsOpen(false);
+                        }}
+                        className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          viewMode === 'stock_adjustment'
+                            ? 'gm-theme-pill font-semibold'
+                            : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                          {inv.tabStockAdjustmentImport}
+                        </span>
+                        {viewMode === 'stock_adjustment' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    )}
+
+                    {invSub.repacking && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="inv-tab-repack"
+                        onClick={() => {
+                          setViewMode('repack_bundle');
+                          setIsMoreTabsOpen(false);
+                        }}
+                        className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          viewMode === 'repack_bundle'
+                            ? 'gm-theme-pill font-semibold'
+                            : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Scissors className="w-3.5 h-3.5 shrink-0" />
+                          {inv.tabRepacking}
+                        </span>
+                        {viewMode === 'repack_bundle' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    )}
+
+                    {invSub.cratesDeposits && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="inv-tab-returnables"
+                        onClick={() => {
+                          setViewMode('returnables');
+                          setIsMoreTabsOpen(false);
+                        }}
+                        className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          viewMode === 'returnables'
+                            ? 'gm-theme-pill font-semibold'
+                            : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Boxes className="w-3.5 h-3.5 shrink-0" />
+                          {isWarehouseStaff ? inv.retTitlePhysical : inv.tabCratesDeposits}
+                        </span>
+                        {viewMode === 'returnables' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    )}
+                  </div>,
+                  document.body
+                )}
+            </div>
+          )}
+
+          {viewMode !== 'list' && viewMode !== 'fefo_heatmap' && (
+            <button
+              type="button"
+              data-testid="toggle-secondary-telemetry-btn"
+              onClick={() => setIsSecondaryTelemetryOpen((prev) => !prev)}
+              title={isSecondaryTelemetryOpen ? inv.hideTelemetry : inv.showTelemetry}
+              aria-label={isSecondaryTelemetryOpen ? inv.hideTelemetry : inv.showTelemetry}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer border-slate-200 dark:border-[#1A312A] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132822]/80 transition-colors"
+            >
+              <Thermometer className="w-3.5 h-3.5 shrink-0 gm-icon-accent" />
+              <span className="hidden xl:inline">
+                {isSecondaryTelemetryOpen ? inv.hideTelemetry : inv.showTelemetry}
+              </span>
+            </button>
           )}
         </div>
       </div>
@@ -2073,7 +2138,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           {/* Sticky Unified Control Panel + Grocery Omni-Search Bar */}
           <div
             data-testid="inv-control-panel"
-            className="gm-theme-card sticky top-[54px] z-20 backdrop-blur-md border rounded-xl px-3 py-2 shadow-xs flex items-center justify-between gap-2.5 flex-wrap xl:flex-nowrap"
+            className="gm-theme-card sticky top-[50px] z-20 backdrop-blur-md border rounded-xl px-2.5 py-1.5 shadow-xs flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap"
           >
             {/* LEFT: Contextual Primary Actions + Ownership Filter Pill */}
             <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
@@ -2110,11 +2175,12 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   type="button"
                   data-testid="inv-fefo-rules-btn"
                   onClick={() => setShowStrategyModal(true)}
-                  title={!canEditFefoRules ? inv.fefoReadOnlyBadge : undefined}
-                  className="gm-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer"
+                  title={!canEditFefoRules ? `${inv.btnFefoRules} · ${inv.fefoReadOnlyBadge}` : inv.btnFefoRules}
+                  aria-label={inv.btnFefoRules}
+                  className="gm-btn-secondary inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Settings2 className="w-3.5 h-3.5 gm-icon-accent shrink-0" />
-                  <span>{inv.btnFefoRules}</span>
+                  <span className="hidden 2xl:inline">{inv.btnFefoRules}</span>
                 </button>
               )}
 
@@ -2122,10 +2188,12 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 type="button"
                 data-testid="inv-barcode-labels-btn"
                 onClick={() => setShowBarcodeLabelModal(true)}
-                className="gm-btn-primary inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer"
+                title={inv.btnBarcodeLabels}
+                aria-label={inv.btnBarcodeLabels}
+                className="gm-btn-primary inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Barcode className="w-3.5 h-3.5 shrink-0" />
-                <span>{inv.btnBarcodeLabels}</span>
+                <span className="hidden 2xl:inline">{inv.btnBarcodeLabels}</span>
               </button>
 
               {mostUrgentClearanceBatch && (
@@ -2160,7 +2228,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
             </div>
 
             {/* CENTER: Odoo-Style Omni-Search + Inline Filter Chips + Filter/Group By Popover */}
-            <div ref={filterMenuRef} className="relative flex-1 min-w-[260px]">
+            <div ref={filterMenuRef} className="relative flex-1 min-w-[180px]">
               <div
                 onClick={() => omniSearchInputRef.current?.focus()}
                 className="gm-input gm-input-group flex items-center flex-wrap gap-1 min-h-[34px] px-2.5 py-1 rounded-lg border transition-colors"
@@ -2535,15 +2603,15 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               data-testid="inv-stock-table-container"
               className="gm-theme-card bg-white dark:bg-[#0B1714] border border-slate-200 dark:border-[#1A312A]/80 rounded-xl shadow-xs overflow-hidden"
             >
-              <div className="max-h-[calc(100vh-235px)] overflow-y-auto overflow-x-auto">
+              <div className="max-h-[calc(100vh-300px)] overflow-y-auto overflow-x-auto">
                 <table className="w-full min-w-[960px] table-fixed text-left text-xs border-collapse">
                   <thead className="sticky top-0 z-10">
                     <tr className="gm-table-head border-b border-slate-200 dark:border-[#1A312A] bg-slate-50 dark:bg-[#0F1F1B] text-slate-600 dark:text-slate-300 font-semibold text-[11px]">
-                      <th className="py-2.5 pl-3.5 pr-2 w-[26%]">{inv.colSkuProduct}</th>
-                      <th className="py-2.5 px-2 w-[17%]">{inv.colLocationZone}</th>
-                      <th className="py-2.5 px-2 w-[17%]">{inv.colLotExpiry}</th>
-                      <th className="py-2.5 px-2 w-[15%]">{inv.colMultiUomStock}</th>
-                      <th className="py-2.5 pl-2 pr-3 text-right w-[25%]">{inv.colActions}</th>
+                      <th className="py-2 pl-3.5 pr-2 w-[28%]">{inv.colSkuProduct}</th>
+                      <th className="py-2 px-2 w-[16%]">{inv.colLocationZone}</th>
+                      <th className="py-2 px-2 w-[18%]">{inv.colLotExpiry}</th>
+                      <th className="py-2 px-2 w-[20%]">{inv.colMultiUomStock}</th>
+                      <th className="py-2 pl-2 pr-3 text-right w-[18%]">{inv.colActions}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-[#1A312A]/70">
@@ -2941,15 +3009,15 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                           key={row.id}
                           data-testid={`inv-stock-card-${row.sku}`}
                           onClick={() => setInspectedRowId(row.id)}
-                          className={`${urgencyBorderClass} rounded-xl border p-3.5 transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                          className={`${urgencyBorderClass} rounded-xl border p-2.5 transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                             isSelected
                               ? 'border-[#164E29] bg-emerald-50/40 dark:border-emerald-500 dark:bg-emerald-950/30 shadow-sm'
                               : 'border-slate-200 dark:border-[#1A312A]/80 bg-white dark:bg-[#0B1714] hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-sm'
                           }`}
                         >
                           {/* Top: Thumbnail + Title + SKU/Lot + Overflow Menu */}
-                          <div className="flex items-start gap-2.5">
-                            {renderThumbnail(displayThumb, row.productName, row.sku, 'w-11 h-11 rounded-lg')}
+                          <div className="flex items-start gap-2">
+                            {renderThumbnail(displayThumb, row.productName, row.sku, 'w-9 h-9 rounded-lg')}
                             <div className="min-w-0 flex-1">
                               <div className="flex items-start justify-between gap-1.5">
                                 <h4
@@ -2978,7 +3046,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                           </div>
 
                           {/* Middle: Multi-UOM On-Hand */}
-                          <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-slate-100 dark:border-[#1A312A]/70 font-mono tabular-nums">
+                          <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-[#1A312A]/70 font-mono tabular-nums">
                             <div className="min-w-0">
                               <div className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
                                 {uomBreakdown.wholesaleSummary}
@@ -3685,213 +3753,268 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* VIEW 6: RETURNABLE CONTAINERS (PHYSICAL LOG vs FINANCIAL DEPOSIT) */}
       {/* ===================================================================== */}
       {viewMode === 'returnables' && canManageWarehouseTopology && invSub.cratesDeposits && (
-        <div className="space-y-3" data-testid="returnables-view">
-          {/* Compact 1-Row KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <div className={`${cardClass} px-3.5 py-2.5`}>
-              <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiIssuedLabel}</div>
-              <div className={`text-lg font-bold font-mono ${textTitle}`}>
-                {returnableSummary?.totalIssuedUnits ?? 0} {inv.retUnitsWord}
-              </div>
-              <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiIssuedHint}</div>
-            </div>
-            <div className={`${cardClass} px-3.5 py-2.5`}>
-              <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiUnreturnedLabel}</div>
-              <div className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400">
-                {returnableSummary?.totalOutstandingUnits ?? 0} {inv.retUnitsWord}
-              </div>
-              <div className={`text-[10.5px] ${textMuted}`}>
-                {inv.retKpiReturnedLabel}: {returnableSummary?.totalReturnedUnits ?? 0} {inv.retUnitsWord}
-              </div>
-            </div>
-            {canViewReturnableDeposits ? (
-              <>
-                <div className={`${cardClass} px-3.5 py-2.5`} data-testid="ret-kpi-cust-deposit">
-                  <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiCustDepositLabel}</div>
-                  <div className="text-lg font-bold font-mono text-[#0F4C3A] dark:text-emerald-400">
-                    {formatIDR(returnableSummary?.customerDepositLiabilityIDR ?? 0)}
-                  </div>
-                  <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiCustDepositHint}</div>
+        <div className="space-y-2.5" data-testid="returnables-view">
+          {/* Compact 1-Row KPI Strip + Primary Modal Trigger */}
+          <div className="flex flex-col lg:flex-row lg:items-stretch gap-2.5">
+            <div className="flex-1 grid grid-cols-2 lg:grid-cols-4 gap-2">
+              <div className={`${cardClass} px-3 py-2`}>
+                <div className={`text-[10.5px] font-medium ${textMuted}`}>{inv.retKpiIssuedLabel}</div>
+                <div className={`text-base font-bold font-mono leading-tight ${textTitle}`}>
+                  {returnableSummary?.totalIssuedUnits ?? 0} {inv.retUnitsWord}
                 </div>
-                <div className={`${cardClass} px-3.5 py-2.5`} data-testid="ret-kpi-sup-deposit">
-                  <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiSupDepositLabel}</div>
-                  <div className="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400">
-                    {formatIDR(returnableSummary?.supplierDepositAssetIDR ?? 0)}
-                  </div>
-                  <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiSupDepositHint}</div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className={`${cardClass} px-3.5 py-2.5`} data-testid="ret-kpi-returned-phys">
-                  <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiReturnedLabel}</div>
-                  <div className="text-lg font-bold font-mono text-[#0F4C3A] dark:text-emerald-400">
-                    {returnableSummary?.totalReturnedUnits ?? 0} {inv.retUnitsWord}
-                  </div>
-                  <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiIssuedHint}</div>
-                </div>
-                <div className={`${cardClass} px-3.5 py-2.5`} data-testid="ret-kpi-supplier-held">
-                  <div className={`text-[11px] font-medium ${textMuted}`}>{inv.retKpiSupplierHeldLabel}</div>
-                  <div className="text-lg font-bold font-mono text-indigo-600 dark:text-indigo-400">
-                    {returnableSummary?.supplierHeldUnits ??
-                      returnableRecords
-                        .filter((r) => r.direction === 'IN_FROM_SUPPLIER')
-                        .reduce((s, r) => s + Math.max(0, r.qtyIssued - r.qtyReturned), 0)}{' '}
-                    {inv.retUnitsWord}
-                  </div>
-                  <div className={`text-[10.5px] ${textMuted}`}>{inv.retKpiSupplierHeldHint}</div>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className={`${cardClass} p-4 space-y-3`}>
-            <div>
-              <h3 className={`text-sm font-bold ${textTitle}`}>
-                {canViewReturnableDeposits ? inv.retTitleFinancial : inv.retTitlePhysical}
-              </h3>
-              <p className={`text-xs ${textMuted}`}>
-                {canViewReturnableDeposits ? inv.retSubtitleFinancial : inv.retSubtitlePhysical}
-              </p>
-            </div>
-
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!retCounterparty.trim() || retQtyIssued <= 0) {
-                  onShowToast(inv.retTitlePhysical, inv.retCounterpartyLabel);
-                  return;
-                }
-                setIsSubmittingReturnable(true);
-                try {
-                  const labelMap: Record<string, string> = {
-                    KRAT_PLASTIK_BUAH: inv.retTypeCrate,
-                    GALON_AIR_19L: inv.retTypeGalon,
-                    TABUNG_GAS_LPG_12KG: inv.retTypeLpg,
-                    PALLET_KAYU_B2B: inv.retTypePallet,
-                  };
-                  const res = await apiClient.postReturnableContainer({
-                    action: 'ISSUE',
-                    storeId: selectedOutletFilter === 'CONSOLIDATED' ? 'store-jkt-senopati' : selectedOutletFilter,
-                    direction: retDirection,
-                    containerType: retContainerType,
-                    containerLabel: labelMap[retContainerType] || retContainerType,
-                    counterpartyName: retCounterparty.trim(),
-                    qtyIssued: retQtyIssued,
-                    depositPerUnitIDR: canViewReturnableDeposits ? retDepositPerUnit : 0,
-                    referenceDoc: retRefDoc.trim() || undefined,
-                    settlementAccountCode: canViewReturnableDeposits ? retSettlementAccount : '1010',
-                  });
-                  onShowToast(
-                    canViewReturnableDeposits ? inv.retBtnSaveFinancial : inv.retBtnSavePhysical,
-                    res.message
-                  );
-                  setRetCounterparty('');
-                  setRetRefDoc('');
-                  await loadReturnables();
-                  if (onRefreshData) await onRefreshData();
-                } catch (err: unknown) {
-                  onShowToast('Error', err instanceof Error ? err.message : String(err));
-                } finally {
-                  setIsSubmittingReturnable(false);
-                }
-              }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end"
-            >
-              <div className="lg:col-span-3 min-w-[200px]">
-                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retDirectionLabel}</label>
-                <select
-                  data-testid="ret-direction-select"
-                  value={retDirection}
-                  onChange={(e) => setRetDirection(e.target.value as ReturnableDirection)}
-                  className={`w-full px-2.5 py-2 rounded-lg text-xs ${inputClass}`}
-                >
-                  <option value="OUT_TO_CUSTOMER">
-                    {canViewReturnableDeposits ? inv.retDirOutCustFinancial : inv.retDirOutCustPhysical}
-                  </option>
-                  <option value="IN_FROM_SUPPLIER">
-                    {canViewReturnableDeposits ? inv.retDirInSupFinancial : inv.retDirInSupPhysical}
-                  </option>
-                </select>
+                <div className={`text-[10px] truncate ${textMuted}`}>{inv.retKpiIssuedHint}</div>
               </div>
-              <div className="lg:col-span-2">
-                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retContainerTypeLabel}</label>
-                <select
-                  value={retContainerType}
-                  onChange={(e) => setRetContainerType(e.target.value)}
-                  className={`w-full px-2.5 py-2 rounded-lg text-xs ${inputClass}`}
-                >
-                  <option value="KRAT_PLASTIK_BUAH">{inv.retTypeCrate}</option>
-                  <option value="GALON_AIR_19L">{inv.retTypeGalon}</option>
-                  <option value="TABUNG_GAS_LPG_12KG">{inv.retTypeLpg}</option>
-                  <option value="PALLET_KAYU_B2B">{inv.retTypePallet}</option>
-                </select>
-              </div>
-              <div className={canViewReturnableDeposits ? 'lg:col-span-2' : 'lg:col-span-3'}>
-                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retCounterpartyLabel}</label>
-                <input
-                  type="text"
-                  value={retCounterparty}
-                  onChange={(e) => setRetCounterparty(e.target.value)}
-                  placeholder={inv.retCounterpartyPlaceholder}
-                  className={`w-full px-2.5 py-2 rounded-lg text-xs ${inputClass}`}
-                />
-              </div>
-              <div className="lg:col-span-1">
-                <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retQtyIssuedLabel}</label>
-                <QuantityInput
-                  min={1}
-                  value={retQtyIssued}
-                  onChange={(val) => setRetQtyIssued(Math.max(1, val))}
-                  className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono ${inputClass}`}
-                />
+              <div className={`${cardClass} px-3 py-2`}>
+                <div className={`text-[10.5px] font-medium ${textMuted}`}>{inv.retKpiUnreturnedLabel}</div>
+                <div className="text-base font-bold font-mono leading-tight text-amber-600 dark:text-amber-400">
+                  {returnableSummary?.totalOutstandingUnits ?? 0} {inv.retUnitsWord}
+                </div>
+                <div className={`text-[10px] truncate ${textMuted}`}>
+                  {inv.retKpiReturnedLabel}: {returnableSummary?.totalReturnedUnits ?? 0} {inv.retUnitsWord}
+                </div>
               </div>
               {canViewReturnableDeposits ? (
                 <>
-                  <div className="lg:col-span-2">
-                    <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retDepositPerUnitLabel}</label>
-                    <CurrencyIdrInput
-                      data-testid="ret-deposit-input"
-                      min={0}
-                      value={retDepositPerUnit}
-                      onChange={(val) => setRetDepositPerUnit(Math.max(0, val))}
-                      className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono ${inputClass}`}
-                    />
+                  <div className={`${cardClass} px-3 py-2`} data-testid="ret-kpi-cust-deposit">
+                    <div className={`text-[10.5px] font-medium ${textMuted}`}>{inv.retKpiCustDepositLabel}</div>
+                    <div className="text-base font-bold font-mono leading-tight text-[#0F4C3A] dark:text-emerald-400 truncate">
+                      {formatIDR(returnableSummary?.customerDepositLiabilityIDR ?? 0)}
+                    </div>
+                    <div className={`text-[10px] truncate ${textMuted}`}>{inv.retKpiCustDepositHint}</div>
                   </div>
-                  <div className="lg:col-span-2 flex gap-2 items-center">
-                    <select
-                      data-testid="ret-account-select"
-                      value={retSettlementAccount}
-                      onChange={(e) => setRetSettlementAccount(e.target.value as '1010' | '1020' | '1200')}
-                      className={`w-24 px-2 py-2 rounded-lg text-xs font-mono ${inputClass}`}
-                    >
-                      <option value="1010">{inv.retAccountCash}</option>
-                      <option value="1020">{inv.retAccountBank}</option>
-                      <option value="1200">{inv.retAccountAr}</option>
-                    </select>
-                    <button
-                      type="submit"
-                      disabled={isSubmittingReturnable}
-                      className="flex-1 px-3 py-2 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] text-white transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
-                    >
-                      {isSubmittingReturnable ? inv.retBtnSaving : inv.retBtnSaveFinancial}
-                    </button>
+                  <div className={`${cardClass} px-3 py-2`} data-testid="ret-kpi-sup-deposit">
+                    <div className={`text-[10.5px] font-medium ${textMuted}`}>{inv.retKpiSupDepositLabel}</div>
+                    <div className="text-base font-bold font-mono leading-tight text-indigo-600 dark:text-indigo-400 truncate">
+                      {formatIDR(returnableSummary?.supplierDepositAssetIDR ?? 0)}
+                    </div>
+                    <div className={`text-[10px] truncate ${textMuted}`}>{inv.retKpiSupDepositHint}</div>
                   </div>
                 </>
               ) : (
-                <div className="lg:col-span-3 flex items-center">
-                  <button
-                    type="submit"
-                    data-testid="ret-submit-physical-btn"
-                    disabled={isSubmittingReturnable}
-                    className="w-full px-4 py-2 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] text-white transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
-                  >
-                    {isSubmittingReturnable ? inv.retBtnSaving : inv.retBtnSavePhysical}
-                  </button>
-                </div>
+                <>
+                  <div className={`${cardClass} px-3 py-2`} data-testid="ret-kpi-returned-phys">
+                    <div className={`text-[10.5px] font-medium ${textMuted}`}>{inv.retKpiReturnedLabel}</div>
+                    <div className="text-base font-bold font-mono leading-tight text-[#0F4C3A] dark:text-emerald-400">
+                      {returnableSummary?.totalReturnedUnits ?? 0} {inv.retUnitsWord}
+                    </div>
+                    <div className={`text-[10px] truncate ${textMuted}`}>{inv.retKpiIssuedHint}</div>
+                  </div>
+                  <div className={`${cardClass} px-3 py-2`} data-testid="ret-kpi-supplier-held">
+                    <div className={`text-[10.5px] font-medium ${textMuted}`}>{inv.retKpiSupplierHeldLabel}</div>
+                    <div className="text-base font-bold font-mono leading-tight text-indigo-600 dark:text-indigo-400">
+                      {returnableSummary?.supplierHeldUnits ??
+                        returnableRecords
+                          .filter((r) => r.direction === 'IN_FROM_SUPPLIER')
+                          .reduce((s, r) => s + Math.max(0, r.qtyIssued - r.qtyReturned), 0)}{' '}
+                      {inv.retUnitsWord}
+                    </div>
+                    <div className={`text-[10px] truncate ${textMuted}`}>{inv.retKpiSupplierHeldHint}</div>
+                  </div>
+                </>
               )}
-            </form>
+            </div>
+
+            <div className="flex items-center shrink-0">
+              <button
+                type="button"
+                data-testid="ret-open-issue-modal-btn"
+                onClick={() => setIsReturnableModalOpen(true)}
+                className="w-full lg:w-auto lg:h-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold bg-[#164E29] hover:bg-[#0F4C3A] text-white shadow-xs transition-all whitespace-nowrap cursor-pointer"
+                title={canViewReturnableDeposits ? inv.retTitleFinancial : inv.retTitlePhysical}
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>{canViewReturnableDeposits ? (language === 'id' ? 'Catat Deposit' : 'Issue Deposit') : (language === 'id' ? 'Catat Wadah' : 'Log Container')}</span>
+              </button>
+            </div>
           </div>
+
+          {/* Portaled Issue Returnable Container Modal (replaces cramped 6-col inline form) */}
+          {isReturnableModalOpen &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <div
+                className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 gm-backdrop-fade"
+                onClick={() => setIsReturnableModalOpen(false)}
+              >
+                <div
+                  data-testid="ret-issue-modal"
+                  className={`${cardClass} w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden gm-modal-pop`}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#1A312A] flex items-start justify-between gap-3 shrink-0">
+                    <div className="min-w-0">
+                      <h3 className={`text-sm sm:text-base font-bold ${textTitle}`}>
+                        {canViewReturnableDeposits ? inv.retTitleFinancial : inv.retTitlePhysical}
+                      </h3>
+                      <p className={`text-xs mt-0.5 ${textMuted}`}>
+                        {canViewReturnableDeposits ? inv.retSubtitleFinancial : inv.retSubtitlePhysical}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsReturnableModalOpen(false)}
+                      aria-label="Close"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:text-slate-200 dark:hover:bg-[#132822] shrink-0 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!retCounterparty.trim() || retQtyIssued <= 0) {
+                        onShowToast(inv.retTitlePhysical, inv.retCounterpartyLabel);
+                        return;
+                      }
+                      setIsSubmittingReturnable(true);
+                      try {
+                        const labelMap: Record<string, string> = {
+                          KRAT_PLASTIK_BUAH: inv.retTypeCrate,
+                          GALON_AIR_19L: inv.retTypeGalon,
+                          TABUNG_GAS_LPG_12KG: inv.retTypeLpg,
+                          PALLET_KAYU_B2B: inv.retTypePallet,
+                        };
+                        const res = await apiClient.postReturnableContainer({
+                          action: 'ISSUE',
+                          storeId: selectedOutletFilter === 'CONSOLIDATED' ? 'store-jkt-senopati' : selectedOutletFilter,
+                          direction: retDirection,
+                          containerType: retContainerType,
+                          containerLabel: labelMap[retContainerType] || retContainerType,
+                          counterpartyName: retCounterparty.trim(),
+                          qtyIssued: retQtyIssued,
+                          depositPerUnitIDR: canViewReturnableDeposits ? retDepositPerUnit : 0,
+                          referenceDoc: retRefDoc.trim() || undefined,
+                          settlementAccountCode: canViewReturnableDeposits ? retSettlementAccount : '1010',
+                        });
+                        onShowToast(
+                          canViewReturnableDeposits ? inv.retBtnSaveFinancial : inv.retBtnSavePhysical,
+                          res.message
+                        );
+                        setRetCounterparty('');
+                        setRetRefDoc('');
+                        setIsReturnableModalOpen(false);
+                        await loadReturnables();
+                        if (onRefreshData) await onRefreshData();
+                      } catch (err: unknown) {
+                        onShowToast('Error', err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setIsSubmittingReturnable(false);
+                      }
+                    }}
+                    className="flex flex-col flex-1 min-h-0"
+                  >
+                    <div className="flex-1 overflow-y-auto px-5 py-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retDirectionLabel}</label>
+                        <select
+                          data-testid="ret-direction-select"
+                          value={retDirection}
+                          onChange={(e) => setRetDirection(e.target.value as ReturnableDirection)}
+                          className={`w-full px-3 py-2 rounded-lg text-xs ${inputClass}`}
+                        >
+                          <option value="OUT_TO_CUSTOMER">
+                            {canViewReturnableDeposits ? inv.retDirOutCustFinancial : inv.retDirOutCustPhysical}
+                          </option>
+                          <option value="IN_FROM_SUPPLIER">
+                            {canViewReturnableDeposits ? inv.retDirInSupFinancial : inv.retDirInSupPhysical}
+                          </option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retContainerTypeLabel}</label>
+                        <select
+                          value={retContainerType}
+                          onChange={(e) => setRetContainerType(e.target.value)}
+                          className={`w-full px-3 py-2 rounded-lg text-xs ${inputClass}`}
+                        >
+                          <option value="KRAT_PLASTIK_BUAH">{inv.retTypeCrate}</option>
+                          <option value="GALON_AIR_19L">{inv.retTypeGalon}</option>
+                          <option value="TABUNG_GAS_LPG_12KG">{inv.retTypeLpg}</option>
+                          <option value="PALLET_KAYU_B2B">{inv.retTypePallet}</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retCounterpartyLabel}</label>
+                        <input
+                          type="text"
+                          value={retCounterparty}
+                          onChange={(e) => setRetCounterparty(e.target.value)}
+                          placeholder={inv.retCounterpartyPlaceholder}
+                          className={`w-full px-3 py-2 rounded-lg text-xs ${inputClass}`}
+                        />
+                      </div>
+
+                      <div>
+                        <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retQtyIssuedLabel}</label>
+                        <QuantityInput
+                          min={1}
+                          value={retQtyIssued}
+                          onChange={(val) => setRetQtyIssued(Math.max(1, val))}
+                          className={`w-full px-3 py-2 rounded-lg text-xs font-mono ${inputClass}`}
+                        />
+                      </div>
+
+                      {canViewReturnableDeposits && (
+                        <>
+                          <div>
+                            <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retDepositPerUnitLabel}</label>
+                            <CurrencyIdrInput
+                              data-testid="ret-deposit-input"
+                              min={0}
+                              value={retDepositPerUnit}
+                              onChange={(val) => setRetDepositPerUnit(Math.max(0, val))}
+                              className={`w-full px-3 py-2 rounded-lg text-xs font-mono ${inputClass}`}
+                            />
+                          </div>
+
+                          <div>
+                            <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>
+                              {language === 'id' ? 'Akun Penyelesaian' : 'Payment / Settlement Method'}
+                            </label>
+                            <select
+                              data-testid="ret-account-select"
+                              value={retSettlementAccount}
+                              onChange={(e) => setRetSettlementAccount(e.target.value as '1010' | '1020' | '1200')}
+                              className={`w-full px-3 py-2 rounded-lg text-xs ${inputClass}`}
+                            >
+                              <option value="1010">{inv.retAccountCash}</option>
+                              <option value="1020">{inv.retAccountBank}</option>
+                              <option value="1200">{inv.retAccountAr}</option>
+                            </select>
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="px-5 py-3 border-t border-slate-200 dark:border-[#1A312A] flex items-center justify-end gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setIsReturnableModalOpen(false)}
+                        className="px-4 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-[#1A312A] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#132822] transition-colors cursor-pointer"
+                      >
+                        {language === 'id' ? 'Batal' : 'Cancel'}
+                      </button>
+                      <button
+                        type="submit"
+                        data-testid={canViewReturnableDeposits ? undefined : 'ret-submit-physical-btn'}
+                        disabled={isSubmittingReturnable}
+                        className="px-5 py-2 rounded-lg text-xs font-semibold bg-[#164E29] hover:bg-[#0F4C3A] text-white transition-all whitespace-nowrap cursor-pointer disabled:opacity-50"
+                      >
+                        {isSubmittingReturnable
+                          ? inv.retBtnSaving
+                          : canViewReturnableDeposits
+                          ? inv.retBtnSaveFinancial
+                          : inv.retBtnSavePhysical}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>,
+              document.body
+            )}
 
           <div className={`${cardClass} overflow-hidden`}>
             <div className="overflow-x-auto">

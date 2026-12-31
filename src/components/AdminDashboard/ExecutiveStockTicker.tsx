@@ -22,6 +22,7 @@ interface ExecutiveStockTickerProps {
   storeOutlets: StoreOutletSchedule[];
   lowStockCount: number;
   totalStockCount: number;
+  isCompact?: boolean;
   onNavigateTab: (tab: AdminDashboardTab) => void;
 }
 
@@ -32,6 +33,7 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
   storeOutlets,
   lowStockCount,
   totalStockCount,
+  isCompact = false,
   onNavigateTab,
 }) => {
   const { dict, formatRp, formatNumber } = useTranslation();
@@ -90,19 +92,25 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
       className="print:hidden gm-shell-ticker w-full border-b transition-colors"
       aria-label={t.ariaLabel}
     >
-      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 py-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] xl:text-[11.5px]">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-          <span className="gm-shell-accent-text inline-flex items-center gap-1 font-extrabold tracking-tight shrink-0">
+      <div
+        className={`max-w-[1600px] mx-auto px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-x-2.5 gap-y-1 text-[11px] xl:text-[11.5px] flex-wrap ${
+          isCompact ? 'min-h-[30px] py-1' : 'min-h-[32px] py-1'
+        }`}
+      >
+        <div className="flex items-center gap-x-2 gap-y-0.5 min-w-0 shrink-0">
+          <span className="gm-shell-accent-text inline-flex items-center gap-1 font-extrabold tracking-tight shrink-0 whitespace-nowrap">
             <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-            <span>{t.dailySummary}</span>
+            <span className={isCompact ? 'hidden 2xl:inline' : ''}>{t.dailySummary}</span>
           </span>
 
-          <span className="opacity-35 shrink-0" aria-hidden="true">
+          <span className={`opacity-35 shrink-0 ${isCompact ? 'hidden 2xl:inline' : ''}`} aria-hidden="true">
             |
           </span>
 
-          <div className="inline-flex items-center gap-1.5 shrink-0">
-            <span className="text-[var(--theme-text-muted)] dark:text-slate-300 font-medium">{t.dailyTurnover}</span>
+          <div className="inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+            <span className="text-[var(--theme-text-muted)] dark:text-slate-300 font-medium hidden sm:inline">
+              {t.dailyTurnover}
+            </span>
             <strong className="font-mono tabular-nums font-bold text-[#0F172A] dark:text-slate-100">
               {formatRp(tickerMetrics.dailyTurnoverIDR)}{t.perDay}
             </strong>
@@ -119,19 +127,19 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-nowrap shrink-0">
+        <div className="flex items-center gap-x-2 gap-y-1 flex-wrap justify-end">
           <button
             type="button"
             onClick={() => onNavigateTab('fefo')}
-            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-all duration-200 ease-out hover:opacity-95 cursor-pointer shrink-0 ${wasteBadgeClass}`}
-            title={t.openFefoTitle}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-all duration-200 ease-out hover:opacity-95 cursor-pointer shrink-0 whitespace-nowrap ${wasteBadgeClass}`}
+            title={`${t.openFefoTitle} (${tickerMetrics.criticalCount} ${t.criticalShort} · ${tickerMetrics.warningCount} ${t.warningShort})`}
           >
             <AlertTriangle className="w-3 h-3 shrink-0" />
-            <span>{t.wasteRisk}</span>
+            <span className={isCompact ? 'hidden 2xl:inline' : ''}>{t.wasteRisk}</span>
             <strong className="font-mono tabular-nums">
               {formatRp(tickerMetrics.wasteRiskIDR)}
             </strong>
-            <span className="font-mono opacity-85">
+            <span className={`font-mono opacity-85 ${isCompact ? 'hidden 2xl:inline' : 'hidden xl:inline'}`}>
               ({tickerMetrics.criticalCount} {t.criticalShort} · {tickerMetrics.warningCount} {t.warningShort})
             </span>
           </button>
@@ -139,36 +147,47 @@ export const ExecutiveStockTicker: React.FC<ExecutiveStockTickerProps> = ({
           <button
             type="button"
             onClick={() => onNavigateTab('inventory')}
-            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#0F172A] dark:text-slate-100 hover:underline transition-all duration-200 ease-out cursor-pointer shrink-0"
-            title={t.openInventoryTitle}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#0F172A] dark:text-slate-100 hover:underline transition-all duration-200 ease-out cursor-pointer whitespace-nowrap shrink-0"
+            title={`${t.openInventoryTitle}${
+              tickerMetrics.activeDiscountCount > 0
+                ? ` · ${tickerMetrics.activeDiscountCount} ${t.activePromo}`
+                : ''
+            }`}
           >
             <Warehouse className="w-3.5 h-3.5 gm-shell-accent-text shrink-0" />
-            <span>
-              <span className="text-[var(--theme-text-muted)] dark:text-slate-300">{t.activeBranches}</span>{' '}
+            <span className="shrink-0">
+              <span className={`text-[var(--theme-text-muted)] dark:text-slate-300 ${isCompact ? 'hidden 2xl:inline' : 'hidden xl:inline'}`}>
+                {t.activeBranches}{' '}
+              </span>
               <strong className="font-mono tabular-nums text-[#0F172A] dark:text-slate-100">
                 {tickerMetrics.openOutlets}/{tickerMetrics.totalOutlets}
               </strong>
             </span>
-            <span className="opacity-45" aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#0F172A] dark:text-slate-100">
+            <span className="opacity-45 shrink-0" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#0F172A] dark:text-slate-100 whitespace-nowrap shrink-0">
               <Boxes className="w-3 h-3 gm-shell-accent-text shrink-0" />
-              {formatNumber(totalStockCount)} {dict.common.units} ({tickerMetrics.activeBatchesCount} {t.lots})
+              <span>
+                {formatNumber(totalStockCount)} {dict.common.units}
+                <span className={isCompact ? 'hidden 2xl:inline' : 'hidden lg:inline'}>
+                  {' '}({tickerMetrics.activeBatchesCount} {t.lots})
+                </span>
+              </span>
             </span>
             {lowStockCount > 0 && (
               <>
-                <span className="opacity-45" aria-hidden="true">·</span>
-                <span className="font-semibold text-[#D97706] dark:text-amber-300">
+                <span className="opacity-45 shrink-0" aria-hidden="true">·</span>
+                <span className="font-semibold text-[#D97706] dark:text-amber-300 shrink-0 whitespace-nowrap">
                   {lowStockCount} {t.lowStock}
                 </span>
               </>
             )}
             {tickerMetrics.activeDiscountCount > 0 && (
-              <>
+              <span className={`inline-flex items-center gap-1.5 shrink-0 ${isCompact ? 'hidden 2xl:inline-flex' : 'hidden xl:inline-flex'}`}>
                 <span className="opacity-45" aria-hidden="true">·</span>
                 <span className="font-semibold gm-shell-accent-text">
                   {tickerMetrics.activeDiscountCount} {t.activePromo}
                 </span>
-              </>
+              </span>
             )}
           </button>
         </div>

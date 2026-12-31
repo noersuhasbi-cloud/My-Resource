@@ -1191,7 +1191,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
             }`}
           >
             {/* Modal Header */}
-            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
+            <div className={`px-5 py-3.5 border-b flex items-center justify-between shrink-0 ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
               <div>
                 <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   <FileCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -1211,7 +1211,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
             </div>
 
             {/* Modal Body */}
-            <form onSubmit={handleCreateVendorBill} className="p-6 overflow-y-auto space-y-6 flex-1 text-xs">
+            <form onSubmit={handleCreateVendorBill} className="p-4 overflow-y-auto space-y-4 flex-1 text-xs">
               {/* Step 1: Select Upstream PO & Goods Receipt */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -1874,7 +1874,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               isLight ? 'bg-white border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
             }`}
           >
-            <div className={`p-5 border-b flex items-center justify-between ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
+            <div className={`px-5 py-3.5 border-b flex items-center justify-between shrink-0 ${isLight ? 'border-gray-200 bg-gray-50/70' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
               <div>
                 <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   <Receipt className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
@@ -1911,7 +1911,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               </div>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-5 text-xs">
+            <div className="p-4 overflow-y-auto space-y-4 text-xs">
               {/* Header Info */}
               <div className="grid grid-cols-2 gap-4 pb-4 border-b border-slate-200 dark:border-[#1A312A]/80">
                 <div>

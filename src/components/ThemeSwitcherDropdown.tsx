@@ -167,10 +167,10 @@ export const ThemeSwitcherDropdown: React.FC = () => {
         aria-label={`Workspace theme: ${activeThemeMeta.name}`}
         title={`Theme: ${activeThemeMeta.name} — ${activeThemeMeta.tagline}`}
         onClick={() => (isOpen ? closeMenu() : openMenu())}
-        className="gm-theme-switcher-pill h-8 px-2.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+        className="gm-theme-switcher-pill h-8 px-2 xl:px-2.5 rounded-full border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
       >
         <ThemeGradientOrb theme={activeThemeMeta} isDark={!isLight} />
-        <span className="hidden xl:inline text-[11px] font-semibold tracking-tight max-w-[78px] 2xl:max-w-[96px] truncate">
+        <span className="hidden 2xl:inline text-[11px] font-semibold tracking-tight max-w-[96px] truncate">
           {activeThemeMeta.name}
         </span>
         <ChevronDown
