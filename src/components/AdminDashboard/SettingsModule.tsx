@@ -139,6 +139,7 @@ import {
   ChevronDown,
   ChevronUp,
   Info,
+  Copy,
 } from 'lucide-react';
 import { getEnterpriseSkuProfile } from '../../utils/inventorySkuHelper';
 import { ApprovalMatrixModule } from './ApprovalMatrixModule';
@@ -529,6 +530,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     }
   }, [isBranchScoped, lockedBranchId]);
   const bulkImportFileInputRef = useRef<HTMLInputElement>(null);
+  const draftReviewTableRef = useRef<HTMLDivElement>(null);
+  const manualSkuInputRef = useRef<HTMLInputElement>(null);
   const [importDraftsList, setImportDraftsList] = useState<InventoryImportDraft[]>([]);
   const [masterSkuList, setMasterSkuList] = useState<string[]>([]);
   const [activeImportDraft, setActiveImportDraft] = useState<InventoryImportDraft | null>(null);
@@ -539,9 +542,9 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [isApplyingDraft, setIsApplyingDraft] = useState<boolean>(false);
   const [isDiscardingDraft, setIsDiscardingDraft] = useState<boolean>(false);
   const [lastImportFilename, setLastImportFilename] = useState<string>('');
-  const [importEntryMode, setImportEntryMode] = useState<'quick_add' | 'bulk_upload'>('quick_add');
-  const [quickAddIntent, setQuickAddIntent] = useState<InventoryImportIntent>('CATALOG_ONLY');
-  type QuickAddRowState = {
+  const [isManualImportModalOpen, setIsManualImportModalOpen] = useState<boolean>(false);
+  const [manualModalIntent, setManualModalIntent] = useState<InventoryImportIntent>('CATALOG_ONLY');
+  type ManualEntryItem = {
     rowKey: string;
     sku: string;
     productName: string;
@@ -561,10 +564,9 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     itemClassification: ItemClassification;
     salesChannel: 'BOTH' | 'B2C' | 'B2B';
     storageZone: 'AMBIENT' | 'CHILLED' | 'SUB_ZERO';
-    showOptional: boolean;
   };
-  const createEmptyQuickAddRow = (): QuickAddRowState => ({
-    rowKey: `QA-${Math.random().toString(36).slice(2, 9)}`,
+  const createEmptyManualItem = (): ManualEntryItem => ({
+    rowKey: `MAN-${Math.random().toString(36).slice(2, 9)}`,
     sku: '',
     productName: '',
     category: 'dry_pantry',
@@ -583,9 +585,32 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     itemClassification: 'MERCHANDISE',
     salesChannel: 'BOTH',
     storageZone: 'AMBIENT',
-    showOptional: false,
   });
-  const [quickAddRows, setQuickAddRows] = useState<QuickAddRowState[]>(() => [createEmptyQuickAddRow()]);
+  const [manualDraftForm, setManualDraftForm] = useState<ManualEntryItem>(() => createEmptyManualItem());
+  const [manualFormShowOptional, setManualFormShowOptional] = useState<boolean>(false);
+  const [manualQueueItems, setManualQueueItems] = useState<ManualEntryItem[]>([]);
+  const [editingQueueKey, setEditingQueueKey] = useState<string | null>(null);
+  const [manualFormError, setManualFormError] = useState<{ message: string; duplicateKey?: string } | null>(null);
+  const [showManualCloseConfirm, setShowManualCloseConfirm] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isManualImportModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (manualQueueItems.length > 0) {
+          setShowManualCloseConfirm(true);
+        } else {
+          setIsManualImportModalOpen(false);
+          setManualFormError(null);
+          setEditingQueueKey(null);
+          setShowManualCloseConfirm(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isManualImportModalOpen, manualQueueItems.length]);
 
   // 5. Stock Transfer State
   const [transferRecords, setTransferRecords] = useState<StockTransferRecord[]>([]);
@@ -1795,10 +1820,10 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     sourceFilename?: string,
     targetStoreOverride?: string,
     importIntentOverride?: InventoryImportIntent
-  ) => {
+  ): Promise<InventoryImportDraft | null> => {
     if (rowsToStage.length === 0) {
       onShowToast('No Valid Rows', 'Enter or upload at least 1 valid inventory row to stage a draft.');
-      return;
+      return null;
     }
     setIsStagingDraft(true);
     setBulkImportDiagnosticReport(null);
@@ -1817,7 +1842,9 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         syncActiveDraftState(res.draft);
         setImportDraftsList((prev) => [res.draft, ...prev.filter((d) => d.id !== res.draft.id)]);
         onShowToast('Import Draft Staged', res.message);
+        return res.draft;
       }
+      return null;
     } catch (err: any) {
       const diag = buildDiagnosticFromError({
         operation: 'IMPORT',
@@ -1832,6 +1859,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       }
       setDiagnosticRefreshKey((k) => k + 1);
       onShowToast('Draft Staging Failed', err.message || 'Could not create import draft');
+      return null;
     } finally {
       setIsStagingDraft(false);
     }
@@ -1982,49 +2010,171 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
     }
   };
 
-  const handleQuickAddIntentChange = (nextIntent: InventoryImportIntent) => {
-    setQuickAddIntent(nextIntent);
-    if (nextIntent === 'CATALOG_ONLY') {
-      setQuickAddRows((prev) => prev.map((r) => ({ ...r, qty: '0' })));
-    } else {
-      setQuickAddRows((prev) =>
-        prev.map((r) => (Number(r.qty) > 0 ? r : { ...r, qty: '1' }))
-      );
-    }
+  const handleManualIntentChange = (nextIntent: InventoryImportIntent) => {
+    // Non-destructive switch: keep queued items' stored qty intact.
+    // Rows with qty <= 0 are visually highlighted when switching to stock-affecting intents.
+    setManualModalIntent(nextIntent);
+    setManualFormError(null);
   };
 
-  const handleQuickAddRowChange = <K extends keyof QuickAddRowState>(
-    rowKey: string,
+  const handleManualFormFieldChange = <K extends keyof ManualEntryItem>(
     field: K,
-    value: QuickAddRowState[K]
+    value: ManualEntryItem[K]
   ) => {
-    setQuickAddRows((prev) =>
-      prev.map((r) => {
-        if (r.rowKey !== rowKey) return r;
-        const next: QuickAddRowState = { ...r, [field]: value };
-        if (field === 'isConsignment' && value === true) {
-          next.unitCost = '0';
-        }
-        if (field === 'category') {
-          const catStr = String(value);
-          if (catStr === 'meat_seafood') next.storageZone = 'SUB_ZERO';
-          else if (catStr === 'produce' || catStr === 'dairy_eggs') next.storageZone = 'CHILLED';
-          else next.storageZone = 'AMBIENT';
-        }
-        return next;
-      })
-    );
+    setManualFormError(null);
+    setManualDraftForm((prev) => {
+      const next: ManualEntryItem = { ...prev, [field]: value };
+      if (field === 'isConsignment' && value === true) {
+        next.unitCost = '0';
+      }
+      if (field === 'category') {
+        const catStr = String(value);
+        if (catStr === 'meat_seafood') next.storageZone = 'SUB_ZERO';
+        else if (catStr === 'produce' || catStr === 'dairy_eggs') next.storageZone = 'CHILLED';
+        else next.storageZone = 'AMBIENT';
+      }
+      return next;
+    });
   };
 
-  const handleStageQuickAddDraft = async () => {
-    const validCandidates = quickAddRows.filter((r) => r.sku.trim() || r.productName.trim());
-    if (validCandidates.length === 0) {
-      onShowToast('Form Kosong', 'Isi minimal 1 baris SKU dan Nama Produk terlebih dahulu.');
+  const handleResetManualForm = () => {
+    setManualDraftForm(createEmptyManualItem());
+    setEditingQueueKey(null);
+    setManualFormError(null);
+    setTimeout(() => manualSkuInputRef.current?.focus(), 0);
+  };
+
+  const handleRequestCloseManualModal = () => {
+    if (manualQueueItems.length > 0) {
+      setShowManualCloseConfirm(true);
       return;
     }
+    setIsManualImportModalOpen(false);
+    setManualFormError(null);
+    setEditingQueueKey(null);
+    setShowManualCloseConfirm(false);
+  };
+
+  const handleForceCloseManualModal = (clearQueue: boolean) => {
+    setIsManualImportModalOpen(false);
+    setShowManualCloseConfirm(false);
+    setManualFormError(null);
+    setEditingQueueKey(null);
+    if (clearQueue) {
+      setManualQueueItems([]);
+      setManualDraftForm(createEmptyManualItem());
+      setManualFormShowOptional(false);
+    }
+  };
+
+  const handleAddOrSaveManualItem = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const skuNorm = manualDraftForm.sku.trim().toUpperCase();
+    const nameNorm = manualDraftForm.productName.trim();
+    if (!skuNorm) {
+      setManualFormError({ message: 'SKU wajib diisi sebelum menambahkan item ke daftar.' });
+      manualSkuInputRef.current?.focus();
+      return;
+    }
+    if (!nameNorm) {
+      setManualFormError({ message: 'Nama Produk wajib diisi.' });
+      return;
+    }
+    const isCatalog = manualModalIntent === 'CATALOG_ONLY';
+    if (!isCatalog && Number(manualDraftForm.qty) <= 0) {
+      setManualFormError({
+        message: 'Qty harus lebih dari 0 untuk mode Opening Balance / Stock Adjustment.',
+      });
+      return;
+    }
+    const duplicate = manualQueueItems.find(
+      (item) => item.rowKey !== editingQueueKey && item.sku.trim().toUpperCase() === skuNorm
+    );
+    if (duplicate) {
+      setManualFormError({
+        message: `SKU "${skuNorm}" sudah ada di daftar antrian. Edit baris tersebut atau gunakan SKU lain.`,
+        duplicateKey: duplicate.rowKey,
+      });
+      return;
+    }
+
+    const sanitizedItem: ManualEntryItem = {
+      ...manualDraftForm,
+      rowKey: editingQueueKey || `MAN-${Math.random().toString(36).slice(2, 9)}`,
+      sku: skuNorm,
+      productName: nameNorm,
+      unitCost: manualDraftForm.isConsignment ? '0' : manualDraftForm.unitCost,
+      qty: isCatalog ? (manualDraftForm.qty || '0') : manualDraftForm.qty,
+      rackLocation: manualDraftForm.rackLocation.trim().toUpperCase() || 'RACK-GEN-01',
+    };
+
+    if (editingQueueKey) {
+      setManualQueueItems((prev) =>
+        prev.map((item) => (item.rowKey === editingQueueKey ? sanitizedItem : item))
+      );
+      onShowToast('Baris Diperbarui', `${skuNorm} berhasil diperbarui di daftar antrian.`);
+    } else {
+      setManualQueueItems((prev) => [...prev, sanitizedItem]);
+    }
+
+    setManualDraftForm(createEmptyManualItem());
+    setEditingQueueKey(null);
+    setManualFormError(null);
+    setTimeout(() => manualSkuInputRef.current?.focus(), 0);
+  };
+
+  const handleEditQueuedItem = (item: ManualEntryItem) => {
+    setManualDraftForm({ ...item });
+    setEditingQueueKey(item.rowKey);
+    setManualFormError(null);
+    if (item.barcode || item.lotNumber || item.expiryDate || item.itemClassification !== 'MERCHANDISE' || item.salesChannel !== 'BOTH') {
+      setManualFormShowOptional(true);
+    }
+    setTimeout(() => manualSkuInputRef.current?.focus(), 0);
+  };
+
+  const handleDuplicateQueuedItem = (item: ManualEntryItem) => {
+    setManualDraftForm({
+      ...item,
+      rowKey: `MAN-${Math.random().toString(36).slice(2, 9)}`,
+      sku: '',
+      lotNumber: '',
+    });
+    setEditingQueueKey(null);
+    setManualFormError(null);
+    setTimeout(() => manualSkuInputRef.current?.focus(), 0);
+  };
+
+  const handleDeleteQueuedItem = (rowKey: string) => {
+    setManualQueueItems((prev) => prev.filter((item) => item.rowKey !== rowKey));
+    if (editingQueueKey === rowKey) {
+      setEditingQueueKey(null);
+      setManualDraftForm(createEmptyManualItem());
+    }
+    if (manualFormError?.duplicateKey === rowKey) {
+      setManualFormError(null);
+    }
+  };
+
+  const handleStageManualQueue = async () => {
+    if (manualQueueItems.length === 0) {
+      setManualFormError({ message: 'Tambahkan minimal 1 item ke daftar antrian terlebih dahulu.' });
+      return;
+    }
+    const isCatalog = manualModalIntent === 'CATALOG_ONLY';
+    if (!isCatalog) {
+      const invalidQtyRows = manualQueueItems.filter((r) => !(Number(r.qty) > 0));
+      if (invalidQtyRows.length > 0) {
+        setManualFormError({
+          message: `Terdapat ${invalidQtyRows.length} item dengan Qty <= 0. Perbaiki baris bertanda merah sebelum staging.`,
+          duplicateKey: invalidQtyRows[0].rowKey,
+        });
+        return;
+      }
+    }
+
     const todayStamp = new Date().toISOString().split('T')[0].replace(/-/g, '');
-    const payloadRows: Partial<InventoryImportDraftRow>[] = validCandidates.map((r, idx) => {
-      const isCatalog = quickAddIntent === 'CATALOG_ONLY';
+    const payloadRows: Partial<InventoryImportDraftRow>[] = manualQueueItems.map((r, idx) => {
       const qtyNum = isCatalog ? 0 : Number(r.qty);
       const costNum = r.isConsignment ? 0 : Math.round(Number(r.unitCost) || 0);
       const sellNum = Math.round(Number(r.sellingPrice) || 0);
@@ -2040,7 +2190,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         sku: r.sku.trim().toUpperCase(),
         productName: r.productName.trim(),
         category: r.category,
-        importIntent: quickAddIntent,
+        importIntent: manualModalIntent,
         taxCategory: r.taxCategory,
         unit: r.unit || 'pcs',
         isWeighted: r.isWeighted,
@@ -2050,7 +2200,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         physicalStock: Number.isFinite(qtyNum) ? qtyNum : 0,
         rackLocation: r.rackLocation.trim().toUpperCase() || 'RACK-GEN-01',
         barcode: r.barcode.trim() || undefined,
-        lotNumber: isCatalog ? r.lotNumber.trim() : r.lotNumber.trim() || `LOT-QA-${todayStamp}-${seq}`,
+        lotNumber: isCatalog ? r.lotNumber.trim() : r.lotNumber.trim() || `LOT-MAN-${todayStamp}-${seq}`,
         expiryDate: isCatalog ? r.expiryDate.trim() : r.expiryDate.trim() || fallbackExpiry,
         minimumThreshold: Math.max(0, Math.round(Number(r.minimumThreshold) || 10)),
         itemClassification: r.itemClassification,
@@ -2060,12 +2210,25 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       };
     });
 
-    await stageRowsAsServerDraft(
+    const createdDraft = await stageRowsAsServerDraft(
       payloadRows,
-      `quick_add_${quickAddIntent.toLowerCase()}.manual`,
+      `manual_entry_${manualModalIntent.toLowerCase()}.manual`,
       importTargetStoreId,
-      quickAddIntent
+      manualModalIntent
     );
+
+    if (createdDraft) {
+      setIsManualImportModalOpen(false);
+      setShowManualCloseConfirm(false);
+      setManualQueueItems([]);
+      setManualDraftForm(createEmptyManualItem());
+      setEditingQueueKey(null);
+      setManualFormError(null);
+      setManualFormShowOptional(false);
+      setTimeout(() => {
+        draftReviewTableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+    }
   };
 
   const revalidateDraftRowLocal = (
@@ -7956,94 +8119,74 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {/* 2-Mode Switcher Pill Bar */}
-                    <div
-                      className="inline-flex items-center p-0.5 rounded-xl border"
+                    <button
+                      type="button"
+                      data-testid="open-manual-import-modal-btn"
+                      onClick={() => {
+                        setShowManualCloseConfirm(false);
+                        setManualFormError(null);
+                        setIsManualImportModalOpen(true);
+                        setTimeout(() => manualSkuInputRef.current?.focus(), 80);
+                      }}
+                      disabled={isStagingDraft || !canMutateStock}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-all duration-150 disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
                       style={{
-                        backgroundColor: 'var(--theme-card-elevated)',
-                        borderColor: 'var(--theme-border)',
+                        backgroundColor: 'var(--theme-primary)',
+                        color: 'var(--theme-primary-contrast)',
                       }}
                     >
-                      <button
-                        type="button"
-                        data-testid="import-mode-quick-add-btn"
-                        onClick={() => setImportEntryMode('quick_add')}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer whitespace-nowrap"
-                        style={
-                          importEntryMode === 'quick_add'
-                            ? {
-                                backgroundColor: 'var(--theme-primary)',
-                                color: 'var(--theme-primary-contrast)',
-                              }
-                            : {
-                                color: 'var(--theme-text-muted)',
-                              }
-                        }
-                      >
-                        <Plus className="w-3.5 h-3.5 shrink-0" />
-                        <span>Quick Add (1–2 Item)</span>
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="import-mode-bulk-upload-btn"
-                        onClick={() => setImportEntryMode('bulk_upload')}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer whitespace-nowrap"
-                        style={
-                          importEntryMode === 'bulk_upload'
-                            ? {
-                                backgroundColor: 'var(--theme-primary)',
-                                color: 'var(--theme-primary-contrast)',
-                              }
-                            : {
-                                color: 'var(--theme-text-muted)',
-                              }
-                        }
-                      >
-                        <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
-                        <span>Bulk Upload (CSV / XLSX)</span>
-                      </button>
-                    </div>
-
-                    {importEntryMode === 'bulk_upload' && (
-                      <>
-                        <input
-                          ref={bulkImportFileInputRef}
-                          type="file"
-                          accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                          onChange={handleBulkImportFileUpload}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          data-testid="bulk-import-upload-btn"
-                          onClick={() => bulkImportFileInputRef.current?.click()}
-                          disabled={isStagingDraft || !canMutateStock}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>Input Barang Manual</span>
+                      {manualQueueItems.length > 0 && (
+                        <span
+                          className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold"
                           style={{
-                            backgroundColor: 'var(--theme-primary)',
-                            color: 'var(--theme-primary-contrast)',
-                          }}
-                        >
-                          <Upload className="w-3.5 h-3.5 shrink-0" />
-                          <span>{inv.opnameUploadFileBtn}</span>
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="bulk-import-sample-btn"
-                          onClick={handleLoadSampleCsv}
-                          disabled={isStagingDraft}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                          style={{
-                            backgroundColor: 'var(--theme-card-elevated)',
-                            borderColor: 'var(--theme-border)',
+                            backgroundColor: 'var(--theme-card-bg)',
                             color: 'var(--theme-text-primary)',
                           }}
                         >
-                          <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span>{inv.opnameLoadSampleBtn}</span>
-                        </button>
-                      </>
-                    )}
+                          {manualQueueItems.length}
+                        </span>
+                      )}
+                    </button>
+
+                    <input
+                      ref={bulkImportFileInputRef}
+                      type="file"
+                      accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                      onChange={handleBulkImportFileUpload}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      data-testid="bulk-import-upload-btn"
+                      onClick={() => bulkImportFileInputRef.current?.click()}
+                      disabled={isStagingDraft || !canMutateStock}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                      style={{
+                        backgroundColor: 'var(--theme-card-elevated)',
+                        borderColor: 'var(--theme-border)',
+                        color: 'var(--theme-text-primary)',
+                      }}
+                    >
+                      <Upload className="w-3.5 h-3.5 shrink-0" />
+                      <span>{inv.opnameUploadFileBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="bulk-import-sample-btn"
+                      onClick={handleLoadSampleCsv}
+                      disabled={isStagingDraft}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                      style={{
+                        backgroundColor: 'var(--theme-card-elevated)',
+                        borderColor: 'var(--theme-border)',
+                        color: 'var(--theme-text-primary)',
+                      }}
+                    >
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                      <span>{inv.opnameLoadSampleBtn}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -8111,644 +8254,944 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   )}
                 </div>
 
-                {/* MODE 1: QUICK ADD (1-2 ITEMS MANUAL ENTRY) */}
-                {importEntryMode === 'quick_add' && (
-                  <div className="space-y-3 pt-1">
-                    {/* Procurement Guardrail Banner */}
+                {/* BULK UPLOAD (CSV / XLSX) — 100% PRESERVED */}
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <label
+                        className="text-[11px] font-bold uppercase tracking-wider"
+                        style={{ color: 'var(--theme-text-muted)' }}
+                      >
+                        Paste CSV Content
+                      </label>
+                      <InfoTooltip text="Columns: SKU, Product Name, Category, Stock, Unit Cost, Selling Price, Min Threshold, Unit, Supplier, Rack Location, Lot Number, Expiry Date, Serial Numbers" />
+                    </div>
+                    {parsedImportRows.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleStagePastedCsvAsDraft}
+                        disabled={isStagingDraft || !canMutateStock}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                      >
+                        {isStagingDraft ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FileCheck2 className="w-3.5 h-3.5" />}
+                        <span>Stage {parsedImportRows.length} Row(s) as Draft</span>
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={csvText}
+                    onChange={(e) => handleParseCsv(e.target.value)}
+                    placeholder="SKU,Product Name,Category,Physical Stock,Unit Cost,Selling Price,Min Threshold,Unit,Supplier,Rack Location,Lot Number,Expiry Date,Serial Numbers (SN)&#10;SKU-PRD-001,Organic Lettuce,produce,50,11000,18500,20,head,Kebun Lembang,CHILL-A1,LOT-IMP-20261120-01,2026-12-04,SN-001;SN-002"
+                    className={`w-full h-20 font-mono text-xs p-2.5 rounded-lg resize-y placeholder:opacity-45 ${inputClass}`}
+                  />
+                </div>
+
+                {/* MANUAL INVENTORY ENTRY MODAL POP-UP (UNLIMITED ITEMS · 2-ZONE LAYOUT) */}
+                {isManualImportModalOpen && typeof document !== 'undefined' && createPortal(
+                  <div
+                    className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 gm-backdrop-fade"
+                    onClick={handleRequestCloseManualModal}
+                  >
                     <div
-                      className="flex items-start gap-2.5 px-3 py-2 rounded-xl border text-xs"
+                      data-testid="manual-import-modal"
+                      className="max-w-5xl w-[95vw] max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden gm-modal-pop"
                       style={{
-                        backgroundColor: 'var(--theme-accent-soft)',
+                        backgroundColor: 'var(--theme-card-bg)',
                         borderColor: 'var(--theme-border)',
                         color: 'var(--theme-text-primary)',
                       }}
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--theme-primary)' }} />
-                      <p className="leading-snug">
-                        <strong>Kontrol Akuntansi &amp; Purchasing:</strong> Pembelian rutin dari supplier wajib melalui{' '}
-                        <span className="font-semibold">Purchasing (PO → Goods Receipt → Vendor Bill)</span> agar{' '}
-                        <span className="font-mono font-semibold">Utang Usaha (#2010)</span> &amp; 3-Way Match tercatat.
-                      </p>
-                    </div>
-
-                    {/* Business Intent Selector (3 Radio/Pill Cards) */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                      {(
-                        [
-                          {
-                            id: 'CATALOG_ONLY' as InventoryImportIntent,
-                            title: 'Master SKU Only (Qty 0)',
-                            desc: 'Daftar produk ke katalog & Purchasing tanpa stok/jurnal.',
-                            badge: '0 GL',
-                          },
-                          {
-                            id: 'OPENING_BALANCE' as InventoryImportIntent,
-                            title: 'Opening Balance (Saldo Awal)',
-                            desc: 'Stok awal toko baru / migrasi (GL: DR #1040 / CR #3010).',
-                            badge: 'CR #3010',
-                          },
-                          {
-                            id: 'STOCK_ADJUSTMENT' as InventoryImportIntent,
-                            title: 'Manual Stock Adjustment',
-                            desc: 'Penyesuaian stok masuk non-supplier (GL: DR #1040 / CR #5210).',
-                            badge: 'CR #5210',
-                          },
-                        ] as const
-                      ).map((opt) => {
-                        const active = quickAddIntent === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            data-testid={`quick-add-intent-${opt.id.toLowerCase()}`}
-                            onClick={() => handleQuickAddIntentChange(opt.id)}
-                            className="text-left p-2.5 rounded-xl border transition-all duration-150 cursor-pointer flex flex-col gap-1"
-                            style={{
-                              backgroundColor: active ? 'var(--theme-accent-soft)' : 'var(--theme-card-elevated)',
-                              borderColor: active ? 'var(--theme-primary)' : 'var(--theme-border)',
-                              boxShadow: active ? '0 0 0 1px var(--theme-primary)' : 'none',
-                            }}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span
-                                className="text-xs font-bold leading-tight"
-                                style={{ color: 'var(--theme-text-primary)' }}
-                              >
-                                {opt.title}
-                              </span>
-                              <span
-                                className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0"
-                                style={
-                                  active
-                                    ? {
-                                        backgroundColor: 'var(--theme-primary)',
-                                        color: 'var(--theme-primary-contrast)',
-                                      }
-                                    : {
-                                        backgroundColor: 'var(--theme-card-bg)',
-                                        color: 'var(--theme-text-muted)',
-                                        border: '1px solid var(--theme-border)',
-                                      }
-                                }
-                              >
-                                {opt.badge}
-                              </span>
-                            </div>
-                            <span className="text-[11px] leading-snug" style={{ color: 'var(--theme-text-muted)' }}>
-                              {opt.desc}
+                      {/* STICKY HEADER */}
+                      <div
+                        className="shrink-0 p-3.5 sm:p-4 border-b space-y-2.5"
+                        style={{
+                          backgroundColor: 'var(--theme-card-bg)',
+                          borderColor: 'var(--theme-border)',
+                        }}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <h3
+                              className="text-sm sm:text-base font-extrabold tracking-tight"
+                              style={{ color: 'var(--theme-text-primary)' }}
+                            >
+                              Input Barang Manual (Tanpa Template)
+                            </h3>
+                            <span
+                              className="px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap"
+                              style={{
+                                backgroundColor: 'var(--theme-accent-soft)',
+                                borderColor: 'var(--theme-border)',
+                                color: 'var(--theme-text-primary)',
+                              }}
+                            >
+                              Outlet:{' '}
+                              {storeOutlets.find(
+                                (st) => st.storeId === (isBranchScoped ? lockedBranchId : importTargetStoreId)
+                              )?.storeName || importTargetStoreId}
                             </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Dynamic Multi-Row Mini Builder (1 to 5 rows) */}
-                    <datalist id="quick-add-existing-skus">
-                      {masterSkuList.map((sku) => (
-                        <option key={sku} value={sku} />
-                      ))}
-                    </datalist>
-
-                    <div className="space-y-2.5">
-                      {quickAddRows.map((row, idx) => {
-                        const normalizedSku = row.sku.trim().toUpperCase();
-                        const existsInMaster =
-                          Boolean(normalizedSku) &&
-                          (masterSkuList.includes(normalizedSku) ||
-                            inventoryTiers.some((t) => String(t.sku || '').trim().toUpperCase() === normalizedSku));
-                        const isCatalog = quickAddIntent === 'CATALOG_ONLY';
-                        return (
-                          <div
-                            key={row.rowKey}
-                            className="p-3 rounded-xl border space-y-2.5"
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleRequestCloseManualModal}
+                            aria-label="Tutup modal"
+                            className="p-1.5 rounded-lg border transition-all cursor-pointer hover:opacity-80 shrink-0"
                             style={{
                               backgroundColor: 'var(--theme-card-elevated)',
                               borderColor: 'var(--theme-border)',
+                              color: 'var(--theme-text-muted)',
                             }}
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold"
-                                  style={{
-                                    backgroundColor: 'var(--theme-primary)',
-                                    color: 'var(--theme-primary-contrast)',
-                                  }}
-                                >
-                                  ITEM #{idx + 1}
-                                </span>
-                                {normalizedSku && (
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {/* Inline Unsaved Close Confirmation (no window.confirm) */}
+                        {showManualCloseConfirm && (
+                          <div
+                            data-testid="manual-close-confirm"
+                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs"
+                            style={{
+                              backgroundColor: 'var(--theme-card-elevated)',
+                              borderColor: '#D97706',
+                            }}
+                          >
+                            <div className="flex items-center gap-2">
+                              <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: '#D97706' }} />
+                              <span>
+                                Ada <strong>{manualQueueItems.length} item</strong> di antrian yang belum di-stage.
+                                Tutup dan kosongkan antrian?
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setShowManualCloseConfirm(false)}
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer"
+                                style={{
+                                  backgroundColor: 'var(--theme-card-bg)',
+                                  borderColor: 'var(--theme-border)',
+                                  color: 'var(--theme-text-primary)',
+                                }}
+                              >
+                                Tetap Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleForceCloseManualModal(true)}
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white cursor-pointer"
+                                style={{ backgroundColor: '#DC2626' }}
+                              >
+                                Tutup &amp; Kosongkan
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* 3 Compact Business Intent Cards */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                          {(
+                            [
+                              {
+                                id: 'CATALOG_ONLY' as InventoryImportIntent,
+                                title: 'Master SKU Only (Qty 0)',
+                                desc: 'Daftar katalog & Purchasing tanpa stok/jurnal.',
+                                badge: '0 GL',
+                              },
+                              {
+                                id: 'OPENING_BALANCE' as InventoryImportIntent,
+                                title: 'Opening Balance (Saldo Awal)',
+                                desc: 'Stok awal toko baru (DR #1040 / CR #3010).',
+                                badge: 'CR #3010',
+                              },
+                              {
+                                id: 'STOCK_ADJUSTMENT' as InventoryImportIntent,
+                                title: 'Manual Stock Adjustment',
+                                desc: 'Masuk non-supplier (DR #1040 / CR #5210).',
+                                badge: 'CR #5210',
+                              },
+                            ] as const
+                          ).map((opt) => {
+                            const active = manualModalIntent === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                data-testid={`manual-intent-${opt.id.toLowerCase()}`}
+                                onClick={() => handleManualIntentChange(opt.id)}
+                                className="text-left p-2 rounded-xl border transition-all duration-150 cursor-pointer flex flex-col gap-0.5"
+                                style={{
+                                  backgroundColor: active ? 'var(--theme-accent-soft)' : 'var(--theme-card-elevated)',
+                                  borderColor: active ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                  boxShadow: active ? '0 0 0 1px var(--theme-primary)' : 'none',
+                                }}
+                              >
+                                <div className="flex items-center justify-between gap-2">
                                   <span
-                                    className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border"
+                                    className="text-[11px] font-bold leading-tight"
+                                    style={{ color: 'var(--theme-text-primary)' }}
+                                  >
+                                    {opt.title}
+                                  </span>
+                                  <span
+                                    className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0"
+                                    style={
+                                      active
+                                        ? {
+                                            backgroundColor: 'var(--theme-primary)',
+                                            color: 'var(--theme-primary-contrast)',
+                                          }
+                                        : {
+                                            backgroundColor: 'var(--theme-card-bg)',
+                                            color: 'var(--theme-text-muted)',
+                                            border: '1px solid var(--theme-border)',
+                                          }
+                                    }
+                                  >
+                                    {opt.badge}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] leading-snug" style={{ color: 'var(--theme-text-muted)' }}>
+                                  {opt.desc}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Compact Purchasing Guardrail */}
+                        <div
+                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[11px]"
+                          style={{
+                            backgroundColor: 'var(--theme-accent-soft)',
+                            borderColor: 'var(--theme-border)',
+                            color: 'var(--theme-text-primary)',
+                          }}
+                        >
+                          <Info className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-primary)' }} />
+                          <span className="truncate">
+                            <strong>Kontrol Purchasing:</strong> Pembelian rutin supplier wajib via{' '}
+                            <strong>PO → GR → Vendor Bill</strong> agar{' '}
+                            <span className="font-mono font-semibold">Utang Usaha (#2010)</span> &amp; 3-Way Match tercatat.
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* SCROLLABLE BODY (ZONE A + ZONE B) */}
+                      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
+                        <datalist id="manual-entry-existing-skus">
+                          {masterSkuList.map((sku) => (
+                            <option key={sku} value={sku} />
+                          ))}
+                        </datalist>
+
+                        {/* ZONE A: SINGLE COMPACT ENTRY FORM */}
+                        {(() => {
+                          const normalizedSku = manualDraftForm.sku.trim().toUpperCase();
+                          const existsInMaster =
+                            Boolean(normalizedSku) &&
+                            (masterSkuList.includes(normalizedSku) ||
+                              inventoryTiers.some((t) => String(t.sku || '').trim().toUpperCase() === normalizedSku));
+                          const isCatalog = manualModalIntent === 'CATALOG_ONLY';
+                          return (
+                            <form
+                              onSubmit={handleAddOrSaveManualItem}
+                              className="p-3 rounded-xl border space-y-2.5"
+                              style={{
+                                backgroundColor: 'var(--theme-card-elevated)',
+                                borderColor: editingQueueKey ? 'var(--theme-primary)' : 'var(--theme-border)',
+                              }}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase"
                                     style={{
-                                      backgroundColor: 'var(--theme-card-bg)',
-                                      borderColor: 'var(--theme-border)',
-                                      color: existsInMaster ? '#D97706' : '#16A34A',
+                                      backgroundColor: 'var(--theme-primary)',
+                                      color: 'var(--theme-primary-contrast)',
                                     }}
                                   >
-                                    {existsInMaster ? 'EXISTING SKU (UPDATE)' : 'NEW SKU'}
+                                    {editingQueueKey ? 'Mode Edit Baris' : 'Tambah Item Baru'}
                                   </span>
-                                )}
+                                  {normalizedSku && (
+                                    <span
+                                      className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border"
+                                      style={{
+                                        backgroundColor: 'var(--theme-card-bg)',
+                                        borderColor: 'var(--theme-border)',
+                                        color: existsInMaster ? '#D97706' : '#16A34A',
+                                      }}
+                                    >
+                                      {existsInMaster ? 'EXISTING SKU (UPDATE)' : 'NEW SKU'}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[10px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                  Tekan <strong>Enter</strong> untuk menambahkan &amp; lanjut item berikutnya
+                                </span>
                               </div>
-                              <div className="flex items-center gap-1.5">
+
+                              {/* Duplicate / Validation Warning Banner */}
+                              {manualFormError && (
+                                <div
+                                  data-testid="manual-form-error"
+                                  className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs"
+                                  style={{
+                                    backgroundColor: 'var(--theme-card-bg)',
+                                    borderColor: '#DC2626',
+                                    color: '#DC2626',
+                                  }}
+                                >
+                                  <span className="font-semibold flex items-center gap-1.5">
+                                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                    {manualFormError.message}
+                                  </span>
+                                  {manualFormError.duplicateKey && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const found = manualQueueItems.find(
+                                          (q) => q.rowKey === manualFormError.duplicateKey
+                                        );
+                                        if (found) handleEditQueuedItem(found);
+                                      }}
+                                      className="px-2 py-0.5 rounded-md text-[11px] font-bold text-white cursor-pointer"
+                                      style={{ backgroundColor: '#D97706' }}
+                                    >
+                                      Edit Baris Ini
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Row 1: Identity & Classification */}
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
+                                <div className="lg:col-span-2">
+                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                    SKU *
+                                  </label>
+                                  <input
+                                    ref={manualSkuInputRef}
+                                    data-testid="manual-form-sku"
+                                    type="text"
+                                    list="manual-entry-existing-skus"
+                                    value={manualDraftForm.sku}
+                                    onChange={(e) => handleManualFormFieldChange('sku', e.target.value.toUpperCase())}
+                                    placeholder="cth. SKU-001"
+                                    className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg placeholder:opacity-45 ${inputClass}`}
+                                  />
+                                </div>
+                                <div className="lg:col-span-4">
+                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                    Nama Produk *
+                                  </label>
+                                  <input
+                                    data-testid="manual-form-name"
+                                    type="text"
+                                    value={manualDraftForm.productName}
+                                    onChange={(e) => handleManualFormFieldChange('productName', e.target.value)}
+                                    placeholder="cth. Nama produk"
+                                    className={`w-full h-8 px-2.5 text-xs rounded-lg placeholder:opacity-45 ${inputClass}`}
+                                  />
+                                </div>
+                                <div className="lg:col-span-2">
+                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                    Kategori
+                                  </label>
+                                  <select
+                                    value={manualDraftForm.category}
+                                    onChange={(e) => handleManualFormFieldChange('category', e.target.value)}
+                                    className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
+                                  >
+                                    <option value="dry_pantry">Dry Pantry</option>
+                                    <option value="produce">Produce</option>
+                                    <option value="dairy_eggs">Dairy &amp; Eggs</option>
+                                    <option value="meat_seafood">Meat &amp; Seafood</option>
+                                    <option value="bakery">Bakery</option>
+                                    <option value="beverage">Beverage</option>
+                                    <option value="consumable">Consumable</option>
+                                  </select>
+                                </div>
+                                <div className="lg:col-span-2">
+                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                    Pajak
+                                  </label>
+                                  <select
+                                    value={manualDraftForm.taxCategory}
+                                    onChange={(e) =>
+                                      handleManualFormFieldChange(
+                                        'taxCategory',
+                                        e.target.value as 'PPN_BKP_11' | 'PPN_EXEMPT_STAPLE' | 'PB1_10'
+                                      )
+                                    }
+                                    className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
+                                  >
+                                    <option value="PPN_BKP_11">BKP PPN 11%</option>
+                                    <option value="PPN_EXEMPT_STAPLE">Sembako 0%</option>
+                                    <option value="PB1_10">PB1 10%</option>
+                                  </select>
+                                </div>
+                                <div className="lg:col-span-1">
+                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                    Unit
+                                  </label>
+                                  <select
+                                    value={manualDraftForm.unit}
+                                    onChange={(e) => handleManualFormFieldChange('unit', e.target.value)}
+                                    className={`w-full h-8 px-1.5 text-xs rounded-lg ${inputClass}`}
+                                  >
+                                    <option value="pcs">pcs</option>
+                                    <option value="pack">pack</option>
+                                    <option value="kg">kg</option>
+                                    <option value="head">head</option>
+                                    <option value="carton">carton</option>
+                                  </select>
+                                </div>
+                                <div className="lg:col-span-1">
+                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                    Rak
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={manualDraftForm.rackLocation}
+                                    onChange={(e) =>
+                                      handleManualFormFieldChange('rackLocation', e.target.value.toUpperCase())
+                                    }
+                                    placeholder="RACK-01"
+                                    className={`w-full h-8 px-1.5 text-[11px] font-mono rounded-lg placeholder:opacity-45 ${inputClass}`}
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Row 2: Pricing, Qty, Toggles */}
+                              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2 items-end">
+                                <div className="lg:col-span-2">
+                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                    HPP / Cost (Rp) {manualDraftForm.isConsignment ? '(0)' : ''}
+                                  </label>
+                                  <input
+                                    data-testid="manual-form-cost"
+                                    type="number"
+                                    min={0}
+                                    step={500}
+                                    disabled={manualDraftForm.isConsignment}
+                                    value={manualDraftForm.isConsignment ? '0' : manualDraftForm.unitCost}
+                                    onChange={(e) => handleManualFormFieldChange('unitCost', e.target.value)}
+                                    placeholder="0"
+                                    className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg disabled:opacity-50 placeholder:opacity-45 ${inputClass}`}
+                                  />
+                                </div>
+                                <div className="lg:col-span-2">
+                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                    Harga Jual (Rp)
+                                  </label>
+                                  <input
+                                    data-testid="manual-form-price"
+                                    type="number"
+                                    min={0}
+                                    step={500}
+                                    value={manualDraftForm.sellingPrice}
+                                    onChange={(e) => handleManualFormFieldChange('sellingPrice', e.target.value)}
+                                    placeholder="0"
+                                    className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg placeholder:opacity-45 ${inputClass}`}
+                                  />
+                                </div>
+                                <div className="lg:col-span-2">
+                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                    Qty {isCatalog ? '(Locked 0)' : '*'}
+                                  </label>
+                                  <input
+                                    data-testid="manual-form-qty"
+                                    type="number"
+                                    min={isCatalog ? 0 : 1}
+                                    step={manualDraftForm.isWeighted ? '0.1' : '1'}
+                                    disabled={isCatalog}
+                                    value={isCatalog ? '0' : manualDraftForm.qty}
+                                    onChange={(e) => handleManualFormFieldChange('qty', e.target.value)}
+                                    placeholder="0"
+                                    className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg disabled:opacity-50 placeholder:opacity-45 ${inputClass}`}
+                                  />
+                                </div>
+                                <label
+                                  className="lg:col-span-2 h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none"
+                                  style={{
+                                    backgroundColor: manualDraftForm.isWeighted ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
+                                    borderColor: manualDraftForm.isWeighted ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                    color: 'var(--theme-text-primary)',
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={manualDraftForm.isWeighted}
+                                    onChange={(e) => handleManualFormFieldChange('isWeighted', e.target.checked)}
+                                    className="rounded"
+                                  />
+                                  <span>Weighted?</span>
+                                </label>
+                                <label
+                                  className="lg:col-span-2 h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none"
+                                  style={{
+                                    backgroundColor: manualDraftForm.isConsignment ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
+                                    borderColor: manualDraftForm.isConsignment ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                    color: 'var(--theme-text-primary)',
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={manualDraftForm.isConsignment}
+                                    onChange={(e) => handleManualFormFieldChange('isConsignment', e.target.checked)}
+                                    className="rounded"
+                                  />
+                                  <span>Consign?</span>
+                                </label>
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    handleQuickAddRowChange(row.rowKey, 'showOptional', !row.showOptional)
-                                  }
-                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors"
+                                  onClick={() => setManualFormShowOptional((v) => !v)}
+                                  className="lg:col-span-2 h-8 px-2.5 rounded-lg border flex items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors"
                                   style={{
                                     backgroundColor: 'var(--theme-card-bg)',
                                     borderColor: 'var(--theme-border)',
                                     color: 'var(--theme-text-muted)',
                                   }}
                                 >
-                                  {row.showOptional ? (
+                                  {manualFormShowOptional ? (
                                     <ChevronUp className="w-3.5 h-3.5" />
                                   ) : (
                                     <ChevronDown className="w-3.5 h-3.5" />
                                   )}
                                   <span>Detail Opsional</span>
                                 </button>
-                                {quickAddRows.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setQuickAddRows((prev) => prev.filter((item) => item.rowKey !== row.rowKey))
-                                    }
-                                    className="p-1.5 rounded-lg border text-[#DC2626] cursor-pointer hover:opacity-80"
-                                    style={{
-                                      backgroundColor: 'var(--theme-card-bg)',
-                                      borderColor: 'var(--theme-border)',
-                                    }}
-                                    title="Hapus baris"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            {/* Primary Row Fields */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
-                              <div>
-                                <label
-                                  className="block text-[10px] font-bold uppercase mb-1"
-                                  style={{ color: 'var(--theme-text-muted)' }}
-                                >
-                                  SKU *
-                                </label>
-                                <input
-                                  type="text"
-                                  list="quick-add-existing-skus"
-                                  value={row.sku}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(row.rowKey, 'sku', e.target.value.toUpperCase())
-                                  }
-                                  placeholder="SKU-NEW-001"
-                                  className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg ${inputClass}`}
-                                />
                               </div>
 
-                              <div className="sm:col-span-2">
-                                <label
-                                  className="block text-[10px] font-bold uppercase mb-1"
-                                  style={{ color: 'var(--theme-text-muted)' }}
+                              {/* Collapsible Optional Fields */}
+                              {manualFormShowOptional && (
+                                <div
+                                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 pt-2 border-t"
+                                  style={{ borderColor: 'var(--theme-border)' }}
                                 >
-                                  Product Name *
-                                </label>
-                                <input
-                                  type="text"
-                                  value={row.productName}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(row.rowKey, 'productName', e.target.value)
-                                  }
-                                  placeholder="Minyak Zaitun Extra Virgin 500ml"
-                                  className={`w-full h-8 px-2.5 text-xs rounded-lg ${inputClass}`}
-                                />
-                              </div>
-
-                              <div>
-                                <label
-                                  className="block text-[10px] font-bold uppercase mb-1"
-                                  style={{ color: 'var(--theme-text-muted)' }}
-                                >
-                                  Category
-                                </label>
-                                <select
-                                  value={row.category}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(row.rowKey, 'category', e.target.value)
-                                  }
-                                  className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
-                                >
-                                  <option value="dry_pantry">Dry Pantry</option>
-                                  <option value="produce">Produce</option>
-                                  <option value="dairy_eggs">Dairy &amp; Eggs</option>
-                                  <option value="meat_seafood">Meat &amp; Seafood</option>
-                                  <option value="bakery">Bakery</option>
-                                  <option value="beverage">Beverage</option>
-                                  <option value="consumable">Consumable</option>
-                                </select>
-                              </div>
-
-                              <div>
-                                <label
-                                  className="block text-[10px] font-bold uppercase mb-1"
-                                  style={{ color: 'var(--theme-text-muted)' }}
-                                >
-                                  Tax Category
-                                </label>
-                                <select
-                                  value={row.taxCategory}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(
-                                      row.rowKey,
-                                      'taxCategory',
-                                      e.target.value as 'PPN_BKP_11' | 'PPN_EXEMPT_STAPLE' | 'PB1_10'
-                                    )
-                                  }
-                                  className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
-                                >
-                                  <option value="PPN_BKP_11">BKP PPN 11%</option>
-                                  <option value="PPN_EXEMPT_STAPLE">Sembako 0%</option>
-                                  <option value="PB1_10">PB1 10%</option>
-                                </select>
-                              </div>
-
-                              <div>
-                                <label
-                                  className="block text-[10px] font-bold uppercase mb-1"
-                                  style={{ color: 'var(--theme-text-muted)' }}
-                                >
-                                  Unit
-                                </label>
-                                <select
-                                  value={row.unit}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(row.rowKey, 'unit', e.target.value)
-                                  }
-                                  className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
-                                >
-                                  <option value="pcs">pcs</option>
-                                  <option value="pack">pack</option>
-                                  <option value="kg">kg</option>
-                                  <option value="head">head</option>
-                                  <option value="carton">carton</option>
-                                </select>
-                              </div>
-                            </div>
-
-                            {/* Pricing, Qty, Rack & Toggles */}
-                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-end">
-                              <div>
-                                <label
-                                  className="block text-[10px] font-bold uppercase mb-1"
-                                  style={{ color: 'var(--theme-text-muted)' }}
-                                >
-                                  Unit Cost (Rp) {row.isConsignment ? '(0)' : ''}
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  step={500}
-                                  disabled={row.isConsignment}
-                                  value={row.isConsignment ? '0' : row.unitCost}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(row.rowKey, 'unitCost', e.target.value)
-                                  }
-                                  placeholder="15000"
-                                  className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg disabled:opacity-50 ${inputClass}`}
-                                />
-                              </div>
-
-                              <div>
-                                <label
-                                  className="block text-[10px] font-bold uppercase mb-1"
-                                  style={{ color: 'var(--theme-text-muted)' }}
-                                >
-                                  Selling Price (Rp)
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  step={500}
-                                  value={row.sellingPrice}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(row.rowKey, 'sellingPrice', e.target.value)
-                                  }
-                                  placeholder="22500"
-                                  className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg ${inputClass}`}
-                                />
-                              </div>
-
-                              <div>
-                                <label
-                                  className="block text-[10px] font-bold uppercase mb-1"
-                                  style={{ color: 'var(--theme-text-muted)' }}
-                                >
-                                  Qty {isCatalog ? '(Locked 0)' : '*'}
-                                </label>
-                                <input
-                                  type="number"
-                                  min={isCatalog ? 0 : 1}
-                                  step={row.isWeighted ? '0.1' : '1'}
-                                  disabled={isCatalog}
-                                  value={isCatalog ? '0' : row.qty}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(row.rowKey, 'qty', e.target.value)
-                                  }
-                                  className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg disabled:opacity-50 ${inputClass}`}
-                                />
-                              </div>
-
-                              <div>
-                                <label
-                                  className="block text-[10px] font-bold uppercase mb-1"
-                                  style={{ color: 'var(--theme-text-muted)' }}
-                                >
-                                  Rack Location
-                                </label>
-                                <input
-                                  type="text"
-                                  value={row.rackLocation}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(
-                                      row.rowKey,
-                                      'rackLocation',
-                                      e.target.value.toUpperCase()
-                                    )
-                                  }
-                                  placeholder="RACK-GEN-01"
-                                  className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg ${inputClass}`}
-                                />
-                              </div>
-
-                              <label
-                                className="h-8 px-2.5 rounded-lg border flex items-center gap-2 text-xs font-semibold cursor-pointer select-none"
-                                style={{
-                                  backgroundColor: row.isWeighted
-                                    ? 'var(--theme-accent-soft)'
-                                    : 'var(--theme-card-bg)',
-                                  borderColor: row.isWeighted
-                                    ? 'var(--theme-primary)'
-                                    : 'var(--theme-border)',
-                                  color: 'var(--theme-text-primary)',
-                                }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={row.isWeighted}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(row.rowKey, 'isWeighted', e.target.checked)
-                                  }
-                                  className="rounded"
-                                />
-                                <span>Weighted?</span>
-                              </label>
-
-                              <label
-                                className="h-8 px-2.5 rounded-lg border flex items-center gap-2 text-xs font-semibold cursor-pointer select-none"
-                                style={{
-                                  backgroundColor: row.isConsignment
-                                    ? 'var(--theme-accent-soft)'
-                                    : 'var(--theme-card-bg)',
-                                  borderColor: row.isConsignment
-                                    ? 'var(--theme-primary)'
-                                    : 'var(--theme-border)',
-                                  color: 'var(--theme-text-primary)',
-                                }}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={row.isConsignment}
-                                  onChange={(e) =>
-                                    handleQuickAddRowChange(row.rowKey, 'isConsignment', e.target.checked)
-                                  }
-                                  className="rounded"
-                                />
-                                <span>Consignment?</span>
-                              </label>
-                            </div>
-
-                            {/* Collapsible Optional Fields */}
-                            {row.showOptional && (
-                              <div
-                                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 pt-2 border-t"
-                                style={{ borderColor: 'var(--theme-border)' }}
-                              >
-                                <div>
-                                  <label
-                                    className="block text-[10px] font-bold uppercase mb-1"
-                                    style={{ color: 'var(--theme-text-muted)' }}
-                                  >
-                                    Barcode
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={row.barcode}
-                                    onChange={(e) =>
-                                      handleQuickAddRowChange(row.rowKey, 'barcode', e.target.value)
-                                    }
-                                    placeholder="8991234567890"
-                                    className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg ${inputClass}`}
-                                  />
-                                </div>
-                                <div>
-                                  <label
-                                    className="block text-[10px] font-bold uppercase mb-1"
-                                    style={{ color: 'var(--theme-text-muted)' }}
-                                  >
-                                    Lot Number
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={row.lotNumber}
-                                    onChange={(e) =>
-                                      handleQuickAddRowChange(row.rowKey, 'lotNumber', e.target.value)
-                                    }
-                                    placeholder="Auto if empty"
-                                    className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg ${inputClass}`}
-                                  />
-                                </div>
-                                <div>
-                                  <label
-                                    className="block text-[10px] font-bold uppercase mb-1"
-                                    style={{ color: 'var(--theme-text-muted)' }}
-                                  >
-                                    Expiry Date
-                                  </label>
-                                  <input
-                                    type="date"
-                                    value={row.expiryDate}
-                                    onChange={(e) =>
-                                      handleQuickAddRowChange(row.rowKey, 'expiryDate', e.target.value)
-                                    }
-                                    className={`w-full h-8 px-2 text-xs font-mono rounded-lg ${inputClass}`}
-                                  />
-                                </div>
-                                <div>
-                                  <label
-                                    className="block text-[10px] font-bold uppercase mb-1"
-                                    style={{ color: 'var(--theme-text-muted)' }}
-                                  >
-                                    Min Threshold
-                                  </label>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={row.minimumThreshold}
-                                    onChange={(e) =>
-                                      handleQuickAddRowChange(row.rowKey, 'minimumThreshold', e.target.value)
-                                    }
-                                    className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg ${inputClass}`}
-                                  />
-                                </div>
-                                <div>
-                                  <label
-                                    className="block text-[10px] font-bold uppercase mb-1"
-                                    style={{ color: 'var(--theme-text-muted)' }}
-                                  >
-                                    Classification (COA)
-                                  </label>
-                                  <select
-                                    value={row.itemClassification}
-                                    onChange={(e) =>
-                                      handleQuickAddRowChange(
-                                        row.rowKey,
-                                        'itemClassification',
-                                        e.target.value as ItemClassification
-                                      )
-                                    }
-                                    className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
-                                  >
-                                    <option value="MERCHANDISE">Merch (#1040)</option>
-                                    <option value="FIXED_ASSET">Fixed Asset (#1510)</option>
-                                    <option value="CONSUMABLE">Consumable (#1050)</option>
-                                  </select>
-                                </div>
-                                <div>
-                                  <label
-                                    className="block text-[10px] font-bold uppercase mb-1"
-                                    style={{ color: 'var(--theme-text-muted)' }}
-                                  >
-                                    Channel / Zone
-                                  </label>
-                                  <div className="flex gap-1">
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      Barcode
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={manualDraftForm.barcode}
+                                      onChange={(e) => handleManualFormFieldChange('barcode', e.target.value)}
+                                      placeholder="cth. 899..."
+                                      className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg placeholder:opacity-45 ${inputClass}`}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      Lot Number
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={manualDraftForm.lotNumber}
+                                      onChange={(e) => handleManualFormFieldChange('lotNumber', e.target.value)}
+                                      placeholder="Auto jika kosong"
+                                      className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg placeholder:opacity-45 ${inputClass}`}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      Expiry Date
+                                    </label>
+                                    <input
+                                      type="date"
+                                      value={manualDraftForm.expiryDate}
+                                      onChange={(e) => handleManualFormFieldChange('expiryDate', e.target.value)}
+                                      className={`w-full h-8 px-2 text-xs font-mono rounded-lg ${inputClass}`}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      Min Threshold
+                                    </label>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      value={manualDraftForm.minimumThreshold}
+                                      onChange={(e) => handleManualFormFieldChange('minimumThreshold', e.target.value)}
+                                      className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg ${inputClass}`}
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      Classification (COA)
+                                    </label>
                                     <select
-                                      value={row.salesChannel}
+                                      value={manualDraftForm.itemClassification}
                                       onChange={(e) =>
-                                        handleQuickAddRowChange(
-                                          row.rowKey,
-                                          'salesChannel',
-                                          e.target.value as 'BOTH' | 'B2C' | 'B2B'
+                                        handleManualFormFieldChange(
+                                          'itemClassification',
+                                          e.target.value as ItemClassification
                                         )
                                       }
-                                      className={`w-1/2 h-8 px-1.5 text-[11px] rounded-lg ${inputClass}`}
+                                      className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
                                     >
-                                      <option value="BOTH">BOTH</option>
-                                      <option value="B2C">B2C</option>
-                                      <option value="B2B">B2B</option>
-                                    </select>
-                                    <select
-                                      value={row.storageZone}
-                                      onChange={(e) =>
-                                        handleQuickAddRowChange(
-                                          row.rowKey,
-                                          'storageZone',
-                                          e.target.value as 'AMBIENT' | 'CHILLED' | 'SUB_ZERO'
-                                        )
-                                      }
-                                      className={`w-1/2 h-8 px-1.5 text-[11px] rounded-lg ${inputClass}`}
-                                    >
-                                      <option value="AMBIENT">AMB</option>
-                                      <option value="CHILLED">CHL</option>
-                                      <option value="SUB_ZERO">FRZ</option>
+                                      <option value="MERCHANDISE">Merch (#1040)</option>
+                                      <option value="FIXED_ASSET">Fixed Asset (#1510)</option>
+                                      <option value="CONSUMABLE">Consumable (#1050)</option>
                                     </select>
                                   </div>
+                                  <div>
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      Channel / Zone
+                                    </label>
+                                    <div className="flex gap-1">
+                                      <select
+                                        value={manualDraftForm.salesChannel}
+                                        onChange={(e) =>
+                                          handleManualFormFieldChange(
+                                            'salesChannel',
+                                            e.target.value as 'BOTH' | 'B2C' | 'B2B'
+                                          )
+                                        }
+                                        className={`w-1/2 h-8 px-1.5 text-[11px] rounded-lg ${inputClass}`}
+                                      >
+                                        <option value="BOTH">BOTH</option>
+                                        <option value="B2C">B2C</option>
+                                        <option value="B2B">B2B</option>
+                                      </select>
+                                      <select
+                                        value={manualDraftForm.storageZone}
+                                        onChange={(e) =>
+                                          handleManualFormFieldChange(
+                                            'storageZone',
+                                            e.target.value as 'AMBIENT' | 'CHILLED' | 'SUB_ZERO'
+                                          )
+                                        }
+                                        className={`w-1/2 h-8 px-1.5 text-[11px] rounded-lg ${inputClass}`}
+                                      >
+                                        <option value="AMBIENT">AMB</option>
+                                        <option value="CHILLED">CHL</option>
+                                        <option value="SUB_ZERO">FRZ</option>
+                                      </select>
+                                    </div>
+                                  </div>
                                 </div>
+                              )}
+
+                              {/* Form Action Buttons */}
+                              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={handleResetManualForm}
+                                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer"
+                                  style={{
+                                    backgroundColor: 'var(--theme-card-bg)',
+                                    borderColor: 'var(--theme-border)',
+                                    color: 'var(--theme-text-muted)',
+                                  }}
+                                >
+                                  {editingQueueKey ? 'Batal Edit' : 'Reset Form'}
+                                </button>
+                                <button
+                                  type="submit"
+                                  data-testid="manual-form-add-btn"
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-all cursor-pointer"
+                                  style={{
+                                    backgroundColor: 'var(--theme-primary)',
+                                    color: 'var(--theme-primary-contrast)',
+                                  }}
+                                >
+                                  {editingQueueKey ? (
+                                    <>
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>Simpan Perubahan</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Plus className="w-3.5 h-3.5" />
+                                      <span>Tambah ke Daftar</span>
+                                    </>
+                                  )}
+                                </button>
                               </div>
+                            </form>
+                          );
+                        })()}
+
+                        {/* ZONE B: COMPACT SCROLLABLE QUEUE TABLE (NO ROW LIMIT) */}
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--theme-text-muted)' }}>
+                              Daftar Antrian Barang ({manualQueueItems.length} item)
+                            </h4>
+                            {manualQueueItems.length > 0 && (
+                              <span className="text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                Tanpa batas jumlah baris · Gulir tabel untuk melihat semua
+                              </span>
                             )}
                           </div>
-                        );
-                      })}
-                    </div>
 
-                    {/* Action Footer for Quick Add */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (quickAddRows.length >= 5) return;
-                          setQuickAddRows((prev) => [...prev, createEmptyQuickAddRow()]);
-                        }}
-                        disabled={quickAddRows.length >= 5}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 cursor-pointer"
-                        style={{
-                          backgroundColor: 'var(--theme-card-elevated)',
-                          borderColor: 'var(--theme-border)',
-                          color: 'var(--theme-text-primary)',
-                        }}
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add Another Item ({quickAddRows.length}/5)</span>
-                      </button>
+                          {manualQueueItems.length >= 20 && (
+                            <div
+                              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[11px]"
+                              style={{
+                                backgroundColor: 'var(--theme-accent-soft)',
+                                borderColor: 'var(--theme-border)',
+                                color: 'var(--theme-text-primary)',
+                              }}
+                            >
+                              <Info className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-primary)' }} />
+                              <span>
+                                Antrian berisi <strong>{manualQueueItems.length} item</strong>. Tidak ada batasan untuk input manual — namun untuk ratusan SKU sekaligus, Anda juga dapat memakai <strong>Upload CSV/XLSX</strong>.
+                              </span>
+                            </div>
+                          )}
 
-                      <button
-                        type="button"
-                        data-testid="quick-add-stage-btn"
-                        onClick={handleStageQuickAddDraft}
-                        disabled={isStagingDraft || !canMutateStock}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all disabled:opacity-50 cursor-pointer"
-                        style={{
-                          backgroundColor: 'var(--theme-primary)',
-                          color: 'var(--theme-primary-contrast)',
-                        }}
-                      >
-                        {isStagingDraft ? (
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <FileCheck2 className="w-3.5 h-3.5" />
-                        )}
-                        <span>Stage Item(s) for Review</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* MODE 2: BULK UPLOAD (CSV / XLSX) — 100% PRESERVED */}
-                {importEntryMode === 'bulk_upload' && (
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <label
-                          className="text-[11px] font-bold uppercase tracking-wider"
-                          style={{ color: 'var(--theme-text-muted)' }}
-                        >
-                          Paste CSV Content
-                        </label>
-                        <InfoTooltip text="Columns: SKU, Product Name, Category, Stock, Unit Cost, Selling Price, Min Threshold, Unit, Supplier, Rack Location, Lot Number, Expiry Date, Serial Numbers" />
+                          <div
+                            className="max-h-[250px] overflow-y-auto overflow-x-auto rounded-xl border"
+                            style={{
+                              backgroundColor: 'var(--theme-card-elevated)',
+                              borderColor: 'var(--theme-border)',
+                            }}
+                          >
+                            {manualQueueItems.length === 0 ? (
+                              <div className="py-8 px-4 text-center space-y-1">
+                                <p className="text-xs font-semibold" style={{ color: 'var(--theme-text-primary)' }}>
+                                  Belum ada item di daftar antrian
+                                </p>
+                                <p className="text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                  Isi form di atas lalu klik <strong>+ Tambah ke Daftar</strong> (bisa tambah 1, 10, 25, atau lebih).
+                                </p>
+                              </div>
+                            ) : (
+                              <table className="w-full text-left text-xs">
+                                <thead
+                                  className="sticky top-0 z-10 border-b text-[10px] uppercase font-bold"
+                                  style={{
+                                    backgroundColor: 'var(--theme-card-bg)',
+                                    borderColor: 'var(--theme-border)',
+                                    color: 'var(--theme-text-muted)',
+                                  }}
+                                >
+                                  <tr>
+                                    <th className="py-2 px-2.5 w-8 text-center">#</th>
+                                    <th className="py-2 px-2.5">SKU</th>
+                                    <th className="py-2 px-2.5">Nama Produk</th>
+                                    <th className="py-2 px-2.5">Kategori &amp; Pajak</th>
+                                    <th className="py-2 px-2.5 text-right">HPP / Jual</th>
+                                    <th className="py-2 px-2.5 text-right">Qty</th>
+                                    <th className="py-2 px-2.5">Rak</th>
+                                    <th className="py-2 px-2.5 text-center w-24">Aksi</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {manualQueueItems.map((item, idx) => {
+                                    const isCatalog = manualModalIntent === 'CATALOG_ONLY';
+                                    const displayQty = isCatalog ? 0 : Number(item.qty) || 0;
+                                    const hasQtyError = !isCatalog && !(Number(item.qty) > 0);
+                                    const isEditingRow = editingQueueKey === item.rowKey;
+                                    return (
+                                      <tr
+                                        key={item.rowKey}
+                                        className="border-b last:border-b-0 transition-colors"
+                                        style={{
+                                          borderColor: 'var(--theme-border)',
+                                          backgroundColor: isEditingRow
+                                            ? 'var(--theme-accent-soft)'
+                                            : 'transparent',
+                                          borderLeft: hasQtyError
+                                            ? '3px solid #DC2626'
+                                            : isEditingRow
+                                            ? '3px solid var(--theme-primary)'
+                                            : '3px solid transparent',
+                                        }}
+                                      >
+                                        <td className="py-2 px-2.5 text-center font-mono text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {idx + 1}
+                                        </td>
+                                        <td className="py-2 px-2.5 font-mono font-bold whitespace-nowrap">
+                                          {item.sku}
+                                          {item.isConsignment && (
+                                            <span
+                                              className="ml-1 px-1 py-0.5 rounded text-[9px] font-sans font-bold border"
+                                              style={{ borderColor: '#D97706', color: '#D97706' }}
+                                            >
+                                              KONS
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className="py-2 px-2.5 max-w-[200px] truncate" title={item.productName}>
+                                          {item.productName}
+                                        </td>
+                                        <td className="py-2 px-2.5 whitespace-nowrap text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {item.category} ·{' '}
+                                          {item.taxCategory === 'PPN_EXEMPT_STAPLE'
+                                            ? 'Sembako 0%'
+                                            : item.taxCategory === 'PB1_10'
+                                            ? 'PB1 10%'
+                                            : 'PPN 11%'}
+                                        </td>
+                                        <td className="py-2 px-2.5 text-right font-mono text-[11px] whitespace-nowrap">
+                                          {formatIDR(item.isConsignment ? 0 : Number(item.unitCost) || 0)}
+                                          <span className="mx-1" style={{ color: 'var(--theme-text-muted)' }}>/</span>
+                                          {formatIDR(Number(item.sellingPrice) || 0)}
+                                        </td>
+                                        <td className="py-2 px-2.5 text-right font-mono font-bold whitespace-nowrap">
+                                          {hasQtyError ? (
+                                            <span
+                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                              style={{ color: '#DC2626' }}
+                                            >
+                                              {displayQty} · Wajib &gt;0
+                                            </span>
+                                          ) : (
+                                            <span>
+                                              {displayQty} {item.unit}
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className="py-2 px-2.5 font-mono text-[11px] whitespace-nowrap" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {item.rackLocation}
+                                        </td>
+                                        <td className="py-2 px-2.5">
+                                          <div className="flex items-center justify-center gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => handleEditQueuedItem(item)}
+                                              title="Edit baris"
+                                              className="p-1 rounded-md border cursor-pointer hover:opacity-80"
+                                              style={{
+                                                backgroundColor: 'var(--theme-card-bg)',
+                                                borderColor: 'var(--theme-border)',
+                                                color: 'var(--theme-text-primary)',
+                                              }}
+                                            >
+                                              <Edit3 className="w-3 h-3" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDuplicateQueuedItem(item)}
+                                              title="Duplikat ke form (varian SKU baru)"
+                                              className="p-1 rounded-md border cursor-pointer hover:opacity-80"
+                                              style={{
+                                                backgroundColor: 'var(--theme-card-bg)',
+                                                borderColor: 'var(--theme-border)',
+                                                color: 'var(--theme-text-muted)',
+                                              }}
+                                            >
+                                              <Copy className="w-3 h-3" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDeleteQueuedItem(item.rowKey)}
+                                              title="Hapus baris"
+                                              className="p-1 rounded-md border cursor-pointer hover:opacity-80"
+                                              style={{
+                                                backgroundColor: 'var(--theme-card-bg)',
+                                                borderColor: 'var(--theme-border)',
+                                                color: '#DC2626',
+                                              }}
+                                            >
+                                              <Trash2 className="w-3 h-3" />
+                                            </button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      {parsedImportRows.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleStagePastedCsvAsDraft}
-                          disabled={isStagingDraft || !canMutateStock}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all disabled:opacity-50 cursor-pointer"
-                        >
-                          {isStagingDraft ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FileCheck2 className="w-3.5 h-3.5" />}
-                          <span>Stage {parsedImportRows.length} Row(s) as Draft</span>
-                        </button>
-                      )}
+
+                      {/* STICKY FOOTER */}
+                      {(() => {
+                        const isCatalog = manualModalIntent === 'CATALOG_ONLY';
+                        const invalidQtyCount = isCatalog
+                          ? 0
+                          : manualQueueItems.filter((r) => !(Number(r.qty) > 0)).length;
+                        const totalEstUnits = isCatalog
+                          ? 0
+                          : manualQueueItems.reduce((acc, r) => acc + Math.max(0, Number(r.qty) || 0), 0);
+                        const totalEstValuation = isCatalog
+                          ? 0
+                          : manualQueueItems.reduce(
+                              (acc, r) =>
+                                acc +
+                                (r.isConsignment
+                                  ? 0
+                                  : Math.round((Number(r.qty) || 0) * (Number(r.unitCost) || 0))),
+                              0
+                            );
+                        const glLabel = isCatalog
+                          ? '0 GL (Katalog Saja)'
+                          : manualModalIntent === 'STOCK_ADJUSTMENT'
+                          ? 'DR #1040 vs CR #5210'
+                          : 'DR #1040 vs CR #3010';
+                        return (
+                          <div
+                            className="shrink-0 p-3 sm:p-4 border-t flex flex-wrap items-center justify-between gap-2.5"
+                            style={{
+                              backgroundColor: 'var(--theme-card-bg)',
+                              borderColor: 'var(--theme-border)',
+                            }}
+                          >
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                              <span className="font-bold">
+                                Total: {manualQueueItems.length} item
+                              </span>
+                              <span className="font-mono" style={{ color: 'var(--theme-text-muted)' }}>
+                                {totalEstUnits.toLocaleString('id-ID')} unit · {formatIDR(totalEstValuation)} · {glLabel}
+                              </span>
+                              {invalidQtyCount > 0 && (
+                                <span className="text-[11px] font-bold" style={{ color: '#DC2626' }}>
+                                  ({invalidQtyCount} item Qty &lt;= 0 perlu diperbaiki)
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={handleRequestCloseManualModal}
+                                className="px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer"
+                                style={{
+                                  backgroundColor: 'var(--theme-card-elevated)',
+                                  borderColor: 'var(--theme-border)',
+                                  color: 'var(--theme-text-primary)',
+                                }}
+                              >
+                                Tutup / Batal
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="manual-modal-stage-btn"
+                                onClick={handleStageManualQueue}
+                                disabled={
+                                  isStagingDraft ||
+                                  !canMutateStock ||
+                                  manualQueueItems.length === 0 ||
+                                  invalidQtyCount > 0
+                                }
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                style={{
+                                  backgroundColor: 'var(--theme-primary)',
+                                  color: 'var(--theme-primary-contrast)',
+                                }}
+                              >
+                                {isStagingDraft ? (
+                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <FileCheck2 className="w-3.5 h-3.5" />
+                                )}
+                                <span>Stage {manualQueueItems.length} Item ke Draft Review</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </div>
-                    <textarea
-                      rows={3}
-                      value={csvText}
-                      onChange={(e) => handleParseCsv(e.target.value)}
-                      placeholder="SKU,Product Name,Category,Physical Stock,Unit Cost,Selling Price,Min Threshold,Unit,Supplier,Rack Location,Lot Number,Expiry Date,Serial Numbers (SN)&#10;SKU-PRD-001,Organic Lettuce,produce,50,11000,18500,20,head,Kebun Lembang,CHILL-A1,LOT-IMP-20261120-01,2026-12-04,SN-001;SN-002"
-                      className={`w-full h-20 font-mono text-xs p-2.5 rounded-lg resize-y ${inputClass}`}
-                    />
-                  </div>
+                  </div>,
+                  document.body
                 )}
 
                 {/* DRAFT STAGING & INLINE REVIEW TABLE */}
@@ -8785,7 +9228,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   );
 
                   return (
-                    <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--theme-border)' }}>
+                    <div ref={draftReviewTableRef} className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--theme-border)' }}>
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/15 text-[#D97706] border border-amber-500/30">

@@ -39640,6 +39640,23 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    const MAX_IMPORT_DRAFT_ROWS = 1000;
+    if (rows.length > MAX_IMPORT_DRAFT_ROWS) {
+      const diag = recordImportExportDiagnostic(
+        analyzeInventoryImportRows(rows.slice(0, MAX_IMPORT_DRAFT_ROWS), {
+          sourceName: sourceFilename || 'import_draft.csv',
+          maxAllowedRows: MAX_IMPORT_DRAFT_ROWS,
+          actorName,
+        })
+      );
+      return res.status(422).json({
+        success: false,
+        code: 'BATCH_SIZE_EXCEEDED',
+        error: `Draft batch size (${rows.length} rows) exceeds maximum server safety limit of ${MAX_IMPORT_DRAFT_ROWS} rows per batch.`,
+        diagnosticReport: diag,
+      });
+    }
+
     const rowCap =
       trialGovernanceConfig.enforceRestrictions &&
       trialGovernanceConfig.mode !== 'PRODUCTION' &&
