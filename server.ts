@@ -134,6 +134,7 @@ import type {
   InventoryImportDraft,
   InventoryImportDraftRow,
   InventoryImportDraftRowStatus,
+  InventoryImportIntent,
   SuratJalanDocument,
   DeliveryOrderDocument,
   ShipmentQuotaTracking,
@@ -19212,104 +19213,300 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const effectiveBranch = getEffectiveOperatorBranch(req);
     const requestedStoreId = typeof req.query?.storeId === 'string' ? req.query.storeId.trim() : '';
 
-    const rawStoreMetrics = [
-      { storeId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', city: 'Jakarta', omzet: 124500000, orderCount: 412, sharePercent: 32.0 },
-      { storeId: 'store-jkt-pik', storeName: 'GroceMart PIK 2 The Avenue', city: 'Jakarta', omzet: 98200000, orderCount: 328, sharePercent: 25.3 },
-      { storeId: 'store-bdg-dago', storeName: 'GroceMart Dago Green Market', city: 'Bandung', omzet: 64800000, orderCount: 224, sharePercent: 16.7 },
-      { storeId: 'store-jkt-menteng', storeName: 'GroceMart Menteng Heritage', city: 'Jakarta', omzet: 48600000, orderCount: 165, sharePercent: 12.5 },
-      { storeId: 'store-bali-canggu', storeName: 'GroceMart Batu Bolong Organic', city: 'Bali', omzet: 32400000, orderCount: 108, sharePercent: 8.3 },
-      { storeId: 'store-sby-gubeng', storeName: 'GroceMart Gubeng Central Hub', city: 'Surabaya', omzet: 20000000, orderCount: 74, sharePercent: 5.2 },
-    ];
-
-    let storeBreakdown = rawStoreMetrics.map((row) => {
-      const sched = storeSchedules.find((s) => s.storeId === row.storeId);
-      const isOpen = Boolean(storeStatus.isOpen) && !sched?.isEmergencyClosed;
-      return {
-        ...row,
-        status: (isOpen ? 'Open' : 'Closed') as 'Open' | 'Closed',
-      };
-    });
-
     const isScopedStoreManager =
       isBranchScopedServerRole(effectiveRole) &&
       effectiveBranch !== 'ALL' &&
       effectiveBranch !== 'CONSOLIDATED' &&
       effectiveBranch !== 'WH-CDC-01';
 
-    if (isScopedStoreManager) {
-      storeBreakdown = storeBreakdown.filter((s) => s.storeId === effectiveBranch);
-    } else if (requestedStoreId && requestedStoreId !== 'ALL' && requestedStoreId !== 'CONSOLIDATED') {
-      storeBreakdown = storeBreakdown.filter((s) => s.storeId === requestedStoreId);
-    }
+    const scopedOutlets = isScopedStoreManager
+      ? storeSchedules.filter((s) => s.storeId === effectiveBranch)
+      : requestedStoreId && requestedStoreId !== 'ALL' && requestedStoreId !== 'CONSOLIDATED'
+      ? storeSchedules.filter((s) => s.storeId === requestedStoreId)
+      : [...storeSchedules];
 
-    const totalRevenueMTD = storeBreakdown.reduce((sum, s) => sum + s.omzet, 0);
-    const isEmptyBranchScope = storeBreakdown.length === 0;
+    const allowedStoreIds = new Set(scopedOutlets.map((s) => s.storeId));
+    const isSingleBranchFilter =
+      isScopedStoreManager ||
+      Boolean(requestedStoreId && requestedStoreId !== 'ALL' && requestedStoreId !== 'CONSOLIDATED');
 
-    const categoryBreakdown = isEmptyBranchScope
-      ? []
-      : [
-          { category: 'produce', label: 'Fresh Organic Produce', omzet: 142000000, unitsSold: 5820, sharePercent: 36.6 },
-          { category: 'dairy_eggs', label: 'Dairy & Pastured Eggs', omzet: 96500000, unitsSold: 2940, sharePercent: 24.8 },
-          { category: 'meat_seafood', label: 'Artisanal Butchery & Seafood', omzet: 84000000, unitsSold: 980, sharePercent: 21.6 },
-          { category: 'bakery', label: 'Stoneground Sourdough Bakery', omzet: 42000000, unitsSold: 1650, sharePercent: 10.8 },
-          { category: 'pantry_coffee', label: 'Heritage Pantry & Single-Origin Coffee', omzet: 24000000, unitsSold: 710, sharePercent: 6.2 },
-        ];
+    const storeTotalsMap = new Map<string, { omzet: number; orderCount: number }>();
+    scopedOutlets.forEach((s) => {
+      storeTotalsMap.set(s.storeId, { omzet: 0, orderCount: 0 });
+    });
 
-    const topSkus = isEmptyBranchScope
-      ? []
-      : [
-          { sku: 'SKU-PRD-001', productName: 'Organic Hydroponic Butterhead Lettuce', category: 'Produce', unitsSold: 1420, revenue: 26270000 },
-          { sku: 'SKU-PRD-002', productName: 'Heirloom Vine-Ripened Sweet Tomatoes', category: 'Produce', unitsSold: 980, revenue: 23520000 },
-          { sku: 'SKU-MEA-001', productName: 'Grass-Fed Angus Ribeye Steak', category: 'Meat & Seafood', unitsSold: 280, revenue: 35000000 },
-          { sku: 'SKU-DAI-001', productName: 'Pastured Free-Range Omega-3 Eggs', category: 'Dairy & Eggs', unitsSold: 890, revenue: 30260000 },
-          { sku: 'SKU-BAK-001', productName: 'Artisan Country Sourdough Loaf', category: 'Bakery', unitsSold: 720, revenue: 28800000 },
-        ];
+    const catMap = new Map<string, { category: string; label: string; omzet: number; unitsSold: number }>();
+    const skuMap = new Map<string, { sku: string; productName: string; category: string; unitsSold: number; revenue: number }>();
+    const countedRefIds = new Set<string>();
 
+    const categoryLabelMap: Record<string, string> = {
+      produce: 'Fresh Organic Produce',
+      dairy_eggs: 'Dairy & Pastured Eggs',
+      dairy: 'Dairy & Pastured Eggs',
+      meat_seafood: 'Artisanal Butchery & Seafood',
+      meat: 'Artisanal Butchery & Seafood',
+      bakery: 'Stoneground Sourdough Bakery',
+      pantry_coffee: 'Heritage Pantry & Single-Origin Coffee',
+      pantry: 'Dry Pantry & Staples',
+      dry_pantry: 'Dry Pantry & Staples',
+      beverage: 'Beverages',
+      consumable: 'Consumables & Packaging',
+    };
+
+    const recordCategorySku = (
+      sku: string,
+      productName: string,
+      category: string,
+      units: number,
+      rev: number
+    ) => {
+      const catKey = String(category || 'uncategorized').toLowerCase().trim() || 'uncategorized';
+      const catEntry = catMap.get(catKey) || {
+        category: catKey,
+        label: categoryLabelMap[catKey] || category || 'General',
+        omzet: 0,
+        unitsSold: 0,
+      };
+      catEntry.omzet += rev;
+      catEntry.unitsSold += units;
+      catMap.set(catKey, catEntry);
+
+      if (sku) {
+        const skuEntry = skuMap.get(sku) || {
+          sku,
+          productName: productName || sku,
+          category: categoryLabelMap[catKey] || category || 'General',
+          unitsSold: 0,
+          revenue: 0,
+        };
+        skuEntry.unitsSold += units;
+        skuEntry.revenue += rev;
+        skuMap.set(sku, skuEntry);
+      }
+    };
+
+    const datedRevenues: Array<{ tsMs: number; amount: number }> = [];
+    let qrisAttempts = 0;
+    let qrisSettled = 0;
+    let qrisFailed = 0;
+
+    // 1. Aggregate actual POS transactions scoped to active branch(es)
+    posTransactionsHistory.forEach((txn) => {
+      if (!txn || !allowedStoreIds.has(txn.storeId)) return;
+      const txnNet = Math.max(
+        0,
+        Math.round(
+          Number(txn.subtotal || 0) -
+            Number(txn.discount || 0) -
+            Number(txn.promoDiscountIDR || 0) -
+            Number(txn.loyaltyPointsDiscountIDR || 0)
+        )
+      );
+      const rev = txnNet > 0 ? txnNet : Math.max(0, Math.round(Number(txn.total || 0)));
+      const bucket = storeTotalsMap.get(txn.storeId);
+      if (bucket) {
+        bucket.omzet += rev;
+        bucket.orderCount += 1;
+      }
+      if (txn.transactionId) countedRefIds.add(txn.transactionId);
+      if (txn.receiptNumber) countedRefIds.add(txn.receiptNumber);
+      if (txn.orderId) countedRefIds.add(txn.orderId);
+
+      const tsMs = Date.parse(txn.timestamp || '');
+      if (Number.isFinite(tsMs) && rev > 0) {
+        datedRevenues.push({ tsMs, amount: rev });
+      }
+      if (txn.paymentMethod === 'qris') {
+        qrisAttempts += 1;
+        qrisSettled += 1;
+      }
+      (txn.items || []).forEach((it) => {
+        const lineRev = Math.max(0, Math.round(Number(it.lineTotal ?? Number(it.unitPrice || 0) * Number(it.quantity || 0))));
+        recordCategorySku(it.sku, it.name, it.category, Number(it.quantity || 0), lineRev);
+      });
+    });
+
+    // 2. Aggregate paid storefront customerOrders scoped to active branch(es)
+    customerOrders.forEach((ord) => {
+      if (!ord || String(ord.status || '') === 'cancelled') return;
+      const storeId = ord.pickupStore?.id || '';
+      if (!storeId || !allowedStoreIds.has(storeId)) {
+        // Skip orders not tied to a branch in the active scope
+        return;
+      }
+      if (ord.id && countedRefIds.has(ord.id)) return;
+      const rev = Math.max(0, Math.round(Number(ord.subtotal || 0) - Number(ord.discount || 0)));
+      if (ord.paymentMethod === 'qris') {
+        qrisAttempts += 1;
+        if (ord.paymentStatus === 'paid') qrisSettled += 1;
+        else qrisFailed += 1;
+      }
+      if (ord.paymentStatus !== 'paid') return;
+
+      const bucket = storeTotalsMap.get(storeId);
+      if (bucket) {
+        bucket.omzet += rev;
+        bucket.orderCount += 1;
+      }
+      if (ord.id) countedRefIds.add(ord.id);
+      const tsMs = Date.parse(ord.createdAt || '');
+      if (Number.isFinite(tsMs) && rev > 0) {
+        datedRevenues.push({ tsMs, amount: rev });
+      }
+      (ord.items || []).forEach((it: any) => {
+        const qty = Number(it.quantity || 0);
+        const unitPrice = Number(it.product?.price ?? it.price ?? 0);
+        const sku = String(it.product?.sku ?? it.sku ?? '');
+        const name = String(it.product?.name ?? it.name ?? sku);
+        const cat = String(it.product?.category ?? it.category ?? 'uncategorized');
+        recordCategorySku(sku, name, cat, qty, Math.max(0, Math.round(unitPrice * qty)));
+      });
+    });
+
+    // 3. Aggregate non-duplicated GL #4010/#4020 revenue entries scoped to active branch(es)
+    generalLedger.forEach((gle) => {
+      if (!gle || (gle.accountCode !== '4010' && gle.accountCode !== '4020')) return;
+      if (!gle.storeId || !allowedStoreIds.has(gle.storeId)) return;
+      if (gle.referenceId && countedRefIds.has(gle.referenceId)) return;
+      const net = Math.round(Number(gle.credit || 0) - Number(gle.debit || 0));
+      if (net === 0) return;
+      const bucket = storeTotalsMap.get(gle.storeId);
+      if (bucket) {
+        bucket.omzet = Math.max(0, bucket.omzet + net);
+      }
+      const tsMs = Date.parse(gle.timestamp || '');
+      if (Number.isFinite(tsMs) && net > 0) {
+        datedRevenues.push({ tsMs, amount: net });
+      }
+    });
+
+    const rawTotalB2c = Array.from(storeTotalsMap.values()).reduce((sum, v) => sum + v.omzet, 0);
+    const storeBreakdown = scopedOutlets.map((sched) => {
+      const bucket = storeTotalsMap.get(sched.storeId) || { omzet: 0, orderCount: 0 };
+      const isOpen = Boolean(storeStatus.isOpen) && !sched.isEmergencyClosed;
+      return {
+        storeId: sched.storeId,
+        storeName: sched.storeName,
+        city: sched.city,
+        omzet: Math.round(bucket.omzet),
+        orderCount: bucket.orderCount,
+        sharePercent: rawTotalB2c > 0 ? Math.round((bucket.omzet / rawTotalB2c) * 1000) / 10 : 0,
+        status: (isOpen ? 'Open' : 'Closed') as 'Open' | 'Closed',
+      };
+    });
+
+    const totalRevenueMTD = Math.round(rawTotalB2c);
+    const isEmptyBranchScope = storeBreakdown.length === 0 || totalRevenueMTD === 0;
+
+    const categoryBreakdown = Array.from(catMap.values())
+      .sort((a, b) => b.omzet - a.omzet)
+      .map((c) => ({
+        ...c,
+        omzet: Math.round(c.omzet),
+        unitsSold: Number(c.unitsSold.toFixed(2)),
+        sharePercent: totalRevenueMTD > 0 ? Math.round((c.omzet / totalRevenueMTD) * 1000) / 10 : 0,
+      }));
+
+    const topSkus = Array.from(skuMap.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 5)
+      .map((s) => ({
+        ...s,
+        unitsSold: Number(s.unitsSold.toFixed(2)),
+        revenue: Math.round(s.revenue),
+      }));
+
+    // Real B2B orders revenue (0 initial value, never hardcoded 185M)
+    const scopedB2bOrders = isSingleBranchFilter
+      ? b2bOrdersList.filter((ord) => {
+          const ordStore = (ord as any).storeId;
+          return ordStore ? allowedStoreIds.has(ordStore) : false;
+        })
+      : b2bOrdersList;
+    const b2bRevenue = Math.round(
+      scopedB2bOrders
+        .filter((ord) => ord.status !== 'DRAFT' && ord.paymentStatus !== 'BOUNCED')
+        .reduce((sum, ord) => sum + Number(ord.totalAmountIDR || 0), 0)
+    );
     const b2cRevenue = totalRevenueMTD;
-    const b2bRevenue = isEmptyBranchScope
-      ? 0
-      : b2bOrdersList.reduce((sum, ord) => sum + (ord.totalAmountIDR || 0), 185000000);
     const combinedTotal = b2cRevenue + b2bRevenue;
     const b2bSharePercent = combinedTotal > 0 ? Math.round((b2bRevenue / combinedTotal) * 1000) / 10 : 0;
     const b2cSharePercent = combinedTotal > 0 ? Math.round((100 - b2bSharePercent) * 10) / 10 : 0;
 
-    const totalArIDR = isEmptyBranchScope
-      ? 0
-      : b2bCustomersList.reduce((sum, c) => sum + (c.outstandingAR || 0), 0);
-    const overdueAccountsCount = isEmptyBranchScope
-      ? 0
-      : b2bCustomersList.filter((c) => c.overdueDaysMax > 0).length;
+    // Real DoD / WoW / MoM growth strictly from recorded timestamps (0% when no baseline)
+    const computePeriodGrowth = (windowDays: number): number => {
+      if (datedRevenues.length === 0) return 0;
+      const anchorMs = Math.max(...datedRevenues.map((d) => d.tsMs));
+      const dayMs = 86400000;
+      const curStart = anchorMs - windowDays * dayMs;
+      const prevStart = curStart - windowDays * dayMs;
+      let curSum = 0;
+      let prevSum = 0;
+      datedRevenues.forEach((d) => {
+        if (d.tsMs > curStart && d.tsMs <= anchorMs) curSum += d.amount;
+        else if (d.tsMs > prevStart && d.tsMs <= curStart) prevSum += d.amount;
+      });
+      if (prevSum <= 0) return 0;
+      return Math.round(((curSum - prevSum) / prevSum) * 1000) / 10;
+    };
 
-    const totalLandedInformal = isEmptyBranchScope
-      ? 0
-      : landedCostsList.reduce((sum, lc) => sum + (lc.informalLaborCostIDR || 0), 2450000);
+    const dodGrowthPercent = computePeriodGrowth(1);
+    const wowGrowthPercent = computePeriodGrowth(7);
+    const momGrowthPercent = computePeriodGrowth(30);
 
-    const totalOrdersCount = isEmptyBranchScope
-      ? 0
-      : storeBreakdown.reduce((sum, s) => sum + s.orderCount, 0);
+    // Real AR Aging computed from b2bCustomersList
+    let currentArIDR = 0;
+    let days31to60IDR = 0;
+    let overdue60PlusIDR = 0;
+    let overdueAccountsCount = 0;
+    if (!isSingleBranchFilter || allowedStoreIds.size > 0) {
+      b2bCustomersList.forEach((c) => {
+        const ar = Math.round(Number(c.outstandingAR || 0));
+        if (ar <= 0) return;
+        const maxOverdue = Number(c.overdueDaysMax || 0);
+        if (maxOverdue > 60) {
+          overdue60PlusIDR += ar;
+          overdueAccountsCount += 1;
+        } else if (maxOverdue > 30) {
+          days31to60IDR += ar;
+          overdueAccountsCount += 1;
+        } else {
+          currentArIDR += ar;
+          if (maxOverdue > 0) overdueAccountsCount += 1;
+        }
+      });
+    }
+    const totalArIDR = currentArIDR + days31to60IDR + overdue60PlusIDR;
+
+    // Real informal landed costs (0 initial value, never hardcoded 2.45M)
+    const scopedLandedCosts = landedCostsList.filter((lc) => {
+      const lcStore = (lc as any).storeId;
+      if (!isSingleBranchFilter) return true;
+      return lcStore ? allowedStoreIds.has(lcStore) : false;
+    });
+    const totalLandedInformal = Math.round(
+      scopedLandedCosts.reduce((sum, lc) => sum + Number(lc.informalLaborCostIDR || 0), 0)
+    );
+    const dockRetribusiIDR = Math.round(
+      scopedLandedCosts.reduce((sum, lc) => sum + Number((lc as any).retribusiIDR || (lc as any).dockFeeIDR || 0), 0)
+    );
+
+    const totalOrdersCount = storeBreakdown.reduce((sum, s) => sum + s.orderCount, 0);
 
     res.json({
       totalRevenueMTD,
-      dodGrowthPercent: isEmptyBranchScope ? 0 : 4.8,
-      wowGrowthPercent: isEmptyBranchScope ? 0 : 12.4,
-      momGrowthPercent: isEmptyBranchScope ? 0 : 18.2,
+      dodGrowthPercent,
+      wowGrowthPercent,
+      momGrowthPercent,
       totalOrders: totalOrdersCount,
       averageBasketValue: totalOrdersCount > 0 ? Math.round(totalRevenueMTD / totalOrdersCount) : 0,
-      qrisMetrics: isEmptyBranchScope
-        ? {
-            totalAttempts: 0,
-            settledCount: 0,
-            failedOrExpiredCount: 0,
-            conversionRatePercent: 0,
-            averageSettlementSeconds: 0,
-          }
-        : {
-            totalAttempts: 1380,
-            settledCount: 1336,
-            failedOrExpiredCount: 44,
-            conversionRatePercent: 96.8,
-            averageSettlementSeconds: 6.2,
-          },
+      qrisMetrics: {
+        totalAttempts: qrisAttempts,
+        settledCount: qrisSettled,
+        failedOrExpiredCount: qrisFailed,
+        conversionRatePercent: qrisAttempts > 0 ? Math.round((qrisSettled / qrisAttempts) * 1000) / 10 : 0,
+        averageSettlementSeconds: 0,
+      },
       storeBreakdown,
       categoryBreakdown,
       topSkus,
@@ -19319,36 +19516,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
         totalRevenue: combinedTotal,
         b2bSharePercent,
         b2cSharePercent,
-        b2bOrdersCount: isEmptyBranchScope ? 0 : b2bOrdersList.length,
+        b2bOrdersCount: isEmptyBranchScope && scopedB2bOrders.length === 0 ? 0 : scopedB2bOrders.length,
       },
-      arAgingSummary: isEmptyBranchScope
-        ? {
-            currentIDR: 0,
-            days31to60IDR: 0,
-            overdue60PlusIDR: 0,
-            totalArIDR: 0,
-            overdueAccountsCount: 0,
-          }
-        : {
-            currentIDR: 54500000,
-            days31to60IDR: 32000000,
-            overdue60PlusIDR: 8500000,
-            totalArIDR,
-            overdueAccountsCount,
-          },
-      informalLandedCostSummary: isEmptyBranchScope
-        ? {
-            totalAbsorbedIDR: 0,
-            kuliBongkarFeesIDR: 0,
-            dockRetribusiIDR: 0,
-            grossMarginProtectionPercent: 0,
-          }
-        : {
-            totalAbsorbedIDR: totalLandedInformal,
-            kuliBongkarFeesIDR: totalLandedInformal,
-            dockRetribusiIDR: 650000,
-            grossMarginProtectionPercent: 14.8,
-          },
+      arAgingSummary: {
+        currentIDR: currentArIDR,
+        days31to60IDR,
+        overdue60PlusIDR,
+        totalArIDR,
+        overdueAccountsCount,
+      },
+      informalLandedCostSummary: {
+        totalAbsorbedIDR: totalLandedInformal + dockRetribusiIDR,
+        kuliBongkarFeesIDR: totalLandedInformal,
+        dockRetribusiIDR,
+        grossMarginProtectionPercent: 0,
+      },
     });
   });
 
@@ -39107,14 +39289,116 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // =============================================================
   // DRAFT-FIRST BULK INVENTORY IMPORT STAGING (RACK, LOT & SN)
   // =============================================================
+  const ALLOWED_IMPORT_INTENTS = new Set<InventoryImportIntent>([
+    'CATALOG_ONLY',
+    'OPENING_BALANCE',
+    'STOCK_ADJUSTMENT',
+  ]);
+
+  function parseStrictImportIntent(
+    raw: unknown,
+    fallback: InventoryImportIntent = 'OPENING_BALANCE'
+  ): { valid: boolean; intent: InventoryImportIntent; error?: string } {
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+      return { valid: true, intent: fallback };
+    }
+    const upper = String(raw).trim().toUpperCase() as InventoryImportIntent;
+    if (!ALLOWED_IMPORT_INTENTS.has(upper)) {
+      return {
+        valid: false,
+        intent: fallback,
+        error: `Invalid importIntent '${String(raw).trim()}'. Allowed: CATALOG_ONLY, OPENING_BALANCE, STOCK_ADJUSTMENT.`,
+      };
+    }
+    return { valid: true, intent: upper };
+  }
+
+  function normalizeDraftTaxCategoryInput(
+    raw: unknown,
+    category: string,
+    productName: string
+  ): {
+    valid: boolean;
+    code: 'PPN_BKP_11' | 'PPN_EXEMPT_STAPLE' | 'PB1_10';
+    indonesianTaxCategory: IndonesianTaxCategory;
+    ratePercent: number;
+    explicit: boolean;
+    error?: string;
+  } {
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+      const inferred = inferDefaultTaxCategory(category, productName);
+      if (inferred === 'BKP_STANDARD') {
+        return { valid: true, code: 'PPN_BKP_11', indonesianTaxCategory: 'BKP_STANDARD', ratePercent: 11, explicit: false };
+      }
+      if (inferred === 'NON_BKP_PB1') {
+        return { valid: true, code: 'PB1_10', indonesianTaxCategory: 'NON_BKP_PB1', ratePercent: 10, explicit: false };
+      }
+      return { valid: true, code: 'PPN_EXEMPT_STAPLE', indonesianTaxCategory: 'BKP_DIBEBASKAN', ratePercent: 0, explicit: false };
+    }
+    const upper = String(raw).trim().toUpperCase();
+    if (upper === 'PPN_BKP_11' || upper === 'BKP_STANDARD') {
+      return { valid: true, code: 'PPN_BKP_11', indonesianTaxCategory: 'BKP_STANDARD', ratePercent: 11, explicit: true };
+    }
+    if (upper === 'PPN_EXEMPT_STAPLE' || upper === 'BKP_DIBEBASKAN') {
+      return { valid: true, code: 'PPN_EXEMPT_STAPLE', indonesianTaxCategory: 'BKP_DIBEBASKAN', ratePercent: 0, explicit: true };
+    }
+    if (upper === 'PB1_10' || upper === 'NON_BKP_PB1') {
+      return { valid: true, code: 'PB1_10', indonesianTaxCategory: 'NON_BKP_PB1', ratePercent: 10, explicit: true };
+    }
+    return {
+      valid: false,
+      code: 'PPN_EXEMPT_STAPLE',
+      indonesianTaxCategory: 'BKP_DIBEBASKAN',
+      ratePercent: 0,
+      explicit: true,
+      error: `Invalid taxCategory '${String(raw).trim()}'. Allowed: PPN_BKP_11, PPN_EXEMPT_STAPLE, PB1_10.`,
+    };
+  }
+
+  function normalizeDraftStorageZoneInput(raw: unknown): 'AMBIENT' | 'CHILLED' | 'SUB_ZERO' | undefined {
+    if (raw === undefined || raw === null || String(raw).trim() === '') return undefined;
+    const upper = String(raw).trim().toUpperCase();
+    if (upper === 'AMBIENT' || upper === 'AMBIENT_DRY') return 'AMBIENT';
+    if (upper === 'CHILLED' || upper === 'COLD_CHILLED') return 'CHILLED';
+    if (upper === 'SUB_ZERO' || upper === 'FREEZER' || upper === 'DEEP_FREEZE') return 'SUB_ZERO';
+    return undefined;
+  }
+
+  function mapDraftStorageZoneToRackZone(zone: 'AMBIENT' | 'CHILLED' | 'SUB_ZERO'): WarehouseRackStorageZone {
+    if (zone === 'SUB_ZERO') return 'Deep Freeze (-20°C)';
+    if (zone === 'CHILLED') return 'Chilled Walk-In (2°C–4°C)';
+    return 'Ambient Dry';
+  }
+
+  function normalizeDraftSalesChannel(raw: unknown): 'BOTH' | 'B2C' | 'B2B' {
+    const upper = String(raw ?? 'BOTH').trim().toUpperCase();
+    if (upper === 'B2C' || upper === 'B2B' || upper === 'BOTH') return upper;
+    return 'BOTH';
+  }
+
   function inferDefaultExpiryForCategory(category: string, baseMs: number): string {
     const cat = String(category || '').toLowerCase();
-    const daysToAdd =
-      cat.includes('produce') || cat.includes('bakery') || cat.includes('fresh')
-        ? 14
-        : cat.includes('dairy') || cat.includes('egg') || cat.includes('meat') || cat.includes('seafood')
-        ? 30
-        : 180;
+    const isFreshPerishable =
+      cat.includes('produce') || cat.includes('bakery') || cat.includes('fresh');
+    const isColdProteinDairy =
+      cat.includes('dairy') || cat.includes('egg') || cat.includes('meat') || cat.includes('seafood');
+    const isDryOrNonPerishable =
+      cat.includes('dry') ||
+      cat.includes('pantry') ||
+      cat.includes('beverage') ||
+      cat.includes('coffee') ||
+      cat.includes('consumable') ||
+      cat.includes('grocery') ||
+      cat.includes('staple') ||
+      cat.includes('non_food') ||
+      cat.includes('asset');
+    const daysToAdd = isDryOrNonPerishable
+      ? 365
+      : isFreshPerishable
+      ? 14
+      : isColdProteinDairy
+      ? 30
+      : 180;
     return new Date(baseMs + daysToAdd * 86400000).toISOString().split('T')[0];
   }
 
@@ -39143,7 +39427,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   function normalizeInventoryDraftRows(
     rawRows: any[],
-    storeId: string
+    storeId: string,
+    defaultIntent: InventoryImportIntent = 'OPENING_BALANCE'
   ): { rows: InventoryImportDraftRow[]; summary: InventoryImportDraft['summary'] } {
     const nowMs = Date.now();
     const todayStr = new Date(nowMs).toISOString().split('T')[0];
@@ -39153,8 +39438,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const seq = String(idx + 1).padStart(2, '0');
       const sku = String(raw?.sku ?? '').trim().toUpperCase();
       const productName = String(raw?.productName ?? raw?.product_name ?? '').trim();
-      const category = String(raw?.category ?? 'produce').trim() || 'produce';
-      const physicalStock = Number(raw?.physicalStock ?? raw?.stock ?? raw?.qty ?? 0);
+      const category = String(raw?.category ?? 'dry_pantry').trim() || 'dry_pantry';
+      const intentParsed = parseStrictImportIntent(raw?.importIntent, defaultIntent);
+      const rowIntent: InventoryImportIntent = intentParsed.intent;
+      const isCatalogOnly = rowIntent === 'CATALOG_ONLY';
+      const rawStockNum = Number(raw?.physicalStock ?? raw?.stock ?? raw?.qty ?? 0);
+      const physicalStock = Number.isFinite(rawStockNum) ? rawStockNum : 0;
       const unitCost = Math.round(Number(raw?.unitCost ?? raw?.costPrice ?? 0));
       const sellingPrice = Math.round(
         raw?.sellingPrice !== undefined && raw?.sellingPrice !== '' && raw?.sellingPrice !== null
@@ -39163,13 +39452,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
       );
       const minimumThreshold = Math.max(0, Math.round(Number(raw?.minimumThreshold ?? raw?.minThreshold ?? 10) || 10));
       const unit = String(raw?.unit ?? raw?.uom ?? 'pcs').trim() || 'pcs';
-      const supplierName = String(raw?.supplierName ?? raw?.supplier ?? 'Opening Balance / Bulk Import').trim() || 'Opening Balance / Bulk Import';
+      const supplierName =
+        String(
+          raw?.supplierName ??
+            raw?.supplier ??
+            (isCatalogOnly
+              ? 'Master Catalog Registration'
+              : rowIntent === 'STOCK_ADJUSTMENT'
+              ? 'Manual Stock Adjustment'
+              : 'Opening Balance / Bulk Import')
+        ).trim() || 'Opening Balance / Bulk Import';
       const rawRack = String(raw?.rackLocation ?? raw?.rackBinCode ?? raw?.rack_bin_code ?? '').trim().toUpperCase();
       const rackLocation = rawRack || 'RACK-GEN-01';
       const rawLot = String(raw?.lotNumber ?? raw?.batchLotNo ?? raw?.batch_lot_no ?? '').trim();
-      const lotNumber = rawLot || `LOT-IMP-${dateStamp}-${seq}`;
+      const lotNumber = isCatalogOnly ? rawLot : rawLot || `LOT-IMP-${dateStamp}-${seq}`;
       const rawExpiry = String(raw?.expiryDate ?? raw?.expiry_date ?? '').trim();
-      const expiryDate = rawExpiry || inferDefaultExpiryForCategory(category, nowMs);
+      const expiryDate = isCatalogOnly ? rawExpiry : rawExpiry || inferDefaultExpiryForCategory(category, nowMs);
       const serialNumbers = parseSerialNumbersInput(raw?.serialNumbers ?? raw?.serial_numbers ?? raw?.sn);
       const rawClass = raw?.itemClassification ?? raw?.item_classification ?? raw?.classification;
       const itemClassification: ItemClassification =
@@ -39179,19 +39477,54 @@ async function initializeServerRoutes(): Promise<express.Express> {
           ? resolveSkuClassification(sku)
           : 'MERCHANDISE';
 
+      const barcodeRaw = String(raw?.barcode ?? '').trim();
+      const barcode = barcodeRaw || undefined;
+      const taxParsed = normalizeDraftTaxCategoryInput(raw?.taxCategory ?? raw?.tax_category, category, productName);
+      const isWeighted =
+        raw?.isWeighted === true ||
+        String(raw?.isWeighted ?? raw?.is_weighted ?? '').trim().toLowerCase() === 'true' ||
+        String(raw?.isWeighted ?? raw?.is_weighted ?? '').trim() === '1';
+      const salesChannel = normalizeDraftSalesChannel(raw?.salesChannel ?? raw?.sales_channel);
+      const storageZone = normalizeDraftStorageZoneInput(raw?.storageZone ?? raw?.storage_zone);
+
+      const isConsignment =
+        raw?.isConsignment === true ||
+        String(raw?.isConsignment ?? raw?.is_consignment ?? '').trim().toLowerCase() === 'true' ||
+        String(raw?.isConsignment ?? raw?.is_consignment ?? '').trim() === '1' ||
+        Boolean(sku && inventoryList.find((i) => i.sku === sku)?.isConsignment);
+
       const errors: string[] = [];
+      if (!intentParsed.valid && intentParsed.error) errors.push(intentParsed.error);
+      if (!taxParsed.valid && taxParsed.error) errors.push(taxParsed.error);
       if (!sku) errors.push('SKU required');
       if (!productName) errors.push('Product Name required');
-      if (!Number.isFinite(physicalStock) || physicalStock <= 0) errors.push('Qty must be > 0');
-      if (!Number.isFinite(unitCost) || unitCost <= 0) errors.push('Unit Cost must be > 0');
-      if (!Number.isFinite(sellingPrice) || sellingPrice < 0) errors.push('Selling Price must be >= 0');
-      if (!rackLocation) errors.push('Rack Location required');
-      if (!lotNumber) errors.push('Lot Number required');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) || Number.isNaN(Date.parse(`${expiryDate}T23:59:59.000Z`))) {
-        errors.push('Expiry Date must be YYYY-MM-DD');
-      } else if (expiryDate < todayStr) {
-        errors.push(`Expiry Date ${expiryDate} is expired`);
+
+      if (isCatalogOnly) {
+        if (!Number.isFinite(physicalStock) || physicalStock !== 0) {
+          errors.push('CATALOG_ONLY requires Qty = 0');
+        }
+        if (!Number.isFinite(unitCost) || unitCost < 0) {
+          errors.push('Unit Cost must be >= 0');
+        }
+      } else {
+        if (!Number.isFinite(physicalStock) || physicalStock <= 0) {
+          errors.push('Qty must be > 0');
+        }
+        if (!isConsignment && (!Number.isFinite(unitCost) || unitCost <= 0)) {
+          errors.push('Unit Cost must be > 0');
+        }
+        if (isConsignment && (!Number.isFinite(unitCost) || unitCost < 0)) {
+          errors.push('Unit Cost must be >= 0');
+        }
+        if (!rackLocation) errors.push('Rack Location required');
+        if (!lotNumber) errors.push('Lot Number required');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryDate) || Number.isNaN(Date.parse(`${expiryDate}T23:59:59.000Z`))) {
+          errors.push('Expiry Date must be YYYY-MM-DD');
+        } else if (expiryDate < todayStr) {
+          errors.push(`Expiry Date ${expiryDate} is expired`);
+        }
       }
+      if (!Number.isFinite(sellingPrice) || sellingPrice < 0) errors.push('Selling Price must be >= 0');
 
       const existingMatch =
         Boolean(sku) &&
@@ -39204,20 +39537,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const status: InventoryImportDraftRowStatus =
         errors.length > 0 ? 'VALIDATION_ERROR' : existingMatch ? 'RESTOCK' : 'NEW_SKU';
 
-      const isConsignment =
-        raw?.isConsignment === true ||
-        String(raw?.isConsignment ?? raw?.is_consignment ?? '').trim().toLowerCase() === 'true' ||
-        String(raw?.isConsignment ?? raw?.is_consignment ?? '').trim() === '1' ||
-        Boolean(sku && inventoryList.find((i) => i.sku === sku)?.isConsignment);
-
       return {
         rowId: String(raw?.rowId || `DRF-ROW-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`),
         sku,
         productName,
         category,
         itemClassification,
-        physicalStock: Number.isFinite(physicalStock) ? Number(physicalStock.toFixed(2)) : 0,
-        unitCost: Number.isFinite(unitCost) ? unitCost : 0,
+        importIntent: rowIntent,
+        barcode,
+        taxCategory: taxParsed.code,
+        isWeighted,
+        salesChannel,
+        storageZone,
+        physicalStock: isCatalogOnly ? 0 : Number.isFinite(physicalStock) ? Number(physicalStock.toFixed(2)) : 0,
+        unitCost: isConsignment ? 0 : Number.isFinite(unitCost) ? Math.max(0, unitCost) : 0,
         sellingPrice: Number.isFinite(sellingPrice) ? sellingPrice : 0,
         minimumThreshold,
         unit,
@@ -39240,7 +39573,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       totalUnits: Number(normalized.reduce((acc, r) => acc + Math.max(0, r.physicalStock), 0).toFixed(2)),
       totalValuationIDR: normalized.reduce(
         (acc, r) =>
-          acc + (r.status === 'VALIDATION_ERROR' || r.isConsignment ? 0 : Math.round(r.physicalStock * r.unitCost)),
+          acc +
+          (r.status === 'VALIDATION_ERROR' || r.isConsignment || r.importIntent === 'CATALOG_ONLY'
+            ? 0
+            : Math.round(r.physicalStock * r.unitCost)),
         0
       ),
     };
@@ -39275,11 +39611,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
         error: 'Akses ditolak: Penyesuaian & Import Stok hanya untuk Owner atau Kepala Cabang.',
       });
     }
-    const { storeId, sourceFilename, rows = [] } = (req.body || {}) as {
+    const { storeId, sourceFilename, importIntent, rows = [] } = (req.body || {}) as {
       storeId?: string;
       sourceFilename?: string;
+      importIntent?: string;
       rows?: any[];
     };
+
+    const intentParsed = parseStrictImportIntent(importIntent, 'OPENING_BALANCE');
+    if (!intentParsed.valid) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_IMPORT_INTENT',
+        error: intentParsed.error,
+      });
+    }
+    const resolvedIntent = intentParsed.intent;
 
     const actorName = getEffectiveOperatorName(req);
     if (!Array.isArray(rows) || rows.length === 0) {
@@ -39333,7 +39680,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const timestamp = new Date().toISOString();
-    const { rows: normalizedRows, summary } = normalizeInventoryDraftRows(rows, outlet.storeId);
+    const { rows: normalizedRows, summary } = normalizeInventoryDraftRows(rows, outlet.storeId, resolvedIntent);
     const diagnosticReport = analyzeInventoryImportRows(normalizedRows, {
       sourceName: sourceFilename || 'import_draft.csv',
       maxAllowedRows: rowCap,
@@ -39348,6 +39695,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       storeId: outlet.storeId,
       storeName: outlet.storeName,
       sourceFilename: sourceFilename ? String(sourceFilename).trim() : undefined,
+      importIntent: resolvedIntent,
       status: 'DRAFT',
       createdAt: timestamp,
       createdBy: actorName,
@@ -39363,7 +39711,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       success: true,
       draft,
       diagnosticReport: diagnosticReport.errorCount > 0 || diagnosticReport.warningCount > 0 ? diagnosticReport : undefined,
-      message: `Draft ${draft.id} staged with ${summary.totalRows} row(s) (${summary.newSkuCount} new, ${summary.restockCount} restock, ${summary.errorCount} error). Live inventory untouched.`,
+      message: `Draft ${draft.id} [${resolvedIntent}] staged with ${summary.totalRows} row(s) (${summary.newSkuCount} new, ${summary.restockCount} restock, ${summary.errorCount} error). Live inventory untouched.`,
     });
   });
 
@@ -39399,7 +39747,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    const { rows, storeId } = (req.body || {}) as { rows?: any[]; storeId?: string };
+    const { rows, storeId, importIntent } = (req.body || {}) as {
+      rows?: any[];
+      storeId?: string;
+      importIntent?: string;
+    };
+    if (importIntent !== undefined) {
+      const intentParsed = parseStrictImportIntent(importIntent, draft.importIntent || 'OPENING_BALANCE');
+      if (!intentParsed.valid) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_IMPORT_INTENT',
+          error: intentParsed.error,
+        });
+      }
+      draft.importIntent = intentParsed.intent;
+    }
     if (storeId && storeId !== draft.storeId) {
       const nextOutlet = resolveOutletFromCodeOrId(storeId);
       if (nextOutlet) {
@@ -39408,7 +39771,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     }
     if (Array.isArray(rows)) {
-      const { rows: normalizedRows, summary } = normalizeInventoryDraftRows(rows, draft.storeId);
+      const { rows: normalizedRows, summary } = normalizeInventoryDraftRows(
+        rows,
+        draft.storeId,
+        draft.importIntent || 'OPENING_BALANCE'
+      );
       draft.rows = normalizedRows;
       draft.summary = summary;
     }
@@ -39459,7 +39826,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  app.post('/api/admin/inventory/import-drafts/:id/apply', (req: Request, res: Response) => {
+  app.post('/api/admin/inventory/import-drafts/:id/apply', async (req: Request, res: Response) => {
     if (isWarehouseStaffRoleForRequest(req)) {
       return res.status(403).json({
         success: false,
@@ -39478,6 +39845,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
         error: `Draft '${draft.id}' has status '${draft.status}' and cannot be applied again.`,
       });
     }
+
+    const intentParsed = parseStrictImportIntent(
+      req.body?.importIntent,
+      draft.importIntent || 'OPENING_BALANCE'
+    );
+    if (!intentParsed.valid) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_IMPORT_INTENT',
+        error: intentParsed.error,
+      });
+    }
+    const effectiveDraftIntent: InventoryImportIntent = intentParsed.intent;
 
     const requestedStoreId = typeof req.body?.storeId === 'string' ? req.body.storeId.trim() : '';
     let targetStoreId = draft.storeId;
@@ -39509,7 +39889,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const incomingRows = Array.isArray(req.body?.rows) ? req.body.rows : draft.rows;
-    const { rows: validatedRows, summary } = normalizeInventoryDraftRows(incomingRows, draft.storeId);
+    const { rows: validatedRows, summary } = normalizeInventoryDraftRows(
+      incomingRows,
+      draft.storeId,
+      effectiveDraftIntent
+    );
+    draft.importIntent = effectiveDraftIntent;
     draft.rows = validatedRows;
     draft.summary = summary;
 
@@ -39536,6 +39921,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    // Period Lock Check BEFORE mutating any stock, batch, or GL state when GL entries will be generated
+    const willPostGl = validatedRows.some((row) => {
+      const rowIntent: InventoryImportIntent = row.importIntent || effectiveDraftIntent;
+      const existingInv = inventoryList.find((i) => i.sku === row.sku);
+      const isConsign = Boolean(row.isConsignment || existingInv?.isConsignment);
+      return rowIntent !== 'CATALOG_ONLY' && !isConsign && row.physicalStock > 0 && row.unitCost > 0;
+    });
+    const periodCheck = willPostGl ? checkAccountingPeriodLock(req.body?.transactionDate) : null;
+    if (periodCheck && periodCheck.locked) {
+      return res.status(periodCheck.statusCode).json({
+        success: false,
+        code: periodCheck.code,
+        error:
+          periodCheck.message ||
+          `Accounting period is locked on or before ${periodCheck.lockDate}. Checked date: ${periodCheck.checkedDate}.`,
+        lockDate: periodCheck.lockDate,
+        checkedDate: periodCheck.checkedDate,
+      });
+    }
+
     const outlet = resolveOutletFromCodeOrId(draft.storeId) || {
       storeId: draft.storeId,
       storeName: draft.storeName,
@@ -39544,8 +39949,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
     } as StoreOutletSchedule;
 
     const actorName = getEffectiveOperatorName(req);
+    const actorRole = getEffectiveRequestRole(req);
     const nowMs = Date.now();
     const timestamp = new Date(nowMs).toISOString();
+    const hasExplicitTxnDate =
+      typeof req.body?.transactionDate === 'string' && req.body.transactionDate.trim() !== '';
+    const glTimestamp =
+      hasExplicitTxnDate && periodCheck?.checkedDate
+        ? `${periodCheck.checkedDate}T12:00:00.000Z`
+        : timestamp;
 
     let createdSkusCount = 0;
     let updatedSkusCount = 0;
@@ -39558,8 +39970,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       FIXED_ASSET: 0,
       CONSUMABLE: 0,
     };
+    const draftValByIntentAndClass: Record<'3010' | '5210', Record<ItemClassification, number>> = {
+      '3010': { MERCHANDISE: 0, FIXED_ASSET: 0, CONSUMABLE: 0 },
+      '5210': { MERCHANDISE: 0, FIXED_ASSET: 0, CONSUMABLE: 0 },
+    };
+    const createdStockLedgerEntries: StockLedgerEntry[] = [];
 
-    validatedRows.forEach((row, _idx) => {
+    validatedRows.forEach((row) => {
+      const rowIntent: InventoryImportIntent = row.importIntent || effectiveDraftIntent;
+      const isCatalogOnly = rowIntent === 'CATALOG_ONLY';
       const rowClassification: ItemClassification = normalizeItemClassification(
         row.itemClassification ?? resolveSkuClassification(row.sku)
       );
@@ -39574,12 +39993,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
           ? 'FEFO'
           : 'FIFO';
 
+      const taxParsed = normalizeDraftTaxCategoryInput(row.taxCategory, row.category, row.productName);
+      const explicitZone = normalizeDraftStorageZoneInput(row.storageZone);
+      const rowSalesChannel = normalizeDraftSalesChannel(row.salesChannel);
+      const rowIsWeighted = Boolean(row.isWeighted);
+      const rowBarcode = row.barcode ? String(row.barcode).trim() : undefined;
+
       // 1. Ensure or auto-provision Warehouse Rack / Bin
       let rack = warehouseRacks.find(
         (r) => r.storeId === outlet.storeId && r.rackBinCode === row.rackLocation
       );
+      const inferredZone = explicitZone
+        ? mapDraftStorageZoneToRackZone(explicitZone)
+        : inferRackZoneFromCodeOrCategory(row.rackLocation, row.category);
       if (!rack) {
-        const inferredZone = inferRackZoneFromCodeOrCategory(row.rackLocation, row.category);
         rack = {
           id: `RACK-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
           rackBinCode: row.rackLocation,
@@ -39587,10 +40014,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           storeName: outlet.storeName,
           storageZone: inferredZone,
           rotationPolicy: rotationStrategy === 'FIFO' ? 'STRICT_FIFO' : 'STRICT_FEFO',
-          maxCapacity: Math.max(500, Math.ceil(row.physicalStock * 2)),
+          maxCapacity: Math.max(500, Math.ceil(Math.max(1, row.physicalStock) * 2)),
           currentOccupancy: 0,
           assignedSkus: [row.sku],
-          notes: `Auto-provisioned via Bulk Draft Import (${draft.id}) by ${actorName}`,
+          notes: `Auto-provisioned via Import Draft (${draft.id} | ${rowIntent}) by ${actorName}`,
           updatedAt: timestamp,
           updatedBy: actorName,
         };
@@ -39600,36 +40027,52 @@ async function initializeServerRoutes(): Promise<express.Express> {
         rack.assignedSkus.push(row.sku);
       }
 
-      const storageType = mapRackZoneToStorageType(rack.storageZone);
-      const warehouseZoneId = inferWarehouseZoneId(outlet.storeId, rack.storageZone);
-      const expTs = Date.parse(`${row.expiryDate}T23:59:59.000Z`);
-      const expiryDateIso = new Date(expTs).toISOString();
-      const daysUntilExpiry = Math.max(0, Math.ceil((expTs - nowMs) / 86400000));
+      const storageType = mapRackZoneToStorageType(explicitZone ? inferredZone : rack.storageZone);
+      const warehouseZoneId = inferWarehouseZoneId(outlet.storeId, explicitZone ? inferredZone : rack.storageZone);
+      const expTs =
+        !isCatalogOnly && row.expiryDate
+          ? Date.parse(`${row.expiryDate}T23:59:59.000Z`)
+          : Number.NaN;
+      const expiryDateIso = Number.isFinite(expTs) ? new Date(expTs).toISOString() : undefined;
+      const daysUntilExpiry = Number.isFinite(expTs)
+        ? Math.max(0, Math.ceil((expTs - nowMs) / 86400000))
+        : 0;
 
       // 2. Upsert inventoryList + recalculate integer Moving Average Cost (WAC)
       let inv = inventoryList.find((i) => i.sku === row.sku);
-      const isConsignmentRow = Boolean((row as any).isConsignment || inv?.isConsignment);
-      let resolvedWac = row.unitCost;
+      const isConsignmentRow = Boolean(row.isConsignment || inv?.isConsignment);
+      let resolvedWac = isConsignmentRow ? 0 : row.unitCost;
+      const stockDelta = isCatalogOnly ? 0 : row.physicalStock;
       if (inv) {
         const oldQty = Math.max(0, Number(inv.currentStock || 0));
         const oldCost = Math.round(Number(inv.unitCost || row.unitCost));
-        resolvedWac = isConsignmentRow
-          ? oldCost
-          : oldQty + row.physicalStock > 0
-          ? Math.round((oldQty * oldCost + row.physicalStock * row.unitCost) / (oldQty + row.physicalStock))
-          : row.unitCost;
-        inv.currentStock = Number((oldQty + row.physicalStock).toFixed(2));
-        inv.stockLevel = inv.currentStock;
-        if (!isConsignmentRow) {
+        if (isCatalogOnly) {
+          resolvedWac = isConsignmentRow ? oldCost : row.unitCost > 0 ? row.unitCost : oldCost;
+        } else {
+          resolvedWac = isConsignmentRow
+            ? oldCost
+            : oldQty + stockDelta > 0
+            ? Math.round((oldQty * oldCost + stockDelta * row.unitCost) / (oldQty + stockDelta))
+            : row.unitCost;
+          inv.currentStock = Number((oldQty + stockDelta).toFixed(2));
+          inv.stockLevel = inv.currentStock;
+          inv.lastRestockedAt = timestamp;
+        }
+        if (!isConsignmentRow && (stockDelta > 0 || row.unitCost > 0)) {
           inv.unitCost = resolvedWac;
           inv.wacUnitCost = resolvedWac;
         }
         if (row.sellingPrice > 0) inv.sellingPrice = row.sellingPrice;
         inv.minimumThreshold = row.minimumThreshold;
         inv.binLocation = row.rackLocation;
+        inv.storageType = storageType;
         inv.removalStrategy = rotationStrategy;
+        inv.salesChannel = rowSalesChannel;
         inv.itemClassification = rowClassification;
-        inv.lastRestockedAt = timestamp;
+        inv.isConsignment = isConsignmentRow;
+        inv.isWeighted = rowIsWeighted;
+        inv.taxCategory = taxParsed.indonesianTaxCategory;
+        if (rowBarcode) inv.barcode = rowBarcode;
         if (row.serialNumbers.length > 0) {
           inv.serialNumbers = Array.from(new Set([...(inv.serialNumbers || []), ...row.serialNumbers]));
         }
@@ -39640,39 +40083,70 @@ async function initializeServerRoutes(): Promise<express.Express> {
           productId: `PROD-${row.sku}`,
           productName: row.productName,
           name: row.productName,
+          barcode: rowBarcode,
           category: row.category,
-          currentStock: row.physicalStock,
-          stockLevel: row.physicalStock,
+          currentStock: stockDelta,
+          stockLevel: stockDelta,
           minimumThreshold: row.minimumThreshold,
-          unitCost: row.unitCost,
-          wacUnitCost: row.unitCost,
+          unitCost: isConsignmentRow ? 0 : row.unitCost,
+          wacUnitCost: isConsignmentRow ? 0 : row.unitCost,
           sellingPrice: row.sellingPrice,
           unit: row.unit,
-          supplierId: 'SUP-DRAFT-IMPORT',
+          supplierId: isCatalogOnly ? 'SUP-CATALOG' : 'SUP-DRAFT-IMPORT',
           supplierName: row.supplierName,
           lastRestockedAt: timestamp,
           incomingStock: 0,
           outgoingStock: 0,
-          reorderQuantity: Math.max(20, Math.round(row.physicalStock * 0.5)),
+          reorderQuantity: Math.max(20, Math.round(Math.max(0, stockDelta) * 0.5)),
           valuationMethod: 'Weighted Average',
           storageType,
           removalStrategy: rotationStrategy,
           binLocation: row.rackLocation,
-          salesChannel: 'BOTH',
+          salesChannel: rowSalesChannel,
           itemClassification: rowClassification,
           isConsignment: isConsignmentRow,
+          isWeighted: rowIsWeighted,
+          taxCategory: taxParsed.indonesianTaxCategory,
           serialNumbers: row.serialNumbers.length > 0 ? [...row.serialNumbers] : undefined,
         };
         inventoryList.push(inv);
         createdSkusCount += 1;
       }
 
+      // 2b. Sync skuTaxRulesList so POS, B2B & e-Faktur read the exact tax rule immediately
+      const existingTaxRule = skuTaxRulesList.find((r) => r.sku === row.sku);
+      if (existingTaxRule) {
+        if (taxParsed.explicit) {
+          existingTaxRule.taxCategory = taxParsed.indonesianTaxCategory;
+          existingTaxRule.taxRatePercent = taxParsed.ratePercent;
+        }
+        existingTaxRule.productName = row.productName;
+        existingTaxRule.category = row.category;
+        existingTaxRule.updatedAt = timestamp;
+      } else {
+        skuTaxRulesList.push({
+          sku: row.sku,
+          productName: row.productName,
+          category: row.category,
+          taxCategory: taxParsed.indonesianTaxCategory,
+          taxRatePercent: taxParsed.ratePercent,
+          b2cTaxInclusive: true,
+          b2bTaxExclusive: true,
+          updatedAt: timestamp,
+        });
+      }
+
       // 3. Upsert StoreInventoryStock tier for target outlet
       let tier = storeInventoryTiers.find((t) => t.sku === row.sku && t.storeId === outlet.storeId);
       if (tier) {
-        tier.physicalStock = Number((tier.physicalStock + row.physicalStock).toFixed(2));
-        tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-        if (!isConsignmentRow) {
+        if (!isCatalogOnly) {
+          tier.physicalStock = Number((tier.physicalStock + stockDelta).toFixed(2));
+          tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
+          tier.lotNumber = row.lotNumber;
+          if (expiryDateIso) tier.expiryDate = expiryDateIso;
+          tier.lastRestockedAt = timestamp;
+        }
+        if (!isConsignmentRow && (stockDelta > 0 || row.unitCost > 0)) {
           tier.unitCost = resolvedWac;
         }
         if (row.sellingPrice > 0) tier.sellingPrice = row.sellingPrice;
@@ -39681,15 +40155,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
         tier.totalValuation = isConsignmentRow ? 0 : Math.round(tier.physicalStock * tier.unitCost);
         tier.rackBinCode = row.rackLocation;
         tier.binLocation = row.rackLocation;
-        tier.lotNumber = row.lotNumber;
-        tier.expiryDate = expiryDateIso;
         tier.removalStrategy = rotationStrategy;
         tier.rotationStrategy = rotationStrategy;
         tier.storageType = storageType;
         tier.warehouseZoneId = warehouseZoneId;
         tier.supplierName = row.supplierName;
+        tier.salesChannel = rowSalesChannel;
         tier.itemClassification = rowClassification;
-        tier.lastRestockedAt = timestamp;
+        tier.isWeighted = rowIsWeighted;
+        tier.taxCategory = taxParsed.indonesianTaxCategory;
+        if (rowBarcode) tier.barcode = rowBarcode;
         tier.updatedAt = timestamp;
         if (row.serialNumbers.length > 0) {
           tier.serialNumbers = Array.from(new Set([...(tier.serialNumbers || []), ...row.serialNumbers]));
@@ -39700,22 +40175,23 @@ async function initializeServerRoutes(): Promise<express.Express> {
           sku: row.sku,
           productId: inv.productId,
           productName: row.productName,
+          barcode: rowBarcode,
           category: row.category,
           storeId: outlet.storeId,
           storeName: outlet.storeName,
           warehouseZoneId,
           storageType,
-          physicalStock: row.physicalStock,
-          availableStock: row.physicalStock,
+          physicalStock: stockDelta,
+          availableStock: stockDelta,
           reservedStock: 0,
           incomingStock: 0,
           minimumThreshold: row.minimumThreshold,
-          safetyStockBuffer: Math.max(2, Math.round(row.physicalStock * 0.1)),
-          maxCapacity: Math.max(200, Math.round(row.physicalStock * 3)),
+          safetyStockBuffer: Math.max(2, Math.round(Math.max(0, stockDelta) * 0.1)),
+          maxCapacity: Math.max(200, Math.round(Math.max(1, stockDelta) * 3)),
           reorderQuantity: inv.reorderQuantity,
           unitCost: resolvedWac,
           sellingPrice: row.sellingPrice,
-          totalValuation: isConsignmentRow ? 0 : Math.round(row.physicalStock * resolvedWac),
+          totalValuation: isConsignmentRow ? 0 : Math.round(stockDelta * resolvedWac),
           unit: row.unit,
           supplierId: inv.supplierId,
           supplierName: row.supplierName,
@@ -39723,19 +40199,25 @@ async function initializeServerRoutes(): Promise<express.Express> {
           updatedAt: timestamp,
           binLocation: row.rackLocation,
           rackBinCode: row.rackLocation,
-          lotNumber: row.lotNumber,
+          lotNumber: row.lotNumber || undefined,
           expiryDate: expiryDateIso,
           serialNumbers: row.serialNumbers.length > 0 ? [...row.serialNumbers] : undefined,
           removalStrategy: rotationStrategy,
           rotationStrategy,
-          salesChannel: 'BOTH',
+          salesChannel: rowSalesChannel,
           itemClassification: rowClassification,
           isConsignment: isConsignmentRow,
+          isWeighted: rowIsWeighted,
+          taxCategory: taxParsed.indonesianTaxCategory,
         };
         storeInventoryTiers.push(tier);
       }
 
-      // 4. Create active FEFO/FIFO InventoryBatch with Rack, Lot, Classification & Serial Numbers (SN)
+      // 4. For CATALOG_ONLY: ZERO batch rows, ZERO stock_ledger movement, ZERO GL lines
+      if (isCatalogOnly) {
+        return;
+      }
+
       const batchStatus =
         daysUntilExpiry <= 2 ? 'critical' : daysUntilExpiry <= 5 ? 'near_expiry' : 'fresh';
       const newBatch: InventoryBatch = {
@@ -39748,10 +40230,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
         lotNumber: row.lotNumber,
         initialQuantity: row.physicalStock,
         currentStock: row.physicalStock,
-        unitCost: row.unitCost,
+        unitCost: isConsignmentRow ? 0 : row.unitCost,
         sellingPrice: row.sellingPrice,
         receivedDate: timestamp,
-        expiryDate: expiryDateIso,
+        expiryDate: expiryDateIso || new Date(nowMs + 180 * 86400000).toISOString(),
         daysUntilExpiry,
         status: batchStatus,
         storageZone: storageType,
@@ -39762,87 +40244,117 @@ async function initializeServerRoutes(): Promise<express.Express> {
         isConsignment: isConsignmentRow,
         serialNumbers: row.serialNumbers.length > 0 ? [...row.serialNumbers] : undefined,
         notes: isConsignmentRow
-          ? `Consignment (Titip Jual) applied from Draft ${draft.id} into ${row.rackLocation} — Zero #1040/#3010 GL`
+          ? `Consignment (Titip Jual) applied from Draft ${draft.id} (${rowIntent}) into ${row.rackLocation} — Zero GL`
           : row.serialNumbers.length > 0
-          ? `Applied from Draft ${draft.id} into ${row.rackLocation} | SN: ${row.serialNumbers.join(', ')}`
-          : `Applied from Draft ${draft.id} into ${row.rackLocation}`,
+          ? `Applied from Draft ${draft.id} (${rowIntent}) into ${row.rackLocation} | SN: ${row.serialNumbers.join(', ')}`
+          : `Applied from Draft ${draft.id} (${rowIntent}) into ${row.rackLocation}`,
       };
       inventoryBatches.push(newBatch);
       createdBatchesCount += 1;
 
-      appendStockLedgerEntry({
+      const movementType: StockLedgerMovementType = isConsignmentRow
+        ? 'CONSIGNMENT_GR'
+        : rowIntent === 'STOCK_ADJUSTMENT'
+        ? 'STOCK_OPNAME_ADJ'
+        : 'OPENING_BALANCE';
+
+      const ledgerEntry = appendStockLedgerEntry({
         storeId: outlet.storeId,
         storeName: outlet.storeName,
         sku: row.sku,
         productName: row.productName,
         batchId: newBatch.batchId,
         lotNumber: row.lotNumber,
-        movementType: isConsignmentRow ? 'CONSIGNMENT_GR' : 'OPENING_BALANCE',
+        movementType,
         quantityDisplayDelta: row.physicalStock,
         displayUnit: row.unit || 'pcs',
         unitCostIDR: isConsignmentRow ? 0 : row.unitCost,
         referenceType: 'INVENTORY_IMPORT_DRAFT',
         referenceId: draft.id,
         actorName,
-        actorRole: getEffectiveRequestRole(req),
+        actorRole,
         notes: isConsignmentRow
-          ? `Consignment stock applied from Draft ${draft.id} into ${row.rackLocation} (zero #1040/#3010 GL)`
-          : `Applied from Draft ${draft.id} into ${row.rackLocation}`,
-        timestamp,
+          ? `Consignment stock applied from Draft ${draft.id} (${rowIntent}) into ${row.rackLocation} (zero GL)`
+          : `Applied from Draft ${draft.id} (${rowIntent}) into ${row.rackLocation}`,
+        timestamp: glTimestamp,
       });
+      createdStockLedgerEntries.push(ledgerEntry);
 
       totalImportedQty += row.physicalStock;
       if (!isConsignmentRow) {
         const rowVal = Math.round(row.physicalStock * row.unitCost);
         totalValuationIDR += rowVal;
         draftValByClass[rowClassification] += rowVal;
+        const contraCode: '3010' | '5210' = rowIntent === 'STOCK_ADJUSTMENT' ? '5210' : '3010';
+        draftValByIntentAndClass[contraCode][rowClassification] += rowVal;
       }
     });
 
-    // 5. Post balanced integer IDR Journal Entry routed by ItemClassification (owned stock ONLY; consignment excluded):
-    // MERCHANDISE -> DR #1040, FIXED_ASSET -> DR #1510, CONSUMABLE -> DR #1050 / CR #3010 Opening Balance Equity
+    // 5. Post balanced integer IDR Journal Entry routed by ItemClassification & ImportIntent
+    // Owned stock ONLY (consignment & CATALOG_ONLY excluded):
+    // OPENING_BALANCE -> DR #1040/#1510/#1050 / CR #3010
+    // STOCK_ADJUSTMENT -> DR #1040/#1510/#1050 / CR #5210
     const glVoucherIds: string[] = [];
+    const appliedGlBatch: GeneralLedgerEntry[] = [];
+    const contraAccountsPosted: string[] = [];
+
     if (totalValuationIDR > 0) {
       ensureRegulatoryCoaAccounts();
-      const glLines: GeneralLedgerEntry[] = [];
-      (['MERCHANDISE', 'FIXED_ASSET', 'CONSUMABLE'] as ItemClassification[]).forEach((cls) => {
-        const amt = Math.round(draftValByClass[cls]);
-        if (amt <= 0) return;
-        const coaTarget = getAssetCoaForClassification(cls);
-        const gid = generateUniqueGlEntryId('DRF');
-        glVoucherIds.push(gid);
-        glLines.push({
-          id: gid,
-          timestamp,
+      (['3010', '5210'] as Array<'3010' | '5210'>).forEach((contraCode) => {
+        const bucket = draftValByIntentAndClass[contraCode];
+        const bucketTotal = Math.round(bucket.MERCHANDISE + bucket.FIXED_ASSET + bucket.CONSUMABLE);
+        if (bucketTotal <= 0) return;
+
+        contraAccountsPosted.push(contraCode);
+        const batchLines: GeneralLedgerEntry[] = [];
+        const isAdj = contraCode === '5210';
+
+        (['MERCHANDISE', 'FIXED_ASSET', 'CONSUMABLE'] as ItemClassification[]).forEach((cls) => {
+          const amt = Math.round(bucket[cls]);
+          if (amt <= 0) return;
+          const coaTarget = getAssetCoaForClassification(cls);
+          const gid = generateUniqueGlEntryId(isAdj ? 'DRF-ADJ' : 'DRF');
+          glVoucherIds.push(gid);
+          batchLines.push({
+            id: gid,
+            timestamp: glTimestamp,
+            storeId: outlet.storeId,
+            storeName: outlet.storeName,
+            accountCode: coaTarget.accountCode,
+            accountName: coaTarget.accountName,
+            category: 'Asset',
+            debit: amt,
+            credit: 0,
+            referenceType: 'INVENTORY_ADJUSTMENT',
+            referenceId: draft.id,
+            description: `${isAdj ? 'Manual Stock Adjustment' : 'Opening Balance Import'} Applied (${draft.id} | ${cls} -> #${coaTarget.accountCode}) by ${actorName}`,
+          });
+        });
+
+        const crId = generateUniqueGlEntryId(isAdj ? 'DRF-VAR' : 'DRF-EQ');
+        glVoucherIds.push(crId);
+        batchLines.push({
+          id: crId,
+          timestamp: glTimestamp,
           storeId: outlet.storeId,
           storeName: outlet.storeName,
-          accountCode: coaTarget.accountCode,
-          accountName: coaTarget.accountName,
-          category: 'Asset',
-          debit: amt,
-          credit: 0,
+          accountCode: contraCode,
+          accountName: isAdj
+            ? 'Inventory Shrinkage & Blind Opname Variance Expense'
+            : 'Opening Balance & Paid-In Capital Equity',
+          category: isAdj ? 'Expense' : 'Equity',
+          debit: 0,
+          credit: bucketTotal,
           referenceType: 'INVENTORY_ADJUSTMENT',
           referenceId: draft.id,
-          description: `Draft Bulk Import Applied (${draft.id} | ${cls} -> #${coaTarget.accountCode}) by ${actorName}`,
+          description: isAdj
+            ? `Manual Stock Adjustment Variance offset for Draft ${draft.id}`
+            : `Opening Balance Equity offset for Draft ${draft.id}`,
         });
+
+        commitBalancedGlBatch(batchLines, true);
+        appliedGlBatch.push(...batchLines);
       });
-      const crId = generateUniqueGlEntryId('DRF-EQ');
-      glVoucherIds.push(crId);
-      glLines.push({
-        id: crId,
-        timestamp,
-        storeId: outlet.storeId,
-        storeName: outlet.storeName,
-        accountCode: '3010',
-        accountName: 'Opening Balance & Paid-In Capital Equity',
-        category: 'Equity',
-        debit: 0,
-        credit: totalValuationIDR,
-        referenceType: 'INVENTORY_ADJUSTMENT',
-        referenceId: draft.id,
-        description: `Opening Balance Equity offset for Draft Bulk Import ${draft.id}`,
-      });
-      commitBalancedGlBatch(glLines, true);
     }
 
     syncWarehouseRackOccupancy();
@@ -39852,6 +40364,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     draft.appliedAt = timestamp;
     draft.appliedBy = actorName;
     draft.updatedAt = timestamp;
+    const contraLabel = contraAccountsPosted.length > 0 ? contraAccountsPosted.map((c) => `#${c}`).join(', ') : 'NONE';
     draft.appliedMeta = {
       createdSkusCount,
       updatedSkusCount,
@@ -39859,6 +40372,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
       createdBatchesCount,
       glVoucherIds,
       totalValuationIDR,
+      importIntent: effectiveDraftIntent,
+      contraAccountCode: contraLabel,
+      stockLedgerEntryIds: createdStockLedgerEntries.map((e) => e.id),
       coaBreakdown: {
         coa1040IDR: draftValByClass.MERCHANDISE,
         coa1510IDR: draftValByClass.FIXED_ASSET,
@@ -39870,7 +40386,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (draftValByClass.MERCHANDISE > 0) coaSummaryParts.push(`#1040 Rp ${draftValByClass.MERCHANDISE.toLocaleString('id-ID')}`);
     if (draftValByClass.FIXED_ASSET > 0) coaSummaryParts.push(`#1510 Rp ${draftValByClass.FIXED_ASSET.toLocaleString('id-ID')}`);
     if (draftValByClass.CONSUMABLE > 0) coaSummaryParts.push(`#1050 Rp ${draftValByClass.CONSUMABLE.toLocaleString('id-ID')}`);
-    const coaSummaryText = coaSummaryParts.length > 0 ? coaSummaryParts.join(', ') : '#1040';
+    const coaSummaryText = coaSummaryParts.length > 0 ? `${coaSummaryParts.join(', ')} / CR ${contraLabel}` : 'No GL (Catalog/Consignment)';
 
     appendAuditTrailLog({
       req,
@@ -39879,7 +40395,35 @@ async function initializeServerRoutes(): Promise<express.Express> {
       module: 'INVENTORY',
       action: 'BULK_IMPORT_DRAFT_APPLIED',
       referenceId: draft.id,
-      summary: `Applied Draft ${draft.id} to ${outlet.storeName}: ${validatedRows.length} rows (${createdSkusCount} new, ${updatedSkusCount} restocked, ${createdBatchesCount} lots, ${createdRacksCount} new racks, posted to ${coaSummaryText} / CR #3010).`,
+      summary: `Applied Draft ${draft.id} [${effectiveDraftIntent}] to ${outlet.storeName}: ${validatedRows.length} rows (${createdSkusCount} new, ${updatedSkusCount} updated, ${createdBatchesCount} lots, ${createdRacksCount} new racks, ${coaSummaryText}).`,
+    });
+
+    // 7. Neon Transactional Parity (atomic relational stock_ledger + GL rows)
+    await withErpTransaction(async (client) => {
+      if (!client) return;
+      for (const ledgerEntry of createdStockLedgerEntries) {
+        await appendStockLedgerRowTx(client, {
+          entryId: ledgerEntry.id,
+          branchId: outlet.storeId,
+          sku: ledgerEntry.sku,
+          batchId: ledgerEntry.batchId ?? null,
+          lotNumber: ledgerEntry.lotNumber ?? null,
+          movementType: ledgerEntry.movementType,
+          deltaBaseQty: ledgerEntry.quantityBaseDelta,
+          balanceAfterQty: Number(ledgerEntry.balanceAfterBase ?? 0),
+          unitCostIdr: ledgerEntry.unitCostIDR,
+          referenceDoc: draft.id,
+          operatorName: actorName,
+          notes: ledgerEntry.notes || `Applied from Draft ${draft.id} [${effectiveDraftIntent}]`,
+        });
+      }
+      if (appliedGlBatch.length > 0) {
+        await appendBalancedGeneralLedgerBatchTx(
+          client,
+          draft.id,
+          mapGlEntriesToRepoInputs(appliedGlBatch, actorName)
+        );
+      }
     });
 
     scheduleStateSave();
@@ -39887,7 +40431,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json({
       success: true,
       draft,
-      message: `Draft ${draft.id} applied to ${outlet.storeName}: ${validatedRows.length} SKU row(s), ${createdBatchesCount} active batch lot(s), posted to ${coaSummaryText} / CR #3010.`,
+      message: `Draft ${draft.id} [${effectiveDraftIntent}] applied to ${outlet.storeName}: ${validatedRows.length} SKU row(s), ${createdBatchesCount} active batch lot(s), ${coaSummaryText}.`,
     });
   });
 

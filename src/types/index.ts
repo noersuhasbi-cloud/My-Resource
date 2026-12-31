@@ -296,6 +296,9 @@ export interface StoreInventoryStock {
   bpomRegNumber?: string;
   wholesaleTiers?: WholesaleVolumeTier[];
   itemClassification?: ItemClassification;
+  barcode?: string;
+  taxCategory?: IndonesianTaxCategory | string;
+  isWeighted?: boolean;
 }
 
 export interface InventoryItem {
@@ -358,6 +361,8 @@ export interface InventoryItem {
   bpjphCertNumber?: string;
   bpjphExpiryDate?: string;
   bpomRegNumber?: string;
+  taxCategory?: IndonesianTaxCategory | string;
+  isWeighted?: boolean;
   wholesaleTiers?: WholesaleVolumeTier[];
   priceUpdatedAt?: string;
   isPromoGimmick?: boolean;
@@ -1883,6 +1888,8 @@ export interface BulkInventoryImportRow {
   itemClassification?: ItemClassification;
 }
 
+export type InventoryImportIntent = 'CATALOG_ONLY' | 'OPENING_BALANCE' | 'STOCK_ADJUSTMENT';
+
 export type InventoryImportDraftRowStatus = 'NEW_SKU' | 'RESTOCK' | 'VALIDATION_ERROR';
 
 export interface InventoryImportDraftRow {
@@ -1891,6 +1898,12 @@ export interface InventoryImportDraftRow {
   productName: string;
   category: string;
   itemClassification?: ItemClassification;
+  importIntent?: InventoryImportIntent;
+  barcode?: string;
+  taxCategory?: 'PPN_BKP_11' | 'PPN_EXEMPT_STAPLE' | 'PB1_10' | IndonesianTaxCategory;
+  isWeighted?: boolean;
+  salesChannel?: 'BOTH' | 'B2C' | 'B2B';
+  storageZone?: 'AMBIENT' | 'CHILLED' | 'SUB_ZERO';
   physicalStock: number;
   unitCost: number;
   sellingPrice: number;
@@ -1913,6 +1926,7 @@ export interface InventoryImportDraft {
   storeId: string;
   storeName: string;
   sourceFilename?: string;
+  importIntent?: InventoryImportIntent;
   status: InventoryImportDraftStatus;
   createdAt: string;
   createdBy: string;
@@ -1935,6 +1949,9 @@ export interface InventoryImportDraft {
     createdBatchesCount: number;
     glVoucherIds: string[];
     totalValuationIDR: number;
+    importIntent?: InventoryImportIntent;
+    contraAccountCode?: string;
+    stockLedgerEntryIds?: string[];
     coaBreakdown?: {
       coa1040IDR: number;
       coa1510IDR: number;

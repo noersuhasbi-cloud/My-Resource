@@ -2017,6 +2017,7 @@ export const apiClient = {
   async createInventoryImportDraft(payload: {
     storeId: string;
     sourceFilename?: string;
+    importIntent?: 'CATALOG_ONLY' | 'OPENING_BALANCE' | 'STOCK_ADJUSTMENT';
     rows: Partial<InventoryImportDraftRow>[];
   }): Promise<{
     success: boolean;
@@ -2041,7 +2042,11 @@ export const apiClient = {
 
   async updateInventoryImportDraft(
     id: string,
-    payload: { storeId?: string; rows: Partial<InventoryImportDraftRow>[] }
+    payload: {
+      storeId?: string;
+      importIntent?: 'CATALOG_ONLY' | 'OPENING_BALANCE' | 'STOCK_ADJUSTMENT';
+      rows: Partial<InventoryImportDraftRow>[];
+    }
   ): Promise<{ success: boolean; draft: InventoryImportDraft; message: string }> {
     const res = await fetchApi(`/api/admin/inventory/import-drafts/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -2073,7 +2078,11 @@ export const apiClient = {
   async applyInventoryImportDraft(
     id: string,
     rows?: Partial<InventoryImportDraftRow>[],
-    storeId?: string
+    storeId?: string,
+    options?: {
+      importIntent?: 'CATALOG_ONLY' | 'OPENING_BALANCE' | 'STOCK_ADJUSTMENT';
+      transactionDate?: string;
+    }
   ): Promise<{ success: boolean; draft: InventoryImportDraft; message: string }> {
     const res = await fetchApi(`/api/admin/inventory/import-drafts/${encodeURIComponent(id)}/apply`, {
       method: 'POST',
@@ -2081,6 +2090,8 @@ export const apiClient = {
       body: JSON.stringify({
         ...(rows ? { rows } : {}),
         ...(storeId ? { storeId } : {}),
+        ...(options?.importIntent ? { importIntent: options.importIntent } : {}),
+        ...(options?.transactionDate ? { transactionDate: options.transactionDate } : {}),
       }),
     });
     if (!res.ok) {

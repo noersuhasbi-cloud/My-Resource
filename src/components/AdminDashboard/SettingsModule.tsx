@@ -9,6 +9,7 @@ import type {
   BulkInventoryImportRow,
   InventoryImportDraft,
   InventoryImportDraftRow,
+  InventoryImportIntent,
   StockOpnameSession,
   StockOpnameItem,
   StockTransferRecord,
@@ -135,6 +136,9 @@ import {
   Globe,
   Phone,
   Link2,
+  ChevronDown,
+  ChevronUp,
+  Info,
 } from 'lucide-react';
 import { getEnterpriseSkuProfile } from '../../utils/inventorySkuHelper';
 import { ApprovalMatrixModule } from './ApprovalMatrixModule';
@@ -535,6 +539,53 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [isApplyingDraft, setIsApplyingDraft] = useState<boolean>(false);
   const [isDiscardingDraft, setIsDiscardingDraft] = useState<boolean>(false);
   const [lastImportFilename, setLastImportFilename] = useState<string>('');
+  const [importEntryMode, setImportEntryMode] = useState<'quick_add' | 'bulk_upload'>('quick_add');
+  const [quickAddIntent, setQuickAddIntent] = useState<InventoryImportIntent>('CATALOG_ONLY');
+  type QuickAddRowState = {
+    rowKey: string;
+    sku: string;
+    productName: string;
+    category: string;
+    taxCategory: 'PPN_BKP_11' | 'PPN_EXEMPT_STAPLE' | 'PB1_10';
+    unit: string;
+    isWeighted: boolean;
+    isConsignment: boolean;
+    unitCost: string;
+    sellingPrice: string;
+    qty: string;
+    rackLocation: string;
+    barcode: string;
+    lotNumber: string;
+    expiryDate: string;
+    minimumThreshold: string;
+    itemClassification: ItemClassification;
+    salesChannel: 'BOTH' | 'B2C' | 'B2B';
+    storageZone: 'AMBIENT' | 'CHILLED' | 'SUB_ZERO';
+    showOptional: boolean;
+  };
+  const createEmptyQuickAddRow = (): QuickAddRowState => ({
+    rowKey: `QA-${Math.random().toString(36).slice(2, 9)}`,
+    sku: '',
+    productName: '',
+    category: 'dry_pantry',
+    taxCategory: 'PPN_BKP_11',
+    unit: 'pcs',
+    isWeighted: false,
+    isConsignment: false,
+    unitCost: '',
+    sellingPrice: '',
+    qty: '0',
+    rackLocation: 'RACK-GEN-01',
+    barcode: '',
+    lotNumber: '',
+    expiryDate: '',
+    minimumThreshold: '10',
+    itemClassification: 'MERCHANDISE',
+    salesChannel: 'BOTH',
+    storageZone: 'AMBIENT',
+    showOptional: false,
+  });
+  const [quickAddRows, setQuickAddRows] = useState<QuickAddRowState[]>(() => [createEmptyQuickAddRow()]);
 
   // 5. Stock Transfer State
   const [transferRecords, setTransferRecords] = useState<StockTransferRecord[]>([]);
@@ -1742,7 +1793,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const stageRowsAsServerDraft = async (
     rowsToStage: Partial<InventoryImportDraftRow>[],
     sourceFilename?: string,
-    targetStoreOverride?: string
+    targetStoreOverride?: string,
+    importIntentOverride?: InventoryImportIntent
   ) => {
     if (rowsToStage.length === 0) {
       onShowToast('No Valid Rows', 'Enter or upload at least 1 valid inventory row to stage a draft.');
@@ -1754,6 +1806,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       const res = await apiClient.createInventoryImportDraft({
         storeId: targetStoreOverride || importTargetStoreId,
         sourceFilename,
+        ...(importIntentOverride ? { importIntent: importIntentOverride } : {}),
         rows: rowsToStage,
       });
       if (res.diagnosticReport && (res.diagnosticReport.errorCount > 0 || res.diagnosticReport.warningCount > 0)) {
@@ -1929,24 +1982,120 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
     }
   };
 
+  const handleQuickAddIntentChange = (nextIntent: InventoryImportIntent) => {
+    setQuickAddIntent(nextIntent);
+    if (nextIntent === 'CATALOG_ONLY') {
+      setQuickAddRows((prev) => prev.map((r) => ({ ...r, qty: '0' })));
+    } else {
+      setQuickAddRows((prev) =>
+        prev.map((r) => (Number(r.qty) > 0 ? r : { ...r, qty: '1' }))
+      );
+    }
+  };
+
+  const handleQuickAddRowChange = <K extends keyof QuickAddRowState>(
+    rowKey: string,
+    field: K,
+    value: QuickAddRowState[K]
+  ) => {
+    setQuickAddRows((prev) =>
+      prev.map((r) => {
+        if (r.rowKey !== rowKey) return r;
+        const next: QuickAddRowState = { ...r, [field]: value };
+        if (field === 'isConsignment' && value === true) {
+          next.unitCost = '0';
+        }
+        if (field === 'category') {
+          const catStr = String(value);
+          if (catStr === 'meat_seafood') next.storageZone = 'SUB_ZERO';
+          else if (catStr === 'produce' || catStr === 'dairy_eggs') next.storageZone = 'CHILLED';
+          else next.storageZone = 'AMBIENT';
+        }
+        return next;
+      })
+    );
+  };
+
+  const handleStageQuickAddDraft = async () => {
+    const validCandidates = quickAddRows.filter((r) => r.sku.trim() || r.productName.trim());
+    if (validCandidates.length === 0) {
+      onShowToast('Form Kosong', 'Isi minimal 1 baris SKU dan Nama Produk terlebih dahulu.');
+      return;
+    }
+    const todayStamp = new Date().toISOString().split('T')[0].replace(/-/g, '');
+    const payloadRows: Partial<InventoryImportDraftRow>[] = validCandidates.map((r, idx) => {
+      const isCatalog = quickAddIntent === 'CATALOG_ONLY';
+      const qtyNum = isCatalog ? 0 : Number(r.qty);
+      const costNum = r.isConsignment ? 0 : Math.round(Number(r.unitCost) || 0);
+      const sellNum = Math.round(Number(r.sellingPrice) || 0);
+      const seq = String(idx + 1).padStart(2, '0');
+      const fallbackExpiry =
+        r.category === 'produce' || r.category === 'bakery'
+          ? inferSmartExpiryDate('produce')
+          : r.category === 'dairy_eggs' || r.category === 'meat_seafood'
+          ? inferSmartExpiryDate('dairy_eggs')
+          : new Date(Date.now() + 365 * 86400000).toISOString().split('T')[0];
+
+      return {
+        sku: r.sku.trim().toUpperCase(),
+        productName: r.productName.trim(),
+        category: r.category,
+        importIntent: quickAddIntent,
+        taxCategory: r.taxCategory,
+        unit: r.unit || 'pcs',
+        isWeighted: r.isWeighted,
+        isConsignment: r.isConsignment,
+        unitCost: costNum,
+        sellingPrice: sellNum,
+        physicalStock: Number.isFinite(qtyNum) ? qtyNum : 0,
+        rackLocation: r.rackLocation.trim().toUpperCase() || 'RACK-GEN-01',
+        barcode: r.barcode.trim() || undefined,
+        lotNumber: isCatalog ? r.lotNumber.trim() : r.lotNumber.trim() || `LOT-QA-${todayStamp}-${seq}`,
+        expiryDate: isCatalog ? r.expiryDate.trim() : r.expiryDate.trim() || fallbackExpiry,
+        minimumThreshold: Math.max(0, Math.round(Number(r.minimumThreshold) || 10)),
+        itemClassification: r.itemClassification,
+        salesChannel: r.salesChannel,
+        storageZone: r.storageZone,
+        serialNumbers: [],
+      };
+    });
+
+    await stageRowsAsServerDraft(
+      payloadRows,
+      `quick_add_${quickAddIntent.toLowerCase()}.manual`,
+      importTargetStoreId,
+      quickAddIntent
+    );
+  };
+
   const revalidateDraftRowLocal = (
     row: InventoryImportDraftRow,
     targetStoreOverride?: string
   ): InventoryImportDraftRow => {
     const todayStr = new Date().toISOString().split('T')[0];
+    const rowIntent: InventoryImportIntent =
+      row.importIntent || activeImportDraft?.importIntent || 'OPENING_BALANCE';
+    const isCatalog = rowIntent === 'CATALOG_ONLY';
+    const isConsign = Boolean(row.isConsignment);
     const errors: string[] = [];
     if (!row.sku.trim()) errors.push('SKU required');
     if (!row.productName.trim()) errors.push('Product Name required');
-    if (!Number.isFinite(row.physicalStock) || row.physicalStock <= 0) errors.push('Qty > 0');
-    if (!Number.isFinite(row.unitCost) || row.unitCost <= 0) errors.push('Cost > 0');
-    if (!Number.isFinite(row.sellingPrice) || row.sellingPrice < 0) errors.push('Price >= 0');
-    if (!row.rackLocation.trim()) errors.push('Rack required');
-    if (!row.lotNumber.trim()) errors.push('Lot required');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.expiryDate)) {
-      errors.push('Expiry YYYY-MM-DD');
-    } else if (row.expiryDate < todayStr) {
-      errors.push('Expired date');
+    if (isCatalog) {
+      if (!Number.isFinite(row.physicalStock) || row.physicalStock !== 0) errors.push('Qty must be 0');
+      if (!Number.isFinite(row.unitCost) || row.unitCost < 0) errors.push('Cost >= 0');
+    } else {
+      if (!Number.isFinite(row.physicalStock) || row.physicalStock <= 0) errors.push('Qty > 0');
+      if (!isConsign && (!Number.isFinite(row.unitCost) || row.unitCost <= 0)) errors.push('Cost > 0');
+      if (isConsign && (!Number.isFinite(row.unitCost) || row.unitCost < 0)) errors.push('Cost >= 0');
+      if (!row.rackLocation.trim()) errors.push('Rack required');
+      if (!row.lotNumber.trim()) errors.push('Lot required');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(row.expiryDate)) {
+        errors.push('Expiry YYYY-MM-DD');
+      } else if (row.expiryDate < todayStr) {
+        errors.push('Expired date');
+      }
     }
+    if (!Number.isFinite(row.sellingPrice) || row.sellingPrice < 0) errors.push('Price >= 0');
     const normalizedSku = row.sku.trim().toUpperCase();
     const effectiveStoreId = targetStoreOverride || importTargetStoreId || activeImportDraft?.storeId;
     const existsInStore = inventoryTiers.some(
@@ -2064,7 +2213,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       const res = await apiClient.applyInventoryImportDraft(
         activeImportDraft.id,
         draftEditableRows,
-        importTargetStoreId
+        importTargetStoreId,
+        activeImportDraft.importIntent ? { importIntent: activeImportDraft.importIntent } : undefined
       );
       if (res.success && res.draft) {
         setImportDraftsList((prev) => [res.draft, ...prev.filter((d) => d.id !== res.draft.id)]);
@@ -7805,45 +7955,105 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <InfoTooltip text={inv.opnameBulkSubtitle} />
                   </div>
 
-                  <div className="flex items-center gap-1.5 flex-nowrap shrink-0">
-                    <input
-                      ref={bulkImportFileInputRef}
-                      type="file"
-                      accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                      onChange={handleBulkImportFileUpload}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      data-testid="bulk-import-upload-btn"
-                      onClick={() => bulkImportFileInputRef.current?.click()}
-                      disabled={isStagingDraft || !canMutateStock}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    {/* 2-Mode Switcher Pill Bar */}
+                    <div
+                      className="inline-flex items-center p-0.5 rounded-xl border"
+                      style={{
+                        backgroundColor: 'var(--theme-card-elevated)',
+                        borderColor: 'var(--theme-border)',
+                      }}
                     >
-                      <Upload className="w-3.5 h-3.5 shrink-0" />
-                      <span>{inv.opnameUploadFileBtn}</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="bulk-import-sample-btn"
-                      onClick={handleLoadSampleCsv}
-                      disabled={isStagingDraft}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
-                        isLight
-                          ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-700 hover:bg-gray-50'
-                          : 'bg-[#0F1F1B] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
-                      }`}
-                    >
-                      <Download className="w-3.5 h-3.5 shrink-0" />
-                      <span>{inv.opnameLoadSampleBtn}</span>
-                    </button>
+                      <button
+                        type="button"
+                        data-testid="import-mode-quick-add-btn"
+                        onClick={() => setImportEntryMode('quick_add')}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer whitespace-nowrap"
+                        style={
+                          importEntryMode === 'quick_add'
+                            ? {
+                                backgroundColor: 'var(--theme-primary)',
+                                color: 'var(--theme-primary-contrast)',
+                              }
+                            : {
+                                color: 'var(--theme-text-muted)',
+                              }
+                        }
+                      >
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span>Quick Add (1–2 Item)</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="import-mode-bulk-upload-btn"
+                        onClick={() => setImportEntryMode('bulk_upload')}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer whitespace-nowrap"
+                        style={
+                          importEntryMode === 'bulk_upload'
+                            ? {
+                                backgroundColor: 'var(--theme-primary)',
+                                color: 'var(--theme-primary-contrast)',
+                              }
+                            : {
+                                color: 'var(--theme-text-muted)',
+                              }
+                        }
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                        <span>Bulk Upload (CSV / XLSX)</span>
+                      </button>
+                    </div>
+
+                    {importEntryMode === 'bulk_upload' && (
+                      <>
+                        <input
+                          ref={bulkImportFileInputRef}
+                          type="file"
+                          accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                          onChange={handleBulkImportFileUpload}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          data-testid="bulk-import-upload-btn"
+                          onClick={() => bulkImportFileInputRef.current?.click()}
+                          disabled={isStagingDraft || !canMutateStock}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-all disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+                          style={{
+                            backgroundColor: 'var(--theme-primary)',
+                            color: 'var(--theme-primary-contrast)',
+                          }}
+                        >
+                          <Upload className="w-3.5 h-3.5 shrink-0" />
+                          <span>{inv.opnameUploadFileBtn}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="bulk-import-sample-btn"
+                          onClick={handleLoadSampleCsv}
+                          disabled={isStagingDraft}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                          style={{
+                            backgroundColor: 'var(--theme-card-elevated)',
+                            borderColor: 'var(--theme-border)',
+                            color: 'var(--theme-text-primary)',
+                          }}
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>{inv.opnameLoadSampleBtn}</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 
                 {/* Inline Outlet Target Selector + Staged Drafts */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <label
+                      className="text-[11px] font-bold uppercase tracking-wider whitespace-nowrap"
+                      style={{ color: 'var(--theme-text-muted)' }}
+                    >
                       {inv.opnameTargetReceivingOutlet}
                     </label>
                     <select
@@ -7876,7 +8086,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                   {importDraftsList.some((d) => d.status === 'DRAFT') && (
                     <div className="flex items-center gap-2">
-                      <span className={`text-[11px] font-semibold ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--theme-text-muted)' }}>
                         {inv.opnameStagedDraftsLabel}
                       </span>
                       <select
@@ -7901,102 +8111,711 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   )}
                 </div>
 
-                {/* Compact CSV Paste Textarea */}
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Paste CSV Content
-                      </label>
-                      <InfoTooltip text="Columns: SKU, Product Name, Category, Stock, Unit Cost, Selling Price, Min Threshold, Unit, Supplier, Rack Location, Lot Number, Expiry Date, Serial Numbers" />
+                {/* MODE 1: QUICK ADD (1-2 ITEMS MANUAL ENTRY) */}
+                {importEntryMode === 'quick_add' && (
+                  <div className="space-y-3 pt-1">
+                    {/* Procurement Guardrail Banner */}
+                    <div
+                      className="flex items-start gap-2.5 px-3 py-2 rounded-xl border text-xs"
+                      style={{
+                        backgroundColor: 'var(--theme-accent-soft)',
+                        borderColor: 'var(--theme-border)',
+                        color: 'var(--theme-text-primary)',
+                      }}
+                    >
+                      <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--theme-primary)' }} />
+                      <p className="leading-snug">
+                        <strong>Kontrol Akuntansi &amp; Purchasing:</strong> Pembelian rutin dari supplier wajib melalui{' '}
+                        <span className="font-semibold">Purchasing (PO → Goods Receipt → Vendor Bill)</span> agar{' '}
+                        <span className="font-mono font-semibold">Utang Usaha (#2010)</span> &amp; 3-Way Match tercatat.
+                      </p>
                     </div>
-                    {parsedImportRows.length > 0 && (
+
+                    {/* Business Intent Selector (3 Radio/Pill Cards) */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                      {(
+                        [
+                          {
+                            id: 'CATALOG_ONLY' as InventoryImportIntent,
+                            title: 'Master SKU Only (Qty 0)',
+                            desc: 'Daftar produk ke katalog & Purchasing tanpa stok/jurnal.',
+                            badge: '0 GL',
+                          },
+                          {
+                            id: 'OPENING_BALANCE' as InventoryImportIntent,
+                            title: 'Opening Balance (Saldo Awal)',
+                            desc: 'Stok awal toko baru / migrasi (GL: DR #1040 / CR #3010).',
+                            badge: 'CR #3010',
+                          },
+                          {
+                            id: 'STOCK_ADJUSTMENT' as InventoryImportIntent,
+                            title: 'Manual Stock Adjustment',
+                            desc: 'Penyesuaian stok masuk non-supplier (GL: DR #1040 / CR #5210).',
+                            badge: 'CR #5210',
+                          },
+                        ] as const
+                      ).map((opt) => {
+                        const active = quickAddIntent === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            data-testid={`quick-add-intent-${opt.id.toLowerCase()}`}
+                            onClick={() => handleQuickAddIntentChange(opt.id)}
+                            className="text-left p-2.5 rounded-xl border transition-all duration-150 cursor-pointer flex flex-col gap-1"
+                            style={{
+                              backgroundColor: active ? 'var(--theme-accent-soft)' : 'var(--theme-card-elevated)',
+                              borderColor: active ? 'var(--theme-primary)' : 'var(--theme-border)',
+                              boxShadow: active ? '0 0 0 1px var(--theme-primary)' : 'none',
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className="text-xs font-bold leading-tight"
+                                style={{ color: 'var(--theme-text-primary)' }}
+                              >
+                                {opt.title}
+                              </span>
+                              <span
+                                className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0"
+                                style={
+                                  active
+                                    ? {
+                                        backgroundColor: 'var(--theme-primary)',
+                                        color: 'var(--theme-primary-contrast)',
+                                      }
+                                    : {
+                                        backgroundColor: 'var(--theme-card-bg)',
+                                        color: 'var(--theme-text-muted)',
+                                        border: '1px solid var(--theme-border)',
+                                      }
+                                }
+                              >
+                                {opt.badge}
+                              </span>
+                            </div>
+                            <span className="text-[11px] leading-snug" style={{ color: 'var(--theme-text-muted)' }}>
+                              {opt.desc}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Dynamic Multi-Row Mini Builder (1 to 5 rows) */}
+                    <datalist id="quick-add-existing-skus">
+                      {masterSkuList.map((sku) => (
+                        <option key={sku} value={sku} />
+                      ))}
+                    </datalist>
+
+                    <div className="space-y-2.5">
+                      {quickAddRows.map((row, idx) => {
+                        const normalizedSku = row.sku.trim().toUpperCase();
+                        const existsInMaster =
+                          Boolean(normalizedSku) &&
+                          (masterSkuList.includes(normalizedSku) ||
+                            inventoryTiers.some((t) => String(t.sku || '').trim().toUpperCase() === normalizedSku));
+                        const isCatalog = quickAddIntent === 'CATALOG_ONLY';
+                        return (
+                          <div
+                            key={row.rowKey}
+                            className="p-3 rounded-xl border space-y-2.5"
+                            style={{
+                              backgroundColor: 'var(--theme-card-elevated)',
+                              borderColor: 'var(--theme-border)',
+                            }}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold"
+                                  style={{
+                                    backgroundColor: 'var(--theme-primary)',
+                                    color: 'var(--theme-primary-contrast)',
+                                  }}
+                                >
+                                  ITEM #{idx + 1}
+                                </span>
+                                {normalizedSku && (
+                                  <span
+                                    className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border"
+                                    style={{
+                                      backgroundColor: 'var(--theme-card-bg)',
+                                      borderColor: 'var(--theme-border)',
+                                      color: existsInMaster ? '#D97706' : '#16A34A',
+                                    }}
+                                  >
+                                    {existsInMaster ? 'EXISTING SKU (UPDATE)' : 'NEW SKU'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleQuickAddRowChange(row.rowKey, 'showOptional', !row.showOptional)
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition-colors"
+                                  style={{
+                                    backgroundColor: 'var(--theme-card-bg)',
+                                    borderColor: 'var(--theme-border)',
+                                    color: 'var(--theme-text-muted)',
+                                  }}
+                                >
+                                  {row.showOptional ? (
+                                    <ChevronUp className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <ChevronDown className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>Detail Opsional</span>
+                                </button>
+                                {quickAddRows.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setQuickAddRows((prev) => prev.filter((item) => item.rowKey !== row.rowKey))
+                                    }
+                                    className="p-1.5 rounded-lg border text-[#DC2626] cursor-pointer hover:opacity-80"
+                                    style={{
+                                      backgroundColor: 'var(--theme-card-bg)',
+                                      borderColor: 'var(--theme-border)',
+                                    }}
+                                    title="Hapus baris"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Primary Row Fields */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
+                              <div>
+                                <label
+                                  className="block text-[10px] font-bold uppercase mb-1"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  SKU *
+                                </label>
+                                <input
+                                  type="text"
+                                  list="quick-add-existing-skus"
+                                  value={row.sku}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(row.rowKey, 'sku', e.target.value.toUpperCase())
+                                  }
+                                  placeholder="SKU-NEW-001"
+                                  className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg ${inputClass}`}
+                                />
+                              </div>
+
+                              <div className="sm:col-span-2">
+                                <label
+                                  className="block text-[10px] font-bold uppercase mb-1"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  Product Name *
+                                </label>
+                                <input
+                                  type="text"
+                                  value={row.productName}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(row.rowKey, 'productName', e.target.value)
+                                  }
+                                  placeholder="Minyak Zaitun Extra Virgin 500ml"
+                                  className={`w-full h-8 px-2.5 text-xs rounded-lg ${inputClass}`}
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  className="block text-[10px] font-bold uppercase mb-1"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  Category
+                                </label>
+                                <select
+                                  value={row.category}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(row.rowKey, 'category', e.target.value)
+                                  }
+                                  className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
+                                >
+                                  <option value="dry_pantry">Dry Pantry</option>
+                                  <option value="produce">Produce</option>
+                                  <option value="dairy_eggs">Dairy &amp; Eggs</option>
+                                  <option value="meat_seafood">Meat &amp; Seafood</option>
+                                  <option value="bakery">Bakery</option>
+                                  <option value="beverage">Beverage</option>
+                                  <option value="consumable">Consumable</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label
+                                  className="block text-[10px] font-bold uppercase mb-1"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  Tax Category
+                                </label>
+                                <select
+                                  value={row.taxCategory}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(
+                                      row.rowKey,
+                                      'taxCategory',
+                                      e.target.value as 'PPN_BKP_11' | 'PPN_EXEMPT_STAPLE' | 'PB1_10'
+                                    )
+                                  }
+                                  className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
+                                >
+                                  <option value="PPN_BKP_11">BKP PPN 11%</option>
+                                  <option value="PPN_EXEMPT_STAPLE">Sembako 0%</option>
+                                  <option value="PB1_10">PB1 10%</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label
+                                  className="block text-[10px] font-bold uppercase mb-1"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  Unit
+                                </label>
+                                <select
+                                  value={row.unit}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(row.rowKey, 'unit', e.target.value)
+                                  }
+                                  className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
+                                >
+                                  <option value="pcs">pcs</option>
+                                  <option value="pack">pack</option>
+                                  <option value="kg">kg</option>
+                                  <option value="head">head</option>
+                                  <option value="carton">carton</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            {/* Pricing, Qty, Rack & Toggles */}
+                            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-end">
+                              <div>
+                                <label
+                                  className="block text-[10px] font-bold uppercase mb-1"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  Unit Cost (Rp) {row.isConsignment ? '(0)' : ''}
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={500}
+                                  disabled={row.isConsignment}
+                                  value={row.isConsignment ? '0' : row.unitCost}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(row.rowKey, 'unitCost', e.target.value)
+                                  }
+                                  placeholder="15000"
+                                  className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg disabled:opacity-50 ${inputClass}`}
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  className="block text-[10px] font-bold uppercase mb-1"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  Selling Price (Rp)
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={500}
+                                  value={row.sellingPrice}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(row.rowKey, 'sellingPrice', e.target.value)
+                                  }
+                                  placeholder="22500"
+                                  className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg ${inputClass}`}
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  className="block text-[10px] font-bold uppercase mb-1"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  Qty {isCatalog ? '(Locked 0)' : '*'}
+                                </label>
+                                <input
+                                  type="number"
+                                  min={isCatalog ? 0 : 1}
+                                  step={row.isWeighted ? '0.1' : '1'}
+                                  disabled={isCatalog}
+                                  value={isCatalog ? '0' : row.qty}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(row.rowKey, 'qty', e.target.value)
+                                  }
+                                  className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg disabled:opacity-50 ${inputClass}`}
+                                />
+                              </div>
+
+                              <div>
+                                <label
+                                  className="block text-[10px] font-bold uppercase mb-1"
+                                  style={{ color: 'var(--theme-text-muted)' }}
+                                >
+                                  Rack Location
+                                </label>
+                                <input
+                                  type="text"
+                                  value={row.rackLocation}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(
+                                      row.rowKey,
+                                      'rackLocation',
+                                      e.target.value.toUpperCase()
+                                    )
+                                  }
+                                  placeholder="RACK-GEN-01"
+                                  className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg ${inputClass}`}
+                                />
+                              </div>
+
+                              <label
+                                className="h-8 px-2.5 rounded-lg border flex items-center gap-2 text-xs font-semibold cursor-pointer select-none"
+                                style={{
+                                  backgroundColor: row.isWeighted
+                                    ? 'var(--theme-accent-soft)'
+                                    : 'var(--theme-card-bg)',
+                                  borderColor: row.isWeighted
+                                    ? 'var(--theme-primary)'
+                                    : 'var(--theme-border)',
+                                  color: 'var(--theme-text-primary)',
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={row.isWeighted}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(row.rowKey, 'isWeighted', e.target.checked)
+                                  }
+                                  className="rounded"
+                                />
+                                <span>Weighted?</span>
+                              </label>
+
+                              <label
+                                className="h-8 px-2.5 rounded-lg border flex items-center gap-2 text-xs font-semibold cursor-pointer select-none"
+                                style={{
+                                  backgroundColor: row.isConsignment
+                                    ? 'var(--theme-accent-soft)'
+                                    : 'var(--theme-card-bg)',
+                                  borderColor: row.isConsignment
+                                    ? 'var(--theme-primary)'
+                                    : 'var(--theme-border)',
+                                  color: 'var(--theme-text-primary)',
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={row.isConsignment}
+                                  onChange={(e) =>
+                                    handleQuickAddRowChange(row.rowKey, 'isConsignment', e.target.checked)
+                                  }
+                                  className="rounded"
+                                />
+                                <span>Consignment?</span>
+                              </label>
+                            </div>
+
+                            {/* Collapsible Optional Fields */}
+                            {row.showOptional && (
+                              <div
+                                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 pt-2 border-t"
+                                style={{ borderColor: 'var(--theme-border)' }}
+                              >
+                                <div>
+                                  <label
+                                    className="block text-[10px] font-bold uppercase mb-1"
+                                    style={{ color: 'var(--theme-text-muted)' }}
+                                  >
+                                    Barcode
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={row.barcode}
+                                    onChange={(e) =>
+                                      handleQuickAddRowChange(row.rowKey, 'barcode', e.target.value)
+                                    }
+                                    placeholder="8991234567890"
+                                    className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg ${inputClass}`}
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    className="block text-[10px] font-bold uppercase mb-1"
+                                    style={{ color: 'var(--theme-text-muted)' }}
+                                  >
+                                    Lot Number
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={row.lotNumber}
+                                    onChange={(e) =>
+                                      handleQuickAddRowChange(row.rowKey, 'lotNumber', e.target.value)
+                                    }
+                                    placeholder="Auto if empty"
+                                    className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg ${inputClass}`}
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    className="block text-[10px] font-bold uppercase mb-1"
+                                    style={{ color: 'var(--theme-text-muted)' }}
+                                  >
+                                    Expiry Date
+                                  </label>
+                                  <input
+                                    type="date"
+                                    value={row.expiryDate}
+                                    onChange={(e) =>
+                                      handleQuickAddRowChange(row.rowKey, 'expiryDate', e.target.value)
+                                    }
+                                    className={`w-full h-8 px-2 text-xs font-mono rounded-lg ${inputClass}`}
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    className="block text-[10px] font-bold uppercase mb-1"
+                                    style={{ color: 'var(--theme-text-muted)' }}
+                                  >
+                                    Min Threshold
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={row.minimumThreshold}
+                                    onChange={(e) =>
+                                      handleQuickAddRowChange(row.rowKey, 'minimumThreshold', e.target.value)
+                                    }
+                                    className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg ${inputClass}`}
+                                  />
+                                </div>
+                                <div>
+                                  <label
+                                    className="block text-[10px] font-bold uppercase mb-1"
+                                    style={{ color: 'var(--theme-text-muted)' }}
+                                  >
+                                    Classification (COA)
+                                  </label>
+                                  <select
+                                    value={row.itemClassification}
+                                    onChange={(e) =>
+                                      handleQuickAddRowChange(
+                                        row.rowKey,
+                                        'itemClassification',
+                                        e.target.value as ItemClassification
+                                      )
+                                    }
+                                    className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
+                                  >
+                                    <option value="MERCHANDISE">Merch (#1040)</option>
+                                    <option value="FIXED_ASSET">Fixed Asset (#1510)</option>
+                                    <option value="CONSUMABLE">Consumable (#1050)</option>
+                                  </select>
+                                </div>
+                                <div>
+                                  <label
+                                    className="block text-[10px] font-bold uppercase mb-1"
+                                    style={{ color: 'var(--theme-text-muted)' }}
+                                  >
+                                    Channel / Zone
+                                  </label>
+                                  <div className="flex gap-1">
+                                    <select
+                                      value={row.salesChannel}
+                                      onChange={(e) =>
+                                        handleQuickAddRowChange(
+                                          row.rowKey,
+                                          'salesChannel',
+                                          e.target.value as 'BOTH' | 'B2C' | 'B2B'
+                                        )
+                                      }
+                                      className={`w-1/2 h-8 px-1.5 text-[11px] rounded-lg ${inputClass}`}
+                                    >
+                                      <option value="BOTH">BOTH</option>
+                                      <option value="B2C">B2C</option>
+                                      <option value="B2B">B2B</option>
+                                    </select>
+                                    <select
+                                      value={row.storageZone}
+                                      onChange={(e) =>
+                                        handleQuickAddRowChange(
+                                          row.rowKey,
+                                          'storageZone',
+                                          e.target.value as 'AMBIENT' | 'CHILLED' | 'SUB_ZERO'
+                                        )
+                                      }
+                                      className={`w-1/2 h-8 px-1.5 text-[11px] rounded-lg ${inputClass}`}
+                                    >
+                                      <option value="AMBIENT">AMB</option>
+                                      <option value="CHILLED">CHL</option>
+                                      <option value="SUB_ZERO">FRZ</option>
+                                    </select>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Action Footer for Quick Add */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <button
                         type="button"
-                        onClick={handleStagePastedCsvAsDraft}
-                        disabled={isStagingDraft || !canMutateStock}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                        onClick={() => {
+                          if (quickAddRows.length >= 5) return;
+                          setQuickAddRows((prev) => [...prev, createEmptyQuickAddRow()]);
+                        }}
+                        disabled={quickAddRows.length >= 5}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--theme-card-elevated)',
+                          borderColor: 'var(--theme-border)',
+                          color: 'var(--theme-text-primary)',
+                        }}
                       >
-                        {isStagingDraft ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FileCheck2 className="w-3.5 h-3.5" />}
-                        <span>Stage {parsedImportRows.length} Row(s) as Draft</span>
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Another Item ({quickAddRows.length}/5)</span>
                       </button>
-                    )}
+
+                      <button
+                        type="button"
+                        data-testid="quick-add-stage-btn"
+                        onClick={handleStageQuickAddDraft}
+                        disabled={isStagingDraft || !canMutateStock}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--theme-primary)',
+                          color: 'var(--theme-primary-contrast)',
+                        }}
+                      >
+                        {isStagingDraft ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <FileCheck2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>Stage Item(s) for Review</span>
+                      </button>
+                    </div>
                   </div>
-                  <textarea
-                    rows={3}
-                    value={csvText}
-                    onChange={(e) => handleParseCsv(e.target.value)}
-                    placeholder="SKU,Product Name,Category,Physical Stock,Unit Cost,Selling Price,Min Threshold,Unit,Supplier,Rack Location,Lot Number,Expiry Date,Serial Numbers (SN)&#10;SKU-PRD-001,Organic Lettuce,produce,50,11000,18500,20,head,Kebun Lembang,CHILL-A1,LOT-IMP-20261120-01,2026-12-04,SN-001;SN-002"
-                    className={`w-full h-20 font-mono text-xs p-2.5 rounded-lg resize-y ${inputClass}`}
-                  />
-                </div>
+                )}
+
+                {/* MODE 2: BULK UPLOAD (CSV / XLSX) — 100% PRESERVED */}
+                {importEntryMode === 'bulk_upload' && (
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <label
+                          className="text-[11px] font-bold uppercase tracking-wider"
+                          style={{ color: 'var(--theme-text-muted)' }}
+                        >
+                          Paste CSV Content
+                        </label>
+                        <InfoTooltip text="Columns: SKU, Product Name, Category, Stock, Unit Cost, Selling Price, Min Threshold, Unit, Supplier, Rack Location, Lot Number, Expiry Date, Serial Numbers" />
+                      </div>
+                      {parsedImportRows.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleStagePastedCsvAsDraft}
+                          disabled={isStagingDraft || !canMutateStock}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                        >
+                          {isStagingDraft ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FileCheck2 className="w-3.5 h-3.5" />}
+                          <span>Stage {parsedImportRows.length} Row(s) as Draft</span>
+                        </button>
+                      )}
+                    </div>
+                    <textarea
+                      rows={3}
+                      value={csvText}
+                      onChange={(e) => handleParseCsv(e.target.value)}
+                      placeholder="SKU,Product Name,Category,Physical Stock,Unit Cost,Selling Price,Min Threshold,Unit,Supplier,Rack Location,Lot Number,Expiry Date,Serial Numbers (SN)&#10;SKU-PRD-001,Organic Lettuce,produce,50,11000,18500,20,head,Kebun Lembang,CHILL-A1,LOT-IMP-20261120-01,2026-12-04,SN-001;SN-002"
+                      className={`w-full h-20 font-mono text-xs p-2.5 rounded-lg resize-y ${inputClass}`}
+                    />
+                  </div>
+                )}
 
                 {/* DRAFT STAGING & INLINE REVIEW TABLE */}
                 {activeImportDraft && activeImportDraft.status === 'DRAFT' && (() => {
+                  const activeIntent: InventoryImportIntent = activeImportDraft.importIntent || 'OPENING_BALANCE';
+                  const contraPreviewLabel =
+                    activeIntent === 'CATALOG_ONLY'
+                      ? 'No GL (Catalog Only)'
+                      : activeIntent === 'STOCK_ADJUSTMENT'
+                      ? 'CR #5210'
+                      : 'CR #3010';
                   const newCount = draftEditableRows.filter((r) => r.status === 'NEW_SKU').length;
                   const restockCount = draftEditableRows.filter((r) => r.status === 'RESTOCK').length;
                   const errorCount = draftEditableRows.filter((r) => r.status === 'VALIDATION_ERROR').length;
                   const totalUnits = draftEditableRows.reduce((s, r) => s + Math.max(0, Number(r.physicalStock) || 0), 0);
-                  const totalValIDR = draftEditableRows.reduce(
-                    (s, r) => s + (r.status === 'VALIDATION_ERROR' ? 0 : Math.round((Number(r.physicalStock) || 0) * (Number(r.unitCost) || 0))),
-                    0
-                  );
+                  const rowGlVal = (r: InventoryImportDraftRow) =>
+                    r.status === 'VALIDATION_ERROR' ||
+                    r.isConsignment ||
+                    (r.importIntent || activeIntent) === 'CATALOG_ONLY'
+                      ? 0
+                      : Math.round((Number(r.physicalStock) || 0) * (Number(r.unitCost) || 0));
+                  const totalValIDR = draftEditableRows.reduce((s, r) => s + rowGlVal(r), 0);
                   const est1040IDR = draftEditableRows.reduce(
-                    (s, r) =>
-                      s +
-                      (r.status === 'VALIDATION_ERROR' || (r.itemClassification && r.itemClassification !== 'MERCHANDISE')
-                        ? 0
-                        : Math.round((Number(r.physicalStock) || 0) * (Number(r.unitCost) || 0))),
+                    (s, r) => s + (r.itemClassification && r.itemClassification !== 'MERCHANDISE' ? 0 : rowGlVal(r)),
                     0
                   );
                   const est1510IDR = draftEditableRows.reduce(
-                    (s, r) =>
-                      s +
-                      (r.status === 'VALIDATION_ERROR' || r.itemClassification !== 'FIXED_ASSET'
-                        ? 0
-                        : Math.round((Number(r.physicalStock) || 0) * (Number(r.unitCost) || 0))),
+                    (s, r) => s + (r.itemClassification !== 'FIXED_ASSET' ? 0 : rowGlVal(r)),
                     0
                   );
                   const est1050IDR = draftEditableRows.reduce(
-                    (s, r) =>
-                      s +
-                      (r.status === 'VALIDATION_ERROR' || r.itemClassification !== 'CONSUMABLE'
-                        ? 0
-                        : Math.round((Number(r.physicalStock) || 0) * (Number(r.unitCost) || 0))),
+                    (s, r) => s + (r.itemClassification !== 'CONSUMABLE' ? 0 : rowGlVal(r)),
                     0
                   );
 
                   return (
-                    <div className="space-y-3 pt-2 border-t border-gray-200 dark:border-[#1A312A]/80">
+                    <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--theme-border)' }}>
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                            DRAFT STAGING
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-amber-500/15 text-[#D97706] border border-amber-500/30">
+                            DRAFT STAGING · {activeIntent}
                           </span>
-                          <span className={`text-xs font-mono font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+                          <span className="text-xs font-mono font-bold" style={{ color: 'var(--theme-text-primary)' }}>
                             {activeImportDraft.id}
                           </span>
                           {activeImportDraft.sourceFilename && (
-                            <span className={`text-[11px] font-mono ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                            <span className="text-[11px] font-mono" style={{ color: 'var(--theme-text-muted)' }}>
                               ({activeImportDraft.sourceFilename})
                             </span>
                           )}
-                          <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          <span className="text-[11px] font-semibold text-[#16A34A]">
                             {newCount} New SKU
                           </span>
                           <span className="text-[11px] font-semibold text-blue-700 dark:text-blue-400">
                             {restockCount} Restock
                           </span>
                           {errorCount > 0 && (
-                            <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                            <span className="text-[11px] font-bold text-[#DC2626]">
                               {errorCount} Error(s)
                             </span>
                           )}
-                          <span className={`text-[11px] font-mono ${isLight ? 'text-gray-600' : 'text-slate-300'}`}>
+                          <span className="text-[11px] font-mono" style={{ color: 'var(--theme-text-muted)' }}>
                             · {totalUnits.toLocaleString('id-ID')} units · Total {formatIDR(totalValIDR)}
                             {est1040IDR > 0 ? ` (#1040: ${formatIDR(est1040IDR)})` : ''}
                             {est1510IDR > 0 ? ` (#1510: ${formatIDR(est1510IDR)})` : ''}
                             {est1050IDR > 0 ? ` (#1050: ${formatIDR(est1050IDR)})` : ''}
+                            {totalValIDR > 0 ? ` / ${contraPreviewLabel}` : ' / Rp 0 GL'}
                           </span>
                         </div>
 
@@ -8164,33 +8983,37 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 <td className="py-2 px-2 align-top">
                                   <input
                                     type="number"
-                                    min={1}
+                                    min={(row.importIntent || activeIntent) === 'CATALOG_ONLY' ? 0 : 1}
                                     step="1"
+                                    disabled={(row.importIntent || activeIntent) === 'CATALOG_ONLY'}
                                     value={row.physicalStock}
                                     onChange={(e) =>
                                       handleDraftRowFieldChange(row.rowId, 'physicalStock', Number(e.target.value))
                                     }
-                                    className={`w-16 px-2 py-1 text-[11px] font-mono text-right rounded-lg ${inputClass}`}
+                                    className={`w-16 px-2 py-1 text-[11px] font-mono text-right rounded-lg disabled:opacity-50 ${inputClass}`}
                                   />
                                 </td>
                                 <td className="py-2 px-2 align-top">
                                   <input
                                     type="text"
                                     value={row.lotNumber}
+                                    disabled={(row.importIntent || activeIntent) === 'CATALOG_ONLY'}
                                     onChange={(e) =>
                                       handleDraftRowFieldChange(row.rowId, 'lotNumber', e.target.value)
                                     }
-                                    className={`w-36 px-2 py-1 text-[11px] font-mono rounded-lg ${inputClass}`}
+                                    placeholder={(row.importIntent || activeIntent) === 'CATALOG_ONLY' ? '—' : 'LOT-...'}
+                                    className={`w-36 px-2 py-1 text-[11px] font-mono rounded-lg disabled:opacity-50 ${inputClass}`}
                                   />
                                 </td>
                                 <td className="py-2 px-2 align-top">
                                   <input
                                     type="date"
                                     value={row.expiryDate}
+                                    disabled={(row.importIntent || activeIntent) === 'CATALOG_ONLY'}
                                     onChange={(e) =>
                                       handleDraftRowFieldChange(row.rowId, 'expiryDate', e.target.value)
                                     }
-                                    className={`w-32 px-2 py-1 text-[11px] font-mono rounded-lg ${inputClass}`}
+                                    className={`w-32 px-2 py-1 text-[11px] font-mono rounded-lg disabled:opacity-50 ${inputClass}`}
                                   />
                                 </td>
                                 <td className="py-2 px-2 align-top">
@@ -8207,11 +9030,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     type="number"
                                     min={0}
                                     step={500}
-                                    value={row.unitCost}
+                                    disabled={Boolean(row.isConsignment)}
+                                    value={row.isConsignment ? 0 : row.unitCost}
                                     onChange={(e) =>
                                       handleDraftRowFieldChange(row.rowId, 'unitCost', Math.round(Number(e.target.value) || 0))
                                     }
-                                    className={`w-24 px-2 py-1 text-[11px] font-mono text-right rounded-lg ${inputClass}`}
+                                    className={`w-24 px-2 py-1 text-[11px] font-mono text-right rounded-lg disabled:opacity-50 ${inputClass}`}
                                   />
                                 </td>
                                 <td className="py-2 px-2 align-top">
