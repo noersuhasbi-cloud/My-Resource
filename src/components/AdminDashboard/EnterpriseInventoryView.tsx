@@ -441,7 +441,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   const modalClass =
     'gm-theme-card border shadow-2xl rounded-2xl';
 
-  // Aggregate summary metrics across retail tiers + B2B catalog (COA #1040 excludes Fixed Assets & Consumables)
+  // Aggregate summary metrics across retail tiers + B2B catalog (merchandise excludes Fixed Assets & Consumables)
   const summaryMetrics = useMemo(() => {
     const retailValuation = allTiers
       .filter((t) => {
@@ -1072,7 +1072,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
     warehouseBins,
   ]);
 
-  // Store Consumable Issuance (#1050 -> #5040) Modal State
+  // Store Consumable Issuance Modal State
   const canIssueConsumables =
     !activeStaffSession?.roleCode ||
     ['WAREHOUSE_HEAD', 'WAREHOUSE_STAFF', 'STORE_MANAGER', 'HEAD_ACCOUNTING', 'CLIENT_OWNER', 'PLATFORM_OWNER', 'SUPER_ADMIN'].includes(
@@ -4410,7 +4410,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         />
       )}
 
-      {/* Internal Store Consumable Issuance Modal (COA #1050 -> #5040) */}
+      {/* Internal Store Consumable Issuance Modal */}
       {consumableIssueTarget &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -4498,7 +4498,9 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 </div>
 
                 <div className={`p-3 rounded-xl border text-[11px] font-mono ${isLight ? 'bg-amber-50/70 border-amber-200 text-amber-900' : 'bg-amber-950/25 border-amber-800/50 text-amber-200'}`}>
-                  GL Posting: DR #5040 Store Supplies Expense ({formatIDR(Math.round((issueQty || 0) * consumableIssueTarget.unitCost))}) / CR #1050 Store Supplies Asset
+                  {language === 'id'
+                    ? `Estimasi Nilai Pemakaian Perlengkapan Toko: ${formatIDR(Math.round((issueQty || 0) * consumableIssueTarget.unitCost))} (otomatis dicatat sebagai beban perlengkapan toko)`
+                    : `Estimated Supplies Usage Value: ${formatIDR(Math.round((issueQty || 0) * consumableIssueTarget.unitCost))} (automatically recorded as store supplies expense)`}
                 </div>
 
                 <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-[#1A312A]/80">

@@ -4279,19 +4279,19 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       ? 'Cross-Dock GL & Logistics Automation:'
                       : activeReceivingPO.items.every((it) => it.isConsignment)
                       ? 'Consignment (Titip Jual) Zero-Valuation Entry:'
-                      : 'Automated Double-Entry Accounting Posting:'}
+                      : 'Automated Inventory & Payable Recording:'}
                   </p>
                   {receiveMode === 'cross_dock' ? (
                     <>
                       <p>• <strong>Bypass CDC Putaway</strong>: Creates GR + auto-issues Inter-Warehouse Transfers (`in_transit`) &amp; Surat Jalan directly to destination branches.</p>
-                      <p>• <strong>Debit 1040 / Credit 2010</strong>: Recognized for owned goods (skipped for consignment SKUs).</p>
+                      <p>• <strong>Owned Goods Valuation</strong>: Recorded automatically for owned stock (skipped for consignment SKUs).</p>
                     </>
                   ) : activeReceivingPO.items.every((it) => it.isConsignment) ? (
-                    <p>• <strong>Rp 0 GL Impact</strong>: Consignment items enter physical shelf tracking only; COGS &amp; Payable (#2015) are recognized only when sold at POS.</p>
+                    <p>• <strong>Consignment Tracking</strong>: Items enter physical shelf tracking only; vendor payable is recognized only when sold at POS.</p>
                   ) : (
                     <>
-                      <p>• <strong>Debit 1040 Merchandise Inventory Asset</strong>: +Value of received items into store warehouse</p>
-                      <p>• <strong>Credit 2010 Trade Accounts Payable</strong>: +Liability recognized for vendor settlement</p>
+                      <p>• <strong>Inventory Value</strong>: +Value of received items added to store warehouse stock</p>
+                      <p>• <strong>Supplier Payable</strong>: +Amount recognized for vendor settlement</p>
                     </>
                   )}
                 </div>
@@ -4920,7 +4920,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </div>
               {directPoIsConsignment && (
                 <p className={`text-[11px] leading-snug ${isLight ? 'text-teal-800/90' : 'text-teal-300/90'}`}>
-                  Goods Receipt will track physical qty &amp; FEFO batch with Rp 0 owned inventory valuation. Vendor payable (#2015) accrues only when sold.
+                  Goods Receipt will track physical qty &amp; FEFO batch with Rp 0 owned inventory valuation. Vendor payable accrues only when sold.
                 </p>
               )}
             </div>

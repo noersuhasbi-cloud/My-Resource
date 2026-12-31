@@ -5017,7 +5017,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <span>Incoming Vendor Purchase Orders (Barang Datang)</span>
                   </h3>
                   <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                    Open or partial PO shipments awaiting dock receipt &amp; COA #1040 capitalization
+                    Open or partial PO shipments awaiting dock receipt &amp; stock-in confirmation
                   </p>
                 </div>
                 <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300">
@@ -8506,12 +8506,6 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                 {/* MANUAL INVENTORY ENTRY MODAL POP-UP (UNLIMITED ITEMS · 2-ZONE LAYOUT · PHOTO & MULTI-UOM) */}
                 {isManualImportModalOpen && typeof document !== 'undefined' && (() => {
-                  const invAssetCode = coaConfig.inventoryAssetAccountCode || '1040';
-                  const apCode = coaConfig.accountsPayableAccountCode || '2010';
-                  const fixedAssetCode = coaConfig.fixedAssetAccountCode || '1510';
-                  const consumableCode = coaConfig.consumableAccountCode || '1050';
-                  const openingEquityCode = coaConfig.openingEquityAccountCode || '3010';
-                  const varianceCode = coaConfig.inventoryVarianceAccountCode || '5210';
 
                   const activeStoreId = isBranchScoped ? lockedBranchId : importTargetStoreId;
                   const activeOutletLabel =
@@ -8541,22 +8535,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         keepEditing: 'Keep Editing',
                         closeAndClear: 'Close & Clear',
                         catalogTitle: 'Master SKU Only (Qty 0)',
-                        catalogDesc: isAccountingActive
-                          ? 'Register catalog & Purchasing with zero stock/journal.'
-                          : 'Register catalog & Purchasing without initial stock.',
+                        catalogDesc: 'Register catalog & Purchasing without initial stock.',
                         openingTitle: 'Opening Balance',
-                        openingDesc: isAccountingActive
-                          ? `Initial store stock (DR #${invAssetCode} / CR #${openingEquityCode}).`
-                          : 'Initial store stock / migration.',
+                        openingDesc: 'Initial store stock / migration.',
                         adjTitle: 'Manual Stock Adjustment',
-                        adjDesc: isAccountingActive
-                          ? `Non-supplier stock in (DR #${invAssetCode} / CR #${varianceCode}).`
-                          : 'Non-supplier stock in adjustment.',
+                        adjDesc: 'Non-supplier stock in adjustment.',
                         guardrailPrefix: 'Purchasing Control:',
                         guardrailMid: 'Routine supplier purchases must go through',
-                        guardrailEnd: isAccountingActive
-                          ? `so AP (#${apCode}) & 3-Way Match are recorded.`
-                          : 'so supplier bills & receiving remain properly tracked.',
+                        guardrailEnd: 'so supplier bills & receiving remain properly tracked.',
                         editBadge: 'Editing Row',
                         newBadge: 'Add New Item',
                         existingSku: 'EXISTING SKU (UPDATE)',
@@ -8587,7 +8573,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         lotPlaceholder: 'Auto if empty',
                         expiryDate: 'Expiry Date',
                         minThreshold: 'Min Threshold',
-                        classification: isAccountingActive ? 'Classification (COA)' : 'Classification',
+                        classification: 'Item Type',
                         channel: 'Sales Channel',
                         zone: 'Storage Zone',
                         multiUomToggle: 'Enable Multi-UOM (Wholesale / Bulk Purchasing Unit)',
@@ -8621,7 +8607,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         closeBtn: 'Close / Cancel',
                         stageBtnPrefix: 'Stage',
                         stageBtnSuffix: 'Item(s) to Draft Review',
-                        glZero: '0 GL (Catalog Only)',
+                        glZero: 'Catalog Only',
                       }
                     : {
                         title: 'Input Barang Manual (Tanpa Template)',
@@ -8632,22 +8618,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         keepEditing: 'Tetap Edit',
                         closeAndClear: 'Tutup & Kosongkan',
                         catalogTitle: 'Master SKU Only (Qty 0)',
-                        catalogDesc: isAccountingActive
-                          ? 'Daftar katalog & Purchasing tanpa stok/jurnal.'
-                          : 'Daftar katalog & Purchasing tanpa stok awal.',
+                        catalogDesc: 'Daftar katalog & Purchasing tanpa stok awal.',
                         openingTitle: 'Opening Balance (Saldo Awal)',
-                        openingDesc: isAccountingActive
-                          ? `Stok awal toko baru (DR #${invAssetCode} / CR #${openingEquityCode}).`
-                          : 'Stok awal toko baru / migrasi.',
+                        openingDesc: 'Stok awal toko baru / migrasi.',
                         adjTitle: 'Manual Stock Adjustment',
-                        adjDesc: isAccountingActive
-                          ? `Masuk non-supplier (DR #${invAssetCode} / CR #${varianceCode}).`
-                          : 'Penyesuaian stok masuk non-supplier.',
+                        adjDesc: 'Penyesuaian stok masuk non-supplier.',
                         guardrailPrefix: 'Kontrol Purchasing:',
                         guardrailMid: 'Pembelian rutin supplier wajib via',
-                        guardrailEnd: isAccountingActive
-                          ? `agar Utang Usaha (#${apCode}) & 3-Way Match tercatat.`
-                          : 'agar pencatatan penerimaan & tagihan supplier tetap tertib.',
+                        guardrailEnd: 'agar pencatatan penerimaan & tagihan supplier tetap tertib.',
                         editBadge: 'Mode Edit Baris',
                         newBadge: 'Tambah Item Baru',
                         existingSku: 'EXISTING SKU (UPDATE)',
@@ -8678,7 +8656,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         lotPlaceholder: 'Auto jika kosong',
                         expiryDate: 'Expiry Date',
                         minThreshold: 'Min Threshold',
-                        classification: isAccountingActive ? 'Klasifikasi (COA)' : 'Klasifikasi',
+                        classification: 'Jenis Barang',
                         channel: 'Channel Penjualan',
                         zone: 'Zona Simpan',
                         multiUomToggle: 'Aktifkan Multi-UOM (Grosir / Pembelian Karton)',
@@ -8712,7 +8690,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         closeBtn: 'Tutup / Batal',
                         stageBtnPrefix: 'Stage',
                         stageBtnSuffix: 'Item ke Draft Review',
-                        glZero: '0 GL (Katalog Saja)',
+                        glZero: 'Katalog Saja',
                       };
 
                   return createPortal(
@@ -8822,19 +8800,19 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   id: 'CATALOG_ONLY' as InventoryImportIntent,
                                   title: mt.catalogTitle,
                                   desc: mt.catalogDesc,
-                                  badge: isAccountingActive ? '0 GL' : '',
+                                  badge: '',
                                 },
                                 {
                                   id: 'OPENING_BALANCE' as InventoryImportIntent,
                                   title: mt.openingTitle,
                                   desc: mt.openingDesc,
-                                  badge: isAccountingActive ? `CR #${openingEquityCode}` : '',
+                                  badge: '',
                                 },
                                 {
                                   id: 'STOCK_ADJUSTMENT' as InventoryImportIntent,
                                   title: mt.adjTitle,
                                   desc: mt.adjDesc,
-                                  badge: isAccountingActive ? `CR #${varianceCode}` : '',
+                                  badge: '',
                                 },
                               ] as const
                             ).map((opt) => {
@@ -9389,13 +9367,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                           style={modalInputStyle}
                                         >
                                           <option value="MERCHANDISE" style={modalOptionStyle}>
-                                            {isAccountingActive ? `Merchandise (#${invAssetCode})` : 'Merchandise'}
+                                            {isEn ? 'Merchandise' : 'Barang Dagang'}
                                           </option>
                                           <option value="FIXED_ASSET" style={modalOptionStyle}>
-                                            {isAccountingActive ? `Fixed Asset (#${fixedAssetCode})` : 'Fixed Asset'}
+                                            {isEn ? 'Fixed Asset' : 'Aset Tetap'}
                                           </option>
                                           <option value="CONSUMABLE" style={modalOptionStyle}>
-                                            {isAccountingActive ? `Consumable (#${consumableCode})` : 'Consumable'}
+                                            {isEn ? 'Consumable / Supplies' : 'Perlengkapan Toko'}
                                           </option>
                                         </select>
                                       </div>
@@ -9818,13 +9796,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     : Math.round((Number(r.qty) || 0) * (Number(r.unitCost) || 0))),
                                 0
                               );
-                          const glLabel = isAccountingActive
-                            ? isCatalog
-                              ? mt.glZero
-                              : manualModalIntent === 'STOCK_ADJUSTMENT'
-                              ? `DR #${invAssetCode} vs CR #${varianceCode}`
-                              : `DR #${invAssetCode} vs CR #${openingEquityCode}`
-                            : '';
+                          const glLabel = isCatalog
+                            ? mt.glZero
+                            : manualModalIntent === 'STOCK_ADJUSTMENT'
+                            ? (isEn ? 'Stock Adjustment' : 'Penyesuaian Stok')
+                            : (isEn ? 'Opening Stock' : 'Stok Awal');
                           return (
                             <div
                               className="shrink-0 p-3 sm:p-4 border-t flex flex-wrap items-center justify-between gap-2.5"
@@ -9899,19 +9875,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 {/* DRAFT STAGING & INLINE REVIEW TABLE */}
                 {activeImportDraft && activeImportDraft.status === 'DRAFT' && (() => {
                   const activeIntent: InventoryImportIntent = activeImportDraft.importIntent || 'OPENING_BALANCE';
-                  const openingEquityPreview = coaConfig.openingEquityAccountCode || '3010';
-                  const variancePreview = coaConfig.inventoryVarianceAccountCode || '5210';
-                  const contraPreviewLabel = isAccountingActive
-                    ? activeIntent === 'CATALOG_ONLY'
-                      ? 'No GL (Catalog Only)'
+                  const contraPreviewLabel =
+                    activeIntent === 'CATALOG_ONLY'
+                      ? (isEn ? 'Catalog Only' : 'Katalog Saja')
                       : activeIntent === 'STOCK_ADJUSTMENT'
-                      ? `CR #${variancePreview}`
-                      : `CR #${openingEquityPreview}`
-                    : activeIntent === 'CATALOG_ONLY'
-                    ? (isEn ? 'Catalog Only' : 'Katalog Saja')
-                    : activeIntent === 'STOCK_ADJUSTMENT'
-                    ? (isEn ? 'Stock Adjustment' : 'Penyesuaian Stok')
-                    : (isEn ? 'Opening Stock' : 'Stok Awal');
+                      ? (isEn ? 'Stock Adjustment' : 'Penyesuaian Stok')
+                      : (isEn ? 'Opening Stock' : 'Stok Awal');
                   const newCount = draftEditableRows.filter((r) => r.status === 'NEW_SKU').length;
                   const restockCount = draftEditableRows.filter((r) => r.status === 'RESTOCK').length;
                   const errorCount = draftEditableRows.filter((r) => r.status === 'VALIDATION_ERROR').length;
@@ -9964,10 +9933,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           )}
                           <span className="text-[11px] font-mono" style={{ color: 'var(--theme-text-muted)' }}>
                             · {totalUnits.toLocaleString('id-ID')} units · Total {formatIDR(totalValIDR)}
-                            {est1040IDR > 0 ? ` (#1040: ${formatIDR(est1040IDR)})` : ''}
-                            {est1510IDR > 0 ? ` (#1510: ${formatIDR(est1510IDR)})` : ''}
-                            {est1050IDR > 0 ? ` (#1050: ${formatIDR(est1050IDR)})` : ''}
-                            {totalValIDR > 0 ? ` / ${contraPreviewLabel}` : ' / Rp 0 GL'}
+                            {est1040IDR > 0 ? ` · ${isEn ? 'Merch' : 'Dagang'}: ${formatIDR(est1040IDR)}` : ''}
+                            {est1510IDR > 0 ? ` · ${isEn ? 'Fixed Asset' : 'Aset Tetap'}: ${formatIDR(est1510IDR)}` : ''}
+                            {est1050IDR > 0 ? ` · ${isEn ? 'Supplies' : 'Perlengkapan'}: ${formatIDR(est1050IDR)}` : ''}
+                            {totalValIDR > 0 ? ` · ${contraPreviewLabel}` : ` · ${isEn ? 'Catalog Only' : 'Katalog Saja'}`}
                           </span>
                         </div>
 
@@ -10050,7 +10019,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             <tr>
                               <th className="py-2.5 px-2.5">Status</th>
                               <th className="py-2.5 px-2.5">SKU &amp; Product</th>
-                              <th className="py-2.5 px-2.5">Class (COA)</th>
+                              <th className="py-2.5 px-2.5">{isEn ? 'Item Type' : 'Jenis'}</th>
                               <th className="py-2.5 px-2.5">Rack / Bin</th>
                               <th className="py-2.5 px-2.5">Qty</th>
                               <th className="py-2.5 px-2.5">Lot / Batch</th>
@@ -10116,9 +10085,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     }
                                     className={`w-32 px-2 py-1 text-[11px] font-semibold rounded-lg ${inputClass}`}
                                   >
-                                    <option value="MERCHANDISE">Merch (#1040)</option>
-                                    <option value="FIXED_ASSET">Fixed Asset (#1510)</option>
-                                    <option value="CONSUMABLE">Consumable (#1050)</option>
+                                    <option value="MERCHANDISE">{isEn ? 'Merchandise' : 'Barang Dagang'}</option>
+                                    <option value="FIXED_ASSET">{isEn ? 'Fixed Asset' : 'Aset Tetap'}</option>
+                                    <option value="CONSUMABLE">{isEn ? 'Consumable' : 'Perlengkapan'}</option>
                                   </select>
                                 </td>
                                 <td className="py-2 px-2 align-top">

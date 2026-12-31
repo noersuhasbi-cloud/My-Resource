@@ -734,7 +734,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
             {formatIDR(stats.totalApIDR)}
           </div>
           <div className={`text-[10.5px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
-            {stats.unpaidCount} {t('compactModules.vendorBills.kpiTotalApSub')} · COA #2010
+            {stats.unpaidCount} {t('compactModules.vendorBills.kpiTotalApSub')}
           </div>
         </div>
 
@@ -793,7 +793,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
             {formatIDR(stats.paidTotalIDR)}
           </div>
           <div className={`text-[10.5px] truncate ${isLight ? 'text-[#5C7269]' : 'text-slate-400'}`}>
-            {t('compactModules.vendorBills.kpiSettledSub')} · COA #1020
+            {t('compactModules.vendorBills.kpiSettledSub')}
           </div>
         </div>
       </div>
@@ -1324,7 +1324,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                       <div className="flex items-center gap-2">
                         <DollarSign className="w-4 h-4 shrink-0" />
                         <span>
-                          Open Vendor Down Payment (<strong>COA #1150</strong>) detected for {selectedPoId}. Approval will auto-offset AP Liability (#2010).
+                          Open <strong>Vendor Down Payment</strong> detected for {selectedPoId}. Approval will auto-offset Accounts Payable balance.
                         </span>
                       </div>
                       <span className="font-mono font-bold tabular-nums shrink-0 ml-3">
@@ -1586,20 +1586,20 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               >
                 <div className="font-bold flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300">
                   <ShieldCheck className="w-4 h-4" />
-                  General Ledger Automated Mapping Preview
+                  Automated Billing &amp; Payable Impact Preview
                 </div>
                 <div className="font-mono text-[11px] space-y-1">
-                  <div>• <strong>Debit 1040 (Merchandise Inventory Asset)</strong>: +Subtotal Asset Value</div>
+                  <div>• <strong>Inventory Value</strong>: +Subtotal Stock Value</div>
                   {taxPercentInput > 0 && (
                     isNonCreditableVatInput ? (
                       <div className="text-amber-700 dark:text-amber-300">
-                        • <strong>Debit 1040 (Capitalized Input VAT &rarr; HPP / Inventory)</strong>: +Non-Creditable PPN
+                        • <strong>Capitalized Input VAT</strong>: +Non-Creditable PPN added to stock cost
                       </div>
                     ) : (
-                      <div>• <strong>Debit 2026 (PPN Masukan / VAT Input Creditable)</strong>: +VAT Credit Receivable</div>
+                      <div>• <strong>Input VAT (PPN Masukan)</strong>: +Creditable Tax Receivable</div>
                     )
                   )}
-                  <div>• <strong>Credit 2010 (Trade Accounts Payable)</strong>: +Liability recognized for vendor settlement</div>
+                  <div>• <strong>Accounts Payable</strong>: +Amount recognized for vendor settlement</div>
                 </div>
               </div>
 
@@ -1625,7 +1625,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                     className="rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
                   />
                   <span className="font-medium text-xs">
-                    Auto-Approve &amp; post liability immediately to Accounts Payable (COA #2010)
+                    Auto-Approve &amp; record payable immediately for vendor settlement
                   </span>
                 </label>
               )}
@@ -1833,8 +1833,8 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                   isLight ? 'bg-blue-50/60 border-blue-200 text-blue-950' : 'bg-blue-950/20 border-blue-800/40 text-blue-200'
                 }`}
               >
-                <div>• <strong>Debit 2010 (Trade Accounts Payable)</strong>: -Liability reduced</div>
-                <div>• <strong>Credit {payMethodInput === 'CASH' ? '1010 (Cash on Hand)' : '1020 (Bank BCA Clearing)'}</strong>: -Cash asset disbursed</div>
+                <div>• <strong>Accounts Payable</strong>: -Outstanding vendor balance reduced</div>
+                <div>• <strong>{payMethodInput === 'CASH' ? 'Cash on Hand' : 'Bank Transfer (BCA)'}</strong>: -Payment disbursed</div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1A312A]/80">
@@ -2127,7 +2127,7 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
               <div className={`p-3 rounded-xl border leading-relaxed ${
                 isLight ? 'bg-amber-50/70 border-amber-200 text-amber-900' : 'bg-amber-950/30 border-amber-800/40 text-amber-200'
               }`}>
-                Voiding <strong>{billToVoid.billNumber}</strong> ({formatAmount(billToVoid.grandTotal, billToVoid.currency)}) will post immutable reversing counter-entries to the General Ledger and clear pending Accounts Payable (#2010).
+                Voiding <strong>{billToVoid.billNumber}</strong> ({formatAmount(billToVoid.grandTotal, billToVoid.currency)}) will reverse this bill automatically and clear the pending Accounts Payable balance.
               </div>
               <div>
                 <label className="block text-xs font-semibold mb-1 text-slate-800 dark:text-slate-200">

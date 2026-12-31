@@ -1338,7 +1338,7 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                     }`}
                   />
                   <span className="text-[10px] text-gray-500 dark:text-slate-400">
-                    Auto-posts DR #5030 Biaya Bongkar Muat &amp; Distribusi
+                    Otomatis dicatat sebagai Biaya Bongkar Muat &amp; Distribusi
                   </span>
                 </div>
                 <div>
@@ -1350,8 +1350,8 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                       isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
-                    <option value="1011">1011 · POS Cash Drawer / Petty Cash</option>
-                    <option value="1010">1010 · Main Bank / Kas Besar</option>
+                    <option value="1011">Kas Kecil / POS Cash Drawer</option>
+                    <option value="1010">Kas Besar / Transfer Bank</option>
                   </select>
                 </div>
               </div>
