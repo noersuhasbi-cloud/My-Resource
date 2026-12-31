@@ -1,0 +1,122 @@
+name: E2E Phase B (Isolated Browser Audit)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  playwright-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      DATABASE_URL: ""
+      PGHOST: ""
+      PORT: "3000"
+      # Jangan set VERCEL=1 agar server.ts melayani Vite & listen di port 3000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install app dependencies
+        run: npm install --no-package-lock
+
+      - name: Install Playwright & Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install chromium
+          npx playwright install-deps chromium
+
+      - name: Start isolated local server
+        run: |
+          npx tsx server.ts > server.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:3000/api/health > /dev/null; then
+              echo "Server ready on :3000"
+              curl -s http://127.0.0.1:3000/api/health
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Server failed to start within 120s"
+          cat server.log
+          exit 1
+
+      - name: Run Playwright Phase B smoke & layout audit
+        run: |
+          mkdir -p e2e-artifacts
+          cat << 'EOF' > /tmp/phase-b-audit.mjs
+          import { chromium } from 'playwright';
+
+          const BASE_URL = 'http://127.0.0.1:3000';
+          const consoleErrors = [];
+          const pageErrors = [];
+          const serverErrors = [];
+
+          const browser = await chromium.launch({ headless: true });
+
+          try {
+            // Check 1366x768 & 1280x720
+            for (const vp of [
+              { width: 1366, height: 768, label: '1366x768' },
+              { width: 1280, height: 720, label: '1280x720' },
+            ]) {
+              const context = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
+              const page = await context.newPage();
+
+              page.on('console', (msg) => {
+                if (msg.type() === 'error') consoleErrors.push(`[${vp.label}] ${msg.text()}`);
+              });
+              page.on('pageerror', (err) => {
+                pageErrors.push(`[${vp.label}] ${err.message}`);
+              });
+              page.on('response', (res) => {
+                if (res.status() >= 500) serverErrors.push(`[${vp.label}] ${res.status()} ${res.url()}`);
+              });
+
+              await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 30000 });
+              await page.screenshot({ path: `e2e-artifacts/01-load-${vp.label}.png`, fullPage: false });
+
+              // Cek horizontal overflow
+              const overflow = await page.evaluate(() => ({
+                scrollWidth: document.documentElement.scrollWidth,
+                clientWidth: document.documentElement.clientWidth,
+              }));
+              console.log(`[${vp.label}] overflow check:`, JSON.stringify(overflow));
+
+              await context.close();
+            }
+
+            console.log('=== SUMMARY ===');
+            console.log('Console errors:', consoleErrors.length, consoleErrors);
+            console.log('Page errors:', pageErrors.length, pageErrors);
+            console.log('HTTP 5xx:', serverErrors.length, serverErrors);
+
+            if (pageErrors.length > 0 || serverErrors.length > 0) {
+              process.exitCode = 1;
+            }
+          } finally {
+            await browser.close();
+          }
+          EOF
+          node /tmp/phase-b-audit.mjs
+
+      - name: Stop local server
+        if: always()
+        run: |
+          if [ -f server.pid ]; then kill $(cat server.pid) || true; fi
+
+      - name: Upload screenshots & server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-phase-b-artifacts
+          path: |
+            e2e-artifacts/
+            server.log
