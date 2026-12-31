@@ -51,7 +51,7 @@ jobs:
       - name: Run Playwright Phase B smoke & layout audit
         run: |
           mkdir -p e2e-artifacts
-          cat << 'EOF' > /tmp/phase-b-audit.mjs
+          cat << 'EOF' > ./phase-b-audit.mjs
           import { chromium } from 'playwright';
 
           const BASE_URL = 'http://127.0.0.1:3000';
@@ -105,7 +105,8 @@ jobs:
             await browser.close();
           }
           EOF
-          node /tmp/phase-b-audit.mjs
+          node ./phase-b-audit.mjs
+          rm -f ./phase-b-audit.mjs
 
       - name: Stop local server
         if: always()
