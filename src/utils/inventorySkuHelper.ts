@@ -17,8 +17,17 @@ const B2C_STORE_IMG = '/images/hero_grocemart_store_1791623358669.jpg';
 export interface UoMConversionMeta {
   wholesaleUnitLabel: string;
   unitsPerCarton: number;
-  cartonsPerPallet: number;
+  cartonsPerPallet?: number;
   baseUnitLabel: string;
+}
+
+export interface EnterpriseSkuProfileOverrides {
+  salesChannel?: SalesChannelScope;
+  image?: string;
+  b2cImageUrl?: string;
+  b2bImageUrl?: string;
+  uomConversion?: UoMConversionMeta;
+  binLocation?: string;
 }
 
 export interface EnterpriseSkuProfile {
@@ -32,6 +41,7 @@ export interface EnterpriseSkuProfile {
   grossWeightKg: number;
   palletDimensions: string;
   uomConversion: UoMConversionMeta;
+  hasExplicitUomConversion: boolean;
   defaultRemovalStrategy: RemovalStrategyType;
   defaultBinLocation: string;
 }
@@ -327,7 +337,8 @@ export function getEnterpriseSkuProfile(
   sku: string,
   category?: string,
   unit?: string,
-  fallbackImage?: string
+  fallbackImage?: string,
+  overrides?: EnterpriseSkuProfileOverrides
 ): EnterpriseSkuProfile {
   const override = SKU_PROFILES[sku] || {};
   const perishable = isPerishableCategory(category);
@@ -342,27 +353,60 @@ export function getEnterpriseSkuProfile(
   const defaultB2B = perishable ? b2bChilledCratesImg : b2bPalletCartonsImg;
   const baseUnitLabel = unit || 'pcs';
 
+  const explicitSalesChannel =
+    overrides?.salesChannel === 'B2C' ||
+    overrides?.salesChannel === 'B2B' ||
+    overrides?.salesChannel === 'BOTH'
+      ? overrides.salesChannel
+      : undefined;
+  const explicitB2cImg = overrides?.b2cImageUrl || overrides?.image || fallbackImage;
+  const explicitB2bImg = overrides?.b2bImageUrl || overrides?.image || fallbackImage;
+  const explicitUom =
+    overrides?.uomConversion &&
+    String(overrides.uomConversion.wholesaleUnitLabel || '').trim() &&
+    Number(overrides.uomConversion.unitsPerCarton) > 1
+      ? {
+          wholesaleUnitLabel: String(overrides.uomConversion.wholesaleUnitLabel).trim(),
+          unitsPerCarton: Number(overrides.uomConversion.unitsPerCarton),
+          cartonsPerPallet: overrides.uomConversion.cartonsPerPallet,
+          baseUnitLabel: overrides.uomConversion.baseUnitLabel || baseUnitLabel,
+        }
+      : undefined;
+  const resolvedUom: UoMConversionMeta =
+    explicitUom ||
+    override.uomConversion || {
+      wholesaleUnitLabel: '',
+      unitsPerCarton: 1,
+      baseUnitLabel,
+    };
+  const hasExplicitUomConversion = Boolean(explicitUom || override.uomConversion);
+  const explicitBin = overrides?.binLocation ? String(overrides.binLocation).trim() : '';
+
   return {
     sku,
-    salesChannel: override.salesChannel || (sku.startsWith('B2B-') ? 'B2B' : 'BOTH'),
-    b2cImageUrl: override.b2cImageUrl || fallbackImage || defaultB2C,
-    b2bImageUrl: override.b2bImageUrl || defaultB2B,
-    retailPackagingSpec: override.retailPackagingSpec || `Retail Unit Pack (${baseUnitLabel})`,
+    salesChannel: explicitSalesChannel || override.salesChannel || (sku.startsWith('B2B-') ? 'B2B' : 'BOTH'),
+    b2cImageUrl: explicitB2cImg || override.b2cImageUrl || defaultB2C,
+    b2bImageUrl: explicitB2bImg || override.b2bImageUrl || defaultB2B,
+    retailPackagingSpec:
+      override.retailPackagingSpec ||
+      (explicitUom
+        ? `${baseUnitLabel} (${explicitUom.unitsPerCarton} ${baseUnitLabel} / ${explicitUom.wholesaleUnitLabel})`
+        : baseUnitLabel),
     wholesalePackagingSpec:
       override.wholesalePackagingSpec ||
-      (perishable ? `Chilled Master Crate (12 x ${baseUnitLabel})` : `Bulk Master Carton (24 x ${baseUnitLabel})`),
+      (explicitUom
+        ? `${explicitUom.wholesaleUnitLabel} (${explicitUom.unitsPerCarton} × ${baseUnitLabel})`
+        : baseUnitLabel),
     outerBoxBarcode: override.outerBoxBarcode || `8997021${sku.replace(/[^0-9]/g, '').padEnd(6, '0').slice(0, 6)}`,
     grossWeightKg: override.grossWeightKg || (perishable ? 6.0 : 12.0),
     palletDimensions: override.palletDimensions || '120 x 100 x 150 cm',
-    uomConversion: override.uomConversion || {
-      wholesaleUnitLabel: perishable ? 'Crate' : 'Carton',
-      unitsPerCarton: perishable ? 12 : 24,
-      cartonsPerPallet: 40,
-      baseUnitLabel,
-    },
+    uomConversion: resolvedUom,
+    hasExplicitUomConversion,
     defaultRemovalStrategy: override.defaultRemovalStrategy || getDefaultRemovalStrategy(category, sku),
     defaultBinLocation:
-      override.defaultBinLocation || (perishable ? 'CDC-Chilled-Rack-A1' : 'CDC-Dry-Rack-B1'),
+      explicitBin ||
+      override.defaultBinLocation ||
+      (perishable ? 'CDC-Chilled-Rack-A1' : 'CDC-Dry-Rack-B1'),
   };
 }
 
@@ -372,19 +416,27 @@ export function formatMultiUomStock(
   language: 'id' | 'en' = 'id'
 ): { wholesaleSummary: string; baseSummary: string } {
   const safeQty = Math.max(0, Number(baseQty) || 0);
-  const uomConversionFactor = Math.max(1, uom.unitsPerCarton || 1);
+  const baseSummary = `${safeQty.toLocaleString('id-ID')} ${uom.baseUnitLabel}`;
+  const bulkLabel = String(uom.wholesaleUnitLabel || '').trim();
+  const uomConversionFactor = Number(uom.unitsPerCarton) || 1;
+  if (!bulkLabel || uomConversionFactor <= 1) {
+    return {
+      wholesaleSummary: baseSummary,
+      baseSummary,
+    };
+  }
   const fullBulkUnits = Math.floor(safeQty / uomConversionFactor);
   const looseBaseUnits = Number((safeQty - fullBulkUnits * uomConversionFactor).toFixed(2));
   const looseLabel = language === 'en' ? 'loose' : 'eceran';
   const wholesaleSummary =
     fullBulkUnits > 0 && looseBaseUnits > 0
-      ? `${fullBulkUnits} ${uom.wholesaleUnitLabel} + ${looseBaseUnits} ${looseLabel}`
+      ? `${fullBulkUnits} ${bulkLabel} + ${looseBaseUnits} ${looseLabel}`
       : fullBulkUnits > 0 && looseBaseUnits === 0
-      ? `${fullBulkUnits} ${uom.wholesaleUnitLabel}`
-      : `0 ${uom.wholesaleUnitLabel} (${looseBaseUnits} ${looseLabel})`;
+      ? `${fullBulkUnits} ${bulkLabel}`
+      : `0 ${bulkLabel} (${looseBaseUnits} ${looseLabel})`;
   return {
     wholesaleSummary,
-    baseSummary: `${safeQty.toLocaleString('id-ID')} ${uom.baseUnitLabel}`,
+    baseSummary,
   };
 }
 
@@ -407,14 +459,16 @@ export function resolveLotAndFefoForTier(
   batches: InventoryBatch[],
   warehouseBins: WarehouseBinLocation[],
   strategy: RemovalStrategyType,
-  defaultBinLocation: string
+  defaultBinLocation: string,
+  tierRackLocation?: string
 ): TierLotResolution {
   const matchedBin = warehouseBins.find(
     (b) => b.currentSku === sku && (b.storeId === storeId || b.zoneId === zoneId)
   );
+  const explicitTierRack = tierRackLocation ? String(tierRackLocation).trim() : '';
   const binLocation = matchedBin
     ? `${matchedBin.binCode} (${matchedBin.rack})`
-    : defaultBinLocation;
+    : explicitTierRack || defaultBinLocation;
 
   const skuBatches = batches.filter(
     (b) => b.sku === sku && (b.storeId === storeId || storeId === 'CONSOLIDATED')

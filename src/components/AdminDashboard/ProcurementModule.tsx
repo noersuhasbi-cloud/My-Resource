@@ -4580,8 +4580,16 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   const nextSku = e.target.value;
                   setDirectPoSku(nextSku);
                   const matched = inventory.find((it) => it.sku === nextSku);
-                  setDirectPoPurchaseUom(matched?.unit || '');
-                  setDirectPoUomFactor(1);
+                  if (
+                    matched?.uomConversion?.wholesaleUnitLabel &&
+                    Number(matched.uomConversion.unitsPerCarton) > 1
+                  ) {
+                    setDirectPoPurchaseUom(matched.uomConversion.wholesaleUnitLabel);
+                    setDirectPoUomFactor(Number(matched.uomConversion.unitsPerCarton));
+                  } else {
+                    setDirectPoPurchaseUom(matched?.unit || '');
+                    setDirectPoUomFactor(1);
+                  }
                   setDirectPoPackPrice('');
                   if (matched?.isConsignment) {
                     setDirectPoIsConsignment(true);

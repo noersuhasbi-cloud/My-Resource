@@ -154,7 +154,13 @@ interface MediaInspectorTarget {
   incomingStock: number;
   storeName: string;
   binLocation: string;
+  rackBinCode?: string;
   strategy: RemovalStrategyType;
+  salesChannel?: 'B2C' | 'B2B' | 'BOTH';
+  image?: string;
+  b2cImageUrl?: string;
+  b2bImageUrl?: string;
+  uomConversion?: StoreInventoryStock['uomConversion'];
 }
 
 const HUB_DEFINITIONS: {
@@ -522,14 +528,41 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       ...tier,
       isWholesaleRow: false as const,
       sourceTier: tier,
-      image: undefined as string | undefined,
+      image: tier.image || tier.b2cImageUrl || tier.b2bImageUrl,
     }));
     const combined = [...retailRows, ...wholesaleQuantRows];
     const query = inventorySearch.trim().toLowerCase();
 
     return combined
       .map((row) => {
-        const profile = getEnterpriseSkuProfile(row.sku, row.category, row.unit, row.image);
+        const invMeta = inventory.find((it) => it.sku === row.sku);
+        const storedImage =
+          row.image ||
+          (!row.isWholesaleRow ? row.b2cImageUrl || row.b2bImageUrl : undefined) ||
+          invMeta?.image ||
+          invMeta?.b2cImageUrl ||
+          invMeta?.b2bImageUrl;
+        const storedSalesChannel =
+          (!row.isWholesaleRow ? row.salesChannel : 'B2B') || invMeta?.salesChannel;
+        const storedUomConversion =
+          (!row.isWholesaleRow ? row.uomConversion : undefined) || invMeta?.uomConversion;
+        const storedRackLocation =
+          (!row.isWholesaleRow ? row.rackBinCode || row.binLocation : row.sourceTier?.binLocation) ||
+          invMeta?.binLocation;
+        const profile = getEnterpriseSkuProfile(
+          row.sku,
+          row.category,
+          row.unit,
+          storedImage,
+          {
+            salesChannel: storedSalesChannel,
+            image: storedImage,
+            b2cImageUrl: (!row.isWholesaleRow ? row.b2cImageUrl : undefined) || invMeta?.b2cImageUrl || storedImage,
+            b2bImageUrl: (!row.isWholesaleRow ? row.b2bImageUrl : undefined) || invMeta?.b2bImageUrl || storedImage,
+            uomConversion: storedUomConversion,
+            binLocation: storedRackLocation,
+          }
+        );
         const strategy = resolveEffectiveRemovalStrategy(row.sku, row.category, removalStrategies);
         const lotInfo = resolveLotAndFefoForTier(
           row.sku,
@@ -538,14 +571,14 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
           batches,
           warehouseBins,
           strategy,
-          profile.defaultBinLocation
+          profile.defaultBinLocation,
+          storedRackLocation
         );
         const safePhysical = Math.max(0, Number(row.physicalStock) || 0);
         const safeReserved = Math.max(0, Number(row.reservedStock) || 0);
         const safeAvailable = Math.max(0, Number((safePhysical - safeReserved).toFixed(2)));
         const uomBreakdown = formatMultiUomStock(safePhysical, profile.uomConversion, language);
         const availableUom = formatMultiUomStock(safeAvailable, profile.uomConversion, language);
-        const invMeta = inventory.find((it) => it.sku === row.sku);
         const isConsignment = Boolean((!row.isWholesaleRow && row.isConsignment) || invMeta?.isConsignment);
         const totalValuation = isConsignment ? 0 : safePhysical * (row.unitCost || 0);
         const itemClassification: ItemClassification =
@@ -4067,10 +4100,27 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* MODAL 2: B2B vs. B2C MEDIA, PACKAGING & MULTI-UOM INSPECTOR */}
       {/* ===================================================================== */}
       {mediaInspector && (() => {
+        const invMeta = inventory.find((it) => it.sku === mediaInspector.sku);
+        const inspectorImg =
+          mediaInspector.image ||
+          mediaInspector.b2cImageUrl ||
+          mediaInspector.b2bImageUrl ||
+          invMeta?.image ||
+          invMeta?.b2cImageUrl ||
+          invMeta?.b2bImageUrl;
         const profile = getEnterpriseSkuProfile(
           mediaInspector.sku,
           mediaInspector.category,
-          mediaInspector.unit
+          mediaInspector.unit,
+          inspectorImg,
+          {
+            salesChannel: mediaInspector.salesChannel || invMeta?.salesChannel,
+            image: inspectorImg,
+            b2cImageUrl: mediaInspector.b2cImageUrl || invMeta?.b2cImageUrl || inspectorImg,
+            b2bImageUrl: mediaInspector.b2bImageUrl || invMeta?.b2bImageUrl || inspectorImg,
+            uomConversion: mediaInspector.uomConversion || invMeta?.uomConversion,
+            binLocation: mediaInspector.rackBinCode || mediaInspector.binLocation || invMeta?.binLocation,
+          }
         );
         const skuLots = batches.filter((b) => b.sku === mediaInspector.sku);
         const multiUom = formatMultiUomStock(mediaInspector.physicalStock, profile.uomConversion, language);

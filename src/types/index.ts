@@ -272,6 +272,7 @@ export interface StoreInventoryStock {
   removalStrategy?: 'FEFO' | 'FIFO';
   rotationStrategy?: 'FEFO' | 'FIFO';
   salesChannel?: 'B2C' | 'B2B' | 'BOTH';
+  image?: string;
   b2cImageUrl?: string;
   b2bImageUrl?: string;
   retailPackagingSpec?: string;
@@ -338,6 +339,7 @@ export interface InventoryItem {
   weightGrams?: number;
   removalStrategy?: 'FEFO' | 'FIFO';
   salesChannel?: 'B2C' | 'B2B' | 'BOTH';
+  image?: string;
   b2cImageUrl?: string;
   b2bImageUrl?: string;
   binLocation?: string;
@@ -1904,6 +1906,12 @@ export interface InventoryImportDraftRow {
   isWeighted?: boolean;
   salesChannel?: 'BOTH' | 'B2C' | 'B2B';
   storageZone?: 'AMBIENT' | 'CHILLED' | 'SUB_ZERO';
+  image?: string;
+  b2cImageUrl?: string;
+  b2bImageUrl?: string;
+  bulkUnitLabel?: string;
+  unitsPerBulkPack?: number;
+  bulkPackPrice?: number;
   physicalStock: number;
   unitCost: number;
   sellingPrice: number;

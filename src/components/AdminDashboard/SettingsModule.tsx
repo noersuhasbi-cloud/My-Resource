@@ -527,11 +527,22 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     if (isBranchScoped && lockedBranchId) {
       setOpnameStoreId((prev) => (prev === lockedBranchId ? prev : lockedBranchId));
       setImportTargetStoreId((prev) => (prev === lockedBranchId ? prev : lockedBranchId));
+      return;
     }
-  }, [isBranchScoped, lockedBranchId]);
+    if (!isBranchScoped && storeOutlets.length > 0) {
+      const fallbackStoreId = storeOutlets[0].storeId;
+      setOpnameStoreId((prev) =>
+        storeOutlets.some((s) => s.storeId === prev) ? prev : fallbackStoreId
+      );
+      setImportTargetStoreId((prev) =>
+        storeOutlets.some((s) => s.storeId === prev) ? prev : fallbackStoreId
+      );
+    }
+  }, [isBranchScoped, lockedBranchId, storeOutlets]);
   const bulkImportFileInputRef = useRef<HTMLInputElement>(null);
   const draftReviewTableRef = useRef<HTMLDivElement>(null);
   const manualSkuInputRef = useRef<HTMLInputElement>(null);
+  const manualPhotoInputRef = useRef<HTMLInputElement>(null);
   const [importDraftsList, setImportDraftsList] = useState<InventoryImportDraft[]>([]);
   const [masterSkuList, setMasterSkuList] = useState<string[]>([]);
   const [activeImportDraft, setActiveImportDraft] = useState<InventoryImportDraft | null>(null);
@@ -541,6 +552,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [isSavingDraft, setIsSavingDraft] = useState<boolean>(false);
   const [isApplyingDraft, setIsApplyingDraft] = useState<boolean>(false);
   const [isDiscardingDraft, setIsDiscardingDraft] = useState<boolean>(false);
+  const [isCompressingPhoto, setIsCompressingPhoto] = useState<boolean>(false);
   const [lastImportFilename, setLastImportFilename] = useState<string>('');
   const [isManualImportModalOpen, setIsManualImportModalOpen] = useState<boolean>(false);
   const [manualModalIntent, setManualModalIntent] = useState<InventoryImportIntent>('CATALOG_ONLY');
@@ -564,6 +576,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     itemClassification: ItemClassification;
     salesChannel: 'BOTH' | 'B2C' | 'B2B';
     storageZone: 'AMBIENT' | 'CHILLED' | 'SUB_ZERO';
+    imageDataUrl: string;
+    enableMultiUom: boolean;
+    bulkUnitLabel: string;
+    unitsPerBulkPack: string;
+    bulkPackPrice: string;
   };
   const createEmptyManualItem = (): ManualEntryItem => ({
     rowKey: `MAN-${Math.random().toString(36).slice(2, 9)}`,
@@ -585,6 +602,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     itemClassification: 'MERCHANDISE',
     salesChannel: 'BOTH',
     storageZone: 'AMBIENT',
+    imageDataUrl: '',
+    enableMultiUom: false,
+    bulkUnitLabel: '',
+    unitsPerBulkPack: '',
+    bulkPackPrice: '',
   });
   const [manualDraftForm, setManualDraftForm] = useState<ManualEntryItem>(() => createEmptyManualItem());
   const [manualFormShowOptional, setManualFormShowOptional] = useState<boolean>(false);
@@ -2010,6 +2032,121 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
     }
   };
 
+  const estimateDataUrlBytes = (dataUrl: string): number => {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return 0;
+    const base64 = dataUrl.slice(commaIdx + 1);
+    const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+    return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
+  };
+
+  const validateManualImageUrl = (raw: string): { valid: boolean; message?: string } => {
+    const trimmed = raw.trim();
+    if (!trimmed) return { valid: true };
+    if (/^https:\/\/.+/i.test(trimmed)) return { valid: true };
+    if (/^data:image\/(webp|jpeg|png);base64,/i.test(trimmed)) {
+      const decodedBytes = estimateDataUrlBytes(trimmed);
+      if (decodedBytes > 65536) {
+        return {
+          valid: false,
+          message: isEn
+            ? `Image exceeds 64 KB (${Math.ceil(decodedBytes / 1024)} KB). Upload via picker to auto-compress.`
+            : `Ukuran foto melebihi 64 KB (${Math.ceil(decodedBytes / 1024)} KB). Gunakan tombol Upload Foto untuk kompresi otomatis.`,
+        };
+      }
+      return { valid: true };
+    }
+    return {
+      valid: false,
+      message: isEn
+        ? 'Photo must be an https:// URL or compressed WebP/JPEG/PNG image (SVG rejected).'
+        : 'Foto harus berupa URL https:// atau gambar WebP/JPEG/PNG terkompresi (SVG ditolak).',
+    };
+  };
+
+  const handleManualPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type.toLowerCase())) {
+      const msg = isEn
+        ? 'Unsupported format. Use JPG, PNG, or WebP (SVG is not allowed).'
+        : 'Format tidak didukung. Gunakan JPG, PNG, atau WebP (SVG tidak diizinkan).';
+      setManualFormError({ message: msg });
+      onShowToast(isEn ? 'Invalid Photo Format' : 'Format Foto Ditolak', msg);
+      return;
+    }
+
+    setIsCompressingPhoto(true);
+    setManualFormError(null);
+    try {
+      const objectUrl = URL.createObjectURL(file);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Failed to decode image'));
+        el.src = objectUrl;
+      });
+      URL.revokeObjectURL(objectUrl);
+
+      const maxDim = 400;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      let targetW = Math.max(1, Math.round((img.width || maxDim) * scale));
+      let targetH = Math.max(1, Math.round((img.height || maxDim) * scale));
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+
+      const MAX_BYTES = 61440; // 60 KB strict client budget (server cap 64 KB)
+      const qualities = [0.72, 0.55, 0.4, 0.25];
+      let compressed = '';
+
+      for (let sizeAttempt = 0; sizeAttempt < 2 && !compressed; sizeAttempt += 1) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+        ctx.clearRect(0, 0, targetW, targetH);
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        for (const mime of ['image/webp', 'image/jpeg']) {
+          for (const q of qualities) {
+            const candidate = canvas.toDataURL(mime, q);
+            if (candidate.startsWith(`data:${mime};base64,`) && estimateDataUrlBytes(candidate) <= MAX_BYTES) {
+              compressed = candidate;
+              break;
+            }
+          }
+          if (compressed) break;
+        }
+        targetW = Math.max(160, Math.round(targetW * 0.72));
+        targetH = Math.max(160, Math.round(targetH * 0.72));
+      }
+
+      if (!compressed) {
+        throw new Error(
+          isEn
+            ? 'Image could not be compressed under 60 KB. Try a smaller photo or an https:// URL.'
+            : 'Foto gagal dikompresi di bawah 60 KB. Coba foto lebih kecil atau tempel URL https://.'
+        );
+      }
+      setManualDraftForm((prev) => ({ ...prev, imageDataUrl: compressed }));
+      const kb = (estimateDataUrlBytes(compressed) / 1024).toFixed(1);
+      onShowToast(
+        isEn ? 'Photo Ready' : 'Foto Siap',
+        isEn ? `Compressed to ${kb} KB.` : `Foto berhasil dikompresi menjadi ${kb} KB.`
+      );
+    } catch (err: any) {
+      const msg =
+        err?.message ||
+        (isEn ? 'Failed to process image.' : 'Gagal memproses gambar.');
+      setManualFormError({ message: msg });
+      onShowToast(isEn ? 'Photo Error' : 'Gagal Upload Foto', msg);
+    } finally {
+      setIsCompressingPhoto(false);
+    }
+  };
+
   const handleManualIntentChange = (nextIntent: InventoryImportIntent) => {
     // Non-destructive switch: keep queued items' stored qty intact.
     // Rows with qty <= 0 are visually highlighted when switching to stock-affecting intents.
@@ -2072,27 +2209,73 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
     const skuNorm = manualDraftForm.sku.trim().toUpperCase();
     const nameNorm = manualDraftForm.productName.trim();
     if (!skuNorm) {
-      setManualFormError({ message: 'SKU wajib diisi sebelum menambahkan item ke daftar.' });
+      setManualFormError({
+        message: isEn
+          ? 'SKU is required before adding an item to the queue.'
+          : 'SKU wajib diisi sebelum menambahkan item ke daftar.',
+      });
       manualSkuInputRef.current?.focus();
       return;
     }
     if (!nameNorm) {
-      setManualFormError({ message: 'Nama Produk wajib diisi.' });
+      setManualFormError({
+        message: isEn ? 'Product Name is required.' : 'Nama Produk wajib diisi.',
+      });
       return;
     }
     const isCatalog = manualModalIntent === 'CATALOG_ONLY';
     if (!isCatalog && Number(manualDraftForm.qty) <= 0) {
       setManualFormError({
-        message: 'Qty harus lebih dari 0 untuk mode Opening Balance / Stock Adjustment.',
+        message: isEn
+          ? 'Qty must be greater than 0 for Opening Balance / Stock Adjustment.'
+          : 'Qty harus lebih dari 0 untuk mode Opening Balance / Stock Adjustment.',
       });
       return;
+    }
+    const imgCheck = validateManualImageUrl(manualDraftForm.imageDataUrl);
+    if (!imgCheck.valid) {
+      setManualFormError({ message: imgCheck.message || 'Invalid photo URL.' });
+      return;
+    }
+    if (manualDraftForm.enableMultiUom) {
+      const bulkLabel = manualDraftForm.bulkUnitLabel.trim();
+      const bulkFactor = Number(manualDraftForm.unitsPerBulkPack);
+      if (!bulkLabel) {
+        setManualFormShowOptional(true);
+        setManualFormError({
+          message: isEn
+            ? 'Bulk Unit Name (e.g. Carton / Crate) is required when Multi-UOM is enabled.'
+            : 'Nama Satuan Grosir (mis. Carton / Crate / Dus) wajib diisi jika Multi-UOM aktif.',
+        });
+        return;
+      }
+      if (!Number.isFinite(bulkFactor) || bulkFactor <= 1) {
+        setManualFormShowOptional(true);
+        setManualFormError({
+          message: isEn
+            ? 'Multi-UOM conversion factor must be greater than 1.'
+            : 'Isi per satuan grosir (konversi Multi-UOM) harus lebih dari 1.',
+        });
+        return;
+      }
+      if (manualDraftForm.bulkPackPrice.trim() !== '' && Number(manualDraftForm.bulkPackPrice) < 0) {
+        setManualFormShowOptional(true);
+        setManualFormError({
+          message: isEn
+            ? 'Bulk pack price cannot be negative.'
+            : 'Harga per satuan grosir tidak boleh negatif.',
+        });
+        return;
+      }
     }
     const duplicate = manualQueueItems.find(
       (item) => item.rowKey !== editingQueueKey && item.sku.trim().toUpperCase() === skuNorm
     );
     if (duplicate) {
       setManualFormError({
-        message: `SKU "${skuNorm}" sudah ada di daftar antrian. Edit baris tersebut atau gunakan SKU lain.`,
+        message: isEn
+          ? `SKU "${skuNorm}" is already in the queue. Edit that row or use another SKU.`
+          : `SKU "${skuNorm}" sudah ada di daftar antrian. Edit baris tersebut atau gunakan SKU lain.`,
         duplicateKey: duplicate.rowKey,
       });
       return;
@@ -2106,13 +2289,20 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       unitCost: manualDraftForm.isConsignment ? '0' : manualDraftForm.unitCost,
       qty: isCatalog ? (manualDraftForm.qty || '0') : manualDraftForm.qty,
       rackLocation: manualDraftForm.rackLocation.trim().toUpperCase() || 'RACK-GEN-01',
+      imageDataUrl: manualDraftForm.imageDataUrl.trim(),
+      bulkUnitLabel: manualDraftForm.enableMultiUom ? manualDraftForm.bulkUnitLabel.trim() : '',
+      unitsPerBulkPack: manualDraftForm.enableMultiUom ? manualDraftForm.unitsPerBulkPack.trim() : '',
+      bulkPackPrice: manualDraftForm.enableMultiUom ? manualDraftForm.bulkPackPrice.trim() : '',
     };
 
     if (editingQueueKey) {
       setManualQueueItems((prev) =>
         prev.map((item) => (item.rowKey === editingQueueKey ? sanitizedItem : item))
       );
-      onShowToast('Baris Diperbarui', `${skuNorm} berhasil diperbarui di daftar antrian.`);
+      onShowToast(
+        isEn ? 'Row Updated' : 'Baris Diperbarui',
+        isEn ? `${skuNorm} updated in the queue.` : `${skuNorm} berhasil diperbarui di daftar antrian.`
+      );
     } else {
       setManualQueueItems((prev) => [...prev, sanitizedItem]);
     }
@@ -2127,7 +2317,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
     setManualDraftForm({ ...item });
     setEditingQueueKey(item.rowKey);
     setManualFormError(null);
-    if (item.barcode || item.lotNumber || item.expiryDate || item.itemClassification !== 'MERCHANDISE' || item.salesChannel !== 'BOTH') {
+    if (
+      item.barcode ||
+      item.lotNumber ||
+      item.expiryDate ||
+      item.itemClassification !== 'MERCHANDISE' ||
+      item.salesChannel !== 'BOTH' ||
+      item.enableMultiUom
+    ) {
       setManualFormShowOptional(true);
     }
     setTimeout(() => manualSkuInputRef.current?.focus(), 0);
@@ -2158,7 +2355,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
   const handleStageManualQueue = async () => {
     if (manualQueueItems.length === 0) {
-      setManualFormError({ message: 'Tambahkan minimal 1 item ke daftar antrian terlebih dahulu.' });
+      setManualFormError({
+        message: isEn
+          ? 'Add at least 1 item to the queue first.'
+          : 'Tambahkan minimal 1 item ke daftar antrian terlebih dahulu.',
+      });
       return;
     }
     const isCatalog = manualModalIntent === 'CATALOG_ONLY';
@@ -2166,7 +2367,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       const invalidQtyRows = manualQueueItems.filter((r) => !(Number(r.qty) > 0));
       if (invalidQtyRows.length > 0) {
         setManualFormError({
-          message: `Terdapat ${invalidQtyRows.length} item dengan Qty <= 0. Perbaiki baris bertanda merah sebelum staging.`,
+          message: isEn
+            ? `${invalidQtyRows.length} item(s) have Qty <= 0. Fix highlighted rows before staging.`
+            : `Terdapat ${invalidQtyRows.length} item dengan Qty <= 0. Perbaiki baris bertanda merah sebelum staging.`,
           duplicateKey: invalidQtyRows[0].rowKey,
         });
         return;
@@ -2185,6 +2388,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           : r.category === 'dairy_eggs' || r.category === 'meat_seafood'
           ? inferSmartExpiryDate('dairy_eggs')
           : new Date(Date.now() + 365 * 86400000).toISOString().split('T')[0];
+
+      const cleanImage = r.imageDataUrl.trim();
+      const hasMultiUom =
+        r.enableMultiUom &&
+        r.bulkUnitLabel.trim().length > 0 &&
+        Number(r.unitsPerBulkPack) > 1;
+      const bulkFactor = hasMultiUom ? Number(r.unitsPerBulkPack) : undefined;
+      const bulkPriceRaw = hasMultiUom && r.bulkPackPrice.trim() !== '' ? Math.round(Number(r.bulkPackPrice)) : undefined;
 
       return {
         sku: r.sku.trim().toUpperCase(),
@@ -2207,6 +2418,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         salesChannel: r.salesChannel,
         storageZone: r.storageZone,
         serialNumbers: [],
+        image: cleanImage || undefined,
+        b2cImageUrl: cleanImage && (r.salesChannel === 'B2C' || r.salesChannel === 'BOTH') ? cleanImage : undefined,
+        b2bImageUrl: cleanImage && (r.salesChannel === 'B2B' || r.salesChannel === 'BOTH') ? cleanImage : undefined,
+        bulkUnitLabel: hasMultiUom ? r.bulkUnitLabel.trim() : undefined,
+        unitsPerBulkPack: bulkFactor,
+        bulkPackPrice: bulkPriceRaw !== undefined && Number.isFinite(bulkPriceRaw) && bulkPriceRaw >= 0 ? bulkPriceRaw : undefined,
       };
     });
 
@@ -8136,7 +8353,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       }}
                     >
                       <Plus className="w-3.5 h-3.5 shrink-0" />
-                      <span>Input Barang Manual</span>
+                      <span>{isEn ? 'Manual Item Entry' : 'Input Barang Manual'}</span>
                       {manualQueueItems.length > 0 && (
                         <span
                           className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold"
@@ -8287,912 +8504,1383 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   />
                 </div>
 
-                {/* MANUAL INVENTORY ENTRY MODAL POP-UP (UNLIMITED ITEMS · 2-ZONE LAYOUT) */}
-                {isManualImportModalOpen && typeof document !== 'undefined' && createPortal(
-                  <div
-                    className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 gm-backdrop-fade"
-                    onClick={handleRequestCloseManualModal}
-                  >
+                {/* MANUAL INVENTORY ENTRY MODAL POP-UP (UNLIMITED ITEMS · 2-ZONE LAYOUT · PHOTO & MULTI-UOM) */}
+                {isManualImportModalOpen && typeof document !== 'undefined' && (() => {
+                  const invAssetCode = coaConfig.inventoryAssetAccountCode || '1040';
+                  const apCode = coaConfig.accountsPayableAccountCode || '2010';
+                  const fixedAssetCode =
+                    chartOfAccounts.find((a) => a.accountCode === '1510')?.accountCode || '1510';
+                  const consumableCode =
+                    chartOfAccounts.find((a) => a.accountCode === '1050')?.accountCode || '1050';
+                  const openingEquityCode =
+                    chartOfAccounts.find((a) => a.accountCode === '3010')?.accountCode || '3010';
+                  const varianceCode =
+                    chartOfAccounts.find((a) => a.accountCode === '5210')?.accountCode || '5210';
+
+                  const activeStoreId = isBranchScoped ? lockedBranchId : importTargetStoreId;
+                  const activeOutletLabel =
+                    storeOutlets.find((st) => st.storeId === activeStoreId)?.storeName ||
+                    storeOutlets[0]?.storeName ||
+                    'HQ - Main Store';
+
+                  const modalInputClass =
+                    'rounded-lg border transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--theme-primary)] disabled:opacity-50 placeholder:opacity-45';
+                  const modalInputStyle: React.CSSProperties = {
+                    backgroundColor: 'var(--theme-card-bg)',
+                    borderColor: 'var(--theme-border)',
+                    color: 'var(--theme-text-primary)',
+                  };
+                  const modalOptionStyle: React.CSSProperties = {
+                    backgroundColor: 'var(--theme-card-bg)',
+                    color: 'var(--theme-text-primary)',
+                  };
+
+                  const mt = isEn
+                    ? {
+                        title: 'Manual Item Entry (No Template)',
+                        outlet: 'Outlet',
+                        closeAria: 'Close modal',
+                        unsavedPrefix: 'You have',
+                        unsavedSuffix: 'item(s) queued and not staged yet. Close and clear the queue?',
+                        keepEditing: 'Keep Editing',
+                        closeAndClear: 'Close & Clear',
+                        catalogTitle: 'Master SKU Only (Qty 0)',
+                        catalogDesc: 'Register catalog & Purchasing with zero stock/journal.',
+                        openingTitle: 'Opening Balance',
+                        openingDesc: `Initial store stock (DR #${invAssetCode} / CR #${openingEquityCode}).`,
+                        adjTitle: 'Manual Stock Adjustment',
+                        adjDesc: `Non-supplier stock in (DR #${invAssetCode} / CR #${varianceCode}).`,
+                        guardrailPrefix: 'Purchasing Control:',
+                        guardrailMid: 'Routine supplier purchases must go through',
+                        guardrailEnd: `so AP (#${apCode}) & 3-Way Match are recorded.`,
+                        editBadge: 'Editing Row',
+                        newBadge: 'Add New Item',
+                        existingSku: 'EXISTING SKU (UPDATE)',
+                        newSku: 'NEW SKU',
+                        enterHint: 'Press Enter to add & continue',
+                        editThisRow: 'Edit This Row',
+                        sku: 'SKU *',
+                        productName: 'Product Name *',
+                        category: 'Category',
+                        tax: 'Tax',
+                        unit: 'Base Unit',
+                        rack: 'Rack',
+                        cost: 'Unit Cost (Rp)',
+                        price: 'Selling Price (Rp)',
+                        qty: 'Qty',
+                        lockedZero: '(Locked 0)',
+                        weighted: 'Weighted?',
+                        consign: 'Consign?',
+                        optionalBtn: 'Multi-UOM & Optional',
+                        photoLabel: 'Product Photo',
+                        photoHint: 'JPG/PNG/WebP auto-compressed ≤ 60 KB or paste https:// URL',
+                        uploadPhoto: 'Upload Photo',
+                        compressing: 'Compressing...',
+                        photoUrlPlaceholder: 'Or paste https:// image URL (optional)',
+                        removePhoto: 'Remove',
+                        barcode: 'Barcode',
+                        lotNumber: 'Lot Number',
+                        lotPlaceholder: 'Auto if empty',
+                        expiryDate: 'Expiry Date',
+                        minThreshold: 'Min Threshold',
+                        classification: 'Classification (COA)',
+                        channel: 'Sales Channel',
+                        zone: 'Storage Zone',
+                        multiUomToggle: 'Enable Multi-UOM (Wholesale / Bulk Purchasing Unit)',
+                        multiUomNote: 'Stock, WAC & GL remain strictly anchored in Base Unit.',
+                        bulkUnitLabel: 'Bulk Unit Name',
+                        bulkUnitPlaceholder: 'e.g. Carton, Crate, Box',
+                        unitsPerBulk: 'Units per Bulk Pack',
+                        bulkPriceLabel: 'Bulk Pack Price (Rp, Optional)',
+                        bulkPriceHint: 'Auto-hint',
+                        resetForm: 'Reset Form',
+                        cancelEdit: 'Cancel Edit',
+                        saveChanges: 'Save Changes',
+                        addToQueue: 'Add to Queue',
+                        queueTitle: 'Item Queue',
+                        queueHint: 'No row limit · Scroll table to view all',
+                        bulkTipPrefix: 'Queue has',
+                        bulkTipSuffix: 'items. No limit on manual entry — for hundreds of SKUs you can also use CSV/XLSX Upload.',
+                        emptyTitle: 'No items in the queue yet',
+                        emptyDesc: 'Fill the form above and click + Add to Queue (add 1, 10, 25, or more).',
+                        colCatTax: 'Category & Tax',
+                        colCostPrice: 'Cost / Price',
+                        colRack: 'Rack / Channel',
+                        colActions: 'Actions',
+                        mustBePos: 'Must >0',
+                        editTip: 'Edit row',
+                        dupTip: 'Duplicate to form',
+                        delTip: 'Delete row',
+                        totalLabel: 'Total',
+                        unitsLabel: 'units',
+                        fixQtySuffix: 'item(s) Qty <= 0 to fix',
+                        closeBtn: 'Close / Cancel',
+                        stageBtnPrefix: 'Stage',
+                        stageBtnSuffix: 'Item(s) to Draft Review',
+                        glZero: '0 GL (Catalog Only)',
+                      }
+                    : {
+                        title: 'Input Barang Manual (Tanpa Template)',
+                        outlet: 'Outlet',
+                        closeAria: 'Tutup modal',
+                        unsavedPrefix: 'Ada',
+                        unsavedSuffix: 'item di antrian yang belum di-stage. Tutup dan kosongkan antrian?',
+                        keepEditing: 'Tetap Edit',
+                        closeAndClear: 'Tutup & Kosongkan',
+                        catalogTitle: 'Master SKU Only (Qty 0)',
+                        catalogDesc: 'Daftar katalog & Purchasing tanpa stok/jurnal.',
+                        openingTitle: 'Opening Balance (Saldo Awal)',
+                        openingDesc: `Stok awal toko baru (DR #${invAssetCode} / CR #${openingEquityCode}).`,
+                        adjTitle: 'Manual Stock Adjustment',
+                        adjDesc: `Masuk non-supplier (DR #${invAssetCode} / CR #${varianceCode}).`,
+                        guardrailPrefix: 'Kontrol Purchasing:',
+                        guardrailMid: 'Pembelian rutin supplier wajib via',
+                        guardrailEnd: `agar Utang Usaha (#${apCode}) & 3-Way Match tercatat.`,
+                        editBadge: 'Mode Edit Baris',
+                        newBadge: 'Tambah Item Baru',
+                        existingSku: 'EXISTING SKU (UPDATE)',
+                        newSku: 'NEW SKU',
+                        enterHint: 'Tekan Enter untuk menambahkan & lanjut item berikutnya',
+                        editThisRow: 'Edit Baris Ini',
+                        sku: 'SKU *',
+                        productName: 'Nama Produk *',
+                        category: 'Kategori',
+                        tax: 'Pajak',
+                        unit: 'Satuan Dasar',
+                        rack: 'Rak',
+                        cost: 'HPP / Cost (Rp)',
+                        price: 'Harga Jual (Rp)',
+                        qty: 'Qty',
+                        lockedZero: '(Terkunci 0)',
+                        weighted: 'Weighted?',
+                        consign: 'Consign?',
+                        optionalBtn: 'Multi-UOM & Detail Opsional',
+                        photoLabel: 'Foto Produk',
+                        photoHint: 'JPG/PNG/WebP otomatis ≤ 60 KB atau tempel URL https://',
+                        uploadPhoto: 'Upload Foto',
+                        compressing: 'Mengompresi...',
+                        photoUrlPlaceholder: 'Atau tempel URL foto https:// (opsional)',
+                        removePhoto: 'Hapus',
+                        barcode: 'Barcode',
+                        lotNumber: 'Lot Number',
+                        lotPlaceholder: 'Auto jika kosong',
+                        expiryDate: 'Expiry Date',
+                        minThreshold: 'Min Threshold',
+                        classification: 'Klasifikasi (COA)',
+                        channel: 'Channel Penjualan',
+                        zone: 'Zona Simpan',
+                        multiUomToggle: 'Aktifkan Multi-UOM (Grosir / Pembelian Karton)',
+                        multiUomNote: 'Stok, WAC & GL tetap dihitung murni dalam Satuan Dasar.',
+                        bulkUnitLabel: 'Nama Satuan Grosir',
+                        bulkUnitPlaceholder: 'mis. Carton, Crate, Dus',
+                        unitsPerBulk: 'Isi per Satuan Grosir',
+                        bulkPriceLabel: 'Harga per Pack Grosir (Rp, Opsional)',
+                        bulkPriceHint: 'Saran otomatis',
+                        resetForm: 'Reset Form',
+                        cancelEdit: 'Batal Edit',
+                        saveChanges: 'Simpan Perubahan',
+                        addToQueue: 'Tambah ke Daftar',
+                        queueTitle: 'Daftar Antrian Barang',
+                        queueHint: 'Tanpa batas jumlah baris · Gulir tabel untuk melihat semua',
+                        bulkTipPrefix: 'Antrian berisi',
+                        bulkTipSuffix: 'item. Tidak ada batasan untuk input manual — untuk ratusan SKU sekaligus, Anda juga dapat memakai Upload CSV/XLSX.',
+                        emptyTitle: 'Belum ada item di daftar antrian',
+                        emptyDesc: 'Isi form di atas lalu klik + Tambah ke Daftar (bisa tambah 1, 10, 25, atau lebih).',
+                        colCatTax: 'Kategori & Pajak',
+                        colCostPrice: 'HPP / Jual',
+                        colRack: 'Rak / Channel',
+                        colActions: 'Aksi',
+                        mustBePos: 'Wajib >0',
+                        editTip: 'Edit baris',
+                        dupTip: 'Duplikat ke form (varian SKU baru)',
+                        delTip: 'Hapus baris',
+                        totalLabel: 'Total',
+                        unitsLabel: 'unit',
+                        fixQtySuffix: 'item Qty <= 0 perlu diperbaiki',
+                        closeBtn: 'Tutup / Batal',
+                        stageBtnPrefix: 'Stage',
+                        stageBtnSuffix: 'Item ke Draft Review',
+                        glZero: '0 GL (Katalog Saja)',
+                      };
+
+                  return createPortal(
                     <div
-                      data-testid="manual-import-modal"
-                      className="max-w-5xl w-[95vw] max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden gm-modal-pop"
-                      style={{
-                        backgroundColor: 'var(--theme-card-bg)',
-                        borderColor: 'var(--theme-border)',
-                        color: 'var(--theme-text-primary)',
-                      }}
-                      onClick={(e) => e.stopPropagation()}
+                      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 gm-backdrop-fade"
+                      onClick={handleRequestCloseManualModal}
                     >
-                      {/* STICKY HEADER */}
                       <div
-                        className="shrink-0 p-3.5 sm:p-4 border-b space-y-2.5"
+                        data-testid="manual-import-modal"
+                        className="max-w-5xl w-[95vw] max-h-[90vh] flex flex-col rounded-2xl border shadow-2xl overflow-hidden gm-modal-pop"
                         style={{
                           backgroundColor: 'var(--theme-card-bg)',
                           borderColor: 'var(--theme-border)',
+                          color: 'var(--theme-text-primary)',
                         }}
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex flex-wrap items-center gap-2 min-w-0">
-                            <h3
-                              className="text-sm sm:text-base font-extrabold tracking-tight"
-                              style={{ color: 'var(--theme-text-primary)' }}
-                            >
-                              Input Barang Manual (Tanpa Template)
-                            </h3>
-                            <span
-                              className="px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap"
-                              style={{
-                                backgroundColor: 'var(--theme-accent-soft)',
-                                borderColor: 'var(--theme-border)',
-                                color: 'var(--theme-text-primary)',
-                              }}
-                            >
-                              Outlet:{' '}
-                              {storeOutlets.find(
-                                (st) => st.storeId === (isBranchScoped ? lockedBranchId : importTargetStoreId)
-                              )?.storeName || importTargetStoreId}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleRequestCloseManualModal}
-                            aria-label="Tutup modal"
-                            className="p-1.5 rounded-lg border transition-all cursor-pointer hover:opacity-80 shrink-0"
-                            style={{
-                              backgroundColor: 'var(--theme-card-elevated)',
-                              borderColor: 'var(--theme-border)',
-                              color: 'var(--theme-text-muted)',
-                            }}
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        {/* Inline Unsaved Close Confirmation (no window.confirm) */}
-                        {showManualCloseConfirm && (
-                          <div
-                            data-testid="manual-close-confirm"
-                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs"
-                            style={{
-                              backgroundColor: 'var(--theme-card-elevated)',
-                              borderColor: '#D97706',
-                            }}
-                          >
-                            <div className="flex items-center gap-2">
-                              <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: '#D97706' }} />
-                              <span>
-                                Ada <strong>{manualQueueItems.length} item</strong> di antrian yang belum di-stage.
-                                Tutup dan kosongkan antrian?
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setShowManualCloseConfirm(false)}
-                                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer"
+                        {/* STICKY HEADER */}
+                        <div
+                          className="shrink-0 p-3.5 sm:p-4 border-b space-y-2.5"
+                          style={{
+                            backgroundColor: 'var(--theme-card-bg)',
+                            borderColor: 'var(--theme-border)',
+                          }}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-2 min-w-0">
+                              <h3
+                                className="text-sm sm:text-base font-extrabold tracking-tight"
+                                style={{ color: 'var(--theme-text-primary)' }}
+                              >
+                                {mt.title}
+                              </h3>
+                              <span
+                                data-testid="manual-modal-outlet-badge"
+                                className="px-2 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap"
                                 style={{
-                                  backgroundColor: 'var(--theme-card-bg)',
+                                  backgroundColor: 'var(--theme-accent-soft)',
                                   borderColor: 'var(--theme-border)',
                                   color: 'var(--theme-text-primary)',
                                 }}
                               >
-                                Tetap Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleForceCloseManualModal(true)}
-                                className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white cursor-pointer"
-                                style={{ backgroundColor: '#DC2626' }}
-                              >
-                                Tutup &amp; Kosongkan
-                              </button>
+                                {mt.outlet}: {activeOutletLabel}
+                              </span>
                             </div>
-                          </div>
-                        )}
-
-                        {/* 3 Compact Business Intent Cards */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                          {(
-                            [
-                              {
-                                id: 'CATALOG_ONLY' as InventoryImportIntent,
-                                title: 'Master SKU Only (Qty 0)',
-                                desc: 'Daftar katalog & Purchasing tanpa stok/jurnal.',
-                                badge: '0 GL',
-                              },
-                              {
-                                id: 'OPENING_BALANCE' as InventoryImportIntent,
-                                title: 'Opening Balance (Saldo Awal)',
-                                desc: 'Stok awal toko baru (DR #1040 / CR #3010).',
-                                badge: 'CR #3010',
-                              },
-                              {
-                                id: 'STOCK_ADJUSTMENT' as InventoryImportIntent,
-                                title: 'Manual Stock Adjustment',
-                                desc: 'Masuk non-supplier (DR #1040 / CR #5210).',
-                                badge: 'CR #5210',
-                              },
-                            ] as const
-                          ).map((opt) => {
-                            const active = manualModalIntent === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                data-testid={`manual-intent-${opt.id.toLowerCase()}`}
-                                onClick={() => handleManualIntentChange(opt.id)}
-                                className="text-left p-2 rounded-xl border transition-all duration-150 cursor-pointer flex flex-col gap-0.5"
-                                style={{
-                                  backgroundColor: active ? 'var(--theme-accent-soft)' : 'var(--theme-card-elevated)',
-                                  borderColor: active ? 'var(--theme-primary)' : 'var(--theme-border)',
-                                  boxShadow: active ? '0 0 0 1px var(--theme-primary)' : 'none',
-                                }}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span
-                                    className="text-[11px] font-bold leading-tight"
-                                    style={{ color: 'var(--theme-text-primary)' }}
-                                  >
-                                    {opt.title}
-                                  </span>
-                                  <span
-                                    className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0"
-                                    style={
-                                      active
-                                        ? {
-                                            backgroundColor: 'var(--theme-primary)',
-                                            color: 'var(--theme-primary-contrast)',
-                                          }
-                                        : {
-                                            backgroundColor: 'var(--theme-card-bg)',
-                                            color: 'var(--theme-text-muted)',
-                                            border: '1px solid var(--theme-border)',
-                                          }
-                                    }
-                                  >
-                                    {opt.badge}
-                                  </span>
-                                </div>
-                                <span className="text-[10px] leading-snug" style={{ color: 'var(--theme-text-muted)' }}>
-                                  {opt.desc}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {/* Compact Purchasing Guardrail */}
-                        <div
-                          className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[11px]"
-                          style={{
-                            backgroundColor: 'var(--theme-accent-soft)',
-                            borderColor: 'var(--theme-border)',
-                            color: 'var(--theme-text-primary)',
-                          }}
-                        >
-                          <Info className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-primary)' }} />
-                          <span className="truncate">
-                            <strong>Kontrol Purchasing:</strong> Pembelian rutin supplier wajib via{' '}
-                            <strong>PO → GR → Vendor Bill</strong> agar{' '}
-                            <span className="font-mono font-semibold">Utang Usaha (#2010)</span> &amp; 3-Way Match tercatat.
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* SCROLLABLE BODY (ZONE A + ZONE B) */}
-                      <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
-                        <datalist id="manual-entry-existing-skus">
-                          {masterSkuList.map((sku) => (
-                            <option key={sku} value={sku} />
-                          ))}
-                        </datalist>
-
-                        {/* ZONE A: SINGLE COMPACT ENTRY FORM */}
-                        {(() => {
-                          const normalizedSku = manualDraftForm.sku.trim().toUpperCase();
-                          const existsInMaster =
-                            Boolean(normalizedSku) &&
-                            (masterSkuList.includes(normalizedSku) ||
-                              inventoryTiers.some((t) => String(t.sku || '').trim().toUpperCase() === normalizedSku));
-                          const isCatalog = manualModalIntent === 'CATALOG_ONLY';
-                          return (
-                            <form
-                              onSubmit={handleAddOrSaveManualItem}
-                              className="p-3 rounded-xl border space-y-2.5"
+                            <button
+                              type="button"
+                              onClick={handleRequestCloseManualModal}
+                              aria-label={mt.closeAria}
+                              className="p-1.5 rounded-lg border transition-all cursor-pointer hover:opacity-80 shrink-0"
                               style={{
                                 backgroundColor: 'var(--theme-card-elevated)',
-                                borderColor: editingQueueKey ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                borderColor: 'var(--theme-border)',
+                                color: 'var(--theme-text-muted)',
                               }}
                             >
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                  <span
-                                    className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase"
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {/* Inline Unsaved Close Confirmation (no window.confirm) */}
+                          {showManualCloseConfirm && (
+                            <div
+                              data-testid="manual-close-confirm"
+                              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs"
+                              style={{
+                                backgroundColor: 'var(--theme-card-elevated)',
+                                borderColor: '#D97706',
+                              }}
+                            >
+                              <div className="flex items-center gap-2">
+                                <AlertTriangle className="w-4 h-4 shrink-0" style={{ color: '#D97706' }} />
+                                <span>
+                                  {mt.unsavedPrefix} <strong>{manualQueueItems.length}</strong> {mt.unsavedSuffix}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowManualCloseConfirm(false)}
+                                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer"
+                                  style={{
+                                    backgroundColor: 'var(--theme-card-bg)',
+                                    borderColor: 'var(--theme-border)',
+                                    color: 'var(--theme-text-primary)',
+                                  }}
+                                >
+                                  {mt.keepEditing}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleForceCloseManualModal(true)}
+                                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-white cursor-pointer"
+                                  style={{ backgroundColor: '#DC2626' }}
+                                >
+                                  {mt.closeAndClear}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 3 Compact Business Intent Cards */}
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                            {(
+                              [
+                                {
+                                  id: 'CATALOG_ONLY' as InventoryImportIntent,
+                                  title: mt.catalogTitle,
+                                  desc: mt.catalogDesc,
+                                  badge: '0 GL',
+                                },
+                                {
+                                  id: 'OPENING_BALANCE' as InventoryImportIntent,
+                                  title: mt.openingTitle,
+                                  desc: mt.openingDesc,
+                                  badge: `CR #${openingEquityCode}`,
+                                },
+                                {
+                                  id: 'STOCK_ADJUSTMENT' as InventoryImportIntent,
+                                  title: mt.adjTitle,
+                                  desc: mt.adjDesc,
+                                  badge: `CR #${varianceCode}`,
+                                },
+                              ] as const
+                            ).map((opt) => {
+                              const active = manualModalIntent === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  data-testid={`manual-intent-${opt.id.toLowerCase()}`}
+                                  onClick={() => handleManualIntentChange(opt.id)}
+                                  className="text-left p-2 rounded-xl border transition-all duration-150 cursor-pointer flex flex-col gap-0.5"
+                                  style={{
+                                    backgroundColor: active ? 'var(--theme-accent-soft)' : 'var(--theme-card-elevated)',
+                                    borderColor: active ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                    boxShadow: active ? '0 0 0 1px var(--theme-primary)' : 'none',
+                                  }}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span
+                                      className="text-[11px] font-bold leading-tight"
+                                      style={{ color: 'var(--theme-text-primary)' }}
+                                    >
+                                      {opt.title}
+                                    </span>
+                                    <span
+                                      className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0"
+                                      style={
+                                        active
+                                          ? {
+                                              backgroundColor: 'var(--theme-primary)',
+                                              color: 'var(--theme-primary-contrast)',
+                                            }
+                                          : {
+                                              backgroundColor: 'var(--theme-card-bg)',
+                                              color: 'var(--theme-text-muted)',
+                                              border: '1px solid var(--theme-border)',
+                                            }
+                                      }
+                                    >
+                                      {opt.badge}
+                                    </span>
+                                  </div>
+                                  <span className="text-[10px] leading-snug" style={{ color: 'var(--theme-text-muted)' }}>
+                                    {opt.desc}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Compact Purchasing Guardrail */}
+                          <div
+                            className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[11px]"
+                            style={{
+                              backgroundColor: 'var(--theme-accent-soft)',
+                              borderColor: 'var(--theme-border)',
+                              color: 'var(--theme-text-primary)',
+                            }}
+                          >
+                            <Info className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-primary)' }} />
+                            <span className="truncate">
+                              <strong>{mt.guardrailPrefix}</strong> {mt.guardrailMid}{' '}
+                              <strong>PO → GR → Vendor Bill</strong> {mt.guardrailEnd}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* SCROLLABLE BODY (ZONE A + ZONE B) */}
+                        <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3.5">
+                          <datalist id="manual-entry-existing-skus">
+                            {masterSkuList.map((sku) => (
+                              <option key={sku} value={sku} />
+                            ))}
+                          </datalist>
+                          <datalist id="manual-entry-bulk-units">
+                            <option value="Carton" />
+                            <option value="Crate" />
+                            <option value="Box" />
+                            <option value="Pack" />
+                            <option value="Dus" />
+                          </datalist>
+
+                          {/* ZONE A: SINGLE COMPACT ENTRY FORM */}
+                          {(() => {
+                            const normalizedSku = manualDraftForm.sku.trim().toUpperCase();
+                            const existsInMaster =
+                              Boolean(normalizedSku) &&
+                              (masterSkuList.includes(normalizedSku) ||
+                                inventoryTiers.some((t) => String(t.sku || '').trim().toUpperCase() === normalizedSku));
+                            const isCatalog = manualModalIntent === 'CATALOG_ONLY';
+                            const bulkFactorNum = Number(manualDraftForm.unitsPerBulkPack);
+                            const autoBulkHintPrice =
+                              Number(manualDraftForm.sellingPrice) > 0 && bulkFactorNum > 1
+                                ? Math.round(Number(manualDraftForm.sellingPrice) * bulkFactorNum)
+                                : 0;
+                            const hasPreviewImg = Boolean(manualDraftForm.imageDataUrl.trim());
+                            const previewBytes = manualDraftForm.imageDataUrl.startsWith('data:')
+                              ? estimateDataUrlBytes(manualDraftForm.imageDataUrl)
+                              : 0;
+                            return (
+                              <form
+                                onSubmit={handleAddOrSaveManualItem}
+                                className="p-3 rounded-xl border space-y-2.5"
+                                style={{
+                                  backgroundColor: 'var(--theme-card-elevated)',
+                                  borderColor: editingQueueKey ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                }}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span
+                                      className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase"
+                                      style={{
+                                        backgroundColor: 'var(--theme-primary)',
+                                        color: 'var(--theme-primary-contrast)',
+                                      }}
+                                    >
+                                      {editingQueueKey ? mt.editBadge : mt.newBadge}
+                                    </span>
+                                    {normalizedSku && (
+                                      <span
+                                        className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border"
+                                        style={{
+                                          backgroundColor: 'var(--theme-card-bg)',
+                                          borderColor: 'var(--theme-border)',
+                                          color: existsInMaster ? '#D97706' : '#16A34A',
+                                        }}
+                                      >
+                                        {existsInMaster ? mt.existingSku : mt.newSku}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="text-[10px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                    {mt.enterHint}
+                                  </span>
+                                </div>
+
+                                {/* Duplicate / Validation Warning Banner */}
+                                {manualFormError && (
+                                  <div
+                                    data-testid="manual-form-error"
+                                    className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs"
+                                    style={{
+                                      backgroundColor: 'var(--theme-card-bg)',
+                                      borderColor: '#DC2626',
+                                      color: '#DC2626',
+                                    }}
+                                  >
+                                    <span className="font-semibold flex items-center gap-1.5">
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                      {manualFormError.message}
+                                    </span>
+                                    {manualFormError.duplicateKey && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const found = manualQueueItems.find(
+                                            (q) => q.rowKey === manualFormError.duplicateKey
+                                          );
+                                          if (found) handleEditQueuedItem(found);
+                                        }}
+                                        className="px-2 py-0.5 rounded-md text-[11px] font-bold text-white cursor-pointer"
+                                        style={{ backgroundColor: '#D97706' }}
+                                      >
+                                        {mt.editThisRow}
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+
+                                {/* Row 1: Identity & Classification (wider Rack = 2 cols) */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
+                                  <div className="lg:col-span-2">
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      {mt.sku}
+                                    </label>
+                                    <input
+                                      ref={manualSkuInputRef}
+                                      data-testid="manual-form-sku"
+                                      type="text"
+                                      list="manual-entry-existing-skus"
+                                      value={manualDraftForm.sku}
+                                      onChange={(e) => handleManualFormFieldChange('sku', e.target.value.toUpperCase())}
+                                      placeholder="cth. SKU-001"
+                                      className={`w-full h-8 px-2.5 text-xs font-mono ${modalInputClass}`}
+                                      style={modalInputStyle}
+                                    />
+                                  </div>
+                                  <div className="lg:col-span-3">
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      {mt.productName}
+                                    </label>
+                                    <input
+                                      data-testid="manual-form-name"
+                                      type="text"
+                                      value={manualDraftForm.productName}
+                                      onChange={(e) => handleManualFormFieldChange('productName', e.target.value)}
+                                      placeholder={isEn ? 'e.g. Organic Whole Milk 1L' : 'cth. Susu Segar Organik 1L'}
+                                      className={`w-full h-8 px-2.5 text-xs ${modalInputClass}`}
+                                      style={modalInputStyle}
+                                    />
+                                  </div>
+                                  <div className="lg:col-span-2">
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      {mt.category}
+                                    </label>
+                                    <select
+                                      value={manualDraftForm.category}
+                                      onChange={(e) => handleManualFormFieldChange('category', e.target.value)}
+                                      className={`w-full h-8 px-2 text-xs ${modalInputClass}`}
+                                      style={modalInputStyle}
+                                    >
+                                      <option value="dry_pantry" style={modalOptionStyle}>Dry Pantry</option>
+                                      <option value="produce" style={modalOptionStyle}>Produce</option>
+                                      <option value="dairy_eggs" style={modalOptionStyle}>Dairy &amp; Eggs</option>
+                                      <option value="meat_seafood" style={modalOptionStyle}>Meat &amp; Seafood</option>
+                                      <option value="bakery" style={modalOptionStyle}>Bakery</option>
+                                      <option value="beverage" style={modalOptionStyle}>Beverage</option>
+                                      <option value="consumable" style={modalOptionStyle}>Consumable</option>
+                                    </select>
+                                  </div>
+                                  <div className="lg:col-span-2">
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      {mt.tax}
+                                    </label>
+                                    <select
+                                      value={manualDraftForm.taxCategory}
+                                      onChange={(e) =>
+                                        handleManualFormFieldChange(
+                                          'taxCategory',
+                                          e.target.value as 'PPN_BKP_11' | 'PPN_EXEMPT_STAPLE' | 'PB1_10'
+                                        )
+                                      }
+                                      className={`w-full h-8 px-2 text-xs ${modalInputClass}`}
+                                      style={modalInputStyle}
+                                    >
+                                      <option value="PPN_BKP_11" style={modalOptionStyle}>BKP PPN 11%</option>
+                                      <option value="PPN_EXEMPT_STAPLE" style={modalOptionStyle}>Sembako 0%</option>
+                                      <option value="PB1_10" style={modalOptionStyle}>PB1 10%</option>
+                                    </select>
+                                  </div>
+                                  <div className="lg:col-span-1">
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      {mt.unit}
+                                    </label>
+                                    <select
+                                      value={manualDraftForm.unit}
+                                      onChange={(e) => handleManualFormFieldChange('unit', e.target.value)}
+                                      className={`w-full h-8 px-1.5 text-xs ${modalInputClass}`}
+                                      style={modalInputStyle}
+                                    >
+                                      <option value="pcs" style={modalOptionStyle}>pcs</option>
+                                      <option value="pack" style={modalOptionStyle}>pack</option>
+                                      <option value="kg" style={modalOptionStyle}>kg</option>
+                                      <option value="head" style={modalOptionStyle}>head</option>
+                                      <option value="carton" style={modalOptionStyle}>carton</option>
+                                    </select>
+                                  </div>
+                                  <div className="lg:col-span-2">
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      {mt.rack}
+                                    </label>
+                                    <input
+                                      data-testid="manual-form-rack"
+                                      type="text"
+                                      value={manualDraftForm.rackLocation}
+                                      onChange={(e) =>
+                                        handleManualFormFieldChange('rackLocation', e.target.value.toUpperCase())
+                                      }
+                                      placeholder="RACK-GEN-01"
+                                      className={`w-full h-8 px-2.5 text-xs font-mono ${modalInputClass}`}
+                                      style={modalInputStyle}
+                                    />
+                                  </div>
+                                </div>
+
+                                {/* Row 2: Pricing, Qty, Toggles */}
+                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2 items-end">
+                                  <div className="lg:col-span-2">
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      {mt.cost} {manualDraftForm.isConsignment ? '(0)' : ''}
+                                    </label>
+                                    <input
+                                      data-testid="manual-form-cost"
+                                      type="number"
+                                      min={0}
+                                      step={500}
+                                      disabled={manualDraftForm.isConsignment}
+                                      value={manualDraftForm.isConsignment ? '0' : manualDraftForm.unitCost}
+                                      onChange={(e) => handleManualFormFieldChange('unitCost', e.target.value)}
+                                      placeholder="0"
+                                      className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
+                                      style={modalInputStyle}
+                                    />
+                                  </div>
+                                  <div className="lg:col-span-2">
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      {mt.price}
+                                    </label>
+                                    <input
+                                      data-testid="manual-form-price"
+                                      type="number"
+                                      min={0}
+                                      step={500}
+                                      value={manualDraftForm.sellingPrice}
+                                      onChange={(e) => handleManualFormFieldChange('sellingPrice', e.target.value)}
+                                      placeholder="0"
+                                      className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
+                                      style={modalInputStyle}
+                                    />
+                                  </div>
+                                  <div className="lg:col-span-2">
+                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                      {mt.qty} {isCatalog ? mt.lockedZero : '*'}
+                                    </label>
+                                    <input
+                                      data-testid="manual-form-qty"
+                                      type="number"
+                                      min={isCatalog ? 0 : 1}
+                                      step={manualDraftForm.isWeighted ? '0.1' : '1'}
+                                      disabled={isCatalog}
+                                      value={isCatalog ? '0' : manualDraftForm.qty}
+                                      onChange={(e) => handleManualFormFieldChange('qty', e.target.value)}
+                                      placeholder="0"
+                                      className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
+                                      style={modalInputStyle}
+                                    />
+                                  </div>
+                                  <label
+                                    className="lg:col-span-2 h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none"
+                                    style={{
+                                      backgroundColor: manualDraftForm.isWeighted ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
+                                      borderColor: manualDraftForm.isWeighted ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                      color: 'var(--theme-text-primary)',
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={manualDraftForm.isWeighted}
+                                      onChange={(e) => handleManualFormFieldChange('isWeighted', e.target.checked)}
+                                      className="rounded"
+                                    />
+                                    <span>{mt.weighted}</span>
+                                  </label>
+                                  <label
+                                    className="lg:col-span-1 h-8 px-2 rounded-lg border flex items-center gap-1 text-[11px] font-semibold cursor-pointer select-none whitespace-nowrap"
+                                    style={{
+                                      backgroundColor: manualDraftForm.isConsignment ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
+                                      borderColor: manualDraftForm.isConsignment ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                      color: 'var(--theme-text-primary)',
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={manualDraftForm.isConsignment}
+                                      onChange={(e) => handleManualFormFieldChange('isConsignment', e.target.checked)}
+                                      className="rounded"
+                                    />
+                                    <span>{isEn ? 'Consign' : 'Kons.'}</span>
+                                  </label>
+                                  <button
+                                    type="button"
+                                    data-testid="manual-form-toggle-optional"
+                                    onClick={() => setManualFormShowOptional((v) => !v)}
+                                    className="lg:col-span-3 h-8 px-2.5 rounded-lg border flex items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                                    style={{
+                                      backgroundColor: manualFormShowOptional ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
+                                      borderColor: manualFormShowOptional ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                      color: 'var(--theme-text-primary)',
+                                    }}
+                                  >
+                                    {manualFormShowOptional ? (
+                                      <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                                    ) : (
+                                      <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    <span className="truncate">{mt.optionalBtn}</span>
+                                  </button>
+                                </div>
+
+                                {/* Compact Product Photo Upload + URL Strip */}
+                                <div
+                                  className="flex flex-wrap items-center gap-2.5 p-2 rounded-lg border"
+                                  style={{
+                                    backgroundColor: 'var(--theme-card-bg)',
+                                    borderColor: 'var(--theme-border)',
+                                  }}
+                                >
+                                  <div
+                                    className="w-12 h-12 rounded-lg border overflow-hidden flex items-center justify-center shrink-0"
+                                    style={{
+                                      backgroundColor: 'var(--theme-card-elevated)',
+                                      borderColor: 'var(--theme-border)',
+                                    }}
+                                  >
+                                    {hasPreviewImg ? (
+                                      <img
+                                        src={manualDraftForm.imageDataUrl}
+                                        alt={manualDraftForm.productName || 'Preview'}
+                                        className="w-full h-full object-cover"
+                                        onError={(e) => {
+                                          (e.currentTarget as HTMLImageElement).style.display = 'none';
+                                        }}
+                                      />
+                                    ) : (
+                                      <Camera className="w-4 h-4 opacity-50" />
+                                    )}
+                                  </div>
+                                  <div className="flex-1 min-w-[200px] space-y-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                      <span className="text-[10px] font-bold uppercase" style={{ color: 'var(--theme-text-muted)' }}>
+                                        {mt.photoLabel}
+                                      </span>
+                                      <span className="text-[10px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                        {previewBytes > 0
+                                          ? `${(previewBytes / 1024).toFixed(1)} KB`
+                                          : mt.photoHint}
+                                      </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <input
+                                        ref={manualPhotoInputRef}
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={handleManualPhotoUpload}
+                                        className="hidden"
+                                      />
+                                      <button
+                                        type="button"
+                                        data-testid="manual-photo-upload-btn"
+                                        disabled={isCompressingPhoto}
+                                        onClick={() => manualPhotoInputRef.current?.click()}
+                                        className="inline-flex items-center gap-1 px-2.5 h-7 rounded-md text-[11px] font-semibold border cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                        style={{
+                                          backgroundColor: 'var(--theme-card-elevated)',
+                                          borderColor: 'var(--theme-border)',
+                                          color: 'var(--theme-text-primary)',
+                                        }}
+                                      >
+                                        <Upload className="w-3 h-3 shrink-0" />
+                                        <span>{isCompressingPhoto ? mt.compressing : mt.uploadPhoto}</span>
+                                      </button>
+                                      <input
+                                        data-testid="manual-photo-url-input"
+                                        type="url"
+                                        value={
+                                          manualDraftForm.imageDataUrl.startsWith('data:')
+                                            ? ''
+                                            : manualDraftForm.imageDataUrl
+                                        }
+                                        onChange={(e) => handleManualFormFieldChange('imageDataUrl', e.target.value)}
+                                        placeholder={
+                                          manualDraftForm.imageDataUrl.startsWith('data:')
+                                            ? isEn
+                                              ? 'Compressed image attached'
+                                              : 'Foto terkompresi terlampir'
+                                            : mt.photoUrlPlaceholder
+                                        }
+                                        className={`flex-1 min-w-[160px] h-7 px-2 text-[11px] ${modalInputClass}`}
+                                        style={modalInputStyle}
+                                      />
+                                      {hasPreviewImg && (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleManualFormFieldChange('imageDataUrl', '')}
+                                          className="px-2 h-7 rounded-md text-[11px] font-semibold border cursor-pointer whitespace-nowrap"
+                                          style={{
+                                            backgroundColor: 'var(--theme-card-elevated)',
+                                            borderColor: '#DC2626',
+                                            color: '#DC2626',
+                                          }}
+                                        >
+                                          {mt.removePhoto}
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Collapsible Multi-UOM & Optional Fields */}
+                                {manualFormShowOptional && (
+                                  <div
+                                    className="space-y-2.5 pt-2.5 border-t"
+                                    style={{ borderColor: 'var(--theme-border)' }}
+                                  >
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                                      <div>
+                                        <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {mt.barcode}
+                                        </label>
+                                        <input
+                                          type="text"
+                                          value={manualDraftForm.barcode}
+                                          onChange={(e) => handleManualFormFieldChange('barcode', e.target.value)}
+                                          placeholder="cth. 899..."
+                                          className={`w-full h-8 px-2.5 text-xs font-mono ${modalInputClass}`}
+                                          style={modalInputStyle}
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {mt.lotNumber}
+                                        </label>
+                                        <input
+                                          type="text"
+                                          value={manualDraftForm.lotNumber}
+                                          onChange={(e) => handleManualFormFieldChange('lotNumber', e.target.value)}
+                                          placeholder={mt.lotPlaceholder}
+                                          className={`w-full h-8 px-2.5 text-xs font-mono ${modalInputClass}`}
+                                          style={modalInputStyle}
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {mt.expiryDate}
+                                        </label>
+                                        <input
+                                          type="date"
+                                          value={manualDraftForm.expiryDate}
+                                          onChange={(e) => handleManualFormFieldChange('expiryDate', e.target.value)}
+                                          className={`w-full h-8 px-2 text-xs font-mono ${modalInputClass}`}
+                                          style={modalInputStyle}
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {mt.minThreshold}
+                                        </label>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          value={manualDraftForm.minimumThreshold}
+                                          onChange={(e) => handleManualFormFieldChange('minimumThreshold', e.target.value)}
+                                          className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
+                                          style={modalInputStyle}
+                                        />
+                                      </div>
+                                      <div className="sm:col-span-2 lg:col-span-2">
+                                        <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {mt.classification}
+                                        </label>
+                                        <select
+                                          value={manualDraftForm.itemClassification}
+                                          onChange={(e) =>
+                                            handleManualFormFieldChange(
+                                              'itemClassification',
+                                              e.target.value as ItemClassification
+                                            )
+                                          }
+                                          className={`w-full h-8 px-2 text-xs ${modalInputClass}`}
+                                          style={modalInputStyle}
+                                        >
+                                          <option value="MERCHANDISE" style={modalOptionStyle}>
+                                            Merchandise (#{invAssetCode})
+                                          </option>
+                                          <option value="FIXED_ASSET" style={modalOptionStyle}>
+                                            Fixed Asset (#{fixedAssetCode})
+                                          </option>
+                                          <option value="CONSUMABLE" style={modalOptionStyle}>
+                                            Consumable (#{consumableCode})
+                                          </option>
+                                        </select>
+                                      </div>
+                                      <div>
+                                        <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {mt.channel}
+                                        </label>
+                                        <select
+                                          data-testid="manual-form-channel"
+                                          value={manualDraftForm.salesChannel}
+                                          onChange={(e) =>
+                                            handleManualFormFieldChange(
+                                              'salesChannel',
+                                              e.target.value as 'BOTH' | 'B2C' | 'B2B'
+                                            )
+                                          }
+                                          className={`w-full h-8 px-2 text-xs ${modalInputClass}`}
+                                          style={modalInputStyle}
+                                        >
+                                          <option value="BOTH" style={modalOptionStyle}>BOTH (B2C &amp; B2B)</option>
+                                          <option value="B2C" style={modalOptionStyle}>B2C (Retail / POS)</option>
+                                          <option value="B2B" style={modalOptionStyle}>B2B (Wholesale)</option>
+                                        </select>
+                                      </div>
+                                      <div>
+                                        <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {mt.zone}
+                                        </label>
+                                        <select
+                                          data-testid="manual-form-zone"
+                                          value={manualDraftForm.storageZone}
+                                          onChange={(e) =>
+                                            handleManualFormFieldChange(
+                                              'storageZone',
+                                              e.target.value as 'AMBIENT' | 'CHILLED' | 'SUB_ZERO'
+                                            )
+                                          }
+                                          className={`w-full h-8 px-2 text-xs ${modalInputClass}`}
+                                          style={modalInputStyle}
+                                        >
+                                          <option value="AMBIENT" style={modalOptionStyle}>Ambient (Dry)</option>
+                                          <option value="CHILLED" style={modalOptionStyle}>Chilled (0-4°C)</option>
+                                          <option value="SUB_ZERO" style={modalOptionStyle}>Sub-Zero (Frozen)</option>
+                                        </select>
+                                      </div>
+                                    </div>
+
+                                    {/* Optional Multi-UOM Configurator */}
+                                    <div
+                                      className="p-2.5 rounded-lg border space-y-2"
+                                      style={{
+                                        backgroundColor: 'var(--theme-card-bg)',
+                                        borderColor: manualDraftForm.enableMultiUom
+                                          ? 'var(--theme-primary)'
+                                          : 'var(--theme-border)',
+                                      }}
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer select-none">
+                                          <input
+                                            data-testid="manual-form-multi-uom-toggle"
+                                            type="checkbox"
+                                            checked={manualDraftForm.enableMultiUom}
+                                            onChange={(e) =>
+                                              handleManualFormFieldChange('enableMultiUom', e.target.checked)
+                                            }
+                                            className="rounded"
+                                          />
+                                          <span>{mt.multiUomToggle}</span>
+                                        </label>
+                                        <span className="text-[10px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                          {mt.multiUomNote}
+                                        </span>
+                                      </div>
+
+                                      {manualDraftForm.enableMultiUom && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                                          <div>
+                                            <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                              {mt.bulkUnitLabel} *
+                                            </label>
+                                            <input
+                                              data-testid="manual-form-bulk-unit"
+                                              type="text"
+                                              list="manual-entry-bulk-units"
+                                              value={manualDraftForm.bulkUnitLabel}
+                                              onChange={(e) =>
+                                                handleManualFormFieldChange('bulkUnitLabel', e.target.value)
+                                              }
+                                              placeholder={mt.bulkUnitPlaceholder}
+                                              className={`w-full h-8 px-2.5 text-xs ${modalInputClass}`}
+                                              style={modalInputStyle}
+                                            />
+                                          </div>
+                                          <div>
+                                            <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                              {mt.unitsPerBulk} *
+                                            </label>
+                                            <input
+                                              data-testid="manual-form-bulk-factor"
+                                              type="number"
+                                              min={2}
+                                              step={1}
+                                              value={manualDraftForm.unitsPerBulkPack}
+                                              onChange={(e) =>
+                                                handleManualFormFieldChange('unitsPerBulkPack', e.target.value)
+                                              }
+                                              placeholder="12"
+                                              className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
+                                              style={modalInputStyle}
+                                            />
+                                            {manualDraftForm.bulkUnitLabel.trim() && bulkFactorNum > 1 && (
+                                              <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--theme-primary)' }}>
+                                                1 {manualDraftForm.bulkUnitLabel.trim()} = {bulkFactorNum} {manualDraftForm.unit}
+                                              </p>
+                                            )}
+                                          </div>
+                                          <div>
+                                            <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
+                                              {mt.bulkPriceLabel}
+                                            </label>
+                                            <input
+                                              data-testid="manual-form-bulk-price"
+                                              type="number"
+                                              min={0}
+                                              step={500}
+                                              value={manualDraftForm.bulkPackPrice}
+                                              onChange={(e) =>
+                                                handleManualFormFieldChange('bulkPackPrice', e.target.value)
+                                              }
+                                              placeholder={autoBulkHintPrice > 0 ? String(autoBulkHintPrice) : '0'}
+                                              className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
+                                              style={modalInputStyle}
+                                            />
+                                            {autoBulkHintPrice > 0 && !manualDraftForm.bulkPackPrice.trim() && (
+                                              <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--theme-text-muted)' }}>
+                                                {mt.bulkPriceHint}: {formatIDR(autoBulkHintPrice)}
+                                              </p>
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* Form Action Buttons */}
+                                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={handleResetManualForm}
+                                    className="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer"
+                                    style={{
+                                      backgroundColor: 'var(--theme-card-bg)',
+                                      borderColor: 'var(--theme-border)',
+                                      color: 'var(--theme-text-muted)',
+                                    }}
+                                  >
+                                    {editingQueueKey ? mt.cancelEdit : mt.resetForm}
+                                  </button>
+                                  <button
+                                    type="submit"
+                                    data-testid="manual-form-add-btn"
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-all cursor-pointer"
                                     style={{
                                       backgroundColor: 'var(--theme-primary)',
                                       color: 'var(--theme-primary-contrast)',
                                     }}
                                   >
-                                    {editingQueueKey ? 'Mode Edit Baris' : 'Tambah Item Baru'}
-                                  </span>
-                                  {normalizedSku && (
-                                    <span
-                                      className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border"
-                                      style={{
-                                        backgroundColor: 'var(--theme-card-bg)',
-                                        borderColor: 'var(--theme-border)',
-                                        color: existsInMaster ? '#D97706' : '#16A34A',
-                                      }}
-                                    >
-                                      {existsInMaster ? 'EXISTING SKU (UPDATE)' : 'NEW SKU'}
-                                    </span>
-                                  )}
+                                    {editingQueueKey ? (
+                                      <>
+                                        <Check className="w-3.5 h-3.5" />
+                                        <span>{mt.saveChanges}</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Plus className="w-3.5 h-3.5" />
+                                        <span>{mt.addToQueue}</span>
+                                      </>
+                                    )}
+                                  </button>
                                 </div>
-                                <span className="text-[10px]" style={{ color: 'var(--theme-text-muted)' }}>
-                                  Tekan <strong>Enter</strong> untuk menambahkan &amp; lanjut item berikutnya
+                              </form>
+                            );
+                          })()}
+
+                          {/* ZONE B: COMPACT SCROLLABLE QUEUE TABLE (NO ROW LIMIT) */}
+                          <div className="space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--theme-text-muted)' }}>
+                                {mt.queueTitle} ({manualQueueItems.length} item)
+                              </h4>
+                              {manualQueueItems.length > 0 && (
+                                <span className="text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                  {mt.queueHint}
+                                </span>
+                              )}
+                            </div>
+
+                            {manualQueueItems.length >= 20 && (
+                              <div
+                                className="flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[11px]"
+                                style={{
+                                  backgroundColor: 'var(--theme-accent-soft)',
+                                  borderColor: 'var(--theme-border)',
+                                  color: 'var(--theme-text-primary)',
+                                }}
+                              >
+                                <Info className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-primary)' }} />
+                                <span>
+                                  {mt.bulkTipPrefix} <strong>{manualQueueItems.length}</strong> {mt.bulkTipSuffix}
                                 </span>
                               </div>
+                            )}
 
-                              {/* Duplicate / Validation Warning Banner */}
-                              {manualFormError && (
-                                <div
-                                  data-testid="manual-form-error"
-                                  className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs"
-                                  style={{
-                                    backgroundColor: 'var(--theme-card-bg)',
-                                    borderColor: '#DC2626',
-                                    color: '#DC2626',
-                                  }}
-                                >
-                                  <span className="font-semibold flex items-center gap-1.5">
-                                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                                    {manualFormError.message}
+                            <div
+                              className="max-h-[250px] overflow-y-auto overflow-x-auto rounded-xl border"
+                              style={{
+                                backgroundColor: 'var(--theme-card-elevated)',
+                                borderColor: 'var(--theme-border)',
+                              }}
+                            >
+                              {manualQueueItems.length === 0 ? (
+                                <div className="py-8 px-4 text-center space-y-1">
+                                  <p className="text-xs font-semibold" style={{ color: 'var(--theme-text-primary)' }}>
+                                    {mt.emptyTitle}
+                                  </p>
+                                  <p className="text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                    {mt.emptyDesc}
+                                  </p>
+                                </div>
+                              ) : (
+                                <table className="w-full text-left text-xs">
+                                  <thead
+                                    className="sticky top-0 z-10 border-b text-[10px] uppercase font-bold"
+                                    style={{
+                                      backgroundColor: 'var(--theme-card-bg)',
+                                      borderColor: 'var(--theme-border)',
+                                      color: 'var(--theme-text-muted)',
+                                    }}
+                                  >
+                                    <tr>
+                                      <th className="py-2 px-2.5 w-8 text-center">#</th>
+                                      <th className="py-2 px-2.5">SKU</th>
+                                      <th className="py-2 px-2.5">{mt.productName.replace(' *', '')}</th>
+                                      <th className="py-2 px-2.5">{mt.colCatTax}</th>
+                                      <th className="py-2 px-2.5 text-right">{mt.colCostPrice}</th>
+                                      <th className="py-2 px-2.5 text-right">Qty</th>
+                                      <th className="py-2 px-2.5">{mt.colRack}</th>
+                                      <th className="py-2 px-2.5 text-center w-24">{mt.colActions}</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {manualQueueItems.map((item, idx) => {
+                                      const isCatalog = manualModalIntent === 'CATALOG_ONLY';
+                                      const displayQty = isCatalog ? 0 : Number(item.qty) || 0;
+                                      const hasQtyError = !isCatalog && !(Number(item.qty) > 0);
+                                      const isEditingRow = editingQueueKey === item.rowKey;
+                                      const hasUomBadge =
+                                        item.enableMultiUom &&
+                                        item.bulkUnitLabel.trim() &&
+                                        Number(item.unitsPerBulkPack) > 1;
+                                      return (
+                                        <tr
+                                          key={item.rowKey}
+                                          className="border-b last:border-b-0 transition-colors"
+                                          style={{
+                                            borderColor: 'var(--theme-border)',
+                                            backgroundColor: isEditingRow
+                                              ? 'var(--theme-accent-soft)'
+                                              : 'transparent',
+                                            borderLeft: hasQtyError
+                                              ? '3px solid #DC2626'
+                                              : isEditingRow
+                                              ? '3px solid var(--theme-primary)'
+                                              : '3px solid transparent',
+                                          }}
+                                        >
+                                          <td className="py-2 px-2.5 text-center font-mono text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                            {idx + 1}
+                                          </td>
+                                          <td className="py-2 px-2.5 font-mono font-bold whitespace-nowrap">
+                                            <div className="flex items-center gap-2">
+                                              {item.imageDataUrl && (
+                                                <img
+                                                  src={item.imageDataUrl}
+                                                  alt={item.sku}
+                                                  className="w-7 h-7 rounded-md object-cover border shrink-0"
+                                                  style={{ borderColor: 'var(--theme-border)' }}
+                                                />
+                                              )}
+                                              <div>
+                                                <span>{item.sku}</span>
+                                                {item.isConsignment && (
+                                                  <span
+                                                    className="ml-1 px-1 py-0.5 rounded text-[9px] font-sans font-bold border"
+                                                    style={{ borderColor: '#D97706', color: '#D97706' }}
+                                                  >
+                                                    KONS
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </td>
+                                          <td className="py-2 px-2.5 max-w-[210px]" title={item.productName}>
+                                            <div className="truncate font-medium">{item.productName}</div>
+                                            {hasUomBadge && (
+                                              <span
+                                                className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-mono border"
+                                                style={{
+                                                  backgroundColor: 'var(--theme-card-bg)',
+                                                  borderColor: 'var(--theme-border)',
+                                                  color: 'var(--theme-primary)',
+                                                }}
+                                              >
+                                                1 {item.bulkUnitLabel.trim()} = {item.unitsPerBulkPack} {item.unit}
+                                              </span>
+                                            )}
+                                          </td>
+                                          <td className="py-2 px-2.5 whitespace-nowrap text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
+                                            {item.category} ·{' '}
+                                            {item.taxCategory === 'PPN_EXEMPT_STAPLE'
+                                              ? 'Sembako 0%'
+                                              : item.taxCategory === 'PB1_10'
+                                              ? 'PB1 10%'
+                                              : 'PPN 11%'}
+                                          </td>
+                                          <td className="py-2 px-2.5 text-right font-mono text-[11px] whitespace-nowrap">
+                                            {formatIDR(item.isConsignment ? 0 : Number(item.unitCost) || 0)}
+                                            <span className="mx-1" style={{ color: 'var(--theme-text-muted)' }}>/</span>
+                                            {formatIDR(Number(item.sellingPrice) || 0)}
+                                          </td>
+                                          <td className="py-2 px-2.5 text-right font-mono font-bold whitespace-nowrap">
+                                            {hasQtyError ? (
+                                              <span
+                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                                style={{ color: '#DC2626' }}
+                                              >
+                                                {displayQty} · {mt.mustBePos}
+                                              </span>
+                                            ) : (
+                                              <span>
+                                                {displayQty} {item.unit}
+                                              </span>
+                                            )}
+                                          </td>
+                                          <td className="py-2 px-2.5 font-mono text-[11px] whitespace-nowrap" style={{ color: 'var(--theme-text-muted)' }}>
+                                            <div>{item.rackLocation}</div>
+                                            <div className="text-[10px] font-sans font-semibold opacity-80">
+                                              {item.salesChannel}
+                                            </div>
+                                          </td>
+                                          <td className="py-2 px-2.5">
+                                            <div className="flex items-center justify-center gap-1">
+                                              <button
+                                                type="button"
+                                                onClick={() => handleEditQueuedItem(item)}
+                                                title={mt.editTip}
+                                                className="p-1 rounded-md border cursor-pointer hover:opacity-80"
+                                                style={{
+                                                  backgroundColor: 'var(--theme-card-bg)',
+                                                  borderColor: 'var(--theme-border)',
+                                                  color: 'var(--theme-text-primary)',
+                                                }}
+                                              >
+                                                <Edit3 className="w-3 h-3" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleDuplicateQueuedItem(item)}
+                                                title={mt.dupTip}
+                                                className="p-1 rounded-md border cursor-pointer hover:opacity-80"
+                                                style={{
+                                                  backgroundColor: 'var(--theme-card-bg)',
+                                                  borderColor: 'var(--theme-border)',
+                                                  color: 'var(--theme-text-muted)',
+                                                }}
+                                              >
+                                                <Copy className="w-3 h-3" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => handleDeleteQueuedItem(item.rowKey)}
+                                                title={mt.delTip}
+                                                className="p-1 rounded-md border cursor-pointer hover:opacity-80"
+                                                style={{
+                                                  backgroundColor: 'var(--theme-card-bg)',
+                                                  borderColor: 'var(--theme-border)',
+                                                  color: '#DC2626',
+                                                }}
+                                              >
+                                                <Trash2 className="w-3 h-3" />
+                                              </button>
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* STICKY FOOTER */}
+                        {(() => {
+                          const isCatalog = manualModalIntent === 'CATALOG_ONLY';
+                          const invalidQtyCount = isCatalog
+                            ? 0
+                            : manualQueueItems.filter((r) => !(Number(r.qty) > 0)).length;
+                          const totalEstUnits = isCatalog
+                            ? 0
+                            : manualQueueItems.reduce((acc, r) => acc + Math.max(0, Number(r.qty) || 0), 0);
+                          const totalEstValuation = isCatalog
+                            ? 0
+                            : manualQueueItems.reduce(
+                                (acc, r) =>
+                                  acc +
+                                  (r.isConsignment
+                                    ? 0
+                                    : Math.round((Number(r.qty) || 0) * (Number(r.unitCost) || 0))),
+                                0
+                              );
+                          const glLabel = isCatalog
+                            ? mt.glZero
+                            : manualModalIntent === 'STOCK_ADJUSTMENT'
+                            ? `DR #${invAssetCode} vs CR #${varianceCode}`
+                            : `DR #${invAssetCode} vs CR #${openingEquityCode}`;
+                          return (
+                            <div
+                              className="shrink-0 p-3 sm:p-4 border-t flex flex-wrap items-center justify-between gap-2.5"
+                              style={{
+                                backgroundColor: 'var(--theme-card-bg)',
+                                borderColor: 'var(--theme-border)',
+                              }}
+                            >
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                                <span className="font-bold">
+                                  {mt.totalLabel}: {manualQueueItems.length} item
+                                </span>
+                                <span className="font-mono" style={{ color: 'var(--theme-text-muted)' }}>
+                                  {totalEstUnits.toLocaleString('id-ID')} {mt.unitsLabel} · {formatIDR(totalEstValuation)} · {glLabel}
+                                </span>
+                                {invalidQtyCount > 0 && (
+                                  <span className="text-[11px] font-bold" style={{ color: '#DC2626' }}>
+                                    ({invalidQtyCount} {mt.fixQtySuffix})
                                   </span>
-                                  {manualFormError.duplicateKey && (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const found = manualQueueItems.find(
-                                          (q) => q.rowKey === manualFormError.duplicateKey
-                                        );
-                                        if (found) handleEditQueuedItem(found);
-                                      }}
-                                      className="px-2 py-0.5 rounded-md text-[11px] font-bold text-white cursor-pointer"
-                                      style={{ backgroundColor: '#D97706' }}
-                                    >
-                                      Edit Baris Ini
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-
-                              {/* Row 1: Identity & Classification */}
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
-                                <div className="lg:col-span-2">
-                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                    SKU *
-                                  </label>
-                                  <input
-                                    ref={manualSkuInputRef}
-                                    data-testid="manual-form-sku"
-                                    type="text"
-                                    list="manual-entry-existing-skus"
-                                    value={manualDraftForm.sku}
-                                    onChange={(e) => handleManualFormFieldChange('sku', e.target.value.toUpperCase())}
-                                    placeholder="cth. SKU-001"
-                                    className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg placeholder:opacity-45 ${inputClass}`}
-                                  />
-                                </div>
-                                <div className="lg:col-span-4">
-                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                    Nama Produk *
-                                  </label>
-                                  <input
-                                    data-testid="manual-form-name"
-                                    type="text"
-                                    value={manualDraftForm.productName}
-                                    onChange={(e) => handleManualFormFieldChange('productName', e.target.value)}
-                                    placeholder="cth. Nama produk"
-                                    className={`w-full h-8 px-2.5 text-xs rounded-lg placeholder:opacity-45 ${inputClass}`}
-                                  />
-                                </div>
-                                <div className="lg:col-span-2">
-                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                    Kategori
-                                  </label>
-                                  <select
-                                    value={manualDraftForm.category}
-                                    onChange={(e) => handleManualFormFieldChange('category', e.target.value)}
-                                    className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
-                                  >
-                                    <option value="dry_pantry">Dry Pantry</option>
-                                    <option value="produce">Produce</option>
-                                    <option value="dairy_eggs">Dairy &amp; Eggs</option>
-                                    <option value="meat_seafood">Meat &amp; Seafood</option>
-                                    <option value="bakery">Bakery</option>
-                                    <option value="beverage">Beverage</option>
-                                    <option value="consumable">Consumable</option>
-                                  </select>
-                                </div>
-                                <div className="lg:col-span-2">
-                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                    Pajak
-                                  </label>
-                                  <select
-                                    value={manualDraftForm.taxCategory}
-                                    onChange={(e) =>
-                                      handleManualFormFieldChange(
-                                        'taxCategory',
-                                        e.target.value as 'PPN_BKP_11' | 'PPN_EXEMPT_STAPLE' | 'PB1_10'
-                                      )
-                                    }
-                                    className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
-                                  >
-                                    <option value="PPN_BKP_11">BKP PPN 11%</option>
-                                    <option value="PPN_EXEMPT_STAPLE">Sembako 0%</option>
-                                    <option value="PB1_10">PB1 10%</option>
-                                  </select>
-                                </div>
-                                <div className="lg:col-span-1">
-                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                    Unit
-                                  </label>
-                                  <select
-                                    value={manualDraftForm.unit}
-                                    onChange={(e) => handleManualFormFieldChange('unit', e.target.value)}
-                                    className={`w-full h-8 px-1.5 text-xs rounded-lg ${inputClass}`}
-                                  >
-                                    <option value="pcs">pcs</option>
-                                    <option value="pack">pack</option>
-                                    <option value="kg">kg</option>
-                                    <option value="head">head</option>
-                                    <option value="carton">carton</option>
-                                  </select>
-                                </div>
-                                <div className="lg:col-span-1">
-                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                    Rak
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={manualDraftForm.rackLocation}
-                                    onChange={(e) =>
-                                      handleManualFormFieldChange('rackLocation', e.target.value.toUpperCase())
-                                    }
-                                    placeholder="RACK-01"
-                                    className={`w-full h-8 px-1.5 text-[11px] font-mono rounded-lg placeholder:opacity-45 ${inputClass}`}
-                                  />
-                                </div>
+                                )}
                               </div>
 
-                              {/* Row 2: Pricing, Qty, Toggles */}
-                              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2 items-end">
-                                <div className="lg:col-span-2">
-                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                    HPP / Cost (Rp) {manualDraftForm.isConsignment ? '(0)' : ''}
-                                  </label>
-                                  <input
-                                    data-testid="manual-form-cost"
-                                    type="number"
-                                    min={0}
-                                    step={500}
-                                    disabled={manualDraftForm.isConsignment}
-                                    value={manualDraftForm.isConsignment ? '0' : manualDraftForm.unitCost}
-                                    onChange={(e) => handleManualFormFieldChange('unitCost', e.target.value)}
-                                    placeholder="0"
-                                    className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg disabled:opacity-50 placeholder:opacity-45 ${inputClass}`}
-                                  />
-                                </div>
-                                <div className="lg:col-span-2">
-                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                    Harga Jual (Rp)
-                                  </label>
-                                  <input
-                                    data-testid="manual-form-price"
-                                    type="number"
-                                    min={0}
-                                    step={500}
-                                    value={manualDraftForm.sellingPrice}
-                                    onChange={(e) => handleManualFormFieldChange('sellingPrice', e.target.value)}
-                                    placeholder="0"
-                                    className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg placeholder:opacity-45 ${inputClass}`}
-                                  />
-                                </div>
-                                <div className="lg:col-span-2">
-                                  <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                    Qty {isCatalog ? '(Locked 0)' : '*'}
-                                  </label>
-                                  <input
-                                    data-testid="manual-form-qty"
-                                    type="number"
-                                    min={isCatalog ? 0 : 1}
-                                    step={manualDraftForm.isWeighted ? '0.1' : '1'}
-                                    disabled={isCatalog}
-                                    value={isCatalog ? '0' : manualDraftForm.qty}
-                                    onChange={(e) => handleManualFormFieldChange('qty', e.target.value)}
-                                    placeholder="0"
-                                    className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg disabled:opacity-50 placeholder:opacity-45 ${inputClass}`}
-                                  />
-                                </div>
-                                <label
-                                  className="lg:col-span-2 h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none"
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={handleRequestCloseManualModal}
+                                  className="px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer"
                                   style={{
-                                    backgroundColor: manualDraftForm.isWeighted ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
-                                    borderColor: manualDraftForm.isWeighted ? 'var(--theme-primary)' : 'var(--theme-border)',
+                                    backgroundColor: 'var(--theme-card-elevated)',
+                                    borderColor: 'var(--theme-border)',
                                     color: 'var(--theme-text-primary)',
                                   }}
                                 >
-                                  <input
-                                    type="checkbox"
-                                    checked={manualDraftForm.isWeighted}
-                                    onChange={(e) => handleManualFormFieldChange('isWeighted', e.target.checked)}
-                                    className="rounded"
-                                  />
-                                  <span>Weighted?</span>
-                                </label>
-                                <label
-                                  className="lg:col-span-2 h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none"
-                                  style={{
-                                    backgroundColor: manualDraftForm.isConsignment ? 'var(--theme-accent-soft)' : 'var(--theme-card-bg)',
-                                    borderColor: manualDraftForm.isConsignment ? 'var(--theme-primary)' : 'var(--theme-border)',
-                                    color: 'var(--theme-text-primary)',
-                                  }}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={manualDraftForm.isConsignment}
-                                    onChange={(e) => handleManualFormFieldChange('isConsignment', e.target.checked)}
-                                    className="rounded"
-                                  />
-                                  <span>Consign?</span>
-                                </label>
-                                <button
-                                  type="button"
-                                  onClick={() => setManualFormShowOptional((v) => !v)}
-                                  className="lg:col-span-2 h-8 px-2.5 rounded-lg border flex items-center justify-center gap-1 text-[11px] font-semibold cursor-pointer transition-colors"
-                                  style={{
-                                    backgroundColor: 'var(--theme-card-bg)',
-                                    borderColor: 'var(--theme-border)',
-                                    color: 'var(--theme-text-muted)',
-                                  }}
-                                >
-                                  {manualFormShowOptional ? (
-                                    <ChevronUp className="w-3.5 h-3.5" />
-                                  ) : (
-                                    <ChevronDown className="w-3.5 h-3.5" />
-                                  )}
-                                  <span>Detail Opsional</span>
-                                </button>
-                              </div>
-
-                              {/* Collapsible Optional Fields */}
-                              {manualFormShowOptional && (
-                                <div
-                                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 pt-2 border-t"
-                                  style={{ borderColor: 'var(--theme-border)' }}
-                                >
-                                  <div>
-                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                      Barcode
-                                    </label>
-                                    <input
-                                      type="text"
-                                      value={manualDraftForm.barcode}
-                                      onChange={(e) => handleManualFormFieldChange('barcode', e.target.value)}
-                                      placeholder="cth. 899..."
-                                      className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg placeholder:opacity-45 ${inputClass}`}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                      Lot Number
-                                    </label>
-                                    <input
-                                      type="text"
-                                      value={manualDraftForm.lotNumber}
-                                      onChange={(e) => handleManualFormFieldChange('lotNumber', e.target.value)}
-                                      placeholder="Auto jika kosong"
-                                      className={`w-full h-8 px-2.5 text-xs font-mono rounded-lg placeholder:opacity-45 ${inputClass}`}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                      Expiry Date
-                                    </label>
-                                    <input
-                                      type="date"
-                                      value={manualDraftForm.expiryDate}
-                                      onChange={(e) => handleManualFormFieldChange('expiryDate', e.target.value)}
-                                      className={`w-full h-8 px-2 text-xs font-mono rounded-lg ${inputClass}`}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                      Min Threshold
-                                    </label>
-                                    <input
-                                      type="number"
-                                      min={0}
-                                      value={manualDraftForm.minimumThreshold}
-                                      onChange={(e) => handleManualFormFieldChange('minimumThreshold', e.target.value)}
-                                      className={`w-full h-8 px-2.5 text-xs font-mono text-right rounded-lg ${inputClass}`}
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                      Classification (COA)
-                                    </label>
-                                    <select
-                                      value={manualDraftForm.itemClassification}
-                                      onChange={(e) =>
-                                        handleManualFormFieldChange(
-                                          'itemClassification',
-                                          e.target.value as ItemClassification
-                                        )
-                                      }
-                                      className={`w-full h-8 px-2 text-xs rounded-lg ${inputClass}`}
-                                    >
-                                      <option value="MERCHANDISE">Merch (#1040)</option>
-                                      <option value="FIXED_ASSET">Fixed Asset (#1510)</option>
-                                      <option value="CONSUMABLE">Consumable (#1050)</option>
-                                    </select>
-                                  </div>
-                                  <div>
-                                    <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
-                                      Channel / Zone
-                                    </label>
-                                    <div className="flex gap-1">
-                                      <select
-                                        value={manualDraftForm.salesChannel}
-                                        onChange={(e) =>
-                                          handleManualFormFieldChange(
-                                            'salesChannel',
-                                            e.target.value as 'BOTH' | 'B2C' | 'B2B'
-                                          )
-                                        }
-                                        className={`w-1/2 h-8 px-1.5 text-[11px] rounded-lg ${inputClass}`}
-                                      >
-                                        <option value="BOTH">BOTH</option>
-                                        <option value="B2C">B2C</option>
-                                        <option value="B2B">B2B</option>
-                                      </select>
-                                      <select
-                                        value={manualDraftForm.storageZone}
-                                        onChange={(e) =>
-                                          handleManualFormFieldChange(
-                                            'storageZone',
-                                            e.target.value as 'AMBIENT' | 'CHILLED' | 'SUB_ZERO'
-                                          )
-                                        }
-                                        className={`w-1/2 h-8 px-1.5 text-[11px] rounded-lg ${inputClass}`}
-                                      >
-                                        <option value="AMBIENT">AMB</option>
-                                        <option value="CHILLED">CHL</option>
-                                        <option value="SUB_ZERO">FRZ</option>
-                                      </select>
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
-
-                              {/* Form Action Buttons */}
-                              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={handleResetManualForm}
-                                  className="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer"
-                                  style={{
-                                    backgroundColor: 'var(--theme-card-bg)',
-                                    borderColor: 'var(--theme-border)',
-                                    color: 'var(--theme-text-muted)',
-                                  }}
-                                >
-                                  {editingQueueKey ? 'Batal Edit' : 'Reset Form'}
+                                  {mt.closeBtn}
                                 </button>
                                 <button
-                                  type="submit"
-                                  data-testid="manual-form-add-btn"
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-xs transition-all cursor-pointer"
+                                  type="button"
+                                  data-testid="manual-modal-stage-btn"
+                                  onClick={handleStageManualQueue}
+                                  disabled={
+                                    isStagingDraft ||
+                                    !canMutateStock ||
+                                    manualQueueItems.length === 0 ||
+                                    invalidQtyCount > 0
+                                  }
+                                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                   style={{
                                     backgroundColor: 'var(--theme-primary)',
                                     color: 'var(--theme-primary-contrast)',
                                   }}
                                 >
-                                  {editingQueueKey ? (
-                                    <>
-                                      <Check className="w-3.5 h-3.5" />
-                                      <span>Simpan Perubahan</span>
-                                    </>
+                                  {isStagingDraft ? (
+                                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                                   ) : (
-                                    <>
-                                      <Plus className="w-3.5 h-3.5" />
-                                      <span>Tambah ke Daftar</span>
-                                    </>
+                                    <FileCheck2 className="w-3.5 h-3.5" />
                                   )}
+                                  <span>
+                                    {mt.stageBtnPrefix} {manualQueueItems.length} {mt.stageBtnSuffix}
+                                  </span>
                                 </button>
                               </div>
-                            </form>
+                            </div>
                           );
                         })()}
-
-                        {/* ZONE B: COMPACT SCROLLABLE QUEUE TABLE (NO ROW LIMIT) */}
-                        <div className="space-y-1.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--theme-text-muted)' }}>
-                              Daftar Antrian Barang ({manualQueueItems.length} item)
-                            </h4>
-                            {manualQueueItems.length > 0 && (
-                              <span className="text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
-                                Tanpa batas jumlah baris · Gulir tabel untuk melihat semua
-                              </span>
-                            )}
-                          </div>
-
-                          {manualQueueItems.length >= 20 && (
-                            <div
-                              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[11px]"
-                              style={{
-                                backgroundColor: 'var(--theme-accent-soft)',
-                                borderColor: 'var(--theme-border)',
-                                color: 'var(--theme-text-primary)',
-                              }}
-                            >
-                              <Info className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-primary)' }} />
-                              <span>
-                                Antrian berisi <strong>{manualQueueItems.length} item</strong>. Tidak ada batasan untuk input manual — namun untuk ratusan SKU sekaligus, Anda juga dapat memakai <strong>Upload CSV/XLSX</strong>.
-                              </span>
-                            </div>
-                          )}
-
-                          <div
-                            className="max-h-[250px] overflow-y-auto overflow-x-auto rounded-xl border"
-                            style={{
-                              backgroundColor: 'var(--theme-card-elevated)',
-                              borderColor: 'var(--theme-border)',
-                            }}
-                          >
-                            {manualQueueItems.length === 0 ? (
-                              <div className="py-8 px-4 text-center space-y-1">
-                                <p className="text-xs font-semibold" style={{ color: 'var(--theme-text-primary)' }}>
-                                  Belum ada item di daftar antrian
-                                </p>
-                                <p className="text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
-                                  Isi form di atas lalu klik <strong>+ Tambah ke Daftar</strong> (bisa tambah 1, 10, 25, atau lebih).
-                                </p>
-                              </div>
-                            ) : (
-                              <table className="w-full text-left text-xs">
-                                <thead
-                                  className="sticky top-0 z-10 border-b text-[10px] uppercase font-bold"
-                                  style={{
-                                    backgroundColor: 'var(--theme-card-bg)',
-                                    borderColor: 'var(--theme-border)',
-                                    color: 'var(--theme-text-muted)',
-                                  }}
-                                >
-                                  <tr>
-                                    <th className="py-2 px-2.5 w-8 text-center">#</th>
-                                    <th className="py-2 px-2.5">SKU</th>
-                                    <th className="py-2 px-2.5">Nama Produk</th>
-                                    <th className="py-2 px-2.5">Kategori &amp; Pajak</th>
-                                    <th className="py-2 px-2.5 text-right">HPP / Jual</th>
-                                    <th className="py-2 px-2.5 text-right">Qty</th>
-                                    <th className="py-2 px-2.5">Rak</th>
-                                    <th className="py-2 px-2.5 text-center w-24">Aksi</th>
-                                  </tr>
-                                </thead>
-                                <tbody>
-                                  {manualQueueItems.map((item, idx) => {
-                                    const isCatalog = manualModalIntent === 'CATALOG_ONLY';
-                                    const displayQty = isCatalog ? 0 : Number(item.qty) || 0;
-                                    const hasQtyError = !isCatalog && !(Number(item.qty) > 0);
-                                    const isEditingRow = editingQueueKey === item.rowKey;
-                                    return (
-                                      <tr
-                                        key={item.rowKey}
-                                        className="border-b last:border-b-0 transition-colors"
-                                        style={{
-                                          borderColor: 'var(--theme-border)',
-                                          backgroundColor: isEditingRow
-                                            ? 'var(--theme-accent-soft)'
-                                            : 'transparent',
-                                          borderLeft: hasQtyError
-                                            ? '3px solid #DC2626'
-                                            : isEditingRow
-                                            ? '3px solid var(--theme-primary)'
-                                            : '3px solid transparent',
-                                        }}
-                                      >
-                                        <td className="py-2 px-2.5 text-center font-mono text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
-                                          {idx + 1}
-                                        </td>
-                                        <td className="py-2 px-2.5 font-mono font-bold whitespace-nowrap">
-                                          {item.sku}
-                                          {item.isConsignment && (
-                                            <span
-                                              className="ml-1 px-1 py-0.5 rounded text-[9px] font-sans font-bold border"
-                                              style={{ borderColor: '#D97706', color: '#D97706' }}
-                                            >
-                                              KONS
-                                            </span>
-                                          )}
-                                        </td>
-                                        <td className="py-2 px-2.5 max-w-[200px] truncate" title={item.productName}>
-                                          {item.productName}
-                                        </td>
-                                        <td className="py-2 px-2.5 whitespace-nowrap text-[11px]" style={{ color: 'var(--theme-text-muted)' }}>
-                                          {item.category} ·{' '}
-                                          {item.taxCategory === 'PPN_EXEMPT_STAPLE'
-                                            ? 'Sembako 0%'
-                                            : item.taxCategory === 'PB1_10'
-                                            ? 'PB1 10%'
-                                            : 'PPN 11%'}
-                                        </td>
-                                        <td className="py-2 px-2.5 text-right font-mono text-[11px] whitespace-nowrap">
-                                          {formatIDR(item.isConsignment ? 0 : Number(item.unitCost) || 0)}
-                                          <span className="mx-1" style={{ color: 'var(--theme-text-muted)' }}>/</span>
-                                          {formatIDR(Number(item.sellingPrice) || 0)}
-                                        </td>
-                                        <td className="py-2 px-2.5 text-right font-mono font-bold whitespace-nowrap">
-                                          {hasQtyError ? (
-                                            <span
-                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold"
-                                              style={{ color: '#DC2626' }}
-                                            >
-                                              {displayQty} · Wajib &gt;0
-                                            </span>
-                                          ) : (
-                                            <span>
-                                              {displayQty} {item.unit}
-                                            </span>
-                                          )}
-                                        </td>
-                                        <td className="py-2 px-2.5 font-mono text-[11px] whitespace-nowrap" style={{ color: 'var(--theme-text-muted)' }}>
-                                          {item.rackLocation}
-                                        </td>
-                                        <td className="py-2 px-2.5">
-                                          <div className="flex items-center justify-center gap-1">
-                                            <button
-                                              type="button"
-                                              onClick={() => handleEditQueuedItem(item)}
-                                              title="Edit baris"
-                                              className="p-1 rounded-md border cursor-pointer hover:opacity-80"
-                                              style={{
-                                                backgroundColor: 'var(--theme-card-bg)',
-                                                borderColor: 'var(--theme-border)',
-                                                color: 'var(--theme-text-primary)',
-                                              }}
-                                            >
-                                              <Edit3 className="w-3 h-3" />
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => handleDuplicateQueuedItem(item)}
-                                              title="Duplikat ke form (varian SKU baru)"
-                                              className="p-1 rounded-md border cursor-pointer hover:opacity-80"
-                                              style={{
-                                                backgroundColor: 'var(--theme-card-bg)',
-                                                borderColor: 'var(--theme-border)',
-                                                color: 'var(--theme-text-muted)',
-                                              }}
-                                            >
-                                              <Copy className="w-3 h-3" />
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => handleDeleteQueuedItem(item.rowKey)}
-                                              title="Hapus baris"
-                                              className="p-1 rounded-md border cursor-pointer hover:opacity-80"
-                                              style={{
-                                                backgroundColor: 'var(--theme-card-bg)',
-                                                borderColor: 'var(--theme-border)',
-                                                color: '#DC2626',
-                                              }}
-                                            >
-                                              <Trash2 className="w-3 h-3" />
-                                            </button>
-                                          </div>
-                                        </td>
-                                      </tr>
-                                    );
-                                  })}
-                                </tbody>
-                              </table>
-                            )}
-                          </div>
-                        </div>
                       </div>
-
-                      {/* STICKY FOOTER */}
-                      {(() => {
-                        const isCatalog = manualModalIntent === 'CATALOG_ONLY';
-                        const invalidQtyCount = isCatalog
-                          ? 0
-                          : manualQueueItems.filter((r) => !(Number(r.qty) > 0)).length;
-                        const totalEstUnits = isCatalog
-                          ? 0
-                          : manualQueueItems.reduce((acc, r) => acc + Math.max(0, Number(r.qty) || 0), 0);
-                        const totalEstValuation = isCatalog
-                          ? 0
-                          : manualQueueItems.reduce(
-                              (acc, r) =>
-                                acc +
-                                (r.isConsignment
-                                  ? 0
-                                  : Math.round((Number(r.qty) || 0) * (Number(r.unitCost) || 0))),
-                              0
-                            );
-                        const glLabel = isCatalog
-                          ? '0 GL (Katalog Saja)'
-                          : manualModalIntent === 'STOCK_ADJUSTMENT'
-                          ? 'DR #1040 vs CR #5210'
-                          : 'DR #1040 vs CR #3010';
-                        return (
-                          <div
-                            className="shrink-0 p-3 sm:p-4 border-t flex flex-wrap items-center justify-between gap-2.5"
-                            style={{
-                              backgroundColor: 'var(--theme-card-bg)',
-                              borderColor: 'var(--theme-border)',
-                            }}
-                          >
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                              <span className="font-bold">
-                                Total: {manualQueueItems.length} item
-                              </span>
-                              <span className="font-mono" style={{ color: 'var(--theme-text-muted)' }}>
-                                {totalEstUnits.toLocaleString('id-ID')} unit · {formatIDR(totalEstValuation)} · {glLabel}
-                              </span>
-                              {invalidQtyCount > 0 && (
-                                <span className="text-[11px] font-bold" style={{ color: '#DC2626' }}>
-                                  ({invalidQtyCount} item Qty &lt;= 0 perlu diperbaiki)
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={handleRequestCloseManualModal}
-                                className="px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer"
-                                style={{
-                                  backgroundColor: 'var(--theme-card-elevated)',
-                                  borderColor: 'var(--theme-border)',
-                                  color: 'var(--theme-text-primary)',
-                                }}
-                              >
-                                Tutup / Batal
-                              </button>
-                              <button
-                                type="button"
-                                data-testid="manual-modal-stage-btn"
-                                onClick={handleStageManualQueue}
-                                disabled={
-                                  isStagingDraft ||
-                                  !canMutateStock ||
-                                  manualQueueItems.length === 0 ||
-                                  invalidQtyCount > 0
-                                }
-                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                                style={{
-                                  backgroundColor: 'var(--theme-primary)',
-                                  color: 'var(--theme-primary-contrast)',
-                                }}
-                              >
-                                {isStagingDraft ? (
-                                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <FileCheck2 className="w-3.5 h-3.5" />
-                                )}
-                                <span>Stage {manualQueueItems.length} Item ke Draft Review</span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  </div>,
-                  document.body
-                )}
+                    </div>,
+                    document.body
+                  );
+                })()}
 
                 {/* DRAFT STAGING & INLINE REVIEW TABLE */}
                 {activeImportDraft && activeImportDraft.status === 'DRAFT' && (() => {

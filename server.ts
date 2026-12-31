@@ -118,6 +118,8 @@ import type {
   AnalyticDepartment,
   ProductMarginRecord,
   EnterpriseQuotation,
+  WholesaleUoM,
+  UoMHierarchyLevel,
   EnterpriseQuotationItem,
   VendorBill,
   VendorBillItem,
@@ -39425,6 +39427,136 @@ async function initializeServerRoutes(): Promise<express.Express> {
     return [];
   }
 
+  function validateDraftImageUrl(raw: unknown): {
+    valid: boolean;
+    value?: string;
+    code?: 'INVALID_IMAGE_PAYLOAD';
+    error?: string;
+  } {
+    if (raw === undefined || raw === null) return { valid: true, value: undefined };
+    const trimmed = String(raw).trim();
+    if (!trimmed) return { valid: true, value: undefined };
+    if (/^https:\/\/[^\s<>"']+$/i.test(trimmed)) {
+      return { valid: true, value: trimmed };
+    }
+    const dataMatch = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
+    if (dataMatch) {
+      const decodedBytes = Buffer.from(dataMatch[2], 'base64').byteLength;
+      if (decodedBytes > 65536) {
+        return {
+          valid: false,
+          code: 'INVALID_IMAGE_PAYLOAD',
+          error: `Image payload exceeds 64 KB limit (${Math.ceil(decodedBytes / 1024)} KB decoded).`,
+        };
+      }
+      return { valid: true, value: trimmed };
+    }
+    return {
+      valid: false,
+      code: 'INVALID_IMAGE_PAYLOAD',
+      error: 'Invalid image payload: only https:// URLs or WebP/JPEG/PNG base64 images (<= 64 KB) are allowed (SVG rejected).',
+    };
+  }
+
+  function validateDraftMultiUom(raw: any): {
+    valid: boolean;
+    bulkUnitLabel?: string;
+    unitsPerBulkPack?: number;
+    bulkPackPrice?: number;
+    code?: 'INVALID_UOM_CONVERSION';
+    error?: string;
+  } {
+    const rawLabel = String(raw?.bulkUnitLabel ?? raw?.wholesaleUnitLabel ?? '').trim();
+    const rawFactorPresent =
+      raw?.unitsPerBulkPack !== undefined &&
+      raw?.unitsPerBulkPack !== null &&
+      String(raw?.unitsPerBulkPack).trim() !== '';
+    const rawCartonPresent =
+      raw?.unitsPerCarton !== undefined &&
+      raw?.unitsPerCarton !== null &&
+      String(raw?.unitsPerCarton).trim() !== '';
+    const factorInput = rawFactorPresent ? raw.unitsPerBulkPack : rawCartonPresent ? raw.unitsPerCarton : undefined;
+    const rawPricePresent =
+      raw?.bulkPackPrice !== undefined &&
+      raw?.bulkPackPrice !== null &&
+      String(raw?.bulkPackPrice).trim() !== '';
+
+    if (!rawLabel && factorInput === undefined) {
+      return { valid: true };
+    }
+
+    const factorNum = Number(factorInput);
+    if (!Number.isFinite(factorNum) || factorNum <= 1) {
+      return {
+        valid: false,
+        code: 'INVALID_UOM_CONVERSION',
+        error: `INVALID_UOM_CONVERSION: unitsPerBulkPack must be > 1 (received ${String(factorInput ?? '')}).`,
+      };
+    }
+
+    let bulkPackPrice: number | undefined;
+    if (rawPricePresent) {
+      const parsedPrice = Number(raw.bulkPackPrice);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        return {
+          valid: false,
+          code: 'INVALID_UOM_CONVERSION',
+          error: 'INVALID_UOM_CONVERSION: bulkPackPrice must be a non-negative number.',
+        };
+      }
+      bulkPackPrice = Math.round(parsedPrice);
+    }
+
+    return {
+      valid: true,
+      bulkUnitLabel: rawLabel || 'Carton',
+      unitsPerBulkPack: Number(factorNum.toFixed(3)),
+      bulkPackPrice,
+    };
+  }
+
+  function validateRawDraftBatchMediaAndUom(rawRows: any[]): {
+    valid: boolean;
+    code?: 'INVALID_IMAGE_PAYLOAD' | 'INVALID_UOM_CONVERSION';
+    error?: string;
+    rowIndex?: number;
+  } {
+    for (let i = 0; i < rawRows.length; i += 1) {
+      const r = rawRows[i];
+      for (const field of ['image', 'b2cImageUrl', 'b2bImageUrl'] as const) {
+        const imgCheck = validateDraftImageUrl(r?.[field]);
+        if (!imgCheck.valid) {
+          return {
+            valid: false,
+            code: 'INVALID_IMAGE_PAYLOAD',
+            error: `Row ${i + 1} (${String(r?.sku || '').trim() || 'NO_SKU'}) ${field}: ${imgCheck.error}`,
+            rowIndex: i,
+          };
+        }
+      }
+      const uomCheck = validateDraftMultiUom(r);
+      if (!uomCheck.valid) {
+        return {
+          valid: false,
+          code: 'INVALID_UOM_CONVERSION',
+          error: `Row ${i + 1} (${String(r?.sku || '').trim() || 'NO_SKU'}): ${uomCheck.error}`,
+          rowIndex: i,
+        };
+      }
+    }
+    return { valid: true };
+  }
+
+  function mapBulkLabelToWholesaleUoM(label: string): WholesaleUoM {
+    const clean = label.trim().toLowerCase();
+    if (clean === 'pallet' || clean === 'palet') return 'pallet';
+    if (clean === 'slop') return 'slop';
+    if (clean === 'renceng') return 'renceng';
+    if (clean === 'pack' || clean === 'pak') return 'pack';
+    if (clean === 'pcs' || clean === 'unit') return 'pcs';
+    return 'carton';
+  }
+
   function normalizeInventoryDraftRows(
     rawRows: any[],
     storeId: string,
@@ -39487,6 +39619,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const salesChannel = normalizeDraftSalesChannel(raw?.salesChannel ?? raw?.sales_channel);
       const storageZone = normalizeDraftStorageZoneInput(raw?.storageZone ?? raw?.storage_zone);
 
+      const imageCheck = validateDraftImageUrl(raw?.image);
+      const b2cImgCheck = validateDraftImageUrl(raw?.b2cImageUrl);
+      const b2bImgCheck = validateDraftImageUrl(raw?.b2bImageUrl);
+      const uomCheck = validateDraftMultiUom(raw);
+
       const isConsignment =
         raw?.isConsignment === true ||
         String(raw?.isConsignment ?? raw?.is_consignment ?? '').trim().toLowerCase() === 'true' ||
@@ -39496,6 +39633,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const errors: string[] = [];
       if (!intentParsed.valid && intentParsed.error) errors.push(intentParsed.error);
       if (!taxParsed.valid && taxParsed.error) errors.push(taxParsed.error);
+      if (!imageCheck.valid && imageCheck.error) errors.push(imageCheck.error);
+      if (!b2cImgCheck.valid && b2cImgCheck.error) errors.push(b2cImgCheck.error);
+      if (!b2bImgCheck.valid && b2bImgCheck.error) errors.push(b2bImgCheck.error);
+      if (!uomCheck.valid && uomCheck.error) errors.push(uomCheck.error);
       if (!sku) errors.push('SKU required');
       if (!productName) errors.push('Product Name required');
 
@@ -39560,6 +39701,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
         expiryDate,
         serialNumbers,
         isConsignment,
+        image: imageCheck.value,
+        b2cImageUrl: b2cImgCheck.value,
+        b2bImageUrl: b2bImgCheck.value,
+        bulkUnitLabel: uomCheck.valid ? uomCheck.bulkUnitLabel : undefined,
+        unitsPerBulkPack: uomCheck.valid ? uomCheck.unitsPerBulkPack : undefined,
+        bulkPackPrice: uomCheck.valid ? uomCheck.bulkPackPrice : undefined,
         status,
         validationError: errors.length > 0 ? errors.join('; ') : undefined,
       };
@@ -39696,6 +39843,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    const mediaUomCheck = validateRawDraftBatchMediaAndUom(rows);
+    if (!mediaUomCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        code: mediaUomCheck.code,
+        error: mediaUomCheck.error,
+      });
+    }
+
     const timestamp = new Date().toISOString();
     const { rows: normalizedRows, summary } = normalizeInventoryDraftRows(rows, outlet.storeId, resolvedIntent);
     const diagnosticReport = analyzeInventoryImportRows(normalizedRows, {
@@ -39788,6 +39944,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     }
     if (Array.isArray(rows)) {
+      const mediaUomCheck = validateRawDraftBatchMediaAndUom(rows);
+      if (!mediaUomCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          code: mediaUomCheck.code,
+          error: mediaUomCheck.error,
+        });
+      }
       const { rows: normalizedRows, summary } = normalizeInventoryDraftRows(
         rows,
         draft.storeId,
@@ -39906,6 +40070,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const incomingRows = Array.isArray(req.body?.rows) ? req.body.rows : draft.rows;
+    const mediaUomCheck = validateRawDraftBatchMediaAndUom(incomingRows);
+    if (!mediaUomCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        code: mediaUomCheck.code,
+        error: mediaUomCheck.error,
+      });
+    }
     const { rows: validatedRows, summary } = normalizeInventoryDraftRows(
       incomingRows,
       draft.storeId,
@@ -40090,11 +40262,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
         inv.isWeighted = rowIsWeighted;
         inv.taxCategory = taxParsed.indonesianTaxCategory;
         if (rowBarcode) inv.barcode = rowBarcode;
+        if (row.image) inv.image = row.image;
+        if (row.b2cImageUrl) inv.b2cImageUrl = row.b2cImageUrl;
+        if (row.b2bImageUrl) inv.b2bImageUrl = row.b2bImageUrl;
+        if (row.bulkUnitLabel && Number(row.unitsPerBulkPack) > 1) {
+          inv.uomConversion = {
+            wholesaleUnitLabel: row.bulkUnitLabel,
+            unitsPerCarton: Number(row.unitsPerBulkPack),
+            baseUnitLabel: row.unit || 'pcs',
+          };
+        }
         if (row.serialNumbers.length > 0) {
           inv.serialNumbers = Array.from(new Set([...(inv.serialNumbers || []), ...row.serialNumbers]));
         }
         updatedSkusCount += 1;
       } else {
+        const hasConfiguredMultiUom = Boolean(row.bulkUnitLabel && Number(row.unitsPerBulkPack) > 1);
         inv = {
           sku: row.sku,
           productId: `PROD-${row.sku}`,
@@ -40120,6 +40303,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
           removalStrategy: rotationStrategy,
           binLocation: row.rackLocation,
           salesChannel: rowSalesChannel,
+          image: row.image || undefined,
+          b2cImageUrl: row.b2cImageUrl || undefined,
+          b2bImageUrl: row.b2bImageUrl || undefined,
+          uomConversion: hasConfiguredMultiUom
+            ? {
+                wholesaleUnitLabel: row.bulkUnitLabel!,
+                unitsPerCarton: Number(row.unitsPerBulkPack),
+                baseUnitLabel: row.unit || 'pcs',
+              }
+            : undefined,
           itemClassification: rowClassification,
           isConsignment: isConsignmentRow,
           isWeighted: rowIsWeighted,
@@ -40182,11 +40375,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
         tier.isWeighted = rowIsWeighted;
         tier.taxCategory = taxParsed.indonesianTaxCategory;
         if (rowBarcode) tier.barcode = rowBarcode;
+        if (row.image) tier.image = row.image;
+        if (row.b2cImageUrl) tier.b2cImageUrl = row.b2cImageUrl;
+        if (row.b2bImageUrl) tier.b2bImageUrl = row.b2bImageUrl;
+        if (row.bulkUnitLabel && Number(row.unitsPerBulkPack) > 1) {
+          tier.uomConversion = {
+            wholesaleUnitLabel: row.bulkUnitLabel,
+            unitsPerCarton: Number(row.unitsPerBulkPack),
+            baseUnitLabel: row.unit || 'pcs',
+          };
+        }
         tier.updatedAt = timestamp;
         if (row.serialNumbers.length > 0) {
           tier.serialNumbers = Array.from(new Set([...(tier.serialNumbers || []), ...row.serialNumbers]));
         }
       } else {
+        const hasConfiguredMultiUom = Boolean(row.bulkUnitLabel && Number(row.unitsPerBulkPack) > 1);
         tier = {
           id: `TIER-${outlet.storeId.slice(-3).toUpperCase()}-${row.sku}`,
           sku: row.sku,
@@ -40222,12 +40426,158 @@ async function initializeServerRoutes(): Promise<express.Express> {
           removalStrategy: rotationStrategy,
           rotationStrategy,
           salesChannel: rowSalesChannel,
+          image: row.image || undefined,
+          b2cImageUrl: row.b2cImageUrl || undefined,
+          b2bImageUrl: row.b2bImageUrl || undefined,
+          uomConversion: hasConfiguredMultiUom
+            ? {
+                wholesaleUnitLabel: row.bulkUnitLabel!,
+                unitsPerCarton: Number(row.unitsPerBulkPack),
+                baseUnitLabel: row.unit || 'pcs',
+              }
+            : undefined,
           itemClassification: rowClassification,
           isConsignment: isConsignmentRow,
           isWeighted: rowIsWeighted,
           taxCategory: taxParsed.indonesianTaxCategory,
         };
         storeInventoryTiers.push(tier);
+      }
+
+      // 3b. Cross-Module Catalog Sync (Strictly Base Unit for stock; respects exact salesChannel)
+      const defaultCatalogImg =
+        'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80';
+      const resolvedPrimaryImg = row.image || inv.image || defaultCatalogImg;
+      const resolvedB2cImg = row.b2cImageUrl || row.image || inv.b2cImageUrl || inv.image || defaultCatalogImg;
+      const resolvedB2bImg = row.b2bImageUrl || row.image || inv.b2bImageUrl || inv.image || defaultCatalogImg;
+      const categoryLabelMap: Record<string, string> = {
+        produce: 'Produce & Fresh',
+        dairy_eggs: 'Dairy & Eggs',
+        meat_seafood: 'Meat & Seafood',
+        bakery: 'Artisan Bakery',
+        dry_pantry: 'Dry Pantry',
+        beverage: 'Beverage',
+        consumable: 'Consumable',
+      };
+      const resolvedCategoryLabel = categoryLabelMap[row.category.toLowerCase()] || row.category;
+
+      if (rowSalesChannel === 'B2C' || rowSalesChannel === 'BOTH') {
+        const existingB2c = PRODUCTS.find(
+          (p) => p.sku === row.sku || p.id === inv.productId
+        );
+        if (existingB2c) {
+          existingB2c.name = row.productName;
+          existingB2c.sku = row.sku;
+          existingB2c.category = row.category as ProductCategory;
+          existingB2c.categoryLabel = resolvedCategoryLabel;
+          if (row.sellingPrice > 0) existingB2c.price = row.sellingPrice;
+          existingB2c.unit = row.unit || existingB2c.unit;
+          existingB2c.stock = inv.currentStock;
+          existingB2c.salesChannel = rowSalesChannel;
+          existingB2c.isWeightBased = rowIsWeighted;
+          existingB2c.storageZone = storageType;
+          existingB2c.removalStrategy = rotationStrategy;
+          existingB2c.itemClassification = rowClassification;
+          if (row.image || row.b2cImageUrl) {
+            existingB2c.image = row.b2cImageUrl || row.image || existingB2c.image;
+            existingB2c.b2cImageUrl = row.b2cImageUrl || row.image || existingB2c.b2cImageUrl;
+          }
+          if (row.b2bImageUrl) existingB2c.b2bImageUrl = row.b2bImageUrl;
+        } else {
+          PRODUCTS.push({
+            id: inv.productId,
+            sku: row.sku,
+            name: row.productName,
+            category: row.category as ProductCategory,
+            categoryLabel: resolvedCategoryLabel,
+            price: row.sellingPrice,
+            unit: row.unit || 'pcs',
+            origin: outlet.storeName,
+            stock: inv.currentStock,
+            image: resolvedB2cImg,
+            b2cImageUrl: row.b2cImageUrl || row.image || resolvedPrimaryImg,
+            b2bImageUrl: row.b2bImageUrl || undefined,
+            salesChannel: rowSalesChannel,
+            isWeightBased: rowIsWeighted,
+            storageZone: storageType,
+            removalStrategy: rotationStrategy,
+            itemClassification: rowClassification,
+            fallbackGradient: 'from-emerald-900/20 to-teal-900/20',
+            description: `${row.productName} (${outlet.storeName}).`,
+            rating: 4.8,
+            reviewCount: 0,
+          });
+        }
+      }
+
+      if (rowSalesChannel === 'B2B' || rowSalesChannel === 'BOTH') {
+        const hasBulkUom = Boolean(row.bulkUnitLabel && Number(row.unitsPerBulkPack) > 1);
+        const basePrice = row.sellingPrice > 0 ? row.sellingPrice : Math.max(0, row.unitCost);
+        const uomTiers: UoMHierarchyLevel[] = [
+          {
+            uom: 'pcs',
+            label: row.unit || 'pcs',
+            multiplierToBase: 1,
+            unitPrice: basePrice,
+          },
+        ];
+        if (hasBulkUom) {
+          const factor = Number(row.unitsPerBulkPack);
+          uomTiers.push({
+            uom: mapBulkLabelToWholesaleUoM(row.bulkUnitLabel!),
+            label: row.bulkUnitLabel!,
+            multiplierToBase: factor,
+            unitPrice:
+              row.bulkPackPrice !== undefined && Number.isFinite(row.bulkPackPrice) && row.bulkPackPrice >= 0
+                ? row.bulkPackPrice
+                : Math.round(basePrice * factor),
+          });
+        }
+        const existingB2b = wholesaleProductsList.find(
+          (p) => p.sku === row.sku || p.id === inv.productId
+        );
+        if (existingB2b) {
+          existingB2b.name = row.productName;
+          existingB2b.sku = row.sku;
+          existingB2b.category = row.category;
+          existingB2b.categoryLabel = resolvedCategoryLabel;
+          existingB2b.baseUnit = row.unit || existingB2b.baseUnit;
+          if (basePrice > 0) existingB2b.baseUnitPrice = basePrice;
+          existingB2b.currentStockBaseUnits = inv.currentStock;
+          existingB2b.salesChannel = rowSalesChannel;
+          existingB2b.allowFractional = rowIsWeighted;
+          existingB2b.removalStrategy = rotationStrategy;
+          existingB2b.binLocation = row.rackLocation;
+          if (row.image || row.b2bImageUrl) {
+            existingB2b.image = row.b2bImageUrl || row.image || existingB2b.image;
+            existingB2b.b2bImageUrl = row.b2bImageUrl || row.image || existingB2b.b2bImageUrl;
+          }
+          if (row.b2cImageUrl) existingB2b.b2cImageUrl = row.b2cImageUrl;
+          if (hasBulkUom) {
+            existingB2b.uomTiers = uomTiers;
+          }
+        } else {
+          wholesaleProductsList.push({
+            id: inv.productId,
+            sku: row.sku,
+            name: row.productName,
+            category: row.category,
+            categoryLabel: resolvedCategoryLabel,
+            baseUnit: row.unit || 'pcs',
+            baseUnitPrice: basePrice,
+            image: resolvedB2bImg,
+            b2bImageUrl: row.b2bImageUrl || row.image || resolvedPrimaryImg,
+            b2cImageUrl: row.b2cImageUrl || undefined,
+            salesChannel: rowSalesChannel,
+            fallbackGradient: 'from-emerald-900/20 to-teal-900/20',
+            description: `${row.productName} (${outlet.storeName}).`,
+            currentStockBaseUnits: inv.currentStock,
+            allowFractional: rowIsWeighted,
+            removalStrategy: rotationStrategy,
+            binLocation: row.rackLocation,
+            uomTiers,
+          });
+        }
       }
 
       // 4. For CATALOG_ONLY: ZERO batch rows, ZERO stock_ledger movement, ZERO GL lines
