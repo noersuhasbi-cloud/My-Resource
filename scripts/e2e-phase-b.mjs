@@ -11,15 +11,26 @@ const OWNER_PASSWORD = process.env.E2E_OWNER_PASS || 'Groce@2026';
 const TINY_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-/** @typedef {{ id: string; title: string; status: 'PASS' | 'FAIL'; consoleErrors: string[]; pageErrors: string[]; httpErrors: string[]; http5xx: string[]; note: string }} ScenarioResult */
+/** @typedef {{ scenarioId: string; method: string; url: string; status: number; body: string }} HttpErrorRecord */
+/** @typedef {{ id: string; title: string; status: 'PASS' | 'FAIL'; consoleErrors: string[]; pageErrors: string[]; httpErrors: HttpErrorRecord[]; http5xx: HttpErrorRecord[]; note: string }} ScenarioResult */
 
 /** @type {ScenarioResult[]} */
 const results = [];
 const globalConsoleErrors = [];
 const globalPageErrors = [];
+/** @type {HttpErrorRecord[]} */
 const globalHttpErrors = [];
+/** @type {HttpErrorRecord[]} */
 const globalHttp5xx = [];
+/** @type {Promise<void>[]} */
+const pendingHttpBodyReads = [];
 let currentScenario = null;
+
+function formatHttpErrorRecord(rec, includeScenario = false) {
+  const prefix = includeScenario && rec.scenarioId ? `[${rec.scenarioId}] ` : '';
+  const bodyPart = rec.body ? ` | body: ${rec.body}` : '';
+  return `${prefix}${rec.method} ${rec.url} ${rec.status}${bodyPart}`;
+}
 
 function attachListeners(page) {
   page.on('console', (msg) => {
@@ -37,14 +48,31 @@ function attachListeners(page) {
   page.on('response', (res) => {
     const status = res.status();
     if (status >= 400) {
-      const scenarioTag = currentScenario ? `[${currentScenario.id}] ` : '';
-      const entry = `${res.request().method()} ${res.url()} ${status}`;
-      globalHttpErrors.push(`${scenarioTag}${entry}`);
-      if (currentScenario) currentScenario.httpErrors.push(entry);
+      /** @type {HttpErrorRecord} */
+      const rec = {
+        scenarioId: currentScenario ? currentScenario.id : 'GLOBAL',
+        method: res.request().method(),
+        url: res.url(),
+        status,
+        body: '',
+      };
+      globalHttpErrors.push(rec);
+      if (currentScenario) currentScenario.httpErrors.push(rec);
       if (status >= 500) {
-        globalHttp5xx.push(`${scenarioTag}${entry}`);
-        if (currentScenario) currentScenario.http5xx.push(entry);
+        globalHttp5xx.push(rec);
+        if (currentScenario) currentScenario.http5xx.push(rec);
       }
+
+      const readBodyPromise = res
+        .text()
+        .then((raw) => {
+          const compact = String(raw || '').replace(/\s+/g, ' ').trim();
+          rec.body = compact.length > 300 ? `${compact.slice(0, 297)}...` : compact;
+        })
+        .catch(() => {
+          // Ignore body read errors (e.g. redirects, aborted requests, closed context)
+        });
+      pendingHttpBodyReads.push(readBodyPromise);
     }
   });
 }
@@ -62,16 +90,41 @@ async function fillNumericInput(page, locator, rawValue) {
   await page.waitForTimeout(80);
 }
 
-async function ensureSidebarReadyForNavigation(page) {
-  // Close any lingering modal, dialog, or dropdown menu before navigating sidebar
-  for (let i = 0; i < 3; i++) {
-    const openDialog = page
-      .locator('[data-testid="manual-import-modal"], [data-testid="receive-goods-modal"], [role="dialog"], [role="menu"]')
+async function dismissOpenModalsAndBackdrops(page) {
+  for (let i = 0; i < 4; i++) {
+    const overlay = page
+      .locator(
+        '[data-testid="manual-import-modal"], [data-testid="receive-goods-modal"], [role="dialog"], [role="menu"], div.fixed.inset-0'
+      )
       .first();
-    if (!(await openDialog.isVisible().catch(() => false))) break;
+    if (!(await overlay.isVisible().catch(() => false))) break;
+
+    const closeBtn = overlay
+      .locator(
+        'button:has-text("Close & Clear"), button:has-text("Tutup & Kosongkan"), button[aria-label="Tutup"], button[aria-label="Close"], button:has-text("Batal"), button:has-text("Cancel"), button:has-text("Tutup"), button:has-text("Close")'
+      )
+      .first();
+
+    if (await closeBtn.isVisible().catch(() => false)) {
+      await closeBtn.click({ force: true }).catch(() => {});
+      await page.waitForTimeout(150);
+      continue;
+    }
+
     await page.keyboard.press('Escape').catch(() => {});
     await page.waitForTimeout(150);
+
+    // If still visible and overlay itself is a backdrop, click corner or break if no close control
+    if (await overlay.isVisible().catch(() => false)) {
+      await overlay.click({ position: { x: 8, y: 8 }, force: true }).catch(() => {});
+      await page.waitForTimeout(150);
+    }
   }
+}
+
+async function ensureSidebarReadyForNavigation(page) {
+  // Close any lingering modal, dialog, dropdown menu, or z-[100] backdrop before navigating sidebar
+  await dismissOpenModalsAndBackdrops(page);
 
   // Ensure desktop sidebar is expanded so sidebar-accordion-trigger-* buttons render (not compact rail)
   const sidebarAside = page.locator('[data-testid="admin-sidebar-desktop"]');
@@ -252,6 +305,10 @@ async function runScenario(id, title, page, fn) {
       await page.screenshot({ path: path.join(ARTIFACTS_DIR, `FAIL-${id}.png`), fullPage: false });
     } catch {}
   } finally {
+    await dismissOpenModalsAndBackdrops(page).catch(() => {});
+    if (pendingHttpBodyReads.length > 0) {
+      await Promise.allSettled(pendingHttpBodyReads.splice(0, pendingHttpBodyReads.length));
+    }
     currentScenario = null;
     results.push(record);
   }
@@ -533,12 +590,15 @@ try {
       page.waitForResponse(
         (r) =>
           r.url().includes('/api/admin/procurement/orders') &&
-          r.request().method() === 'POST' &&
-          r.status() < 400,
+          r.request().method() === 'POST',
         { timeout: 15000 }
       ),
       poModal.locator('button:has-text("Issue Direct Purchase Order")').click(),
     ]);
+    if (!poResponse.ok()) {
+      const errBody = await poResponse.text().catch(() => '');
+      throw new Error(`Direct PO failed HTTP ${poResponse.status()}: ${errBody.slice(0, 300)}`);
+    }
     const poJson = await poResponse.json();
     const createdPoId = poJson?.purchaseOrder?.id;
     if (!createdPoId) throw new Error('Direct PO response missing purchaseOrder.id');
@@ -551,17 +611,20 @@ try {
     // Approve PO if pending approval
     const approvePoBtn = poRow.locator('button:has-text("Approve PO")');
     if (await approvePoBtn.isVisible().catch(() => false)) {
-      await Promise.all([
+      const [approveRes] = await Promise.all([
         page.waitForResponse(
           (r) =>
             r.url().includes('/api/admin/procurement/purchase-orders/') &&
             r.url().includes('/approve') &&
-            r.request().method() === 'POST' &&
-            r.status() < 400,
+            r.request().method() === 'POST',
           { timeout: 15000 }
         ),
         approvePoBtn.click(),
       ]);
+      if (!approveRes.ok()) {
+        const errBody = await approveRes.text().catch(() => '');
+        throw new Error(`Approve PO failed HTTP ${approveRes.status()}: ${errBody.slice(0, 300)}`);
+      }
       await page.waitForTimeout(500);
     }
 
@@ -587,16 +650,19 @@ try {
       .first();
     await fillNumericInput(page, freightInput, '50000');
 
-    await Promise.all([
+    const [grResponse] = await Promise.all([
       page.waitForResponse(
         (r) =>
           r.url().includes('/api/admin/procurement/gr/receive-partial') &&
-          r.request().method() === 'POST' &&
-          r.status() < 400,
+          r.request().method() === 'POST',
         { timeout: 15000 }
       ),
       page.locator('[data-testid="confirm-receive-goods-btn"]').click(),
     ]);
+    if (!grResponse.ok()) {
+      const errBody = await grResponse.text().catch(() => '');
+      throw new Error(`Receive GR failed HTTP ${grResponse.status()}: ${errBody.slice(0, 300)}`);
+    }
     await page.waitForTimeout(700);
 
     // Click Create Vendor Bill on the PO row (3-Way Match)
@@ -611,16 +677,19 @@ try {
     await invNoInput.fill(invNum);
 
     const submitBillBtn = page.locator('button[type="submit"]:has-text("Confirm & Post Vendor Bill")');
-    await Promise.all([
+    const [billResponse] = await Promise.all([
       page.waitForResponse(
         (r) =>
           r.url().includes('/api/admin/procurement/vendor-bills') &&
-          r.request().method() === 'POST' &&
-          r.status() < 400,
+          r.request().method() === 'POST',
         { timeout: 15000 }
       ),
       submitBillBtn.click(),
     ]);
+    if (!billResponse.ok()) {
+      const errBody = await billResponse.text().catch(() => '');
+      throw new Error(`Create Vendor Bill failed HTTP ${billResponse.status()}: ${errBody.slice(0, 300)}`);
+    }
     await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'UI-04-procurement-3way-match.png'), fullPage: false });
 
@@ -827,6 +896,9 @@ try {
     return `glDrift=${parity.glDriftIDR}, TB variance=${parity.tbVariance}, #1040=${parity.tb1040} (ownedBatches=${parity.ownedBatchesVal}, allBatches=${parity.allBatchesVal}, sub-ledger WAC=${parity.invWac}), Print Preview OK`;
   });
 } finally {
+  if (pendingHttpBodyReads.length > 0) {
+    await Promise.allSettled(pendingHttpBodyReads.splice(0, pendingHttpBodyReads.length));
+  }
   await context.close();
   await browser.close();
 }
@@ -849,7 +921,7 @@ const lines = [
 for (const r of results) {
   const httpErrDetail =
     r.httpErrors.length > 0
-      ? ` [HTTP>=400: ${r.httpErrors.join('; ')}]`
+      ? ` [HTTP>=400: ${r.httpErrors.map((rec) => formatHttpErrorRecord(rec, false)).join('; ')}]`
       : '';
   const safeNote = `${String(r.note || '')}${httpErrDetail}`.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
   lines.push(
@@ -864,10 +936,18 @@ if (globalPageErrors.length > 0) {
   lines.push('', '## Page Errors', ...globalPageErrors.map((e) => `- \`${e}\``));
 }
 if (globalHttpErrors.length > 0) {
-  lines.push('', '## HTTP >= 400 Responses', ...globalHttpErrors.map((e) => `- \`${e}\``));
+  lines.push(
+    '',
+    '## HTTP >= 400 Responses',
+    ...globalHttpErrors.map((rec) => `- \`${formatHttpErrorRecord(rec, true)}\``)
+  );
 }
 if (globalHttp5xx.length > 0) {
-  lines.push('', '## HTTP 5xx Responses', ...globalHttp5xx.map((e) => `- \`${e}\``));
+  lines.push(
+    '',
+    '## HTTP 5xx Responses',
+    ...globalHttp5xx.map((rec) => `- \`${formatHttpErrorRecord(rec, true)}\``)
+  );
 }
 
 const reportMarkdown = lines.join('\n') + '\n';
