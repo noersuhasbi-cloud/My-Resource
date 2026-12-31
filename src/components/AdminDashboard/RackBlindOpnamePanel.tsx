@@ -23,6 +23,7 @@ import type {
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import { usePrint } from '../../context/PrintContext';
+import { CurrencyIdrInput, QuantityInput } from '../common/NumericInputs';
 import { formatIDR } from '../../utils/formatters';
 import {
   canSessionViewValuation,
@@ -439,24 +440,22 @@ export const RackBlindOpnamePanel: React.FC<RackBlindOpnamePanelProps> = ({
             <>
               <div>
                 <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Tolerance (%)</label>
-                <input
-                  type="number"
+                <QuantityInput
+                  allowDecimal
                   min={0}
                   max={100}
                   value={tolerancePercent}
-                  onChange={(e) => setTolerancePercent(Math.max(0, Number(e.target.value)))}
+                  onChange={(val) => setTolerancePercent(Math.max(0, val))}
                   className={`${inputClass} w-full font-mono`}
                 />
               </div>
 
               <div>
                 <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Approval Threshold (IDR)</label>
-                <input
-                  type="number"
+                <CurrencyIdrInput
                   min={0}
-                  step={50000}
                   value={toleranceValueIDR}
-                  onChange={(e) => setToleranceValueIDR(Math.max(0, Number(e.target.value)))}
+                  onChange={(val) => setToleranceValueIDR(Math.max(0, val))}
                   className={`${inputClass} w-full font-mono`}
                 />
               </div>

@@ -49,6 +49,9 @@ import {
   getDefaultModulePermissions,
   divisionRoleToCanonicalRole,
   isOwnerRoleCode,
+  DEFAULT_INVENTORY_SUB_MODULES_FLAGS,
+  getPresetInventorySubModules,
+  mergeInventorySubModules,
 } from './src/utils/rbac.ts';
 import {
   createDefaultTrialGovernanceConfig,
@@ -254,6 +257,7 @@ import type {
   IndonesiaTimezone,
   ActiveModuleFlagKey,
   ActiveModulesFlags,
+  InventorySubModulesFlags,
   ColdStorageMode,
   SystemBusinessRules,
   RbacSixRoleKey,
@@ -528,6 +532,7 @@ const DEFAULT_ACTIVE_MODULES: ActiveModulesFlags = {
   crm: true,
   fleetLogistik: true,
   iotColdChain: false,
+  inventorySubModules: { ...DEFAULT_INVENTORY_SUB_MODULES_FLAGS },
 };
 
 const DEFAULT_BUSINESS_RULES: SystemBusinessRules = {
@@ -634,7 +639,11 @@ const DEFAULT_RBAC_SIX_ROLE_MATRIX: RbacSixRoleMatrixRow[] = [
   },
 ];
 
-function mergeActiveModules(raw?: Partial<ActiveModulesFlags> | null): ActiveModulesFlags {
+function mergeActiveModules(
+  raw?: Partial<ActiveModulesFlags> | null,
+  fallbackInvSub?: Partial<InventorySubModulesFlags> | null
+): ActiveModulesFlags {
+  const invSub = mergeInventorySubModules(raw?.inventorySubModules ?? fallbackInvSub);
   return {
     inventoryFefo: raw?.inventoryFefo !== undefined ? Boolean(raw.inventoryFefo) : DEFAULT_ACTIVE_MODULES.inventoryFefo,
     wasteShrinkage: raw?.wasteShrinkage !== undefined ? Boolean(raw.wasteShrinkage) : DEFAULT_ACTIVE_MODULES.wasteShrinkage,
@@ -644,6 +653,7 @@ function mergeActiveModules(raw?: Partial<ActiveModulesFlags> | null): ActiveMod
     crm: raw?.crm !== undefined ? Boolean(raw.crm) : DEFAULT_ACTIVE_MODULES.crm,
     fleetLogistik: raw?.fleetLogistik !== undefined ? Boolean(raw.fleetLogistik) : DEFAULT_ACTIVE_MODULES.fleetLogistik,
     iotColdChain: raw?.iotColdChain !== undefined ? Boolean(raw.iotColdChain) : DEFAULT_ACTIVE_MODULES.iotColdChain,
+    inventorySubModules: invSub,
   };
 }
 
@@ -701,7 +711,7 @@ function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpCo
     src.enableB2BFeatures !== undefined
       ? Boolean(src.enableB2BFeatures)
       : src.enableB2BAndStorefrontPortal === true;
-  const activeModules = mergeActiveModules(src.activeModules);
+  const activeModules = mergeActiveModules(src.activeModules, src.inventorySubModules);
   const coldStorageMode: ColdStorageMode =
     src.coldStorageMode === 'iot_sensor' ? 'iot_sensor' : 'manual_log';
   const businessRules = mergeBusinessRules(src.businessRules);
@@ -717,6 +727,7 @@ function mergeErpSettings(raw?: Partial<ErpConfigurationSettings> | null): ErpCo
     enableB2BFeatures: portalFlag,
     language,
     activeModules,
+    inventorySubModules: activeModules.inventorySubModules,
     coldStorageMode,
     businessRules,
     rbacSixRoleMatrix,
@@ -2538,10 +2549,10 @@ function getAssetCoaForClassification(classification: ItemClassification): {
   accountName: string;
 } {
   if (classification === 'FIXED_ASSET') {
-    return { accountCode: '1510', accountName: 'Fixed Assets & Store Equipment' };
+    return resolveMappedCoaAccount('fixed_asset', '1510', 'Fixed Assets & Store Equipment');
   }
   if (classification === 'CONSUMABLE') {
-    return { accountCode: '1050', accountName: 'Store Supplies & Consumables' };
+    return resolveMappedCoaAccount('consumable', '1050', 'Store Supplies & Consumables');
   }
   const invCoa = resolveMappedCoaAccount('inventory', '1040', 'Merchandise Inventory Asset');
   return { accountCode: invCoa.accountCode, accountName: invCoa.accountName };
@@ -3986,6 +3997,14 @@ let coaMappingConfig: CoaMappingConfig = {
   consignmentPayableAccountName: 'Utang Konsinyasi — Titip Jual UMKM',
   inputVatAccountCode: '2026',
   inputVatAccountName: 'PPN Masukan Dapat Dikreditkan',
+  fixedAssetAccountCode: '1510',
+  fixedAssetAccountName: 'Fixed Assets & Store Equipment',
+  consumableAccountCode: '1050',
+  consumableAccountName: 'Store Supplies & Consumables',
+  openingEquityAccountCode: '3010',
+  openingEquityAccountName: 'Opening Balance & Paid-In Capital Equity',
+  inventoryVarianceAccountCode: '5210',
+  inventoryVarianceAccountName: 'Inventory Shrinkage & Blind Opname Variance Expense',
   updatedAt: new Date().toISOString(),
   updatedBy: 'Super Admin',
 };
@@ -4016,7 +4035,11 @@ type CoaMappingRoleKey =
   | 'vendor_prepayment'
   | 'bank_operational'
   | 'pos_cash_drawer'
-  | 'rebate_income';
+  | 'rebate_income'
+  | 'fixed_asset'
+  | 'consumable'
+  | 'opening_equity'
+  | 'inventory_variance';
 
 function resolveMappedCoaAccount(
   roleKey: CoaMappingRoleKey,
@@ -4130,6 +4153,22 @@ function resolveMappedCoaAccount(
     case 'rebate_income':
       rawCode = (cfg as any).rebateIncomeAccountCode;
       rawName = (cfg as any).rebateIncomeAccountName;
+      break;
+    case 'fixed_asset':
+      rawCode = cfg.fixedAssetAccountCode;
+      rawName = cfg.fixedAssetAccountName;
+      break;
+    case 'consumable':
+      rawCode = cfg.consumableAccountCode;
+      rawName = cfg.consumableAccountName;
+      break;
+    case 'opening_equity':
+      rawCode = cfg.openingEquityAccountCode;
+      rawName = cfg.openingEquityAccountName;
+      break;
+    case 'inventory_variance':
+      rawCode = cfg.inventoryVarianceAccountCode;
+      rawName = cfg.inventoryVarianceAccountName;
       break;
   }
   const accountCode = String(rawCode || fallbackCode).trim() || fallbackCode;
@@ -22838,9 +22877,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   // --- 1. ENTERPRISE SETTINGS MASTER CONFIG ---
   app.get('/api/admin/settings/enterprise', (_req: Request, res: Response) => {
+    const erp = getErpSettings();
     res.json({
       ...enterpriseSettings,
-      erpSettings: getErpSettings(),
+      inventorySubModules: erp.inventorySubModules,
+      erpSettings: erp,
     });
   });
 
@@ -23039,7 +23080,42 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.put('/api/admin/settings/enterprise', (req: Request, res: Response) => {
-    const updates = req.body as Partial<EnterpriseSettingsConfig>;
+    const updates = req.body as Partial<EnterpriseSettingsConfig> & {
+      inventorySubModules?: Partial<InventorySubModulesFlags>;
+      activeModules?: Partial<ActiveModulesFlags>;
+    };
+    const currentErp = getErpSettings();
+    const incomingErpPatch = updates.erpSettings;
+    const incomingInvSubRaw =
+      incomingErpPatch?.activeModules?.inventorySubModules ??
+      incomingErpPatch?.inventorySubModules ??
+      updates.activeModules?.inventorySubModules ??
+      updates.inventorySubModules;
+    const hasErpChange = Boolean(
+      incomingErpPatch || updates.activeModules || updates.inventorySubModules
+    );
+    const currentInvSub = mergeInventorySubModules(
+      currentErp.activeModules?.inventorySubModules ?? currentErp.inventorySubModules
+    );
+    const resolvedInvSub = incomingInvSubRaw
+      ? mergeInventorySubModules({ ...currentInvSub, ...incomingInvSubRaw })
+      : currentInvSub;
+    const nextErp = hasErpChange
+      ? mergeErpSettings({
+          ...currentErp,
+          ...(incomingErpPatch || {}),
+          activeModules: mergeActiveModules(
+            {
+              ...currentErp.activeModules,
+              ...(updates.activeModules || {}),
+              ...(incomingErpPatch?.activeModules || {}),
+              inventorySubModules: resolvedInvSub,
+            },
+            resolvedInvSub
+          ),
+          inventorySubModules: resolvedInvSub,
+        })
+      : currentErp;
     enterpriseSettings = {
       ...enterpriseSettings,
       ...updates,
@@ -23049,7 +23125,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       threeWayMatching: { ...enterpriseSettings.threeWayMatching, ...(updates.threeWayMatching || {}) },
       analyticAccounting: { ...enterpriseSettings.analyticAccounting, ...(updates.analyticAccounting || {}) },
       quotationsAndSales: { ...enterpriseSettings.quotationsAndSales, ...(updates.quotationsAndSales || {}) },
-      erpSettings: updates.erpSettings ? mergeErpSettings(updates.erpSettings) : getErpSettings(),
+      erpSettings: nextErp,
     };
 
     securityAuditTrail.unshift({
@@ -23079,6 +23155,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json({
       success: true,
       settings: enterpriseSettings,
+      inventorySubModules: enterpriseSettings.erpSettings?.inventorySubModules,
       message: 'Enterprise configuration saved and synchronized network-wide.',
     });
   });
@@ -24713,9 +24790,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.get('/api/admin/system-settings', (req: Request, res: Response) => {
     const erp = getErpSettings();
     const isSuperAdmin = isCallerSuperAdminForUserMgmt(req);
+    const mergedActiveMods = mergeActiveModules(erp.activeModules, erp.inventorySubModules);
     const snapshot: SystemSettingsSnapshot = {
       language: erp.language === 'en' ? 'en' : 'id',
-      activeModules: mergeActiveModules(erp.activeModules),
+      activeModules: mergedActiveMods,
+      inventorySubModules: mergedActiveMods.inventorySubModules,
       enableB2BAndStorefrontPortal: Boolean(
         erp.enableB2BFeatures ?? erp.enableB2BAndStorefrontPortal
       ),
@@ -24758,9 +24837,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
         : currentErp.language === 'en'
         ? 'en'
         : 'id';
+    const incomingInvSubRaw =
+      body.inventorySubModules ??
+      body.activeModules?.inventorySubModules ??
+      (body.businessModePreset ? getPresetInventorySubModules(body.businessModePreset) : undefined);
+    const fallbackInvSub =
+      incomingInvSubRaw !== undefined
+        ? mergeInventorySubModules({
+            ...mergeInventorySubModules(
+              currentErp.activeModules?.inventorySubModules ?? currentErp.inventorySubModules
+            ),
+            ...incomingInvSubRaw,
+          })
+        : currentErp.activeModules?.inventorySubModules ?? currentErp.inventorySubModules;
     const nextActiveModules = body.activeModules
-      ? mergeActiveModules(body.activeModules)
-      : mergeActiveModules(currentErp.activeModules);
+      ? mergeActiveModules(
+          {
+            ...body.activeModules,
+            inventorySubModules: fallbackInvSub,
+          },
+          fallbackInvSub
+        )
+      : mergeActiveModules(currentErp.activeModules, fallbackInvSub);
     const wasIotOn = Boolean(currentErp.activeModules?.iotColdChain);
     const nextColdStorageMode: ColdStorageMode =
       !wasIotOn && nextActiveModules.iotColdChain && !body.coldStorageMode
@@ -24854,6 +24952,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       ...currentErp,
       language: nextLanguage,
       activeModules: nextActiveModules,
+      inventorySubModules: nextActiveModules.inventorySubModules,
       enableB2BAndStorefrontPortal: nextEnableB2BAndStorefrontPortal,
       enableB2BFeatures: nextEnableB2BAndStorefrontPortal,
       coldStorageMode: nextColdStorageMode,
@@ -24881,6 +24980,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const snapshot: SystemSettingsSnapshot = {
       language: nextLanguage,
       activeModules: nextActiveModules,
+      inventorySubModules: nextActiveModules.inventorySubModules,
       enableB2BAndStorefrontPortal: nextEnableB2BAndStorefrontPortal,
       businessModePreset: body.businessModePreset,
       coldStorageMode: nextColdStorageMode,
@@ -24946,6 +25046,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       ['b2bArAccountCode', 'b2bArAccountName'],
       ['giroPdcAccountCode', 'giroPdcAccountName'],
       ['b2bRevenueAccountCode', 'b2bRevenueAccountName'],
+      ['fixedAssetAccountCode', 'fixedAssetAccountName'],
+      ['consumableAccountCode', 'consumableAccountName'],
+      ['openingEquityAccountCode', 'openingEquityAccountName'],
+      ['inventoryVarianceAccountCode', 'inventoryVarianceAccountName'],
     ];
     const nextCfgRecord = nextCfg as unknown as Record<string, string | undefined>;
     for (const [codeKey, nameKey] of syncPairs) {
@@ -40159,9 +40263,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
       FIXED_ASSET: 0,
       CONSUMABLE: 0,
     };
-    const draftValByIntentAndClass: Record<'3010' | '5210', Record<ItemClassification, number>> = {
-      '3010': { MERCHANDISE: 0, FIXED_ASSET: 0, CONSUMABLE: 0 },
-      '5210': { MERCHANDISE: 0, FIXED_ASSET: 0, CONSUMABLE: 0 },
+    const draftValByIntentAndClass: Record<'OPENING_BALANCE' | 'STOCK_ADJUSTMENT', Record<ItemClassification, number>> = {
+      OPENING_BALANCE: { MERCHANDISE: 0, FIXED_ASSET: 0, CONSUMABLE: 0 },
+      STOCK_ADJUSTMENT: { MERCHANDISE: 0, FIXED_ASSET: 0, CONSUMABLE: 0 },
     };
     const createdStockLedgerEntries: StockLedgerEntry[] = [];
 
@@ -40652,29 +40756,44 @@ async function initializeServerRoutes(): Promise<express.Express> {
         const rowVal = Math.round(row.physicalStock * row.unitCost);
         totalValuationIDR += rowVal;
         draftValByClass[rowClassification] += rowVal;
-        const contraCode: '3010' | '5210' = rowIntent === 'STOCK_ADJUSTMENT' ? '5210' : '3010';
-        draftValByIntentAndClass[contraCode][rowClassification] += rowVal;
+        const intentBucketKey: 'OPENING_BALANCE' | 'STOCK_ADJUSTMENT' =
+          rowIntent === 'STOCK_ADJUSTMENT' ? 'STOCK_ADJUSTMENT' : 'OPENING_BALANCE';
+        draftValByIntentAndClass[intentBucketKey][rowClassification] += rowVal;
       }
     });
 
     // 5. Post balanced integer IDR Journal Entry routed by ItemClassification & ImportIntent
     // Owned stock ONLY (consignment & CATALOG_ONLY excluded):
-    // OPENING_BALANCE -> DR #1040/#1510/#1050 / CR #3010
-    // STOCK_ADJUSTMENT -> DR #1040/#1510/#1050 / CR #5210
+    // Resolved dynamically from coaMappingConfig (fallback defaults: 1040/1510/1050 vs 3010/5210)
+    const invAssetTarget = getAssetCoaForClassification('MERCHANDISE');
+    const fixedAssetTarget = getAssetCoaForClassification('FIXED_ASSET');
+    const consumableTarget = getAssetCoaForClassification('CONSUMABLE');
+    const openingEquityTarget = resolveMappedCoaAccount(
+      'opening_equity',
+      '3010',
+      'Opening Balance & Paid-In Capital Equity'
+    );
+    const varianceTarget = resolveMappedCoaAccount(
+      'inventory_variance',
+      '5210',
+      'Inventory Shrinkage & Blind Opname Variance Expense'
+    );
+
     const glVoucherIds: string[] = [];
     const appliedGlBatch: GeneralLedgerEntry[] = [];
     const contraAccountsPosted: string[] = [];
 
     if (totalValuationIDR > 0) {
       ensureRegulatoryCoaAccounts();
-      (['3010', '5210'] as Array<'3010' | '5210'>).forEach((contraCode) => {
-        const bucket = draftValByIntentAndClass[contraCode];
+      (['OPENING_BALANCE', 'STOCK_ADJUSTMENT'] as Array<'OPENING_BALANCE' | 'STOCK_ADJUSTMENT'>).forEach((intentKey) => {
+        const bucket = draftValByIntentAndClass[intentKey];
         const bucketTotal = Math.round(bucket.MERCHANDISE + bucket.FIXED_ASSET + bucket.CONSUMABLE);
         if (bucketTotal <= 0) return;
 
-        contraAccountsPosted.push(contraCode);
+        const isAdj = intentKey === 'STOCK_ADJUSTMENT';
+        const contraTarget = isAdj ? varianceTarget : openingEquityTarget;
+        contraAccountsPosted.push(contraTarget.accountCode);
         const batchLines: GeneralLedgerEntry[] = [];
-        const isAdj = contraCode === '5210';
 
         (['MERCHANDISE', 'FIXED_ASSET', 'CONSUMABLE'] as ItemClassification[]).forEach((cls) => {
           const amt = Math.round(bucket[cls]);
@@ -40705,18 +40824,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
           timestamp: glTimestamp,
           storeId: outlet.storeId,
           storeName: outlet.storeName,
-          accountCode: contraCode,
-          accountName: isAdj
-            ? 'Inventory Shrinkage & Blind Opname Variance Expense'
-            : 'Opening Balance & Paid-In Capital Equity',
+          accountCode: contraTarget.accountCode,
+          accountName: contraTarget.accountName,
           category: isAdj ? 'Expense' : 'Equity',
           debit: 0,
           credit: bucketTotal,
           referenceType: 'INVENTORY_ADJUSTMENT',
           referenceId: draft.id,
           description: isAdj
-            ? `Manual Stock Adjustment Variance offset for Draft ${draft.id}`
-            : `Opening Balance Equity offset for Draft ${draft.id}`,
+            ? `Manual Stock Adjustment Variance offset for Draft ${draft.id} (#${contraTarget.accountCode})`
+            : `Opening Balance Equity offset for Draft ${draft.id} (#${contraTarget.accountCode})`,
         });
 
         commitBalancedGlBatch(batchLines, true);
@@ -40750,9 +40867,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
     };
 
     const coaSummaryParts: string[] = [];
-    if (draftValByClass.MERCHANDISE > 0) coaSummaryParts.push(`#1040 Rp ${draftValByClass.MERCHANDISE.toLocaleString('id-ID')}`);
-    if (draftValByClass.FIXED_ASSET > 0) coaSummaryParts.push(`#1510 Rp ${draftValByClass.FIXED_ASSET.toLocaleString('id-ID')}`);
-    if (draftValByClass.CONSUMABLE > 0) coaSummaryParts.push(`#1050 Rp ${draftValByClass.CONSUMABLE.toLocaleString('id-ID')}`);
+    if (draftValByClass.MERCHANDISE > 0) coaSummaryParts.push(`#${invAssetTarget.accountCode} Rp ${draftValByClass.MERCHANDISE.toLocaleString('id-ID')}`);
+    if (draftValByClass.FIXED_ASSET > 0) coaSummaryParts.push(`#${fixedAssetTarget.accountCode} Rp ${draftValByClass.FIXED_ASSET.toLocaleString('id-ID')}`);
+    if (draftValByClass.CONSUMABLE > 0) coaSummaryParts.push(`#${consumableTarget.accountCode} Rp ${draftValByClass.CONSUMABLE.toLocaleString('id-ID')}`);
     const coaSummaryText = coaSummaryParts.length > 0 ? `${coaSummaryParts.join(', ')} / CR ${contraLabel}` : 'No GL (Catalog/Consignment)';
 
     appendAuditTrailLog({
@@ -43892,7 +44009,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.post('/api/admin/procurement/orders', (req: Request, res: Response) => {
     const {
-      storeId = 'store-jkt-senopati',
+      storeId,
       supplierName,
       sku,
       quantity,
@@ -43962,10 +44079,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     }
 
-    const outlet = resolveOutletFromCodeOrId(storeId) || {
-      storeId: 'store-jkt-senopati',
-      storeName: 'GroceMart Senopati Flagship',
-    };
+    const primaryActiveOutlet = storeSchedules.find((s) => s.isActive !== false) || storeSchedules[0];
+    const requestedStoreId = typeof storeId === 'string' ? storeId.trim() : '';
+    const outlet =
+      (requestedStoreId ? resolveOutletFromCodeOrId(requestedStoreId) : undefined) ||
+      primaryActiveOutlet || {
+        storeId: 'store-hq-main',
+        storeName: 'HQ - Main Store',
+      };
     const inv = inventoryList.find((i) => i.sku === cleanSku);
     const tier = storeInventoryTiers.find((t) => t.sku === cleanSku && t.storeId === outlet.storeId);
     const lineIsConsignment = isConsignment !== undefined ? Boolean(isConsignment) : Boolean(inv?.isConsignment || tier?.isConsignment);

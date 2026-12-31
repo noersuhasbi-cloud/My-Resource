@@ -12,6 +12,7 @@ import { usePrint } from '../../context/PrintContext';
 import { canSessionViewValuation, normalizeEnterpriseRole } from '../../utils/rbac';
 import { useTranslation } from '../../i18n/I18nContext';
 import { InfoTooltip } from '../InfoTooltip';
+import { CurrencyIdrInput } from '../common/NumericInputs';
 import {
   Truck,
   FileText,
@@ -1326,13 +1327,12 @@ export const LogisticsDocsModal: React.FC<LogisticsDocsModalProps> = ({
                   <label className="block font-semibold mb-1">
                     Uang Jalan, BBM &amp; Tol Sopir (IDR)
                   </label>
-                  <input
-                    type="number"
+                  <CurrencyIdrInput
                     min={0}
-                    step={10000}
-                    value={tripDriverAllowanceIDR || ''}
+                    allowEmpty
+                    value={tripDriverAllowanceIDR}
                     placeholder="0"
-                    onChange={(e) => setTripDriverAllowanceIDR(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(val) => setTripDriverAllowanceIDR(Math.max(0, val))}
                     className={`w-full px-3 py-2 rounded-xl border font-mono ${
                       isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
                     }`}

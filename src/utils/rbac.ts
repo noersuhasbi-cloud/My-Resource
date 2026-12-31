@@ -4,6 +4,7 @@ import type {
   BusinessModePreset,
   BusinessModePresetId,
   DivisionRoleCode,
+  InventorySubModulesFlags,
   ModulePermissionAction,
   ModulePermissionKey,
   ModulePermissionSet,
@@ -215,6 +216,14 @@ export function canSelectAllOutlets(session?: StaffShiftSession | null): boolean
   return isSuperAdminSession(session) || isFinanceRoleCode(session.roleCode, session.userRole);
 }
 
+export const DEFAULT_INVENTORY_SUB_MODULES_FLAGS: InventorySubModulesFlags = {
+  kanbanOperations: true,
+  fefoRackHeatmap: true,
+  warehouseRackSetup: true,
+  repacking: true,
+  cratesDeposits: true,
+};
+
 export const DEFAULT_ACTIVE_MODULES_FLAGS: ActiveModulesFlags = {
   inventoryFefo: true,
   wasteShrinkage: true,
@@ -224,6 +233,7 @@ export const DEFAULT_ACTIVE_MODULES_FLAGS: ActiveModulesFlags = {
   crm: true,
   fleetLogistik: true,
   iotColdChain: false,
+  inventorySubModules: { ...DEFAULT_INVENTORY_SUB_MODULES_FLAGS },
 };
 
 export const BUSINESS_MODE_PRESETS: BusinessModePreset[] = [
@@ -238,6 +248,13 @@ export const BUSINESS_MODE_PRESETS: BusinessModePreset[] = [
       crm: false,
       fleetLogistik: false,
     },
+    inventorySubModules: {
+      kanbanOperations: false,
+      fefoRackHeatmap: false,
+      warehouseRackSetup: false,
+      repacking: false,
+      cratesDeposits: false,
+    },
     enableB2BAndStorefrontPortal: false,
   },
   {
@@ -250,6 +267,13 @@ export const BUSINESS_MODE_PRESETS: BusinessModePreset[] = [
       akuntansiCoa: true,
       crm: true,
       fleetLogistik: false,
+    },
+    inventorySubModules: {
+      kanbanOperations: false,
+      fefoRackHeatmap: true,
+      warehouseRackSetup: false,
+      repacking: true,
+      cratesDeposits: false,
     },
     enableB2BAndStorefrontPortal: false,
   },
@@ -264,6 +288,13 @@ export const BUSINESS_MODE_PRESETS: BusinessModePreset[] = [
       crm: true,
       fleetLogistik: true,
     },
+    inventorySubModules: {
+      kanbanOperations: true,
+      fefoRackHeatmap: true,
+      warehouseRackSetup: true,
+      repacking: true,
+      cratesDeposits: true,
+    },
     enableB2BAndStorefrontPortal: true,
   },
   {
@@ -277,9 +308,46 @@ export const BUSINESS_MODE_PRESETS: BusinessModePreset[] = [
       crm: true,
       fleetLogistik: true,
     },
+    inventorySubModules: {
+      kanbanOperations: true,
+      fefoRackHeatmap: true,
+      warehouseRackSetup: true,
+      repacking: true,
+      cratesDeposits: true,
+    },
     enableB2BAndStorefrontPortal: true,
   },
 ];
+
+export function getPresetInventorySubModules(
+  presetId?: BusinessModePresetId | null
+): InventorySubModulesFlags {
+  if (!presetId) return { ...DEFAULT_INVENTORY_SUB_MODULES_FLAGS };
+  const found = BUSINESS_MODE_PRESETS.find((p) => p.id === presetId);
+  return found ? { ...found.inventorySubModules } : { ...DEFAULT_INVENTORY_SUB_MODULES_FLAGS };
+}
+
+export function mergeInventorySubModules(
+  raw?: Partial<InventorySubModulesFlags> | null,
+  fallbackPresetId?: BusinessModePresetId | null
+): InventorySubModulesFlags {
+  const base = fallbackPresetId
+    ? getPresetInventorySubModules(fallbackPresetId)
+    : DEFAULT_INVENTORY_SUB_MODULES_FLAGS;
+  return {
+    kanbanOperations:
+      raw?.kanbanOperations !== undefined ? Boolean(raw.kanbanOperations) : base.kanbanOperations,
+    fefoRackHeatmap:
+      raw?.fefoRackHeatmap !== undefined ? Boolean(raw.fefoRackHeatmap) : base.fefoRackHeatmap,
+    warehouseRackSetup:
+      raw?.warehouseRackSetup !== undefined
+        ? Boolean(raw.warehouseRackSetup)
+        : base.warehouseRackSetup,
+    repacking: raw?.repacking !== undefined ? Boolean(raw.repacking) : base.repacking,
+    cratesDeposits:
+      raw?.cratesDeposits !== undefined ? Boolean(raw.cratesDeposits) : base.cratesDeposits,
+  };
+}
 
 export function detectBusinessModePreset(
   activeModules?: Partial<ActiveModulesFlags> | null,

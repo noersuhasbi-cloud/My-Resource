@@ -20,6 +20,7 @@ import { apiClient, isAbortError } from '../../services/apiClient';
 import { generateRmaNumber } from '../../utils/groceryEngine.ts';
 import { usePrint } from '../../context/PrintContext';
 import { useTranslation } from '../../i18n/I18nContext';
+import { QuantityInput } from '../common/NumericInputs';
 import {
   normalizeEnterpriseRole,
   isOwnerRoleCode,
@@ -2112,13 +2113,12 @@ export const WasteModule: React.FC<WasteModuleProps> = ({
                   <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-300">
                     {tw.quantityLabel} ({selectedItem?.unit || 'unit'})
                   </label>
-                  <input
-                    type="number"
+                  <QuantityInput
+                    allowDecimal
                     min={0.01}
-                    step="any"
                     max={modalBatchStock || 50000}
                     value={modalQty}
-                    onChange={(e) => setModalQty(Number(e.target.value))}
+                    onChange={(val) => setModalQty(val)}
                     className={`w-full px-3 py-2 rounded-xl text-xs sm:text-sm border transition-colors font-mono ${
                       isLight ? 'bg-slate-50 border-slate-200 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}

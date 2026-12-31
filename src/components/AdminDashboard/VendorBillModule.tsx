@@ -18,6 +18,7 @@ import { apiClient } from '../../services/apiClient';
 import { isOwnerRoleCode, normalizeEnterpriseRole } from '../../utils/rbac';
 import { usePrint } from '../../context/PrintContext';
 import { useI18n } from '../../i18n/I18nContext';
+import { CurrencyIdrInput, QuantityInput } from '../common/NumericInputs';
 import {
   FileText,
   Search,
@@ -1486,12 +1487,11 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                                 )}
                               </td>
                               <td className="py-2.5 text-center">
-                                <input
-                                  type="number"
+                                <QuantityInput
+                                  allowDecimal
                                   min={0}
                                   value={billedQty}
-                                  onChange={(e) => {
-                                    const val = Number(e.target.value);
+                                  onChange={(val) => {
                                     setItemBilledOverrides((prev) => ({
                                       ...prev,
                                       [it.sku]: {
@@ -1507,23 +1507,40 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
                                 />
                               </td>
                               <td className="py-2.5 text-right font-mono">
-                                <input
-                                  type="number"
-                                  step="any"
-                                  value={unitCost}
-                                  onChange={(e) => {
-                                    const val = Number(e.target.value);
-                                    setItemBilledOverrides((prev) => ({
-                                      ...prev,
-                                      [it.sku]: {
-                                        billedQty: prev[it.sku]?.billedQty ?? billedQty,
-                                        unitCost: val,
-                                        notes: prev[it.sku]?.notes ?? '',
-                                      },
-                                    }));
-                                  }}
-                                  className="w-24 p-1 text-right font-mono rounded border text-xs"
-                                />
+                                {currencyInput === 'IDR' ? (
+                                  <CurrencyIdrInput
+                                    min={0}
+                                    value={unitCost}
+                                    onChange={(val) => {
+                                      setItemBilledOverrides((prev) => ({
+                                        ...prev,
+                                        [it.sku]: {
+                                          billedQty: prev[it.sku]?.billedQty ?? billedQty,
+                                          unitCost: val,
+                                          notes: prev[it.sku]?.notes ?? '',
+                                        },
+                                      }));
+                                    }}
+                                    className="w-28 p-1 text-right font-mono rounded border text-xs"
+                                  />
+                                ) : (
+                                  <QuantityInput
+                                    allowDecimal
+                                    min={0}
+                                    value={unitCost}
+                                    onChange={(val) => {
+                                      setItemBilledOverrides((prev) => ({
+                                        ...prev,
+                                        [it.sku]: {
+                                          billedQty: prev[it.sku]?.billedQty ?? billedQty,
+                                          unitCost: val,
+                                          notes: prev[it.sku]?.notes ?? '',
+                                        },
+                                      }));
+                                    }}
+                                    className="w-28 p-1 text-right font-mono rounded border text-xs"
+                                  />
+                                )}
                               </td>
                               <td className="py-2.5 text-right font-mono font-bold">
                                 {formatAmount(lineTotal, currencyInput)}
@@ -1740,18 +1757,30 @@ export const VendorBillModule: React.FC<VendorBillModuleProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold mb-1 text-slate-800 dark:text-slate-200">Settlement Payment Amount ({billToPay.currency}) *</label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  min={0.01}
-                  max={billToPay.remainingDue}
-                  value={payAmountInput}
-                  onChange={(e) => setPayAmountInput(Number(e.target.value))}
-                  className={`w-full p-2.5 rounded-lg border font-mono text-sm font-bold focus:ring-1 focus:ring-emerald-500 ${
-                    isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
-                  }`}
-                />
+                {billToPay.currency === 'IDR' ? (
+                  <CurrencyIdrInput
+                    required
+                    min={1}
+                    max={billToPay.remainingDue}
+                    value={payAmountInput}
+                    onChange={(val) => setPayAmountInput(val)}
+                    className={`w-full p-2.5 rounded-lg border font-mono text-sm font-bold focus:ring-1 focus:ring-emerald-500 ${
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                    }`}
+                  />
+                ) : (
+                  <QuantityInput
+                    allowDecimal
+                    required
+                    min={0.01}
+                    max={billToPay.remainingDue}
+                    value={payAmountInput}
+                    onChange={(val) => setPayAmountInput(val)}
+                    className={`w-full p-2.5 rounded-lg border font-mono text-sm font-bold focus:ring-1 focus:ring-emerald-500 ${
+                      isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                    }`}
+                  />
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

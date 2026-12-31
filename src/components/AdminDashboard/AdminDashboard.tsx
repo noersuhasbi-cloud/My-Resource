@@ -5,6 +5,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useThemeChartColors } from '../../styles/themeChartColors';
 import { usePrint } from '../../context/PrintContext';
 import { ThemeSwitcherDropdown } from '../ThemeSwitcherDropdown';
+import { QuantityInput } from '../common/NumericInputs';
 import type {
   StoreOperationalStatus,
   StoreOutletSchedule,
@@ -144,6 +145,7 @@ import {
   canViewExecutiveTicker,
   canSelectAllOutlets,
   DEFAULT_ACTIVE_MODULES_FLAGS,
+  mergeInventorySubModules,
 } from '../../utils/rbac';
 import { isSubRoleAllowedByGovernance } from '../../utils/trialGovernance';
 
@@ -617,7 +619,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [isCreatingPR, setIsCreatingPR] = useState<boolean>(false);
   const [selectedPrSku, setSelectedPrSku] = useState<string>('');
   const [prQuantity, setPrQuantity] = useState<number>(50);
-  const [prStoreId, setPrStoreId] = useState<string>('store-jkt-senopati');
+  const [prStoreId, setPrStoreId] = useState<string>('');
 
   // Partial Goods Receipt Modal
   const [activeReceivingPO, setActiveReceivingPO] = useState<PurchaseOrder | null>(null);
@@ -1045,7 +1047,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         reason: 'manual_request',
         priority: 'high',
         requestedBy: 'Store Operations Admin',
-        storeId: prStoreId,
+        storeId:
+          prStoreId ||
+          (selectedGlobalStore !== 'CONSOLIDATED'
+            ? selectedGlobalStore
+            : storeOutlets.find((o) => o.isActive !== false)?.storeId || storeOutlets[0]?.storeId || undefined),
       });
       setPurchaseRequests((prev) => [res.purchaseRequest, ...prev]);
       setIsCreatingPR(false);
@@ -2798,6 +2804,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 systemSettings?.allowWarehouseStockOpname ??
                   enterpriseSettings?.erpSettings?.allowWarehouseStockOpname
               )}
+              inventorySubModules={mergeInventorySubModules(
+                systemSettings?.inventorySubModules ??
+                  systemSettings?.activeModules?.inventorySubModules ??
+                  enterpriseSettings?.erpSettings?.activeModules?.inventorySubModules ??
+                  enterpriseSettings?.erpSettings?.inventorySubModules
+              )}
               renderStocktakeImport={() => (
                 <SettingsModule
                   theme={theme}
@@ -2809,6 +2821,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   initialSubTab="import_opname"
                   standaloneMode="import_opname"
                   opnameSectionMode="stock_opname"
+                  activeModules={activeModulesFlags}
                   onRefreshData={handleRefreshData}
                   onShowToast={onShowToast}
                 />
@@ -2824,6 +2837,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   initialSubTab="import_opname"
                   standaloneMode="import_opname"
                   opnameSectionMode="stock_adjustment"
+                  activeModules={activeModulesFlags}
                   onRefreshData={handleRefreshData}
                   onShowToast={onShowToast}
                 />
@@ -3101,10 +3115,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                   <div>
                     <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>Adjustment Delta (+ or - units)</label>
-                    <input
-                      type="number"
+                    <QuantityInput
+                      allowNegative
                       value={adjustQty}
-                      onChange={(e) => setAdjustQty(Number(e.target.value))}
+                      onChange={(val) => setAdjustQty(val)}
                       placeholder="+5 or -3"
                       className={`w-full px-3 py-2 text-xs rounded-xl ${inputClass} font-mono`}
                     />
@@ -3532,6 +3546,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             inventoryTiers={inventoryTiers}
             initialSubTab="transfer"
             standaloneMode="transfer"
+            activeModules={activeModulesFlags}
             onRefreshData={handleRefreshData}
             onShowToast={onShowToast}
           />
@@ -3658,6 +3673,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             warehouseZones={warehouseZones}
             inventoryTiers={inventoryTiers}
             settingsNavGroup={settingsNavGroup}
+            activeModules={activeModulesFlags}
             onPromotionsCountChange={(count) => setActivePromotionsCount(count)}
             onRefreshData={handleRefreshData}
             onOperatorAssignmentsUpdated={(res) => {

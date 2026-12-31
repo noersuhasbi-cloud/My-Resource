@@ -26,6 +26,7 @@ import type {
 import { apiClient } from '../../services/apiClient';
 import { formatIDR } from '../../utils/formatters';
 import { sanitizeIndonesianPhone, validateNpwpOrNik } from '../../utils/indonesianCompliance';
+import { CurrencyIdrInput, QuantityInput } from '../common/NumericInputs';
 import {
   Award,
   Banknote,
@@ -1680,12 +1681,10 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Target Harian (IDR)</label>
-                  <input
-                    type="number"
+                  <CurrencyIdrInput
                     min={0}
-                    step={500000}
                     value={newRouteForm.dailyTargetIDR}
-                    onChange={(e) => setNewRouteForm((p) => ({ ...p, dailyTargetIDR: Number(e.target.value) || 0 }))}
+                    onChange={(val) => setNewRouteForm((p) => ({ ...p, dailyTargetIDR: Math.max(0, val) }))}
                     className={`w-full px-2.5 py-1.5 rounded-lg font-mono ${inputClass}`}
                   />
                 </div>
@@ -1808,12 +1807,10 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Saldo Kasbon (IDR)</label>
-                  <input
-                    type="number"
+                  <CurrencyIdrInput
                     min={0}
-                    step={50000}
                     value={newKasbonForm.outstandingBalanceIDR}
-                    onChange={(e) => setNewKasbonForm((p) => ({ ...p, outstandingBalanceIDR: Number(e.target.value) || 0 }))}
+                    onChange={(val) => setNewKasbonForm((p) => ({ ...p, outstandingBalanceIDR: Math.max(0, val) }))}
                     className={`w-full px-2.5 py-1.5 rounded-lg font-mono ${inputClass}`}
                   />
                 </div>
@@ -1860,13 +1857,11 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="number"
+                  <CurrencyIdrInput
                     min={1000}
                     max={collectTarget.outstandingBalanceIDR}
-                    step={10000}
                     value={collectAmountIDR}
-                    onChange={(e) => setCollectAmountIDR(Number(e.target.value) || 0)}
+                    onChange={(val) => setCollectAmountIDR(Math.max(0, val))}
                     className={`w-40 px-2.5 py-1.5 rounded-lg font-mono font-bold ${inputClass}`}
                   />
                   <button
@@ -2223,12 +2218,10 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                     </div>
                     <div>
                       <label className={`block text-[10px] font-bold mb-1 ${textMuted}`}>Credit Limit (IDR)</label>
-                      <input
-                        type="number"
+                      <CurrencyIdrInput
                         min={0}
-                        step={1000000}
                         value={editCreditLimitIDR}
-                        onChange={(e) => setEditCreditLimitIDR(Number(e.target.value))}
+                        onChange={(val) => setEditCreditLimitIDR(Math.max(0, val))}
                         className={`w-40 px-2.5 py-1.5 rounded-lg text-xs font-mono ${inputClass}`}
                       />
                     </div>
@@ -2785,11 +2778,10 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Qty</label>
-                  <input
-                    type="number"
+                  <QuantityInput
                     min={1}
                     value={standingForm.quantity}
-                    onChange={(e) => setStandingForm((p) => ({ ...p, quantity: Number(e.target.value) || 1 }))}
+                    onChange={(val) => setStandingForm((p) => ({ ...p, quantity: Math.max(1, val) }))}
                     className={`w-full px-3 py-2 rounded-xl font-mono ${inputClass}`}
                   />
                 </div>
@@ -2816,11 +2808,10 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                     </div>
                     <div>
                       <label className="block font-bold mb-1">Uang Muka Pelanggan (IDR)</label>
-                      <input
-                        type="number"
+                      <CurrencyIdrInput
                         min={0}
                         value={standingForm.downPaymentIDR}
-                        onChange={(e) => setStandingForm((p) => ({ ...p, downPaymentIDR: Number(e.target.value) || 0 }))}
+                        onChange={(val) => setStandingForm((p) => ({ ...p, downPaymentIDR: Math.max(0, val) }))}
                         className={`w-full px-3 py-2 rounded-xl font-mono ${inputClass}`}
                       />
                     </div>
@@ -2912,12 +2903,11 @@ export const CrmLoyaltyModule: React.FC<CrmLoyaltyModuleProps> = ({
                 </div>
                 <div>
                   <label className="block font-bold mb-1">Compensation Value (IDR)</label>
-                  <input
-                    type="number"
+                  <CurrencyIdrInput
                     min={1000}
                     required
                     value={claimForm.compensationAmountIDR}
-                    onChange={(e) => setClaimForm((p) => ({ ...p, compensationAmountIDR: Number(e.target.value) || 0 }))}
+                    onChange={(val) => setClaimForm((p) => ({ ...p, compensationAmountIDR: Math.max(0, val) }))}
                     className={`w-full px-3 py-2 rounded-xl font-mono font-bold ${inputClass}`}
                   />
                 </div>

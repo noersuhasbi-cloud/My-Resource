@@ -45,6 +45,7 @@ import type {
   ImportExportDiagnosticReport,
   CompanyProfile,
   IndonesiaTimezone,
+  ActiveModulesFlags,
 } from '../../types/index.ts';
 import { TrialGovernancePanel } from './TrialGovernancePanel';
 import {
@@ -80,6 +81,7 @@ import {
 } from '../../utils/rbac';
 import { useTranslation } from '../../i18n/I18nContext';
 import { InfoTooltip } from '../InfoTooltip';
+import { CurrencyIdrInput, QuantityInput } from '../common/NumericInputs';
 import {
   Settings,
   Building2,
@@ -196,6 +198,7 @@ interface SettingsModuleProps {
   onNavigateToQuotations?: () => void;
   onTrialGovernanceUpdated?: (snapshot: TrialGovernanceStatusSnapshot) => void;
   onErpSettingsUpdated?: (erpSettings: ErpConfigurationSettings) => void;
+  activeModules?: ActiveModulesFlags;
 }
 
 export const SettingsModule: React.FC<SettingsModuleProps> = ({
@@ -219,9 +222,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   onNavigateToQuotations,
   onTrialGovernanceUpdated,
   onErpSettingsUpdated,
+  activeModules,
 }) => {
   const { dict, language } = useTranslation();
   const isEn = language === 'en';
+  const isAccountingActive = activeModules ? activeModules.akuntansiCoa !== false : true;
   const tt = dict.transfers;
   const inv = dict.inventory;
   const isLight = theme === 'light';
@@ -481,6 +486,14 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     edcClearingAccountName: 'Bank BCA Operational Clearing (EDC Card)',
     taxPayableAccountCode: '2020',
     taxPayableAccountName: 'Value-Added Tax (PPN) Output Payable',
+    fixedAssetAccountCode: '1510',
+    fixedAssetAccountName: 'Fixed Assets & Store Equipment',
+    consumableAccountCode: '1050',
+    consumableAccountName: 'Store Supplies & Consumables',
+    openingEquityAccountCode: '3010',
+    openingEquityAccountName: 'Opening Balance & Paid-In Capital Equity',
+    inventoryVarianceAccountCode: '5210',
+    inventoryVarianceAccountName: 'Inventory Shrinkage & Blind Opname Variance Expense',
     updatedAt: new Date().toISOString(),
     updatedBy: 'Siti Rahmawati',
   });
@@ -593,7 +606,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     isConsignment: false,
     unitCost: '',
     sellingPrice: '',
-    qty: '0',
+    qty: '',
     rackLocation: 'RACK-GEN-01',
     barcode: '',
     lotNumber: '',
@@ -3836,25 +3849,21 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             ?
                           </span>
                         </label>
-                        <input
-                          type="number"
-                          step="100000"
-                          min="100000"
+                        <CurrencyIdrInput
+                          min={0}
                           disabled={isReadOnlyPolicyRole}
                           value={erpConfigDraft.safeDropThresholdIDR}
-                          onChange={(e) => setErpConfigDraft((p) => ({ ...p, safeDropThresholdIDR: Math.max(0, Number(e.target.value) || 0) }))}
+                          onChange={(val) => setErpConfigDraft((p) => ({ ...p, safeDropThresholdIDR: Math.max(0, val) }))}
                           className={`${inputClass} border font-mono`}
                         />
                       </div>
                       <div>
                         <label className={labelClass}>Paid-Out Max No PIN (IDR)</label>
-                        <input
-                          type="number"
-                          step="25000"
-                          min="0"
+                        <CurrencyIdrInput
+                          min={0}
                           disabled={isReadOnlyPolicyRole}
                           value={erpConfigDraft.pettyCashMaxWithoutPinIDR}
-                          onChange={(e) => setErpConfigDraft((p) => ({ ...p, pettyCashMaxWithoutPinIDR: Math.max(0, Number(e.target.value) || 0) }))}
+                          onChange={(val) => setErpConfigDraft((p) => ({ ...p, pettyCashMaxWithoutPinIDR: Math.max(0, val) }))}
                           className={`${inputClass} border font-mono`}
                         />
                       </div>
@@ -4194,16 +4203,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                       <div>
                         <label className={labelClass}>GOLD Tier Threshold (IDR)</label>
-                        <input
-                          type="number"
-                          step="500000"
-                          min="0"
+                        <CurrencyIdrInput
+                          min={0}
                           disabled={isReadOnlyPolicyRole}
                           value={erpConfigDraft.goldTierThresholdIDR}
-                          onChange={(e) =>
+                          onChange={(val) =>
                             setErpConfigDraft((p) => ({
                               ...p,
-                              goldTierThresholdIDR: Math.max(0, Number(e.target.value) || 0),
+                              goldTierThresholdIDR: Math.max(0, val),
                             }))
                           }
                           className={`${inputClass} border font-mono`}
@@ -4211,16 +4218,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       </div>
                       <div>
                         <label className={labelClass}>PLATINUM Tier Threshold (IDR)</label>
-                        <input
-                          type="number"
-                          step="1000000"
-                          min="0"
+                        <CurrencyIdrInput
+                          min={0}
                           disabled={isReadOnlyPolicyRole}
                           value={erpConfigDraft.platinumTierThresholdIDR}
-                          onChange={(e) =>
+                          onChange={(val) =>
                             setErpConfigDraft((p) => ({
                               ...p,
-                              platinumTierThresholdIDR: Math.max(0, Number(e.target.value) || 0),
+                              platinumTierThresholdIDR: Math.max(0, val),
                             }))
                           }
                           className={`${inputClass} border font-mono`}
@@ -5819,12 +5824,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       </div>
                       <div>
                         <label className={labelClass}>Target Omzet Harian (IDR)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="500000"
+                        <CurrencyIdrInput
+                          min={0}
                           value={outletFormTargetOmzetIDR}
-                          onChange={(e) => setOutletFormTargetOmzetIDR(Math.max(0, Number(e.target.value) || 0))}
+                          onChange={(val) => setOutletFormTargetOmzetIDR(Math.max(0, val))}
                           className={`${inputClass} border font-mono`}
                         />
                       </div>
@@ -6954,10 +6957,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 </div>
                 <div>
                   <label className={labelClass}>Initial / Current Balance (IDR)</label>
-                  <input
-                    type="number"
+                  <CurrencyIdrInput
+                    min={0}
                     value={newCoaBalance}
-                    onChange={(e) => setNewCoaBalance(Number(e.target.value) || 0)}
+                    onChange={(val) => setNewCoaBalance(val)}
                     className={`w-full ${inputClass} font-mono`}
                   />
                 </div>
@@ -7089,13 +7092,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 </div>
                 <label className={labelClass}>Tax Rate (%)</label>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="number"
+                  <QuantityInput
+                    allowDecimal
                     min={0}
                     max={30}
                     disabled={isReadOnlyPolicyRole}
                     value={posConfig.ppnTaxPercent}
-                    onChange={(e) => setPosConfig({ ...posConfig, ppnTaxPercent: Math.max(0, Number(e.target.value) || 0) })}
+                    onChange={(val) => setPosConfig({ ...posConfig, ppnTaxPercent: Math.max(0, val) })}
                     className={`w-28 ${inputClass} disabled:opacity-60`}
                   />
                   <span className="text-xs font-bold text-gray-500">% Standard PPN</span>
@@ -7123,13 +7126,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 </div>
                 <label className={labelClass}>Max Cashier Manual Discount</label>
                 <div className="flex items-center gap-2">
-                  <input
-                    type="number"
+                  <QuantityInput
+                    allowDecimal
                     min={0}
                     max={50}
                     disabled={isReadOnlyPolicyRole}
                     value={posConfig.maxCashierDiscountPercent}
-                    onChange={(e) => setPosConfig({ ...posConfig, maxCashierDiscountPercent: Math.max(0, Number(e.target.value) || 0) })}
+                    onChange={(val) => setPosConfig({ ...posConfig, maxCashierDiscountPercent: Math.max(0, val) })}
                     className={`w-28 ${inputClass} disabled:opacity-60`}
                   />
                   <span className="text-xs font-bold text-gray-500">% without Manager PIN</span>
@@ -7190,12 +7193,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   <span>Shift Cash Drawer Float</span>
                 </div>
                 <label className={labelClass}>Morning Starting Float (IDR)</label>
-                <input
-                  type="number"
-                  step={50000}
+                <CurrencyIdrInput
+                  min={0}
                   disabled={isReadOnlyPolicyRole}
                   value={posConfig.cashDrawerFloatIDR}
-                  onChange={(e) => setPosConfig({ ...posConfig, cashDrawerFloatIDR: Math.max(0, Number(e.target.value) || 0) })}
+                  onChange={(val) => setPosConfig({ ...posConfig, cashDrawerFloatIDR: Math.max(0, val) })}
                   className={`w-full ${inputClass} disabled:opacity-60`}
                 />
                 <p className={`text-[11px] mt-2 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
@@ -8203,14 +8205,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               {tier.physicalStock} {tier.unit}
                             </td>
                             <td className="py-3 px-3 text-center">
-                              <input
-                                type="number"
+                              <QuantityInput
                                 min={0}
                                 max={9999}
                                 value={counted}
-                                onChange={(e) => {
-                                  const val = Math.max(0, Number(e.target.value) || 0);
-                                  setOpnameItems((prev) => ({ ...prev, [tier.sku]: val }));
+                                onChange={(val) => {
+                                  setOpnameItems((prev) => ({ ...prev, [tier.sku]: Math.max(0, val) }));
                                 }}
                                 className={`w-20 px-2.5 py-1 text-center font-mono font-bold text-xs rounded-lg border ${inputClass}`}
                               />
@@ -8508,14 +8508,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 {isManualImportModalOpen && typeof document !== 'undefined' && (() => {
                   const invAssetCode = coaConfig.inventoryAssetAccountCode || '1040';
                   const apCode = coaConfig.accountsPayableAccountCode || '2010';
-                  const fixedAssetCode =
-                    chartOfAccounts.find((a) => a.accountCode === '1510')?.accountCode || '1510';
-                  const consumableCode =
-                    chartOfAccounts.find((a) => a.accountCode === '1050')?.accountCode || '1050';
-                  const openingEquityCode =
-                    chartOfAccounts.find((a) => a.accountCode === '3010')?.accountCode || '3010';
-                  const varianceCode =
-                    chartOfAccounts.find((a) => a.accountCode === '5210')?.accountCode || '5210';
+                  const fixedAssetCode = coaConfig.fixedAssetAccountCode || '1510';
+                  const consumableCode = coaConfig.consumableAccountCode || '1050';
+                  const openingEquityCode = coaConfig.openingEquityAccountCode || '3010';
+                  const varianceCode = coaConfig.inventoryVarianceAccountCode || '5210';
 
                   const activeStoreId = isBranchScoped ? lockedBranchId : importTargetStoreId;
                   const activeOutletLabel =
@@ -8545,14 +8541,22 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         keepEditing: 'Keep Editing',
                         closeAndClear: 'Close & Clear',
                         catalogTitle: 'Master SKU Only (Qty 0)',
-                        catalogDesc: 'Register catalog & Purchasing with zero stock/journal.',
+                        catalogDesc: isAccountingActive
+                          ? 'Register catalog & Purchasing with zero stock/journal.'
+                          : 'Register catalog & Purchasing without initial stock.',
                         openingTitle: 'Opening Balance',
-                        openingDesc: `Initial store stock (DR #${invAssetCode} / CR #${openingEquityCode}).`,
+                        openingDesc: isAccountingActive
+                          ? `Initial store stock (DR #${invAssetCode} / CR #${openingEquityCode}).`
+                          : 'Initial store stock / migration.',
                         adjTitle: 'Manual Stock Adjustment',
-                        adjDesc: `Non-supplier stock in (DR #${invAssetCode} / CR #${varianceCode}).`,
+                        adjDesc: isAccountingActive
+                          ? `Non-supplier stock in (DR #${invAssetCode} / CR #${varianceCode}).`
+                          : 'Non-supplier stock in adjustment.',
                         guardrailPrefix: 'Purchasing Control:',
                         guardrailMid: 'Routine supplier purchases must go through',
-                        guardrailEnd: `so AP (#${apCode}) & 3-Way Match are recorded.`,
+                        guardrailEnd: isAccountingActive
+                          ? `so AP (#${apCode}) & 3-Way Match are recorded.`
+                          : 'so supplier bills & receiving remain properly tracked.',
                         editBadge: 'Editing Row',
                         newBadge: 'Add New Item',
                         existingSku: 'EXISTING SKU (UPDATE)',
@@ -8583,7 +8587,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         lotPlaceholder: 'Auto if empty',
                         expiryDate: 'Expiry Date',
                         minThreshold: 'Min Threshold',
-                        classification: 'Classification (COA)',
+                        classification: isAccountingActive ? 'Classification (COA)' : 'Classification',
                         channel: 'Sales Channel',
                         zone: 'Storage Zone',
                         multiUomToggle: 'Enable Multi-UOM (Wholesale / Bulk Purchasing Unit)',
@@ -8628,14 +8632,22 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         keepEditing: 'Tetap Edit',
                         closeAndClear: 'Tutup & Kosongkan',
                         catalogTitle: 'Master SKU Only (Qty 0)',
-                        catalogDesc: 'Daftar katalog & Purchasing tanpa stok/jurnal.',
+                        catalogDesc: isAccountingActive
+                          ? 'Daftar katalog & Purchasing tanpa stok/jurnal.'
+                          : 'Daftar katalog & Purchasing tanpa stok awal.',
                         openingTitle: 'Opening Balance (Saldo Awal)',
-                        openingDesc: `Stok awal toko baru (DR #${invAssetCode} / CR #${openingEquityCode}).`,
+                        openingDesc: isAccountingActive
+                          ? `Stok awal toko baru (DR #${invAssetCode} / CR #${openingEquityCode}).`
+                          : 'Stok awal toko baru / migrasi.',
                         adjTitle: 'Manual Stock Adjustment',
-                        adjDesc: `Masuk non-supplier (DR #${invAssetCode} / CR #${varianceCode}).`,
+                        adjDesc: isAccountingActive
+                          ? `Masuk non-supplier (DR #${invAssetCode} / CR #${varianceCode}).`
+                          : 'Penyesuaian stok masuk non-supplier.',
                         guardrailPrefix: 'Kontrol Purchasing:',
                         guardrailMid: 'Pembelian rutin supplier wajib via',
-                        guardrailEnd: `agar Utang Usaha (#${apCode}) & 3-Way Match tercatat.`,
+                        guardrailEnd: isAccountingActive
+                          ? `agar Utang Usaha (#${apCode}) & 3-Way Match tercatat.`
+                          : 'agar pencatatan penerimaan & tagihan supplier tetap tertib.',
                         editBadge: 'Mode Edit Baris',
                         newBadge: 'Tambah Item Baru',
                         existingSku: 'EXISTING SKU (UPDATE)',
@@ -8666,7 +8678,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         lotPlaceholder: 'Auto jika kosong',
                         expiryDate: 'Expiry Date',
                         minThreshold: 'Min Threshold',
-                        classification: 'Klasifikasi (COA)',
+                        classification: isAccountingActive ? 'Klasifikasi (COA)' : 'Klasifikasi',
                         channel: 'Channel Penjualan',
                         zone: 'Zona Simpan',
                         multiUomToggle: 'Aktifkan Multi-UOM (Grosir / Pembelian Karton)',
@@ -8810,19 +8822,19 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   id: 'CATALOG_ONLY' as InventoryImportIntent,
                                   title: mt.catalogTitle,
                                   desc: mt.catalogDesc,
-                                  badge: '0 GL',
+                                  badge: isAccountingActive ? '0 GL' : '',
                                 },
                                 {
                                   id: 'OPENING_BALANCE' as InventoryImportIntent,
                                   title: mt.openingTitle,
                                   desc: mt.openingDesc,
-                                  badge: `CR #${openingEquityCode}`,
+                                  badge: isAccountingActive ? `CR #${openingEquityCode}` : '',
                                 },
                                 {
                                   id: 'STOCK_ADJUSTMENT' as InventoryImportIntent,
                                   title: mt.adjTitle,
                                   desc: mt.adjDesc,
-                                  badge: `CR #${varianceCode}`,
+                                  badge: isAccountingActive ? `CR #${varianceCode}` : '',
                                 },
                               ] as const
                             ).map((opt) => {
@@ -8847,23 +8859,25 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     >
                                       {opt.title}
                                     </span>
-                                    <span
-                                      className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0"
-                                      style={
-                                        active
-                                          ? {
-                                              backgroundColor: 'var(--theme-primary)',
-                                              color: 'var(--theme-primary-contrast)',
-                                            }
-                                          : {
-                                              backgroundColor: 'var(--theme-card-bg)',
-                                              color: 'var(--theme-text-muted)',
-                                              border: '1px solid var(--theme-border)',
-                                            }
-                                      }
-                                    >
-                                      {opt.badge}
-                                    </span>
+                                    {opt.badge && (
+                                      <span
+                                        className="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold shrink-0"
+                                        style={
+                                          active
+                                            ? {
+                                                backgroundColor: 'var(--theme-primary)',
+                                                color: 'var(--theme-primary-contrast)',
+                                              }
+                                            : {
+                                                backgroundColor: 'var(--theme-card-bg)',
+                                                color: 'var(--theme-text-muted)',
+                                                border: '1px solid var(--theme-border)',
+                                              }
+                                        }
+                                      >
+                                        {opt.badge}
+                                      </span>
+                                    )}
                                   </div>
                                   <span className="text-[10px] leading-snug" style={{ color: 'var(--theme-text-muted)' }}>
                                     {opt.desc}
@@ -9105,14 +9119,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.cost} {manualDraftForm.isConsignment ? '(0)' : ''}
                                     </label>
-                                    <input
+                                    <CurrencyIdrInput
                                       data-testid="manual-form-cost"
-                                      type="number"
                                       min={0}
-                                      step={500}
+                                      allowEmpty
                                       disabled={manualDraftForm.isConsignment}
-                                      value={manualDraftForm.isConsignment ? '0' : manualDraftForm.unitCost}
-                                      onChange={(e) => handleManualFormFieldChange('unitCost', e.target.value)}
+                                      value={manualDraftForm.isConsignment ? 0 : (manualDraftForm.unitCost.trim() !== '' ? Number(manualDraftForm.unitCost) || 0 : 0)}
+                                      onChange={(val) => handleManualFormFieldChange('unitCost', val > 0 ? String(val) : '')}
                                       placeholder="0"
                                       className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
                                       style={modalInputStyle}
@@ -9122,13 +9135,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.price}
                                     </label>
-                                    <input
+                                    <CurrencyIdrInput
                                       data-testid="manual-form-price"
-                                      type="number"
                                       min={0}
-                                      step={500}
-                                      value={manualDraftForm.sellingPrice}
-                                      onChange={(e) => handleManualFormFieldChange('sellingPrice', e.target.value)}
+                                      allowEmpty
+                                      value={manualDraftForm.sellingPrice.trim() !== '' ? Number(manualDraftForm.sellingPrice) || 0 : 0}
+                                      onChange={(val) => handleManualFormFieldChange('sellingPrice', val > 0 ? String(val) : '')}
                                       placeholder="0"
                                       className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
                                       style={modalInputStyle}
@@ -9138,14 +9150,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                       {mt.qty} {isCatalog ? mt.lockedZero : '*'}
                                     </label>
-                                    <input
+                                    <QuantityInput
                                       data-testid="manual-form-qty"
-                                      type="number"
-                                      min={isCatalog ? 0 : 1}
-                                      step={manualDraftForm.isWeighted ? '0.1' : '1'}
+                                      allowDecimal={Boolean(manualDraftForm.isWeighted)}
+                                      min={isCatalog ? 0 : 0}
+                                      allowEmpty={!isCatalog}
                                       disabled={isCatalog}
-                                      value={isCatalog ? '0' : manualDraftForm.qty}
-                                      onChange={(e) => handleManualFormFieldChange('qty', e.target.value)}
+                                      value={isCatalog ? 0 : (manualDraftForm.qty.trim() !== '' ? Number(manualDraftForm.qty) || 0 : 0)}
+                                      onChange={(val) => handleManualFormFieldChange('qty', val > 0 ? String(val) : '')}
                                       placeholder="0"
                                       className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
                                       style={modalInputStyle}
@@ -9351,11 +9363,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                         <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                           {mt.minThreshold}
                                         </label>
-                                        <input
-                                          type="number"
+                                        <QuantityInput
                                           min={0}
-                                          value={manualDraftForm.minimumThreshold}
-                                          onChange={(e) => handleManualFormFieldChange('minimumThreshold', e.target.value)}
+                                          allowEmpty
+                                          value={manualDraftForm.minimumThreshold.trim() !== '' ? Number(manualDraftForm.minimumThreshold) || 0 : 0}
+                                          onChange={(val) => handleManualFormFieldChange('minimumThreshold', val > 0 ? String(val) : '')}
+                                          placeholder="0"
                                           className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
                                           style={modalInputStyle}
                                         />
@@ -9376,13 +9389,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                           style={modalInputStyle}
                                         >
                                           <option value="MERCHANDISE" style={modalOptionStyle}>
-                                            Merchandise (#{invAssetCode})
+                                            {isAccountingActive ? `Merchandise (#${invAssetCode})` : 'Merchandise'}
                                           </option>
                                           <option value="FIXED_ASSET" style={modalOptionStyle}>
-                                            Fixed Asset (#{fixedAssetCode})
+                                            {isAccountingActive ? `Fixed Asset (#${fixedAssetCode})` : 'Fixed Asset'}
                                           </option>
                                           <option value="CONSUMABLE" style={modalOptionStyle}>
-                                            Consumable (#{consumableCode})
+                                            {isAccountingActive ? `Consumable (#${consumableCode})` : 'Consumable'}
                                           </option>
                                         </select>
                                       </div>
@@ -9481,14 +9494,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                             <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                               {mt.unitsPerBulk} *
                                             </label>
-                                            <input
+                                            <QuantityInput
                                               data-testid="manual-form-bulk-factor"
-                                              type="number"
                                               min={2}
-                                              step={1}
-                                              value={manualDraftForm.unitsPerBulkPack}
-                                              onChange={(e) =>
-                                                handleManualFormFieldChange('unitsPerBulkPack', e.target.value)
+                                              allowEmpty
+                                              value={manualDraftForm.unitsPerBulkPack.trim() !== '' ? Number(manualDraftForm.unitsPerBulkPack) || 0 : 0}
+                                              onChange={(val) =>
+                                                handleManualFormFieldChange('unitsPerBulkPack', val > 0 ? String(val) : '')
                                               }
                                               placeholder="12"
                                               className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
@@ -9504,16 +9516,15 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                             <label className="block text-[10px] font-bold uppercase mb-1" style={{ color: 'var(--theme-text-muted)' }}>
                                               {mt.bulkPriceLabel}
                                             </label>
-                                            <input
+                                            <CurrencyIdrInput
                                               data-testid="manual-form-bulk-price"
-                                              type="number"
                                               min={0}
-                                              step={500}
-                                              value={manualDraftForm.bulkPackPrice}
-                                              onChange={(e) =>
-                                                handleManualFormFieldChange('bulkPackPrice', e.target.value)
+                                              allowEmpty
+                                              value={manualDraftForm.bulkPackPrice.trim() !== '' ? Number(manualDraftForm.bulkPackPrice) || 0 : 0}
+                                              onChange={(val) =>
+                                                handleManualFormFieldChange('bulkPackPrice', val > 0 ? String(val) : '')
                                               }
-                                              placeholder={autoBulkHintPrice > 0 ? String(autoBulkHintPrice) : '0'}
+                                              placeholder={autoBulkHintPrice > 0 ? autoBulkHintPrice.toLocaleString('id-ID') : '0'}
                                               className={`w-full h-8 px-2.5 text-xs font-mono text-right ${modalInputClass}`}
                                               style={modalInputStyle}
                                             />
@@ -9807,11 +9818,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     : Math.round((Number(r.qty) || 0) * (Number(r.unitCost) || 0))),
                                 0
                               );
-                          const glLabel = isCatalog
-                            ? mt.glZero
-                            : manualModalIntent === 'STOCK_ADJUSTMENT'
-                            ? `DR #${invAssetCode} vs CR #${varianceCode}`
-                            : `DR #${invAssetCode} vs CR #${openingEquityCode}`;
+                          const glLabel = isAccountingActive
+                            ? isCatalog
+                              ? mt.glZero
+                              : manualModalIntent === 'STOCK_ADJUSTMENT'
+                              ? `DR #${invAssetCode} vs CR #${varianceCode}`
+                              : `DR #${invAssetCode} vs CR #${openingEquityCode}`
+                            : '';
                           return (
                             <div
                               className="shrink-0 p-3 sm:p-4 border-t flex flex-wrap items-center justify-between gap-2.5"
@@ -9825,7 +9838,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   {mt.totalLabel}: {manualQueueItems.length} item
                                 </span>
                                 <span className="font-mono" style={{ color: 'var(--theme-text-muted)' }}>
-                                  {totalEstUnits.toLocaleString('id-ID')} {mt.unitsLabel} · {formatIDR(totalEstValuation)} · {glLabel}
+                                  {totalEstUnits.toLocaleString('id-ID')} {mt.unitsLabel} · {formatIDR(totalEstValuation)}
+                                  {glLabel ? ` · ${glLabel}` : ''}
                                 </span>
                                 {invalidQtyCount > 0 && (
                                   <span className="text-[11px] font-bold" style={{ color: '#DC2626' }}>
@@ -9885,12 +9899,19 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 {/* DRAFT STAGING & INLINE REVIEW TABLE */}
                 {activeImportDraft && activeImportDraft.status === 'DRAFT' && (() => {
                   const activeIntent: InventoryImportIntent = activeImportDraft.importIntent || 'OPENING_BALANCE';
-                  const contraPreviewLabel =
-                    activeIntent === 'CATALOG_ONLY'
+                  const openingEquityPreview = coaConfig.openingEquityAccountCode || '3010';
+                  const variancePreview = coaConfig.inventoryVarianceAccountCode || '5210';
+                  const contraPreviewLabel = isAccountingActive
+                    ? activeIntent === 'CATALOG_ONLY'
                       ? 'No GL (Catalog Only)'
                       : activeIntent === 'STOCK_ADJUSTMENT'
-                      ? 'CR #5210'
-                      : 'CR #3010';
+                      ? `CR #${variancePreview}`
+                      : `CR #${openingEquityPreview}`
+                    : activeIntent === 'CATALOG_ONLY'
+                    ? (isEn ? 'Catalog Only' : 'Katalog Saja')
+                    : activeIntent === 'STOCK_ADJUSTMENT'
+                    ? (isEn ? 'Stock Adjustment' : 'Penyesuaian Stok')
+                    : (isEn ? 'Opening Stock' : 'Stok Awal');
                   const newCount = draftEditableRows.filter((r) => r.status === 'NEW_SKU').length;
                   const restockCount = draftEditableRows.filter((r) => r.status === 'RESTOCK').length;
                   const errorCount = draftEditableRows.filter((r) => r.status === 'VALIDATION_ERROR').length;
@@ -10157,28 +10178,24 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   />
                                 </td>
                                 <td className="py-2 px-2 align-top">
-                                  <input
-                                    type="number"
+                                  <CurrencyIdrInput
                                     min={0}
-                                    step={500}
                                     disabled={Boolean(row.isConsignment)}
                                     value={row.isConsignment ? 0 : row.unitCost}
-                                    onChange={(e) =>
-                                      handleDraftRowFieldChange(row.rowId, 'unitCost', Math.round(Number(e.target.value) || 0))
+                                    onChange={(val) =>
+                                      handleDraftRowFieldChange(row.rowId, 'unitCost', Math.round(val))
                                     }
-                                    className={`w-24 px-2 py-1 text-[11px] font-mono text-right rounded-lg disabled:opacity-50 ${inputClass}`}
+                                    className={`w-28 px-2 py-1 text-[11px] font-mono text-right rounded-lg disabled:opacity-50 ${inputClass}`}
                                   />
                                 </td>
                                 <td className="py-2 px-2 align-top">
-                                  <input
-                                    type="number"
+                                  <CurrencyIdrInput
                                     min={0}
-                                    step={500}
                                     value={row.sellingPrice}
-                                    onChange={(e) =>
-                                      handleDraftRowFieldChange(row.rowId, 'sellingPrice', Math.round(Number(e.target.value) || 0))
+                                    onChange={(val) =>
+                                      handleDraftRowFieldChange(row.rowId, 'sellingPrice', Math.round(val))
                                     }
-                                    className={`w-24 px-2 py-1 text-[11px] font-mono text-right rounded-lg ${inputClass}`}
+                                    className={`w-28 px-2 py-1 text-[11px] font-mono text-right rounded-lg ${inputClass}`}
                                   />
                                 </td>
                                 <td className="py-2 px-2 align-top text-center">

@@ -30,6 +30,7 @@ import {
 import { formatIDR } from '../../utils/formatters';
 import { normalizeEnterpriseRole, isOwnerRoleCode } from '../../utils/rbac';
 import { useTranslation } from '../../i18n/I18nContext';
+import { CurrencyIdrInput, QuantityInput } from '../common/NumericInputs';
 import {
   computeIndonesianTax,
   inferDefaultTaxCategory,
@@ -2298,12 +2299,12 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <div className="flex items-center gap-1.5">
                     {selectedCrmMember.pointsBalance > 0 && cart.length > 0 && (
                       <>
-                        <input
-                          type="number"
+                        <QuantityInput
                           min={0}
                           max={maxRedeemablePoints}
-                          value={redeemPointsInput || ''}
-                          onChange={(e) => setRedeemPointsInput(Math.max(0, Number(e.target.value)))}
+                          allowEmpty
+                          value={redeemPointsInput}
+                          onChange={(val) => setRedeemPointsInput(Math.max(0, val))}
                           placeholder="Redeem pts"
                           className={`w-20 px-2 py-0.5 rounded-lg border text-[11px] font-mono ${
                             isLight ? 'bg-white border-emerald-300 text-slate-900' : 'bg-[#06100D] border-emerald-700 text-slate-100'
@@ -2535,18 +2536,16 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       >
                         <Minus className="w-3 h-3" />
                       </button>
-                      <input
+                      <QuantityInput
                         ref={idx === 0 ? lastCartQtyInputRef : undefined}
-                        type="number"
+                        allowDecimal={Boolean(item.isWeighted)}
                         min={item.isWeighted ? 0.1 : 1}
-                        step={item.isWeighted ? 0.25 : 1}
                         value={item.quantity}
-                        onChange={(e) => {
-                          const parsed = Number(e.target.value);
+                        onChange={(parsed) => {
                           if (parsed > 0) setCartItemQuantity(item.id, parsed);
                         }}
                         aria-label={`Quantity for ${item.name}`}
-                        className="w-8 bg-transparent text-xs font-bold font-mono text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500 rounded [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        className="w-10 bg-transparent text-xs font-bold font-mono text-center text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-emerald-500 rounded"
                       />
                       <button
                         type="button"
@@ -2753,10 +2752,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
                   <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                     <span>Tare Deduction (Packaging):</span>
                     <div className="flex items-center gap-1">
-                      <input
-                        type="number"
+                      <QuantityInput
+                        min={0}
                         value={scaleTareGrams}
-                        onChange={(e) => setScaleTareGrams(Number(e.target.value))}
+                        onChange={(val) => setScaleTareGrams(Math.max(0, val))}
                         className="w-16 px-2 py-1 rounded border border-slate-300 text-right font-mono text-xs bg-white text-slate-900 dark:bg-[#06100D] dark:border-[#1A312A]/80 dark:text-slate-100"
                       />
                       <span>g</span>
@@ -2945,12 +2944,13 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold mb-1">Nominal 1 (IDR)</label>
-                      <input
-                        type="number"
+                      <CurrencyIdrInput
                         min={1}
                         max={Math.max(1, totalAmount - 1)}
-                        value={splitLeg1Amount || ''}
-                        onChange={(e) => setSplitLeg1Amount(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+                        allowEmpty
+                        value={splitLeg1Amount}
+                        onChange={(val) => setSplitLeg1Amount(Math.max(0, val))}
+                        placeholder="0"
                         className="w-full px-2.5 py-2 rounded-lg border font-mono font-bold text-xs bg-white border-slate-300 text-slate-900 dark:bg-[#06100D] dark:border-[#1A312A]/80 dark:text-slate-100"
                       />
                     </div>
@@ -2992,10 +2992,10 @@ export const PosModule: React.FC<PosModuleProps> = ({
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400">
                         Rp
                       </span>
-                      <input
-                        type="number"
-                        value={cashTendered || ''}
-                        onChange={(e) => setCashTendered(Number(e.target.value))}
+                      <CurrencyIdrInput
+                        allowEmpty
+                        value={cashTendered}
+                        onChange={(val) => setCashTendered(val)}
                         className="w-full pl-9 pr-3 py-2 text-base font-bold font-mono rounded-xl border focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-white border-slate-300 text-slate-900 dark:bg-[#06100D] dark:border-[#1A312A]/80 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
                         placeholder="0"
                       />

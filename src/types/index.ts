@@ -1840,6 +1840,14 @@ export interface CoaMappingConfig {
   giroPdcAccountName?: string;
   b2bRevenueAccountCode?: string;
   b2bRevenueAccountName?: string;
+  fixedAssetAccountCode?: string;
+  fixedAssetAccountName?: string;
+  consumableAccountCode?: string;
+  consumableAccountName?: string;
+  openingEquityAccountCode?: string;
+  openingEquityAccountName?: string;
+  inventoryVarianceAccountCode?: string;
+  inventoryVarianceAccountName?: string;
   updatedAt: string;
   updatedBy: string;
 }
@@ -2748,6 +2756,7 @@ export interface ErpConfigurationSettings {
   primaryCurrency?: string;
   language?: 'id' | 'en';
   activeModules?: ActiveModulesFlags;
+  inventorySubModules?: InventorySubModulesFlags;
   coldStorageMode?: ColdStorageMode;
   businessRules?: SystemBusinessRules;
   rbacSixRoleMatrix?: RbacSixRoleMatrixRow[];
@@ -2812,6 +2821,16 @@ export interface PosRegisterDevice {
   updatedAt: string;
 }
 
+export interface InventorySubModulesFlags {
+  kanbanOperations: boolean;
+  fefoRackHeatmap: boolean;
+  warehouseRackSetup: boolean;
+  repacking: boolean;
+  cratesDeposits: boolean;
+}
+
+export type InventorySubModuleKey = keyof InventorySubModulesFlags;
+
 export type ActiveModuleFlagKey =
   | 'inventoryFefo'
   | 'wasteShrinkage'
@@ -2831,6 +2850,7 @@ export interface ActiveModulesFlags {
   crm: boolean;
   fleetLogistik: boolean;
   iotColdChain: boolean; // Default: false
+  inventorySubModules?: InventorySubModulesFlags;
 }
 
 export type ColdStorageMode = 'manual_log' | 'iot_sensor';
@@ -2902,13 +2922,15 @@ export type BusinessModePresetId =
 
 export interface BusinessModePreset {
   id: BusinessModePresetId;
-  activeModules: Omit<ActiveModulesFlags, 'iotColdChain'>;
+  activeModules: Omit<ActiveModulesFlags, 'iotColdChain' | 'inventorySubModules'>;
+  inventorySubModules: InventorySubModulesFlags;
   enableB2BAndStorefrontPortal: boolean;
 }
 
 export interface SystemSettingsSnapshot {
   language?: 'id' | 'en';
   activeModules: ActiveModulesFlags;
+  inventorySubModules?: InventorySubModulesFlags;
   enableB2BAndStorefrontPortal?: boolean;
   businessModePreset?: BusinessModePresetId;
   coldStorageMode: ColdStorageMode;

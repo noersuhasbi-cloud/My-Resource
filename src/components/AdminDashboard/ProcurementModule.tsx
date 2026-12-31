@@ -25,6 +25,7 @@ import { canSessionViewValuation, hasModuleAccess, isOwnerRoleCode, normalizeEnt
 import { getEnterpriseSkuProfile } from '../../utils/inventorySkuHelper';
 import { useTranslation } from '../../i18n/I18nContext';
 import { InfoTooltip } from '../InfoTooltip';
+import { CurrencyIdrInput, QuantityInput } from '../common/NumericInputs';
 import {
   Truck,
   Plus,
@@ -77,6 +78,25 @@ import { GoodsReceiptPrintModal } from './GoodsReceiptPrintModal';
 const MobileBarcodeScannerModal = React.lazy(() =>
   import('../MobileBarcodeScannerModal').then((m) => ({ default: m.MobileBarcodeScannerModal }))
 );
+
+const formatPoRef = (id?: string | null): string => {
+  const clean = String(id || '').trim();
+  if (!clean) return '';
+  return /^PO-/i.test(clean) ? `#${clean}` : `PO #${clean}`;
+};
+
+const NON_VENDOR_PSEUDO_LABELS = new Set<string>([
+  'manual stock adjustment',
+  'master catalog registration',
+  'opening balance / bulk import',
+  'bulk import',
+]);
+
+const isRealVendorName = (name?: string | null): boolean => {
+  const clean = String(name || '').trim();
+  if (!clean) return false;
+  return !NON_VENDOR_PSEUDO_LABELS.has(clean.toLowerCase());
+};
 
 interface ProcurementModuleProps {
   theme: 'light' | 'dark';
@@ -261,9 +281,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     }
   };
 
+  const primaryStoreId = useMemo(() => {
+    if (selectedStore && selectedStore !== 'CONSOLIDATED') return selectedStore;
+    return storeOutlets.find((s) => s.isActive !== false)?.storeId || storeOutlets[0]?.storeId || '';
+  }, [selectedStore, storeOutlets]);
+
   // Modal States
   const [isCreatingPR, setIsCreatingPR] = useState<boolean>(false);
-  const [prStoreId, setPrStoreId] = useState<string>('store-jkt-senopati');
+  const [prStoreId, setPrStoreId] = useState<string>(primaryStoreId);
   const [selectedPrSku, setSelectedPrSku] = useState<string>('');
   const [prQuantity, setPrQuantity] = useState<number>(30);
   const [prReason, setPrReason] = useState<'low_stock_trigger' | 'manual_request' | 'bulk_restock'>('manual_request');
@@ -315,7 +340,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
   // Direct Purchase Order Modal State
   const [isCreatingDirectPO, setIsCreatingDirectPO] = useState<boolean>(false);
-  const [directPoStoreId, setDirectPoStoreId] = useState<string>('store-jkt-senopati');
+  const [directPoStoreId, setDirectPoStoreId] = useState<string>(primaryStoreId);
   const [directPoSupplier, setDirectPoSupplier] = useState<string>('');
   const [directPoSku, setDirectPoSku] = useState<string>('');
   const [directPoQty, setDirectPoQty] = useState<number>(25);
@@ -493,16 +518,30 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     }
   }, [loadVendorScorecard, isWarehouseRole, purchaseOrders.length, goodsReceipts.length, vendorBills.length]);
 
+  useEffect(() => {
+    if (!primaryStoreId) return;
+    setPrStoreId((prev) =>
+      prev && (storeOutlets.length === 0 || storeOutlets.some((s) => s.storeId === prev))
+        ? prev
+        : primaryStoreId
+    );
+    setDirectPoStoreId((prev) =>
+      prev && (storeOutlets.length === 0 || storeOutlets.some((s) => s.storeId === prev))
+        ? prev
+        : primaryStoreId
+    );
+  }, [primaryStoreId, storeOutlets]);
+
   const supplierOptions = useMemo(() => {
     const names = new Set<string>();
     (scorecardData?.scorecards || []).forEach((s) => {
-      if (s.supplierName) names.add(s.supplierName);
+      if (isRealVendorName(s.supplierName)) names.add(s.supplierName.trim());
     });
     inventory.forEach((it) => {
-      if (it.supplierName) names.add(it.supplierName);
+      if (isRealVendorName(it.supplierName)) names.add(it.supplierName!.trim());
     });
     purchaseOrders.forEach((po) => {
-      if (po.supplierName) names.add(po.supplierName);
+      if (isRealVendorName(po.supplierName)) names.add(po.supplierName.trim());
     });
     return Array.from(names).sort((a, b) => a.localeCompare(b));
   }, [scorecardData, inventory, purchaseOrders]);
@@ -529,11 +568,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   );
 
   const openDirectPoModal = (preselectedSupplier?: string) => {
-    const fallbackSupplier = preselectedSupplier || supplierOptions[0] || '';
+    const cleanedPreselected = isRealVendorName(preselectedSupplier) ? preselectedSupplier!.trim() : '';
+    const fallbackSupplier = cleanedPreselected || supplierOptions[0] || '';
+    const firstToken = fallbackSupplier ? fallbackSupplier.toLowerCase().split(' ')[0] : '';
     const matchingInv =
-      inventory.find((i) => i.supplierName && fallbackSupplier && i.supplierName.toLowerCase().includes(fallbackSupplier.toLowerCase().split(' ')[0])) ||
-      inventory[0];
-    setDirectPoStoreId(selectedStore !== 'CONSOLIDATED' ? selectedStore : 'store-jkt-senopati');
+      (firstToken
+        ? inventory.find((i) => isRealVendorName(i.supplierName) && i.supplierName!.toLowerCase().includes(firstToken))
+        : undefined) || inventory[0];
+    setDirectPoStoreId(primaryStoreId);
     setDirectPoSupplier(fallbackSupplier);
     setDirectPoSku(matchingInv?.sku || '');
     setDirectPoQty(25);
@@ -957,7 +999,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       await Promise.resolve(onRefreshData());
       onShowToast(
         'Purchase Order Approved',
-        res.message || `PO #${poId} approved and released for Goods Receipt.`
+        res.message || `${formatPoRef(poId)} approved and released for Goods Receipt.`
       );
     } catch (err) {
       await Promise.resolve(onRefreshData());
@@ -979,20 +1021,15 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   }, [selectedStore, activeReceivingPO]);
 
   const crossDockTargetBranches = useMemo(() => {
-    const defaults = [
-      { storeId: 'store-jkt-pik', storeName: 'GroceMart PIK 2 The Avenue' },
-      { storeId: 'store-jkt-menteng', storeName: 'GroceMart Menteng Heritage' },
-      { storeId: 'store-bdg-dago', storeName: 'GroceMart Dago Green Market' },
-      { storeId: 'store-sby-gubeng', storeName: 'GroceMart Gubeng Central' },
-    ];
     if (storeOutlets && storeOutlets.length > 0) {
-      const branches = storeOutlets.filter((s) => s.storeId !== 'store-jkt-senopati');
+      const branches = storeOutlets.filter((s) => s.storeId !== primaryStoreId);
       if (branches.length > 0) {
         return branches.map((b) => ({ storeId: b.storeId, storeName: b.storeName }));
       }
+      return storeOutlets.map((b) => ({ storeId: b.storeId, storeName: b.storeName }));
     }
-    return defaults;
-  }, [storeOutlets]);
+    return [];
+  }, [storeOutlets, primaryStoreId]);
 
   const openReceivingModal = (po: PurchaseOrder) => {
     setActiveReceivingPO(po);
@@ -1195,7 +1232,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     setIsSubmittingClosePO(true);
     try {
       const res = await apiClient.updatePurchaseOrderStatus(forceClosingPO.id, 'Completed', forceCloseNotes);
-      onShowToast('Purchase Order Closed', res.message || `PO #${forceClosingPO.id} marked as closed with written adjustment notes.`);
+      onShowToast('Purchase Order Closed', res.message || `${formatPoRef(forceClosingPO.id)} marked as closed with written adjustment notes.`);
       setForceClosingPO(null);
       setForceCloseNotes('');
       await Promise.resolve(onRefreshData());
@@ -2283,7 +2320,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            PO #{linkedPoIds[0]}
+                            {formatPoRef(linkedPoIds[0])}
                           </button>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
@@ -3355,7 +3392,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 setIsSubmittingDebitNote(true);
                 try {
                   const res = await apiClient.createSupplierDebitNote({
-                    storeId: selectedStore !== 'CONSOLIDATED' ? selectedStore : 'store-jkt-senopati',
+                    storeId: primaryStoreId || undefined,
                     supplierName: supplier,
                     category: dnCategory,
                     vendorBillId: dnVendorBillId || undefined,
@@ -3433,12 +3470,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <label className={`block text-[11px] font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                   Amount (IDR)
                 </label>
-                <input
-                  type="number"
+                <CurrencyIdrInput
                   min={1000}
-                  step={1000}
                   value={dnAmountIDR}
-                  onChange={(e) => setDnAmountIDR(Math.max(1, Number(e.target.value) || 0))}
+                  onChange={(val) => setDnAmountIDR(Math.max(1, val))}
                   className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono border ${
                     isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
@@ -3529,7 +3564,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               <div className="min-w-0">
                 <h3 className={`text-base font-bold flex items-center gap-2 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                   <Truck className="w-5 h-5 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                  <span className="truncate">{tp.receiveModalTitle}: PO #{activeReceivingPO.id}</span>
+                  <span className="truncate">{tp.receiveModalTitle}: {formatPoRef(activeReceivingPO.id)}</span>
                 </h3>
                 <p className={`text-xs mt-0.5 truncate ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
                   {tp.receiveVendorLabel}: <strong>{activeReceivingPO.supplierName}</strong> • {tp.receiveDestLabel}: <strong>{activeReceivingPO.storeName}</strong>
@@ -3817,16 +3852,19 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
                               {tp.receiveQtyNowLabel}
                             </label>
-                            <input
+                            <QuantityInput
                               ref={(el) => {
                                 grQtyInputRefs.current[item.sku] = el;
                               }}
-                              type="number"
+                              allowDecimal={(() => {
+                                const invItem = inventory.find((i) => i.sku === item.sku);
+                                const u = String(invItem?.unit || '').toLowerCase();
+                                return Boolean((invItem as any)?.isWeighted || ['kg', 'g', 'gr', 'gram', 'liter', 'l', 'oz'].includes(u));
+                              })()}
                               min={0}
                               max={item.remainingBackorder}
                               value={itemState.quantityReceived}
-                              onChange={(e) => {
-                                const val = Number(e.target.value);
+                              onChange={(val) => {
                                 setReceivingItemsState((prev) => ({
                                   ...prev,
                                   [item.sku]: { ...itemState, quantityReceived: val },
@@ -3844,15 +3882,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
                               {tp.receiveBonusFocLabel}
                             </label>
-                            <input
-                              type="number"
+                            <QuantityInput
                               min={0}
                               value={itemState.bonusQty || 0}
-                              onChange={(e) => {
-                                const val = Math.max(0, Number(e.target.value) || 0);
+                              onChange={(val) => {
                                 setReceivingItemsState((prev) => ({
                                   ...prev,
-                                  [item.sku]: { ...itemState, bonusQty: val },
+                                  [item.sku]: { ...itemState, bonusQty: Math.max(0, val) },
                                 }));
                               }}
                               className={`w-full px-3 py-2 text-xs font-mono font-bold rounded-lg border text-emerald-700 dark:text-emerald-300 ${
@@ -3977,18 +4013,16 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             {crossDockTargetBranches.map((br) => (
                               <div key={br.storeId}>
                                 <label className="block text-[10px] truncate opacity-80 mb-0.5">{br.storeName}</label>
-                                <input
-                                  type="number"
+                                <QuantityInput
                                   min={0}
                                   max={item.remainingBackorder}
                                   value={crossDockAllocations[item.sku]?.[br.storeId] ?? 0}
-                                  onChange={(e) => {
-                                    const q = Math.max(0, Number(e.target.value) || 0);
+                                  onChange={(q) => {
                                     setCrossDockAllocations((prev) => ({
                                       ...prev,
                                       [item.sku]: {
                                         ...(prev[item.sku] || {}),
-                                        [br.storeId]: q,
+                                        [br.storeId]: Math.max(0, q),
                                       },
                                     }));
                                   }}
@@ -4072,13 +4106,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                           Freight (IDR)
                         </label>
-                        <input
-                          type="number"
+                        <CurrencyIdrInput
                           min={0}
-                          step={5000}
-                          value={grFreightCost || ''}
+                          allowEmpty
+                          value={grFreightCost}
                           placeholder="0"
-                          onChange={(e) => setGrFreightCost(Math.max(0, Number(e.target.value) || 0))}
+                          onChange={(val) => setGrFreightCost(Math.max(0, val))}
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
@@ -4090,13 +4123,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                           Insurance (IDR)
                         </label>
-                        <input
-                          type="number"
+                        <CurrencyIdrInput
                           min={0}
-                          step={5000}
-                          value={grInsuranceCost || ''}
+                          allowEmpty
+                          value={grInsuranceCost}
                           placeholder="0"
-                          onChange={(e) => setGrInsuranceCost(Math.max(0, Number(e.target.value) || 0))}
+                          onChange={(val) => setGrInsuranceCost(Math.max(0, val))}
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
@@ -4108,13 +4140,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                           Import Duties (IDR)
                         </label>
-                        <input
-                          type="number"
+                        <CurrencyIdrInput
                           min={0}
-                          step={5000}
-                          value={grCustomsDuty || ''}
+                          allowEmpty
+                          value={grCustomsDuty}
                           placeholder="0"
-                          onChange={(e) => setGrCustomsDuty(Math.max(0, Number(e.target.value) || 0))}
+                          onChange={(val) => setGrCustomsDuty(Math.max(0, val))}
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
@@ -4126,13 +4157,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                           Cold Chain Logistics (IDR)
                         </label>
-                        <input
-                          type="number"
+                        <CurrencyIdrInput
                           min={0}
-                          step={5000}
-                          value={grColdChainCost || ''}
+                          allowEmpty
+                          value={grColdChainCost}
                           placeholder="0"
-                          onChange={(e) => setGrColdChainCost(Math.max(0, Number(e.target.value) || 0))}
+                          onChange={(val) => setGrColdChainCost(Math.max(0, val))}
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
@@ -4148,13 +4178,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         <label className={`block text-[10px] mb-1 font-semibold ${isLight ? 'text-slate-700' : 'text-slate-300'}`}>
                           Biaya Bongkar Muat SPSI (IDR)
                         </label>
-                        <input
-                          type="number"
+                        <CurrencyIdrInput
                           min={0}
-                          step={5000}
-                          value={grUnloadingLaborFee || ''}
+                          allowEmpty
+                          value={grUnloadingLaborFee}
                           placeholder="0"
-                          onChange={(e) => setGrUnloadingLaborFee(Math.max(0, Number(e.target.value) || 0))}
+                          onChange={(val) => setGrUnloadingLaborFee(Math.max(0, val))}
                           className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border ${
                             isLight
                               ? 'bg-white border-slate-300 text-slate-900'
@@ -4347,13 +4376,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     </option>
                   ))
                 ) : (
-                  <>
-                    <option value="store-jkt-senopati">GroceMart Senopati Flagship (Jakarta)</option>
-                    <option value="store-jkt-pik">GroceMart PIK 2 The Avenue (Jakarta)</option>
-                    <option value="store-bdg-dago">GroceMart Dago Green Market (Bandung)</option>
-                    <option value="store-sby-gubeng">GroceMart Gubeng Central Hub (Surabaya)</option>
-                    <option value="store-bali-canggu">GroceMart Batu Bolong Organic (Bali)</option>
-                  </>
+                  <option value="">
+                    {language === 'id' ? '-- Belum ada outlet aktif --' : '-- No active outlet configured --'}
+                  </option>
                 )}
               </select>
             </div>
@@ -4404,11 +4429,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                   Requested Qty
                 </label>
-                <input
-                  type="number"
+                <QuantityInput
                   min={1}
                   value={prQuantity}
-                  onChange={(e) => setPrQuantity(Number(e.target.value))}
+                  onChange={(val) => setPrQuantity(Math.max(1, val))}
                   className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:border-[#0F4C3A] focus:ring-1 focus:ring-[#0F4C3A] font-mono ${
                     isLight
                       ? 'bg-white border-gray-300 text-gray-900'
@@ -4521,13 +4545,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     </option>
                   ))
                 ) : (
-                  <>
-                    <option value="store-jkt-senopati">GroceMart Senopati Flagship (Jakarta)</option>
-                    <option value="store-jkt-pik">GroceMart PIK 2 The Avenue (Jakarta)</option>
-                    <option value="store-bdg-dago">GroceMart Dago Green Market (Bandung)</option>
-                    <option value="store-sby-gubeng">GroceMart Gubeng Central Hub (Surabaya)</option>
-                    <option value="store-bali-canggu">GroceMart Batu Bolong Organic (Bali)</option>
-                  </>
+                  <option value="">
+                    {language === 'id' ? '-- Belum ada outlet aktif --' : '-- No active outlet configured --'}
+                  </option>
                 )}
               </select>
             </div>
@@ -4543,7 +4563,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                 }`}
               >
-                <option value="">-- Select Registered Supplier --</option>
+                <option value="">
+                  {language === 'id' ? 'Pilih Supplier...' : 'Select Supplier...'}
+                </option>
                 {supplierOptions.map((supName) => (
                   <option key={supName} value={supName}>
                     {supName}
@@ -4693,11 +4715,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                   Order Qty (Paid)
                 </label>
-                <input
-                  type="number"
+                <QuantityInput
                   min={1}
                   value={directPoQty}
-                  onChange={(e) => setDirectPoQty(Math.max(1, Number(e.target.value) || 1))}
+                  onChange={(val) => setDirectPoQty(Math.max(1, val))}
                   className={`w-full px-3 py-2 text-xs font-mono rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
                     isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
@@ -4707,11 +4728,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                   FOC Bonus Qty (Free)
                 </label>
-                <input
-                  type="number"
+                <QuantityInput
                   min={0}
                   value={directPoBonusQty}
-                  onChange={(e) => setDirectPoBonusQty(Math.max(0, Number(e.target.value) || 0))}
+                  onChange={(val) => setDirectPoBonusQty(Math.max(0, val))}
                   className={`w-full px-3 py-2 text-xs font-mono rounded-xl border focus:outline-none focus:border-[#0F4C3A] ${
                     isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                   }`}
@@ -4804,12 +4824,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       <label className={`block text-[11px] font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                         {language === 'id' ? `Isi/Pack (${baseUomLabel})` : `Units/Pack (${baseUomLabel})`}
                       </label>
-                      <input
-                        type="number"
+                      <QuantityInput
+                        allowDecimal
                         min={0.01}
-                        step="any"
                         value={directPoUomFactor}
-                        onChange={(e) => setDirectPoUomFactor(Math.max(0.01, Number(e.target.value) || 1))}
+                        onChange={(val) => setDirectPoUomFactor(val > 0 ? val : 1)}
                         className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
                           isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-slate-700/80 text-slate-100'
                         }`}
@@ -4819,12 +4838,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       <label className={`block text-[11px] font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
                         {language === 'id' ? 'Harga/Pack (Opsional)' : 'Pack Price (Optional)'}
                       </label>
-                      <input
-                        type="number"
-                        min={1}
-                        value={directPoPackPrice}
-                        onChange={(e) => setDirectPoPackPrice(e.target.value)}
-                        placeholder={String(Math.round(defaultBaseCost * factor))}
+                      <CurrencyIdrInput
+                        min={0}
+                        allowEmpty
+                        value={directPoPackPrice.trim() !== '' ? Number(directPoPackPrice) || 0 : 0}
+                        onChange={(val) => setDirectPoPackPrice(val > 0 ? String(val) : '')}
+                        placeholder={Math.round(defaultBaseCost * factor).toLocaleString('id-ID')}
                         className={`w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border focus:outline-none focus:border-[#0F4C3A] ${
                           isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#0B1714] border-slate-700/80 text-slate-100'
                         }`}
@@ -4983,7 +5002,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   <div>
                     <h3 className="text-base font-bold">Purchase Return &amp; Debit Note (NRP)</h3>
                     <p className="text-[11px] font-mono text-gray-500 dark:text-slate-400">
-                      GR #{returnTargetGr.id} · PO #{returnTargetGr.poId} · {returnTargetGr.vendorName}
+                      GR #{returnTargetGr.id} · {formatPoRef(returnTargetGr.poId)} · {returnTargetGr.vendorName}
                     </p>
                   </div>
                 </div>
@@ -5031,14 +5050,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         <label className="block font-semibold mb-1">
                           Return Quantity (Max {maxQty})
                         </label>
-                        <input
-                          type="number"
+                        <QuantityInput
+                          allowDecimal
                           min={0.01}
                           max={maxQty}
-                          step="any"
                           required
                           value={returnQty}
-                          onChange={(e) => setReturnQty(Math.max(0, Number(e.target.value) || 0))}
+                          onChange={(val) => setReturnQty(Math.max(0, val))}
                           className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
                             isLight ? 'bg-white border-gray-300 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                           }`}
@@ -5112,7 +5130,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             onClose={() => setShowGrCameraScanner(false)}
             theme={theme}
             mode="goods_receipt"
-            title={`Scan Barcode GR — PO #${activeReceivingPO.id}`}
+            title={`Scan Barcode GR — ${formatPoRef(activeReceivingPO.id)}`}
             subtitle={`Vendor: ${activeReceivingPO.supplierName} · Scan barcode dus/produk untuk menyorot item PO.`}
             catalogItems={activeReceivingPO.items.map((it) => {
               const invMeta = inventory.find((i) => i.sku === it.sku);
@@ -5152,7 +5170,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 return {
                   ok: false,
                   title: 'Barcode Tidak Terdaftar di PO',
-                  detail: `Kode "${code}" tidak ada pada PO #${activeReceivingPO.id}`,
+                  detail: `Kode "${code}" tidak ada pada ${formatPoRef(activeReceivingPO.id)}`,
                 };
               }
 

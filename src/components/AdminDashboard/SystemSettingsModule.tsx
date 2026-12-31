@@ -14,6 +14,8 @@ import {
   Building2,
   Globe,
   X,
+  ChevronDown,
+  Layers,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient.ts';
 import type {
@@ -24,6 +26,8 @@ import type {
   ChartOfAccount,
   CoaMappingConfig,
   ColdStorageMode,
+  InventorySubModuleKey,
+  InventorySubModulesFlags,
   RbacSixRoleMatrixRow,
   StaffShiftSession,
   SystemBusinessRules,
@@ -33,8 +37,10 @@ import type {
 import {
   BUSINESS_MODE_PRESETS,
   DEFAULT_ACTIVE_MODULES_FLAGS,
+  DEFAULT_INVENTORY_SUB_MODULES_FLAGS,
   detectBusinessModePreset,
   isSuperAdminSession,
+  mergeInventorySubModules,
 } from '../../utils/rbac.ts';
 import { InfoTooltip } from '../InfoTooltip.tsx';
 import { useTranslation } from '../../i18n/I18nContext.tsx';
@@ -64,6 +70,50 @@ const MODULE_KEYS: ActiveModuleFlagKey[] = [
   'crm',
   'fleetLogistik',
   'iotColdChain',
+];
+
+const INVENTORY_SUB_MODULE_META: Array<{
+  key: InventorySubModuleKey;
+  labelId: string;
+  labelEn: string;
+  descId: string;
+  descEn: string;
+}> = [
+  {
+    key: 'kanbanOperations',
+    labelId: 'Kanban Operations',
+    labelEn: 'Kanban Operations',
+    descId: 'Papan status hub gudang & visual antrean replenishment.',
+    descEn: 'Warehouse hub status board & visual replenishment queue.',
+  },
+  {
+    key: 'fefoRackHeatmap',
+    labelId: 'FEFO Rack Heatmap',
+    labelEn: 'FEFO Rack Heatmap',
+    descId: 'Peta panas rak berdasarkan masa kedaluwarsa (FEFO).',
+    descEn: 'Rack expiry heatmap visualization (FEFO).',
+  },
+  {
+    key: 'warehouseRackSetup',
+    labelId: 'Warehouse Rack Setup',
+    labelEn: 'Warehouse Rack Setup',
+    descId: 'Konfigurasi topologi rak/bin per cabang & strategi ambil.',
+    descEn: 'Per-branch rack/bin topology & removal strategy setup.',
+  },
+  {
+    key: 'repacking',
+    labelId: 'Repacking & Bundling',
+    labelEn: 'Repacking & Bundling',
+    descId: 'Pecah curah (break-bulk) & perakitan paket/hampers.',
+    descEn: 'Break-bulk repacking & bundle/hamper assembly.',
+  },
+  {
+    key: 'cratesDeposits',
+    labelId: 'Crates & Returnable Deposits',
+    labelEn: 'Crates & Returnable Deposits',
+    descId: 'Pelacakan krat/palet pinjam & deposit jaminan kemasan.',
+    descEn: 'Returnable crate/pallet tracking & container deposits.',
+  },
 ];
 
 const RBAC_COLUMN_KEYS: RbacModuleColumnKey[] = [
@@ -139,6 +189,12 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   const [activeModules, setActiveModules] = useState<ActiveModulesFlags>(
     systemSettings?.activeModules || DEFAULT_ACTIVE_MODULES_FLAGS
   );
+  const [inventorySubModules, setInventorySubModules] = useState<InventorySubModulesFlags>(() =>
+    mergeInventorySubModules(
+      systemSettings?.inventorySubModules ?? systemSettings?.activeModules?.inventorySubModules
+    )
+  );
+  const [isInvSubPanelOpen, setIsInvSubPanelOpen] = useState<boolean>(true);
   const [enableB2bPortal, setEnableB2bPortal] = useState<boolean>(
     Boolean(systemSettings?.enableB2BAndStorefrontPortal ?? propB2bPortal)
   );
@@ -190,6 +246,11 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   const hydrateFromSnapshot = useCallback(
     (snap: SystemSettingsSnapshot) => {
       setActiveModules({ ...DEFAULT_ACTIVE_MODULES_FLAGS, ...snap.activeModules });
+      setInventorySubModules(
+        mergeInventorySubModules(
+          snap.inventorySubModules ?? snap.activeModules?.inventorySubModules
+        )
+      );
       if (typeof snap.enableB2BAndStorefrontPortal === 'boolean') {
         setEnableB2bPortal(snap.enableB2BAndStorefrontPortal);
       }
@@ -290,6 +351,13 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
     });
   };
 
+  const handleToggleInventorySubModule = (key: InventorySubModuleKey) => {
+    setInventorySubModules((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
+
   const handleToggleRbacCell = (roleKey: RbacSixRoleMatrixRow['roleKey'], moduleKey: RbacModuleColumnKey) => {
     if (roleKey === 'owner_super_admin') return;
     setRbacMatrix((prev) =>
@@ -366,18 +434,24 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   );
 
   const handleApplyBusinessModePreset = async (preset: BusinessModePreset) => {
+    const nextInvSub: InventorySubModulesFlags = mergeInventorySubModules(
+      preset.inventorySubModules ?? DEFAULT_INVENTORY_SUB_MODULES_FLAGS
+    );
     const nextModules: ActiveModulesFlags = {
       ...activeModules,
       ...preset.activeModules,
+      inventorySubModules: nextInvSub,
     };
     const nextB2b = preset.enableB2BAndStorefrontPortal;
     setActiveModules(nextModules);
+    setInventorySubModules(nextInvSub);
     setEnableB2bPortal(nextB2b);
     setIsSaving(true);
     try {
       const response = await apiClient.updateSystemSettings({
         language: selectedLang,
         activeModules: nextModules,
+        inventorySubModules: nextInvSub,
         enableB2BAndStorefrontPortal: nextB2b,
         businessModePreset: preset.id,
         coldStorageMode,
@@ -407,11 +481,16 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
   const handleSaveAll = async () => {
     setIsSaving(true);
     try {
+      const mergedModulesWithInvSub: ActiveModulesFlags = {
+        ...activeModules,
+        inventorySubModules,
+      };
       const response = await apiClient.updateSystemSettings({
         language: selectedLang,
-        activeModules,
+        activeModules: mergedModulesWithInvSub,
+        inventorySubModules,
         enableB2BAndStorefrontPortal: enableB2bPortal,
-        businessModePreset: detectBusinessModePreset(activeModules, enableB2bPortal) ?? undefined,
+        businessModePreset: detectBusinessModePreset(mergedModulesWithInvSub, enableB2bPortal) ?? undefined,
         coldStorageMode,
         businessRules,
         rbacMatrix,
@@ -661,49 +740,148 @@ export const SystemSettingsModule: React.FC<SystemSettingsModuleProps> = ({
             {MODULE_KEYS.map((key) => {
               const enabled = activeModules[key] !== false;
               const modText = t.modules[key];
+              const activeInvSubCount = INVENTORY_SUB_MODULE_META.filter(
+                (m) => inventorySubModules[m.key]
+              ).length;
+              const isEn = selectedLang === 'en';
               return (
-                <div
-                  key={key}
-                  className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-[#CFDAD4] dark:border-[#1A312A] bg-[#E6ECE9]/40 dark:bg-[#0F1F1B] hover:border-[#0F4C3A]/35 dark:hover:bg-[#132822] transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[13px] font-semibold text-[#111827] dark:text-[#F9FAFB] truncate">
-                        {modText.label}
-                      </span>
-                      <InfoTooltip text={modText.tip} />
+                <React.Fragment key={key}>
+                  <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-[#CFDAD4] dark:border-[#1A312A] bg-[#E6ECE9]/40 dark:bg-[#0F1F1B] hover:border-[#0F4C3A]/35 dark:hover:bg-[#132822] transition-colors">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[13px] font-semibold text-[#111827] dark:text-[#F9FAFB] truncate">
+                          {modText.label}
+                        </span>
+                        <InfoTooltip text={modText.tip} />
+                      </div>
+                      <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5 truncate">
+                        {t.statusLabel}{' '}
+                        <span
+                          className={
+                            enabled
+                              ? 'font-semibold gm-theme-link'
+                              : 'font-semibold text-[var(--theme-text-muted)]'
+                          }
+                        >
+                          {enabled ? dict.common.active : dict.common.inactive}
+                        </span>
+                        {key === 'iotColdChain' && !enabled ? ` (${t.defaultOffNote})` : ''}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5 truncate">
-                      {t.statusLabel}{' '}
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      onClick={() => handleToggleModule(key)}
+                      className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--theme-primary)] ${
+                        enabled ? 'gm-switch-on' : 'bg-[#CFDAD4] dark:bg-[#1A312A]'
+                      }`}
+                    >
                       <span
-                        className={
-                          enabled
-                            ? 'font-semibold gm-theme-link'
-                            : 'font-semibold text-[var(--theme-text-muted)]'
-                        }
-                      >
-                        {enabled ? dict.common.active : dict.common.inactive}
-                      </span>
-                      {key === 'iotColdChain' && !enabled ? ` (${t.defaultOffNote})` : ''}
-                    </p>
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                          enabled ? 'translate-x-5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={enabled}
-                    onClick={() => handleToggleModule(key)}
-                    className={`relative inline-flex h-5 w-10 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--theme-primary)] ${
-                      enabled ? 'gm-switch-on' : 'bg-[#CFDAD4] dark:bg-[#1A312A]'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                        enabled ? 'translate-x-5' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
+                  {key === 'inventoryFefo' && enabled && (
+                    <div
+                      data-testid="inventory-submodules-panel"
+                      className="md:col-span-2 ml-0 sm:ml-4 rounded-xl border border-[#CFDAD4] dark:border-[#1A312A] border-l-4 border-l-[var(--theme-primary)] bg-[var(--theme-card-elevated)] overflow-hidden transition-all"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setIsInvSubPanelOpen((prev) => !prev)}
+                        aria-expanded={isInvSubPanelOpen}
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[var(--theme-accent-soft)]/35 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="p-1.5 rounded-lg gm-icon-badge shrink-0">
+                            <Layers className="w-3.5 h-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[12.5px] font-bold text-[#111827] dark:text-[#F9FAFB]">
+                                Sub-Fitur Modular Inventory
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold border gm-theme-pill whitespace-nowrap">
+                                {activeInvSubCount}/5 {isEn ? 'active' : 'aktif'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] truncate">
+                              {isEn
+                                ? 'Toggle advanced Inventory tabs without affecting backend FEFO, ledger, or GL.'
+                                : 'Atur tab lanjutan Inventory tanpa menonaktifkan FEFO, ledger, rak default, atau GL backend.'}
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 text-[var(--theme-text-muted)] transition-transform duration-150 ${
+                            isInvSubPanelOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {isInvSubPanelOpen && (
+                        <div className="px-3.5 pb-3.5 pt-1 space-y-2.5 border-t border-[#CFDAD4]/70 dark:border-[#1A312A]">
+                          {/* Core Always-On Banner */}
+                          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#E6ECE9]/55 dark:bg-[#0F1F1B] border border-[#CFDAD4]/80 dark:border-[#1A312A]">
+                            <div className="text-[11px] text-[#374151] dark:text-[#D1D5DB]">
+                              <span className="font-semibold text-[#111827] dark:text-[#F9FAFB]">
+                                Core Inventory:
+                              </span>{' '}
+                              Stock &amp; Lot List, Stocktake &amp; Opname, Stock Adjustment &amp; Import
+                            </div>
+                            <span className="px-2 py-0.5 rounded text-[10px] font-bold border border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                              {isEn ? 'Always On (Core)' : 'Selalu Aktif (Core)'}
+                            </span>
+                          </div>
+
+                          {/* 5 Independent Sub-Feature Toggles */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            {INVENTORY_SUB_MODULE_META.map((sub) => {
+                              const subEnabled = Boolean(inventorySubModules[sub.key]);
+                              return (
+                                <div
+                                  key={sub.key}
+                                  className="flex items-start justify-between gap-2.5 px-2.5 py-2 rounded-lg border border-[#CFDAD4] dark:border-[#1A312A] bg-[#F8FAF9] dark:bg-[#0B1714] hover:border-[var(--theme-primary)]/40 transition-colors"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-[12px] font-semibold text-[#111827] dark:text-[#F9FAFB] leading-tight">
+                                      {isEn ? sub.labelEn : sub.labelId}
+                                    </div>
+                                    <p className="text-[10.5px] text-[#6B7280] dark:text-[#9CA3AF] mt-0.5 leading-snug">
+                                      {isEn ? sub.descEn : sub.descId}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={subEnabled}
+                                    aria-label={isEn ? sub.labelEn : sub.labelId}
+                                    data-testid={`inv-submodule-toggle-${sub.key}`}
+                                    onClick={() => handleToggleInventorySubModule(sub.key)}
+                                    className={`relative mt-0.5 inline-flex h-4.5 w-8.5 shrink-0 items-center rounded-full transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--theme-primary)] ${
+                                      subEnabled ? 'gm-switch-on' : 'bg-[#CFDAD4] dark:bg-[#1A312A]'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                                        subEnabled ? 'translate-x-4.5' : 'translate-x-0.5'
+                                      }`}
+                                    />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </React.Fragment>
               );
             })}
           </div>

@@ -22,6 +22,7 @@ import type {
   ItemClassification,
   CrossDocumentNavTarget,
   VendorBillBridgeTarget,
+  InventorySubModulesFlags,
 } from '../../types/index.ts';
 import type { AdminDashboardTab } from './AdminSidebar';
 import { apiClient } from '../../services/apiClient';
@@ -29,12 +30,14 @@ import { formatIDR } from '../../utils/formatters';
 import { getBpjphExpiryInfo } from '../../utils/indonesianCompliance';
 import { useTranslation } from '../../i18n/I18nContext';
 import { ModularEcosystemPattern } from '../BrandPatterns';
+import { CurrencyIdrInput, QuantityInput } from '../common/NumericInputs';
 import {
   canSessionViewValuation,
   normalizeEnterpriseRole,
   isSessionBranchScoped,
   getSessionAssignedBranchId,
   isOwnerRoleCode,
+  mergeInventorySubModules,
 } from '../../utils/rbac';
 import {
   formatMultiUomStock,
@@ -131,6 +134,7 @@ interface EnterpriseInventoryViewProps {
   onRefreshData?: () => Promise<void> | void;
   onShowToast: (title: string, message: string) => void;
   allowWarehouseStockOpname?: boolean;
+  inventorySubModules?: InventorySubModulesFlags;
   renderStocktakeImport?: () => React.ReactNode;
   renderStockAdjustmentImport?: () => React.ReactNode;
 }
@@ -238,9 +242,14 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   onRefreshData,
   onShowToast,
   allowWarehouseStockOpname = false,
+  inventorySubModules,
   renderStocktakeImport,
   renderStockAdjustmentImport,
 }) => {
+  const invSub = useMemo(
+    () => mergeInventorySubModules(inventorySubModules),
+    [inventorySubModules]
+  );
   const { dict, language } = useTranslation();
   const inv = dict.inventory;
   const isLight = theme === 'light';
@@ -360,11 +369,29 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   useEffect(() => {
     if (viewMode === 'stocktake_opname' && !canAccessStockOpname) {
       setViewMode('list');
-    }
-    if (viewMode === 'stock_adjustment' && !canAccessStockAdjustment) {
+    } else if (viewMode === 'stock_adjustment' && !canAccessStockAdjustment) {
+      setViewMode('list');
+    } else if (viewMode === 'kanban' && !invSub.kanbanOperations) {
+      setViewMode('list');
+    } else if (viewMode === 'fefo_heatmap' && !invSub.fefoRackHeatmap) {
+      setViewMode('list');
+    } else if (viewMode === 'racks' && !invSub.warehouseRackSetup) {
+      setViewMode('list');
+    } else if (viewMode === 'repack_bundle' && !invSub.repacking) {
+      setViewMode('list');
+    } else if (viewMode === 'returnables' && !invSub.cratesDeposits) {
       setViewMode('list');
     }
-  }, [viewMode, canAccessStockOpname, canAccessStockAdjustment]);
+  }, [
+    viewMode,
+    canAccessStockOpname,
+    canAccessStockAdjustment,
+    invSub.kanbanOperations,
+    invSub.fefoRackHeatmap,
+    invSub.warehouseRackSetup,
+    invSub.repacking,
+    invSub.cratesDeposits,
+  ]);
   const [retDirection, setRetDirection] = useState<ReturnableDirection>('OUT_TO_CUSTOMER');
   const [retContainerType, setRetContainerType] = useState<string>('KRAT_PLASTIK_BUAH');
   const [retCounterparty, setRetCounterparty] = useState<string>('');
@@ -1443,7 +1470,13 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
   const tabButtonInactive =
     'border-transparent text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)] hover:border-[var(--theme-border)]';
 
-  const isSecondaryTabActive = viewMode === 'repack_bundle' || viewMode === 'returnables' || viewMode === 'stock_adjustment';
+  const hasMoreAdvancedTabs = invSub.repacking || invSub.cratesDeposits;
+  const promoteStockAdjustmentToTop = !hasMoreAdvancedTabs && canAccessStockAdjustment;
+  const showMoreDropdown = hasMoreAdvancedTabs;
+  const isSecondaryTabActive =
+    (invSub.repacking && viewMode === 'repack_bundle') ||
+    (invSub.cratesDeposits && viewMode === 'returnables') ||
+    (!promoteStockAdjustmentToTop && canAccessStockAdjustment && viewMode === 'stock_adjustment');
 
   const handleToggleZoneFilter = (zone: 'ambient' | 'cold_chilled' | 'freezer') => {
     onStorageZoneFilterChange(selectedStorageZoneFilter === zone ? 'ALL' : zone);
@@ -1656,17 +1689,19 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
             {inv.tabStockList}
           </button>
 
-          <button
-            type="button"
-            role="tab"
-            data-testid="inv-tab-kanban"
-            aria-selected={viewMode === 'kanban'}
-            onClick={() => setViewMode('kanban')}
-            className={`${tabButtonBase} ${viewMode === 'kanban' ? tabButtonActive : tabButtonInactive}`}
-          >
-            <Kanban className="w-3.5 h-3.5 shrink-0" />
-            {inv.tabKanban}
-          </button>
+          {invSub.kanbanOperations && (
+            <button
+              type="button"
+              role="tab"
+              data-testid="inv-tab-kanban"
+              aria-selected={viewMode === 'kanban'}
+              onClick={() => setViewMode('kanban')}
+              className={`${tabButtonBase} ${viewMode === 'kanban' ? tabButtonActive : tabButtonInactive}`}
+            >
+              <Kanban className="w-3.5 h-3.5 shrink-0" />
+              {inv.tabKanban}
+            </button>
+          )}
 
           {canManageWarehouseTopology && (
             <>
@@ -1686,133 +1721,160 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 </button>
               )}
 
-              <button
-                type="button"
-                role="tab"
-                data-testid="inv-tab-fefo-heatmap"
-                aria-selected={viewMode === 'fefo_heatmap'}
-                onClick={() => setViewMode('fefo_heatmap')}
-                className={`${tabButtonBase} ${
-                  viewMode === 'fefo_heatmap' ? tabButtonActive : tabButtonInactive
-                }`}
-              >
-                <Layers className="w-3.5 h-3.5 shrink-0" />
-                {inv.tabFefoHeatmap}
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                data-testid="inv-tab-racks"
-                aria-selected={viewMode === 'racks'}
-                onClick={() => setViewMode('racks')}
-                className={`${tabButtonBase} ${viewMode === 'racks' ? tabButtonActive : tabButtonInactive}`}
-              >
-                <Warehouse className="w-3.5 h-3.5 shrink-0" />
-                {inv.tabRackSetup}
-              </button>
-
-              {/* Secondary Tools Dropdown ("More ▾" / "Lainnya ▾") */}
-              <div ref={moreTabsRef} className="relative shrink-0">
+              {invSub.fefoRackHeatmap && (
                 <button
                   type="button"
-                  data-testid="inv-more-tabs-btn"
-                  aria-expanded={isMoreTabsOpen}
-                  aria-haspopup="menu"
-                  onClick={() => setIsMoreTabsOpen((prev) => !prev)}
+                  role="tab"
+                  data-testid="inv-tab-fefo-heatmap"
+                  aria-selected={viewMode === 'fefo_heatmap'}
+                  onClick={() => setViewMode('fefo_heatmap')}
                   className={`${tabButtonBase} ${
-                    isSecondaryTabActive ? tabButtonActive : tabButtonInactive
+                    viewMode === 'fefo_heatmap' ? tabButtonActive : tabButtonInactive
                   }`}
                 >
-                  <span>
-                    {viewMode === 'stock_adjustment'
-                      ? inv.tabStockAdjustmentImport
-                      : viewMode === 'repack_bundle'
-                      ? inv.tabRepacking
-                      : viewMode === 'returnables'
-                      ? inv.tabCratesDeposits
-                      : inv.tabMore}
-                  </span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
-                      isMoreTabsOpen ? 'rotate-180' : ''
-                    }`}
-                  />
+                  <Layers className="w-3.5 h-3.5 shrink-0" />
+                  {inv.tabFefoHeatmap}
                 </button>
+              )}
 
-                {isMoreTabsOpen && (
-                  <div
-                    role="menu"
-                    data-testid="inv-more-tabs-menu"
-                    className="gm-theme-card absolute right-0 sm:left-0 sm:right-auto top-full mt-1 w-60 rounded-xl border shadow-lg py-1.5 z-40"
+              {invSub.warehouseRackSetup && (
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="inv-tab-racks"
+                  aria-selected={viewMode === 'racks'}
+                  onClick={() => setViewMode('racks')}
+                  className={`${tabButtonBase} ${viewMode === 'racks' ? tabButtonActive : tabButtonInactive}`}
+                >
+                  <Warehouse className="w-3.5 h-3.5 shrink-0" />
+                  {inv.tabRackSetup}
+                </button>
+              )}
+
+              {/* Direct Top-Level Promotion when both Repacking & Crates/Deposits are OFF */}
+              {promoteStockAdjustmentToTop && (
+                <button
+                  type="button"
+                  role="tab"
+                  data-testid="inv-tab-stock-adjustment"
+                  aria-selected={viewMode === 'stock_adjustment'}
+                  onClick={() => setViewMode('stock_adjustment')}
+                  className={`${tabButtonBase} ${
+                    viewMode === 'stock_adjustment' ? tabButtonActive : tabButtonInactive
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  {inv.tabStockAdjustmentImport}
+                </button>
+              )}
+
+              {/* Secondary Tools Dropdown ("More ▾" / "Lainnya ▾") */}
+              {showMoreDropdown && (
+                <div ref={moreTabsRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    data-testid="inv-more-tabs-btn"
+                    aria-expanded={isMoreTabsOpen}
+                    aria-haspopup="menu"
+                    onClick={() => setIsMoreTabsOpen((prev) => !prev)}
+                    className={`${tabButtonBase} ${
+                      isSecondaryTabActive ? tabButtonActive : tabButtonInactive
+                    }`}
                   >
-                    {canAccessStockAdjustment && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        data-testid="inv-tab-stock-adjustment"
-                        onClick={() => {
-                          setViewMode('stock_adjustment');
-                          setIsMoreTabsOpen(false);
-                        }}
-                        className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                          viewMode === 'stock_adjustment'
-                            ? 'gm-theme-pill font-semibold'
-                            : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-                          {inv.tabStockAdjustmentImport}
-                        </span>
-                        {viewMode === 'stock_adjustment' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-testid="inv-tab-repack"
-                      onClick={() => {
-                        setViewMode('repack_bundle');
-                        setIsMoreTabsOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                        viewMode === 'repack_bundle'
-                          ? 'gm-theme-pill font-semibold'
-                          : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
+                    <span>
+                      {viewMode === 'stock_adjustment'
+                        ? inv.tabStockAdjustmentImport
+                        : viewMode === 'repack_bundle'
+                        ? inv.tabRepacking
+                        : viewMode === 'returnables'
+                        ? inv.tabCratesDeposits
+                        : inv.tabMore}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+                        isMoreTabsOpen ? 'rotate-180' : ''
                       }`}
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Scissors className="w-3.5 h-3.5 shrink-0" />
-                        {inv.tabRepacking}
-                      </span>
-                      {viewMode === 'repack_bundle' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    </button>
+                    />
+                  </button>
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      data-testid="inv-tab-returnables"
-                      onClick={() => {
-                        setViewMode('returnables');
-                        setIsMoreTabsOpen(false);
-                      }}
-                      className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                        viewMode === 'returnables'
-                          ? 'gm-theme-pill font-semibold'
-                          : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
-                      }`}
+                  {isMoreTabsOpen && (
+                    <div
+                      role="menu"
+                      data-testid="inv-more-tabs-menu"
+                      className="gm-theme-card absolute right-0 sm:left-0 sm:right-auto top-full mt-1 w-60 rounded-xl border shadow-lg py-1.5 z-40"
                     >
-                      <span className="inline-flex items-center gap-2">
-                        <Boxes className="w-3.5 h-3.5 shrink-0" />
-                        {isWarehouseStaff ? inv.retTitlePhysical : inv.tabCratesDeposits}
-                      </span>
-                      {viewMode === 'returnables' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                    </button>
-                  </div>
-                )}
-              </div>
+                      {canAccessStockAdjustment && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="inv-tab-stock-adjustment"
+                          onClick={() => {
+                            setViewMode('stock_adjustment');
+                            setIsMoreTabsOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            viewMode === 'stock_adjustment'
+                              ? 'gm-theme-pill font-semibold'
+                              : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                            {inv.tabStockAdjustmentImport}
+                          </span>
+                          {viewMode === 'stock_adjustment' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      )}
+
+                      {invSub.repacking && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="inv-tab-repack"
+                          onClick={() => {
+                            setViewMode('repack_bundle');
+                            setIsMoreTabsOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            viewMode === 'repack_bundle'
+                              ? 'gm-theme-pill font-semibold'
+                              : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Scissors className="w-3.5 h-3.5 shrink-0" />
+                            {inv.tabRepacking}
+                          </span>
+                          {viewMode === 'repack_bundle' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      )}
+
+                      {invSub.cratesDeposits && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="inv-tab-returnables"
+                          onClick={() => {
+                            setViewMode('returnables');
+                            setIsMoreTabsOpen(false);
+                          }}
+                          className={`w-full px-3 py-2 text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                            viewMode === 'returnables'
+                              ? 'gm-theme-pill font-semibold'
+                              : 'text-[var(--theme-text-primary)] hover:bg-[var(--theme-accent-soft)]/60'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Boxes className="w-3.5 h-3.5 shrink-0" />
+                            {isWarehouseStaff ? inv.retTitlePhysical : inv.tabCratesDeposits}
+                          </span>
+                          {viewMode === 'returnables' && <Check className="w-3.5 h-3.5 shrink-0" />}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>
@@ -1822,7 +1884,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* ===================================================================== */}
       {/* VIEW 1: KANBAN OPERATIONS DASHBOARD                                   */}
       {/* ===================================================================== */}
-      {viewMode === 'kanban' && (
+      {viewMode === 'kanban' && invSub.kanbanOperations && (
         <div className="space-y-4">
           {/* Warehouse Hub Filter Pills */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -3489,7 +3551,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* ===================================================================== */}
       {/* VIEW 3: PER-OUTLET WAREHOUSE RACK / BIN & FEFO/FIFO TOPOLOGY */}
       {/* ===================================================================== */}
-      {viewMode === 'racks' && canManageWarehouseTopology && (
+      {viewMode === 'racks' && canManageWarehouseTopology && invSub.warehouseRackSetup && (
         <WarehouseRackSetupPanel
           theme={theme}
           activeStaffSession={activeStaffSession}
@@ -3505,7 +3567,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
         />
       )}
 
-      {viewMode === 'fefo_heatmap' && canManageWarehouseTopology && (
+      {viewMode === 'fefo_heatmap' && canManageWarehouseTopology && invSub.fefoRackHeatmap && (
         <FefoHeatmapRackVisualizer
           theme={theme}
           selectedStore={selectedOutletFilter}
@@ -3601,7 +3663,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* ===================================================================== */}
       {/* VIEW 5: WAREHOUSE REPACKING (BREAK-BULK) & BUNDLING / HAMPERS */}
       {/* ===================================================================== */}
-      {viewMode === 'repack_bundle' && canManageWarehouseTopology && (
+      {viewMode === 'repack_bundle' && canManageWarehouseTopology && invSub.repacking && (
         <RepackBundlePanel
           theme={theme}
           selectedStore={selectedOutletFilter}
@@ -3622,7 +3684,7 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
       {/* ===================================================================== */}
       {/* VIEW 6: RETURNABLE CONTAINERS (PHYSICAL LOG vs FINANCIAL DEPOSIT) */}
       {/* ===================================================================== */}
-      {viewMode === 'returnables' && canManageWarehouseTopology && (
+      {viewMode === 'returnables' && canManageWarehouseTopology && invSub.cratesDeposits && (
         <div className="space-y-3" data-testid="returnables-view">
           {/* Compact 1-Row KPI Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -3777,11 +3839,10 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
               </div>
               <div className="lg:col-span-1">
                 <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retQtyIssuedLabel}</label>
-                <input
-                  type="number"
+                <QuantityInput
                   min={1}
                   value={retQtyIssued}
-                  onChange={(e) => setRetQtyIssued(Math.max(1, Number(e.target.value) || 1))}
+                  onChange={(val) => setRetQtyIssued(Math.max(1, val))}
                   className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono ${inputClass}`}
                 />
               </div>
@@ -3789,13 +3850,11 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                 <>
                   <div className="lg:col-span-2">
                     <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.retDepositPerUnitLabel}</label>
-                    <input
+                    <CurrencyIdrInput
                       data-testid="ret-deposit-input"
-                      type="number"
                       min={0}
-                      step={1000}
                       value={retDepositPerUnit}
-                      onChange={(e) => setRetDepositPerUnit(Math.max(0, Number(e.target.value) || 0))}
+                      onChange={(val) => setRetDepositPerUnit(Math.max(0, val))}
                       className={`w-full px-2.5 py-2 rounded-lg text-xs font-mono ${inputClass}`}
                     />
                   </div>
@@ -3919,15 +3978,14 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                           <td className="py-2.5 px-4 text-right">
                             {outstanding > 0 ? (
                               <div className="inline-flex items-center gap-1.5">
-                                <input
-                                  type="number"
+                                <QuantityInput
                                   min={1}
                                   max={outstanding}
                                   value={returnInput}
-                                  onChange={(e) =>
+                                  onChange={(val) =>
                                     setRetPartialReturnMap((prev) => ({
                                       ...prev,
-                                      [rec.id]: Math.max(1, Math.min(outstanding, Number(e.target.value) || 1)),
+                                      [rec.id]: Math.max(1, Math.min(outstanding, val || 1)),
                                     }))
                                   }
                                   className={`w-16 px-2 py-1 rounded-md text-xs font-mono ${inputClass}`}
@@ -4399,14 +4457,13 @@ export const EnterpriseInventoryView: React.FC<EnterpriseInventoryViewProps> = (
                   <label className="block font-semibold mb-1">
                     Quantity to Issue ({consumableIssueTarget.unit})
                   </label>
-                  <input
-                    type="number"
+                  <QuantityInput
+                    allowDecimal
                     min={0.01}
                     max={consumableIssueTarget.availableStock}
-                    step="any"
                     required
                     value={issueQty}
-                    onChange={(e) => setIssueQty(Math.max(0, Number(e.target.value) || 0))}
+                    onChange={(val) => setIssueQty(Math.max(0, val))}
                     className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
                       isLight ? 'bg-white border-gray-300 text-slate-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}

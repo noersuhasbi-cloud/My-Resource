@@ -22,6 +22,7 @@ import type {
 } from '../../types/index.ts';
 import { formatIDR } from '../../utils/formatters';
 import { isOwnerRoleCode } from '../../utils/rbac';
+import { CurrencyIdrInput, QuantityInput } from '../common/NumericInputs';
 import {
   Building2,
   ReceiptText,
@@ -2897,12 +2898,11 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       <label className="block text-[10.5px] font-semibold mb-0.5 truncate">
                         {selectedTenders.length > 0 ? 'Selected Gross (IDR)' : 'Batch Gross (IDR)'}
                       </label>
-                      <input
-                        type="number"
+                      <CurrencyIdrInput
                         min={1}
                         disabled={selectedTenders.length > 0}
                         value={activeGross}
-                        onChange={(e) => setSettlementGrossOverride(Math.max(1, Number(e.target.value) || 0))}
+                        onChange={(val) => setSettlementGrossOverride(Math.max(1, val))}
                         className={`w-full h-8 px-2 rounded-lg text-xs font-mono border disabled:opacity-70 ${
                           isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
                         }`}
@@ -2910,13 +2910,12 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     </div>
                     <div className="lg:col-span-1">
                       <label className="block text-[10.5px] font-semibold mb-0.5">MDR %</label>
-                      <input
-                        type="number"
+                      <QuantityInput
+                        allowDecimal
                         min={0}
                         max={10}
-                        step={0.1}
                         value={settlementMdrPercent}
-                        onChange={(e) => setSettlementMdrPercent(Math.max(0, Number(e.target.value) || 0))}
+                        onChange={(val) => setSettlementMdrPercent(Math.max(0, val))}
                         className={`w-full h-8 px-2 rounded-lg text-xs font-mono border ${
                           isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0F1F1B] border-[#1A312A] text-slate-100'
                         }`}
@@ -3088,12 +3087,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 </div>
                 <div>
                   <label className="block text-[10.5px] font-semibold mb-0.5">Amount (IDR)</label>
-                  <input
-                    type="number"
+                  <CurrencyIdrInput
                     min={1000}
-                    step={1000}
                     value={giroAmount}
-                    onChange={(e) => setGiroAmount(Math.max(1, Number(e.target.value) || 0))}
+                    onChange={(val) => setGiroAmount(val)}
                     className={`w-full h-8 px-2 rounded-lg text-xs font-mono border ${
                       isLight ? 'bg-[#F8FAF9] border-[#CFDAD4] text-gray-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                     }`}
@@ -3344,12 +3341,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold mb-1">Cash on Hand (#1010) IDR</label>
-                    <input
-                      type="number"
+                    <CurrencyIdrInput
                       min={0}
-                      step={1000}
                       value={obCash1010}
-                      onChange={(e) => setObCash1010(Math.max(0, Number(e.target.value) || 0))}
+                      onChange={(val) => setObCash1010(Math.max(0, val))}
                       className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
@@ -3357,12 +3352,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">Bank Accounts (#1020) IDR</label>
-                    <input
-                      type="number"
+                    <CurrencyIdrInput
                       min={0}
-                      step={1000}
                       value={obBank1020}
-                      onChange={(e) => setObBank1020(Math.max(0, Number(e.target.value) || 0))}
+                      onChange={(val) => setObBank1020(Math.max(0, val))}
                       className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
@@ -3370,12 +3363,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">Opening Accounts Receivable (#1110) IDR</label>
-                    <input
-                      type="number"
+                    <CurrencyIdrInput
                       min={0}
-                      step={1000}
                       value={obAr1110}
-                      onChange={(e) => setObAr1110(Math.max(0, Number(e.target.value) || 0))}
+                      onChange={(val) => setObAr1110(Math.max(0, val))}
                       className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
@@ -3383,12 +3374,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   </div>
                   <div>
                     <label className="block font-semibold mb-1">Opening Accounts Payable (#2010) IDR</label>
-                    <input
-                      type="number"
+                    <CurrencyIdrInput
                       min={0}
-                      step={1000}
                       value={obAp2010}
-                      onChange={(e) => setObAp2010(Math.max(0, Number(e.target.value) || 0))}
+                      onChange={(val) => setObAp2010(Math.max(0, val))}
                       className={`w-full px-3 py-2 rounded-xl border font-mono font-bold ${
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
