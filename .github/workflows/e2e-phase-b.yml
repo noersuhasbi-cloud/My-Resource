@@ -80,7 +80,8 @@ jobs:
                 if (res.status() >= 500) serverErrors.push(`[${vp.label}] ${res.status()} ${res.url()}`);
               });
 
-              await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 30000 });
+              await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
+              await page.waitForTimeout(4000);
               await page.screenshot({ path: `e2e-artifacts/01-load-${vp.label}.png`, fullPage: false });
 
               // Cek horizontal overflow
