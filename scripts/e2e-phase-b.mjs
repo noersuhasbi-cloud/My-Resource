@@ -55,7 +55,47 @@ async function fillNumericInput(page, locator, rawValue) {
   await page.waitForTimeout(80);
 }
 
+async function ensureSidebarReadyForNavigation(page) {
+  // Close any lingering modal, dialog, or dropdown menu before navigating sidebar
+  for (let i = 0; i < 3; i++) {
+    const openDialog = page
+      .locator('[data-testid="manual-import-modal"], [data-testid="receive-goods-modal"], [role="dialog"], [role="menu"]')
+      .first();
+    if (!(await openDialog.isVisible().catch(() => false))) break;
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(150);
+  }
+
+  // Ensure desktop sidebar is expanded so sidebar-accordion-trigger-* buttons render (not compact rail)
+  const sidebarAside = page.locator('[data-testid="admin-sidebar-desktop"]');
+  if (await sidebarAside.isVisible().catch(() => false)) {
+    const collapsed = await sidebarAside.getAttribute('data-collapsed');
+    if (collapsed === 'true') {
+      const toggleBtn = page.locator('[data-testid="sidebar-collapse-toggle"]');
+      await toggleBtn.waitFor({ state: 'visible', timeout: 10000 });
+      await toggleBtn.click();
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="admin-sidebar-desktop"]')?.getAttribute('data-collapsed') === 'false',
+        { timeout: 10000 }
+      );
+      await page.waitForTimeout(150);
+    }
+  }
+
+  // Ensure Quick Menu Search is empty so accordion groups render instead of search results
+  const menuSearch = page.locator('[data-testid="sidebar-menu-search"]');
+  if (await menuSearch.isVisible().catch(() => false)) {
+    const currentSearch = await menuSearch.inputValue().catch(() => '');
+    if (currentSearch.trim().length > 0) {
+      await menuSearch.fill('');
+      await page.waitForTimeout(150);
+    }
+  }
+}
+
 async function navigateSidebar(page, groupId, itemId) {
+  await ensureSidebarReadyForNavigation(page);
+
   const itemLocator = page.locator(`[data-testid="sidebar-nav-item-${itemId}"]`);
   if (!(await itemLocator.isVisible().catch(() => false))) {
     const trigger = page.locator(`[data-testid="sidebar-accordion-trigger-${groupId}"]`);
@@ -418,20 +458,21 @@ try {
     ]);
     await page.waitForTimeout(600);
 
-    // Verify SKU appears in Stock List
+    // Verify SKU appears in Stock List using dedicated Inventory Omni-Search (never sidebar search)
     await page.locator('[data-testid="inv-tab-list"]').click();
     await page.waitForTimeout(400);
-    const searchBox = page.locator('input[placeholder*="SKU"], input[placeholder*="Cari"]').first();
-    if (await searchBox.isVisible().catch(() => false)) {
-      await searchBox.fill(createdManualSku);
-      await page.waitForTimeout(500);
-    }
+    const searchBox = page.locator('[data-testid="inv-omni-search"]');
+    await searchBox.waitFor({ state: 'visible', timeout: 10000 });
+    await searchBox.fill(createdManualSku);
+    await page.waitForTimeout(500);
     const skuVisible = await page.locator(`text=${createdManualSku}`).first().isVisible().catch(() => false);
     if (!skuVisible) {
       throw new Error(`Newly created SKU ${createdManualSku} not visible in Stock List`);
     }
 
     await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'UI-03-manual-item-entry.png'), fullPage: false });
+    await searchBox.fill('');
+    await ensureSidebarReadyForNavigation(page);
     return `Created ${createdManualSku} (cost=${costVal}, price=${priceVal}, qty=${qtyVal}, Photo + 1 Carton=12 pcs) & applied to live inventory`;
   });
 
@@ -636,7 +677,8 @@ try {
 
     const glAccount2025Visible = await page.locator('text=/2025.*PPN Keluaran/i').first().isVisible().catch(() => false);
     const glEntries = await page.evaluate(async () => {
-      const res = await fetch('/api/admin/accounting/gl?storeId=CONSOLIDATED', { credentials: 'include' });
+      const res = await fetch('/api/admin/accounting/general-ledger', { credentials: 'include' });
+      if (!res.ok) throw new Error(`GL fetch failed with HTTP ${res.status}`);
       return res.json();
     });
     const ppnEntries = Array.isArray(glEntries)
@@ -666,17 +708,29 @@ try {
     }
 
     const parity = await page.evaluate(async () => {
+      const fetchJson = async (url) => {
+        const r = await fetch(url, { credentials: 'include' });
+        if (!r.ok) throw new Error(`${url} returned HTTP ${r.status}`);
+        return r.json();
+      };
       const [health, tb, coa, inv, batches] = await Promise.all([
-        fetch('/api/admin/system/health', { credentials: 'include' }).then((r) => r.json()),
-        fetch('/api/admin/accounting/trial-balance?storeId=CONSOLIDATED', { credentials: 'include' }).then((r) => r.json()),
-        fetch('/api/admin/accounting/coa', { credentials: 'include' }).then((r) => r.json()),
-        fetch('/api/admin/inventory', { credentials: 'include' }).then((r) => r.json()),
-        fetch('/api/admin/batches?storeId=ALL', { credentials: 'include' }).then((r) => r.json()),
+        fetchJson('/api/admin/system/health'),
+        fetchJson('/api/admin/accounting/trial-balance?storeId=CONSOLIDATED'),
+        fetchJson('/api/admin/accounting/coa'),
+        fetchJson('/api/admin/inventory'),
+        fetchJson('/api/admin/inventory/batches'),
       ]);
       const coa1040 = Array.isArray(coa) ? coa.find((c) => c.accountCode === '1040')?.balance ?? 0 : null;
       const tb1040 = Array.isArray(tb?.accounts) ? tb.accounts.find((a) => a.accountCode === '1040')?.endingBalance ?? 0 : null;
       const activeBatchesVal = Array.isArray(batches)
-        ? batches.reduce((s, b) => s + Math.round((Number(b.currentStock) || 0) * (Number(b.unitCost) || 0)), 0)
+        ? batches.reduce(
+            (s, b) =>
+              s +
+              Math.round(
+                (Number(b.currentStock ?? b.remainingQuantity ?? b.quantity) || 0) * (Number(b.unitCost) || 0)
+              ),
+            0
+          )
         : 0;
       return {
         glBalanced: health?.invariants?.glBalanced,
