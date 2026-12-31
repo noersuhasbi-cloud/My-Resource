@@ -11,12 +11,13 @@ const OWNER_PASSWORD = process.env.E2E_OWNER_PASS || 'Groce@2026';
 const TINY_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-/** @typedef {{ id: string; title: string; status: 'PASS' | 'FAIL'; consoleErrors: string[]; pageErrors: string[]; http5xx: string[]; note: string }} ScenarioResult */
+/** @typedef {{ id: string; title: string; status: 'PASS' | 'FAIL'; consoleErrors: string[]; pageErrors: string[]; httpErrors: string[]; http5xx: string[]; note: string }} ScenarioResult */
 
 /** @type {ScenarioResult[]} */
 const results = [];
 const globalConsoleErrors = [];
 const globalPageErrors = [];
+const globalHttpErrors = [];
 const globalHttp5xx = [];
 let currentScenario = null;
 
@@ -34,10 +35,16 @@ function attachListeners(page) {
     if (currentScenario) currentScenario.pageErrors.push(text);
   });
   page.on('response', (res) => {
-    if (res.status() >= 500) {
-      const entry = `${res.status()} ${res.request().method()} ${res.url()}`;
-      globalHttp5xx.push(entry);
-      if (currentScenario) currentScenario.http5xx.push(entry);
+    const status = res.status();
+    if (status >= 400) {
+      const scenarioTag = currentScenario ? `[${currentScenario.id}] ` : '';
+      const entry = `${res.request().method()} ${res.url()} ${status}`;
+      globalHttpErrors.push(`${scenarioTag}${entry}`);
+      if (currentScenario) currentScenario.httpErrors.push(entry);
+      if (status >= 500) {
+        globalHttp5xx.push(`${scenarioTag}${entry}`);
+        if (currentScenario) currentScenario.http5xx.push(entry);
+      }
     }
   });
 }
@@ -227,6 +234,7 @@ async function runScenario(id, title, page, fn) {
     status: 'PASS',
     consoleErrors: [],
     pageErrors: [],
+    httpErrors: [],
     http5xx: [],
     note: '',
   };
@@ -522,7 +530,13 @@ try {
     await fillNumericInput(page, qtyInputs.nth(3), '240000');
 
     const [poResponse] = await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/api/admin/procurement/po') && r.status() < 400, { timeout: 15000 }),
+      page.waitForResponse(
+        (r) =>
+          r.url().includes('/api/admin/procurement/orders') &&
+          r.request().method() === 'POST' &&
+          r.status() < 400,
+        { timeout: 15000 }
+      ),
       poModal.locator('button:has-text("Issue Direct Purchase Order")').click(),
     ]);
     const poJson = await poResponse.json();
@@ -538,7 +552,14 @@ try {
     const approvePoBtn = poRow.locator('button:has-text("Approve PO")');
     if (await approvePoBtn.isVisible().catch(() => false)) {
       await Promise.all([
-        page.waitForResponse((r) => r.url().includes('/approve') && r.status() < 400, { timeout: 15000 }),
+        page.waitForResponse(
+          (r) =>
+            r.url().includes('/api/admin/procurement/purchase-orders/') &&
+            r.url().includes('/approve') &&
+            r.request().method() === 'POST' &&
+            r.status() < 400,
+          { timeout: 15000 }
+        ),
         approvePoBtn.click(),
       ]);
       await page.waitForTimeout(500);
@@ -567,7 +588,13 @@ try {
     await fillNumericInput(page, freightInput, '50000');
 
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/receive') && r.status() < 400, { timeout: 15000 }),
+      page.waitForResponse(
+        (r) =>
+          r.url().includes('/api/admin/procurement/gr/receive-partial') &&
+          r.request().method() === 'POST' &&
+          r.status() < 400,
+        { timeout: 15000 }
+      ),
       page.locator('[data-testid="confirm-receive-goods-btn"]').click(),
     ]);
     await page.waitForTimeout(700);
@@ -585,7 +612,13 @@ try {
 
     const submitBillBtn = page.locator('button[type="submit"]:has-text("Confirm & Post Vendor Bill")');
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/vendor-bills') && r.status() < 400, { timeout: 15000 }),
+      page.waitForResponse(
+        (r) =>
+          r.url().includes('/api/admin/procurement/vendor-bills') &&
+          r.request().method() === 'POST' &&
+          r.status() < 400,
+        { timeout: 15000 }
+      ),
       submitBillBtn.click(),
     ]);
     await page.waitForTimeout(600);
@@ -722,7 +755,19 @@ try {
       ]);
       const coa1040 = Array.isArray(coa) ? coa.find((c) => c.accountCode === '1040')?.balance ?? 0 : null;
       const tb1040 = Array.isArray(tb?.accounts) ? tb.accounts.find((a) => a.accountCode === '1040')?.endingBalance ?? 0 : null;
-      const activeBatchesVal = Array.isArray(batches)
+      const ownedBatchesVal = Array.isArray(batches)
+        ? batches
+            .filter((b) => !b.isConsignment)
+            .reduce(
+              (s, b) =>
+                s +
+                Math.round(
+                  (Number(b.currentStock ?? b.remainingQuantity ?? b.quantity) || 0) * (Number(b.unitCost) || 0)
+                ),
+              0
+            )
+        : 0;
+      const allBatchesVal = Array.isArray(batches)
         ? batches.reduce(
             (s, b) =>
               s +
@@ -740,7 +785,8 @@ try {
         coa1040,
         tb1040,
         invWac: inv?.metrics?.totalValuationWAC ?? null,
-        activeBatchesVal,
+        ownedBatchesVal,
+        allBatchesVal,
       };
     });
 
@@ -778,7 +824,7 @@ try {
     await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'UI-06-finance-parity-print.png'), fullPage: false });
     await printDialog.locator('button:has-text("Cancel")').click();
 
-    return `glDrift=${parity.glDriftIDR}, TB variance=${parity.tbVariance}, #1040=${parity.tb1040} (sub-ledger WAC=${parity.invWac}, batches=${parity.activeBatchesVal}), Print Preview OK`;
+    return `glDrift=${parity.glDriftIDR}, TB variance=${parity.tbVariance}, #1040=${parity.tb1040} (ownedBatches=${parity.ownedBatchesVal}, allBatches=${parity.allBatchesVal}, sub-ledger WAC=${parity.invWac}), Print Preview OK`;
   });
 } finally {
   await context.close();
@@ -793,16 +839,21 @@ const lines = [
   `- Executed At: \`${new Date().toISOString()}\``,
   `- Global Console Errors: **${globalConsoleErrors.length}**`,
   `- Global Page Errors: **${globalPageErrors.length}**`,
+  `- Global HTTP >= 400: **${globalHttpErrors.length}**`,
   `- Global HTTP 5xx: **${globalHttp5xx.length}**`,
   '',
-  '| Skenario | Judul | Status | Console Error | HTTP 5xx | Catatan |',
-  '| :--- | :--- | :---: | :---: | :---: | :--- |',
+  '| Skenario | Judul | Status | Console Error | HTTP >= 400 | HTTP 5xx | Catatan |',
+  '| :--- | :--- | :---: | :---: | :---: | :---: | :--- |',
 ];
 
 for (const r of results) {
-  const safeNote = String(r.note || '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const httpErrDetail =
+    r.httpErrors.length > 0
+      ? ` [HTTP>=400: ${r.httpErrors.join('; ')}]`
+      : '';
+  const safeNote = `${String(r.note || '')}${httpErrDetail}`.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
   lines.push(
-    `| ${r.id} | ${r.title} | **${r.status}** | ${r.consoleErrors.length} | ${r.http5xx.length} | ${safeNote} |`
+    `| ${r.id} | ${r.title} | **${r.status}** | ${r.consoleErrors.length} | ${r.httpErrors.length} | ${r.http5xx.length} | ${safeNote} |`
   );
 }
 
@@ -811,6 +862,9 @@ if (globalConsoleErrors.length > 0) {
 }
 if (globalPageErrors.length > 0) {
   lines.push('', '## Page Errors', ...globalPageErrors.map((e) => `- \`${e}\``));
+}
+if (globalHttpErrors.length > 0) {
+  lines.push('', '## HTTP >= 400 Responses', ...globalHttpErrors.map((e) => `- \`${e}\``));
 }
 if (globalHttp5xx.length > 0) {
   lines.push('', '## HTTP 5xx Responses', ...globalHttp5xx.map((e) => `- \`${e}\``));
