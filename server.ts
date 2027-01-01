@@ -294,6 +294,7 @@ import {
   computeCanonicalPayloadHash,
   ensureLatestRuntimeStateFromDb,
   ensureSchemaAndSeed,
+  getDbLastError,
   getDbMode,
   getPgPool,
   insertLoginAuditLogDirect,
@@ -11793,16 +11794,32 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.get('/api/health', async (req: Request, res: Response) => {
     const nowMs = Date.now();
+    const cloudSqlConfigured = isDatabaseConfigured();
     const dbMode = getDbMode();
     let dbWarm: boolean | undefined;
-    if (req.query?.warm === '1' && isDatabaseConfigured() && dbMode === 'cloud_sql') {
+    if (req.query?.warm === '1' && cloudSqlConfigured && dbMode === 'cloud_sql') {
       dbWarm = await pingDbLightweight();
+    }
+    if (cloudSqlConfigured && dbMode === 'fallback_memory') {
+      const rawErr = getDbLastError();
+      const dbError = rawErr
+        ? rawErr.replace(/postgres(?:ql)?:\/\/[^\s@]+@/gi, 'postgresql://***@').slice(0, 300)
+        : 'Database connection unavailable';
+      return res.status(503).json({
+        ok: false,
+        status: 'degraded',
+        dbMode,
+        cloudSqlConfigured: true,
+        dbError,
+        serverTimeUtc: new Date(nowMs).toISOString(),
+        timestamp: nowMs,
+      });
     }
     res.json({
       ok: true,
       status: 'ok',
       dbMode,
-      cloudSqlConfigured: isDatabaseConfigured(),
+      cloudSqlConfigured,
       ...(dbWarm !== undefined ? { dbWarm } : {}),
       serverTimeUtc: new Date(nowMs).toISOString(),
       timestamp: nowMs,
@@ -11976,6 +11993,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const inventorySubledgerDriftIDR = Math.abs(coa1040Balance - ownedBatchTotalValue);
     res.json({
       status: 'ok',
+      dbMode: getDbMode(),
+      cloudSqlConfigured: isDatabaseConfigured(),
       timestamp: new Date(nowMs).toISOString(),
       securityPosture: {
         strictTokenAuth: true,

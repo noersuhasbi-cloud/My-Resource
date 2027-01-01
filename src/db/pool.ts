@@ -622,15 +622,20 @@ export async function ensureSchemaAndSeed(source: ErpSeedSource): Promise<boolea
       return true;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      globalThis.__pgLastError = msg;
+      globalThis.__pgBootstrapCompleted = false;
+      const isProdOrVercel = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+      if (isProdOrVercel) {
+        console.error('[CloudSQL] FATAL: PostgreSQL bootstrap failed in production/Vercel (fail-fast):', msg);
+        throw err;
+      }
       console.warn(
         `[CloudSQL] PostgreSQL unavailable, using seeded fallback memory mode (auto-retry in ${Math.round(
           PG_BOOTSTRAP_RETRY_BACKOFF_MS / 1000
         )}s):`,
         msg
       );
-      globalThis.__pgLastError = msg;
       globalThis.__pgDbMode = 'fallback_memory';
-      globalThis.__pgBootstrapCompleted = false;
       globalThis.__pgLastBootstrapFailedAt = Date.now();
       return false;
     } finally {
