@@ -1,0 +1,59 @@
+name: E2E Security & Negative Audit
+
+on:
+  workflow_dispatch:
+
+jobs:
+  security-negative-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      DATABASE_URL: ""
+      PGHOST: ""
+      PORT: "3000"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install app dependencies
+        run: npm install --no-package-lock --legacy-peer-deps
+
+      - name: Start isolated local server
+        run: |
+          npx tsx server.ts > server.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:3000/api/health > /dev/null; then
+              echo "Server ready on :3000"
+              curl -s http://127.0.0.1:3000/api/health
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Server failed to start within 120s"
+          cat server.log
+          exit 1
+
+      - name: Run API Security & Negative Test Suite
+        run: node ./scripts/e2e-security-negative.mjs
+
+      - name: Stop local server
+        if: always()
+        run: |
+          if [ -f server.pid ]; then kill $(cat server.pid) || true; fi
+
+      - name: Upload security report & server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-security-negative-artifacts
+          path: |
+            security-negative-report.md
+            server.log
