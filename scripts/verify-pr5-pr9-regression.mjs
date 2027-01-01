@@ -127,7 +127,7 @@ async function main() {
   }
 
   {
-    const r = await api('PUT', '/api/admin/settings/erp-config', {
+    const r = await api('PUT', '/api/admin/settings/config', {
       token: owner.token,
       body: { accountingLockBeforeDate: '2026-13-99-INVALID' },
     });
@@ -279,8 +279,8 @@ async function main() {
         scannerMode: 'BOTH',
       },
     });
-    const getDev = await api('GET', `/api/pos/devices/${encodeURIComponent(BRANCH_A)}`, { token: owner.token });
-    const dev = getDev.json?.device || getDev.json || {};
+    const getDev = await api('GET', `/api/pos/devices?storeId=${encodeURIComponent(BRANCH_A)}`, { token: owner.token });
+    const dev = getDev.json?.currentDevice || getDev.json?.devices?.[0] || getDev.json?.device || getDev.json || {};
     const ok =
       putDev.status === 200 &&
       getDev.status === 200 &&
