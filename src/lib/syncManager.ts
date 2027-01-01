@@ -85,6 +85,12 @@ function isBrowserOnline(): boolean {
 function isNetworkFailureError(err: unknown): boolean {
   if (!isBrowserOnline()) return true;
   if (err instanceof TypeError) return true;
+  if (err && typeof err === 'object' && 'code' in err) {
+    const code = String((err as { code?: unknown }).code || '').toUpperCase();
+    if (code === 'NETWORK_ERROR' || code === 'REQUEST_TIMEOUT') {
+      return true;
+    }
+  }
   const msg =
     err && typeof err === 'object' && 'message' in err
       ? String((err as { message?: unknown }).message || '')

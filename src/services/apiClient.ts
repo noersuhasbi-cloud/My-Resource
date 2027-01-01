@@ -504,7 +504,15 @@ async function parseJsonOrThrow<T>(res: Response, fallbackMessage?: string): Pro
       (data && typeof data === 'object' && ((data as any).error || (data as any).message)) ||
       fallbackMessage ||
       `Request failed (HTTP ${res.status})`;
-    throw new Error(String(msg));
+    const code =
+      data && typeof data === 'object' && typeof (data as any).code === 'string'
+        ? (data as any).code
+        : undefined;
+    throw createApiError(String(msg), {
+      status: res.status,
+      code,
+      isTransientServerError: res.status === 502 || res.status === 503 || res.status === 504,
+    });
   }
   return data as T;
 }

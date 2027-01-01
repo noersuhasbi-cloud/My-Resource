@@ -900,6 +900,14 @@ export async function saveSyncIdempotencyLog(
  * Returns { claimed: true } if this request acquired the unique lock; otherwise returns
  * { claimed: false, existing, payloadMismatch } with the prior row (either PROCESSING or SYNCED).
  */
+export function normalizeIdempotencyClientKey(scope: string, rawKey: string): string {
+  const cleanKey = String(rawKey || '').trim();
+  if (!cleanKey) return '';
+  const cleanScope = String(scope || 'sync_batch').trim().toLowerCase().replace(/[^a-z0-9_:-]+/g, '_');
+  const prefix = `${cleanScope}:`;
+  return cleanKey.startsWith(prefix) ? cleanKey : `${prefix}${cleanKey}`;
+}
+
 export async function claimSyncIdempotencyLog(
   record: {
     clientMutationId: string;
@@ -913,7 +921,7 @@ export async function claimSyncIdempotencyLog(
   if (getDbMode() !== 'cloud_sql') return { claimed: true };
   const executor = client || getPgPool();
   if (!executor) {
-    const err = new Error('PostgreSQL executor unavailable for idempotency claim (fail-closed).') as Error & {
+    const err = new Error('Penyimpanan idempotensi PostgreSQL tidak tersedia (fail-closed).') as Error & {
       statusCode?: number;
       code?: string;
     };
@@ -921,6 +929,9 @@ export async function claimSyncIdempotencyLog(
     err.code = 'IDEMPOTENCY_STORE_UNAVAILABLE';
     throw err;
   }
+  const scopedClientMutationId = record.clientMutationId.includes(':')
+    ? record.clientMutationId.trim()
+    : normalizeIdempotencyClientKey('sync_batch', record.clientMutationId);
   const initialJson = JSON.stringify(record.payloadHash ? { __payloadHash: record.payloadHash } : {});
   // Atomically acquire new key OR reclaim stale PROCESSING row older than 120 seconds (TTL reaper)
   const inserted = await executor.query<{ client_mutation_id: string }>(
@@ -937,7 +948,7 @@ export async function claimSyncIdempotencyLog(
          AND sync_idempotency_log.processed_at < NOW() - INTERVAL '120 seconds'
      RETURNING client_mutation_id`,
     [
-      record.clientMutationId,
+      scopedClientMutationId,
       record.entityType,
       record.branchId || null,
       record.userId || null,
@@ -947,7 +958,7 @@ export async function claimSyncIdempotencyLog(
   if (inserted.rows.length > 0) {
     return { claimed: true };
   }
-  const existing = await lookupSyncIdempotencyLog(record.clientMutationId, client);
+  const existing = await lookupSyncIdempotencyLog(scopedClientMutationId, client);
   const existingObj =
     existing?.response_json && typeof existing.response_json === 'object' && !Array.isArray(existing.response_json)
       ? (existing.response_json as Record<string, unknown>)

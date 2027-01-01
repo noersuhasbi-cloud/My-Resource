@@ -493,6 +493,113 @@ async function saveIdempotencyHybrid(
   });
 }
 
+async function runWithHybridIdempotency(
+  req: Request,
+  res: Response,
+  opts: {
+    scope: string;
+    entityType: string;
+    key?: string;
+    branchId?: string | null;
+    userId?: string | null;
+    labelId?: string;
+  },
+  executor: () => Promise<void>
+): Promise<void> {
+  const idempKey = String(opts.key || extractRequestIdempotencyKey(req) || '').trim();
+  if (!idempKey) {
+    await executor();
+    return;
+  }
+  const payloadHash = computeRequestPayloadHash(req);
+  const label = opts.labelId || opts.entityType;
+  await runSerializedByIdempotencyKey(opts.scope, idempKey, async () => {
+    const check = await checkIdempotencyHybrid(opts.scope, idempKey, payloadHash);
+    if (check.status === 'MISMATCH') {
+      res.status(409).json({
+        success: false,
+        code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+        error: `Kunci idempotensi '${idempKey}' sudah digunakan untuk payload ${label} yang berbeda. Gunakan kunci baru untuk permintaan ini.`,
+      });
+      return;
+    }
+    if (check.status === 'HIT') {
+      res.json({
+        ...check.payload,
+        deduplicated: true,
+        message: `Permintaan duplikat ${label} diabaikan oleh proteksi idempotensi (${idempKey}).`,
+      });
+      return;
+    }
+
+    let claimedInDb = false;
+    let committed = false;
+    const origJson = res.json.bind(res);
+    let capturedSuccessPayload: any = null;
+    let capturedStatus = 200;
+    (res as any).json = (body: any) => {
+      capturedStatus = res.statusCode || 200;
+      if (capturedStatus >= 200 && capturedStatus < 300 && body && typeof body === 'object') {
+        capturedSuccessPayload = body;
+      }
+      return origJson(body);
+    };
+
+    try {
+      if (isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+        const claim = await claimSyncIdempotencyLog({
+          clientMutationId: `${opts.scope}:${idempKey}`,
+          entityType: opts.entityType,
+          branchId: opts.branchId ?? null,
+          userId: opts.userId ?? null,
+          payloadHash,
+        });
+        if (!claim.claimed) {
+          if (claim.payloadMismatch) {
+            res.status(409).json({
+              success: false,
+              code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+              error: `Kunci idempotensi '${idempKey}' sudah digunakan untuk payload ${label} yang berbeda. Gunakan kunci baru untuk permintaan ini.`,
+            });
+            return;
+          }
+          if (claim.existing?.status !== 'PROCESSING' && claim.existing?.response_json) {
+            res.json({
+              ...stripInternalIdempotencyMeta(claim.existing.response_json as Record<string, unknown>),
+              deduplicated: true,
+              message: `Permintaan duplikat ${label} diabaikan oleh proteksi idempotensi (${idempKey}).`,
+            });
+            return;
+          }
+          res.status(409).json({
+            success: false,
+            code: 'REQUEST_IN_PROGRESS',
+            error: `Permintaan ${label} dengan kunci '${idempKey}' masih sedang diproses. Mohon tunggu beberapa saat.`,
+          });
+          return;
+        }
+        claimedInDb = true;
+      }
+
+      await executor();
+      if (capturedSuccessPayload) {
+        await saveIdempotencyHybrid(opts.scope, idempKey, capturedSuccessPayload, {
+          entityType: opts.entityType,
+          branchId: opts.branchId ?? null,
+          userId: opts.userId ?? null,
+          payloadHash,
+        });
+        committed = true;
+      }
+    } finally {
+      (res as any).json = origJson;
+      if (claimedInDb && !committed) {
+        await releaseSyncIdempotencyClaim(`${opts.scope}:${idempKey}`);
+      }
+    }
+  });
+}
+
 // In-Memory Data Store (Initialized with realistic seed data)
 let storeStatus: StoreOperationalStatus = { ...INITIAL_STORE_STATUS };
 let storeSchedules: StoreOutletSchedule[] = JSON.parse(JSON.stringify(INITIAL_STORE_SCHEDULES));
@@ -20561,29 +20668,104 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const wowGrowthPercent = computePeriodGrowth(7);
     const momGrowthPercent = computePeriodGrowth(30);
 
-    // Real AR Aging computed from b2bCustomersList
+    // Real AR Aging computed strictly from unpaid b2bOrdersList due dates (zero synthetic ratios)
+    const nowAgingMs = Date.now();
+    const dayMsAging = 86400000;
     let currentArIDR = 0;
+    let days1to30IDR = 0;
     let days31to60IDR = 0;
-    let overdue60PlusIDR = 0;
-    let overdueAccountsCount = 0;
-    if (!isSingleBranchFilter || allowedStoreIds.size > 0) {
-      b2bCustomersList.forEach((c) => {
-        const ar = Math.round(Number(c.outstandingAR || 0));
-        if (ar <= 0) return;
-        const maxOverdue = Number(c.overdueDaysMax || 0);
-        if (maxOverdue > 60) {
-          overdue60PlusIDR += ar;
-          overdueAccountsCount += 1;
-        } else if (maxOverdue > 30) {
-          days31to60IDR += ar;
-          overdueAccountsCount += 1;
+    let days61to90IDR = 0;
+    let days90PlusIDR = 0;
+    const overdueCustomerIds = new Set<string>();
+    const dueSoonAlerts: Array<{
+      orderId: string;
+      customerId: string;
+      companyName: string;
+      duePaymentDate: string;
+      daysUntilDue: number;
+      remainingDueIDR: number;
+      severity: 'DUE_SOON_H3';
+    }> = [];
+    const overdueAlerts: Array<{
+      orderId: string;
+      customerId: string;
+      companyName: string;
+      duePaymentDate: string;
+      daysOverdue: number;
+      remainingDueIDR: number;
+      severity: 'OVERDUE';
+    }> = [];
+
+    scopedB2bOrders.forEach((ord) => {
+      if (ord.status === 'DRAFT' || ord.paymentStatus === 'SETTLED' || ord.paymentStatus === 'BOUNCED') {
+        return;
+      }
+      const totalAmt = roundIDR(Number(ord.totalAmountIDR || 0));
+      const paidAmt = roundIDR(Number(ord.paidAmountIDR || 0));
+      const remaining = Math.max(0, totalAmt - paidAmt);
+      if (remaining <= 0) return;
+
+      const baseDateIso = ord.duePaymentDate || ord.orderDate;
+      const parsedMs = baseDateIso ? new Date(baseDateIso).getTime() : NaN;
+      let daysPastDue = 0;
+      if (Number.isFinite(parsedMs)) {
+        const termDays = ord.duePaymentDate
+          ? 0
+          : ord.paymentMethod === 'term_net7'
+          ? 7
+          : ord.paymentMethod === 'term_net14'
+          ? 14
+          : ord.paymentMethod === 'term_net30'
+          ? 30
+          : 0;
+        const dueMs = parsedMs + termDays * dayMsAging;
+        const dueDateStr = new Date(dueMs).toISOString().split('T')[0];
+        daysPastDue = Math.floor((nowAgingMs - dueMs) / dayMsAging);
+        if (daysPastDue > 0) {
+          overdueAlerts.push({
+            orderId: ord.id,
+            customerId: ord.customerId,
+            companyName: ord.companyName,
+            duePaymentDate: dueDateStr,
+            daysOverdue: daysPastDue,
+            remainingDueIDR: remaining,
+            severity: 'OVERDUE',
+          });
         } else {
-          currentArIDR += ar;
-          if (maxOverdue > 0) overdueAccountsCount += 1;
+          const daysUntilDue = Math.ceil((dueMs - nowAgingMs) / dayMsAging);
+          if (daysUntilDue >= 0 && daysUntilDue <= 3) {
+            dueSoonAlerts.push({
+              orderId: ord.id,
+              customerId: ord.customerId,
+              companyName: ord.companyName,
+              duePaymentDate: dueDateStr,
+              daysUntilDue,
+              remainingDueIDR: remaining,
+              severity: 'DUE_SOON_H3',
+            });
+          }
         }
-      });
-    }
-    const totalArIDR = currentArIDR + days31to60IDR + overdue60PlusIDR;
+      }
+
+      if (daysPastDue > 90) {
+        days90PlusIDR += remaining;
+        overdueCustomerIds.add(ord.customerId);
+      } else if (daysPastDue > 60) {
+        days61to90IDR += remaining;
+        overdueCustomerIds.add(ord.customerId);
+      } else if (daysPastDue > 30) {
+        days31to60IDR += remaining;
+        overdueCustomerIds.add(ord.customerId);
+      } else if (daysPastDue > 0) {
+        days1to30IDR += remaining;
+        overdueCustomerIds.add(ord.customerId);
+      } else {
+        currentArIDR += remaining;
+      }
+    });
+    const overdue60PlusIDR = days61to90IDR + days90PlusIDR;
+    const overdueAccountsCount = overdueCustomerIds.size;
+    const totalArIDR = currentArIDR + days1to30IDR + days31to60IDR + overdue60PlusIDR;
 
     // Real informal landed costs (0 initial value, never hardcoded 2.45M)
     const scopedLandedCosts = landedCostsList.filter((lc) => {
@@ -20627,10 +20809,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       },
       arAgingSummary: {
         currentIDR: currentArIDR,
+        days1to30IDR,
         days31to60IDR,
+        days61to90IDR,
+        days90PlusIDR,
         overdue60PlusIDR,
         totalArIDR,
         overdueAccountsCount,
+        dueSoonAlerts,
+        overdueAlerts,
       },
       informalLandedCostSummary: {
         totalAbsorbedIDR: totalLandedInformal + dockRetribusiIDR,
@@ -27156,6 +27343,253 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json(giroRecordsList);
   });
 
+  // B2B Partial & Multi-Invoice AR Payment Allocation Endpoint
+  app.post('/api/b2b/payments', async (req: Request, res: Response) => {
+    await runWithHybridIdempotency(
+      req,
+      res,
+      {
+        scope: 'b2b_payment',
+        entityType: 'B2B_PAYMENT',
+        branchId: req.body?.storeId ? String(req.body.storeId) : null,
+        userId: getEffectiveOperatorId(req),
+        labelId: 'Pembayaran Piutang B2B',
+      },
+      async () => {
+        const actorSys = resolveSystemUserForRequest(req);
+        const actorRole = getEffectiveRequestRole(req);
+        const actorRoleCode = String(actorSys?.roleCode || actorRole || '').toUpperCase();
+        const canPostB2bPayment =
+          isOwnerRoleCode(actorRoleCode) ||
+          ['super_admin', 'coo', 'admin'].includes(actorRole) ||
+          ['OWNER', 'SUPER_ADMIN', 'FINANCE_MANAGER', 'FINANCE_DIRECTOR', 'HEAD_ACCOUNTING', 'AR_STAFF', 'ADMIN'].includes(
+            actorRoleCode
+          );
+        if (!canPostB2bPayment) {
+          res.status(403).json({
+            success: false,
+            code: 'RBAC_FORBIDDEN',
+            error: 'Akses Ditolak: Hanya Owner, Finance, atau AR Admin yang dapat mencatat pembayaran piutang B2B.',
+          });
+          return;
+        }
+
+        const payLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+        if (payLock.locked) {
+          sendAccountingPeriodLockResponse(res, payLock);
+          return;
+        }
+
+        const {
+          customerId,
+          allocations,
+          paymentMethod = 'BANK_TRANSFER',
+          paymentReference,
+          notes,
+        } = (req.body || {}) as {
+          customerId?: string;
+          allocations?: Array<{ orderId?: string; amountIDR?: number }>;
+          paymentMethod?: string;
+          paymentReference?: string;
+          notes?: string;
+        };
+
+        const customer = b2bCustomersList.find((c) => c.id === String(customerId || '').trim());
+        if (!customer) {
+          res.status(404).json({
+            success: false,
+            code: 'B2B_CUSTOMER_NOT_FOUND',
+            error: `Pelanggan B2B '${customerId || ''}' tidak ditemukan.`,
+          });
+          return;
+        }
+
+        if (!Array.isArray(allocations) || allocations.length === 0) {
+          res.status(400).json({
+            success: false,
+            code: 'ALLOCATIONS_REQUIRED',
+            error: 'Minimal satu alokasi invoice ({ orderId, amountIDR }) wajib diisi.',
+          });
+          return;
+        }
+
+        const validatedAllocs: Array<{ order: B2BWholesaleOrder; amountIDR: number; remainingBefore: number }> = [];
+        let totalAllocatedIDR = 0;
+        const seenOrderIds = new Set<string>();
+        for (const alloc of allocations) {
+          const orderId = String(alloc?.orderId || '').trim();
+          const amountIDR = roundIDR(Number(alloc?.amountIDR || 0));
+          if (!orderId || !Number.isFinite(amountIDR) || amountIDR <= 0) {
+            res.status(400).json({
+              success: false,
+              code: 'INVALID_ALLOCATION',
+              error: `Alokasi tidak valid untuk invoice '${orderId || '-'}': amountIDR harus > 0.`,
+            });
+            return;
+          }
+          if (seenOrderIds.has(orderId)) {
+            res.status(400).json({
+              success: false,
+              code: 'DUPLICATE_ALLOCATION_ORDER',
+              error: `Invoice '${orderId}' duplikat dalam daftar alokasi pembayaran.`,
+            });
+            return;
+          }
+          seenOrderIds.add(orderId);
+          const order = b2bOrdersList.find((o) => o.id === orderId && o.customerId === customer.id);
+          if (!order) {
+            res.status(404).json({
+              success: false,
+              code: 'B2B_ORDER_NOT_FOUND',
+              error: `Invoice B2B '${orderId}' untuk pelanggan '${customer.companyName}' tidak ditemukan.`,
+            });
+            return;
+          }
+          if (order.paymentStatus === 'SETTLED') {
+            res.status(409).json({
+              success: false,
+              code: 'INVOICE_ALREADY_SETTLED',
+              error: `Invoice B2B '${orderId}' sudah lunas (SETTLED) dan tidak dapat dibayar ulang.`,
+            });
+            return;
+          }
+          const remainingBefore = Math.max(
+            0,
+            roundIDR(Number(order.totalAmountIDR || 0) - Number(order.paidAmountIDR || 0))
+          );
+          if (amountIDR > remainingBefore) {
+            res.status(422).json({
+              success: false,
+              code: 'OVERPAYMENT_NOT_ALLOWED',
+              error: `Nominal pembayaran (Rp ${amountIDR.toLocaleString('id-ID')}) melebihi sisa tagihan invoice '${orderId}' (Rp ${remainingBefore.toLocaleString('id-ID')}).`,
+            });
+            return;
+          }
+          validatedAllocs.push({ order, amountIDR, remainingBefore });
+          totalAllocatedIDR += amountIDR;
+        }
+
+        const timestamp = (req.body as any)?.transactionDate
+          ? `${payLock.checkedDate}T${new Date().toISOString().slice(11)}`
+          : new Date().toISOString();
+        const paymentId = `B2B-PAY-${Date.now().toString().slice(-6)}-${crypto.randomUUID().replace(/-/g, '').slice(0, 4).toUpperCase()}`;
+        const updatedInvoices: Array<{
+          orderId: string;
+          allocatedIDR: number;
+          paidAmountIDR: number;
+          remainingDueIDR: number;
+          paymentStatus: B2BWholesaleOrder['paymentStatus'];
+        }> = [];
+
+        for (const item of validatedAllocs) {
+          const prevPaid = roundIDR(Number(item.order.paidAmountIDR || 0));
+          const nextPaid = roundIDR(prevPaid + item.amountIDR);
+          const totalOrder = roundIDR(Number(item.order.totalAmountIDR || 0));
+          const nextRemaining = Math.max(0, totalOrder - nextPaid);
+          item.order.paidAmountIDR = nextPaid;
+          item.order.paymentStatus = nextRemaining === 0 ? 'SETTLED' : 'PARTIALLY_PAID';
+          updatedInvoices.push({
+            orderId: item.order.id,
+            allocatedIDR: item.amountIDR,
+            paidAmountIDR: nextPaid,
+            remainingDueIDR: nextRemaining,
+            paymentStatus: item.order.paymentStatus,
+          });
+        }
+
+        // Recalculate customer AR from orders (fallback-clamped safely >= 0)
+        const recomputedOutstandingAR = b2bOrdersList
+          .filter(
+            (o) =>
+              o.customerId === customer.id &&
+              o.status !== 'DRAFT' &&
+              o.paymentStatus !== 'SETTLED' &&
+              o.paymentStatus !== 'BOUNCED'
+          )
+          .reduce(
+            (sum, o) =>
+              sum + Math.max(0, roundIDR(Number(o.totalAmountIDR || 0) - Number(o.paidAmountIDR || 0))),
+            0
+          );
+        customer.outstandingAR = Math.max(
+          0,
+          b2bOrdersList.some((o) => o.customerId === customer.id)
+            ? recomputedOutstandingAR
+            : roundIDR(Math.max(0, Number(customer.outstandingAR || 0) - totalAllocatedIDR))
+        );
+        customer.availableCredit = Math.max(0, roundIDR(Number(customer.creditLimit || 0) - customer.outstandingAR));
+
+        // Post balanced GL: DR #1020 Bank Operational / CR #1200 Accounts Receivable
+        const glBaseId = `GLE-B2BPAY-${crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+        const glDrId = `${glBaseId}-DR`;
+        const glCrId = `${glBaseId}-CR`;
+        const branchScope = String(customer.storeId || customer.branchId || 'ALL');
+        const storeName = resolveBranchNameById(branchScope);
+        const bankCoa = resolveMappedCoaAccount('bank_operational', '1020', 'Rekening Bank Operasional');
+        const arCoa = resolveMappedCoaAccount('b2b_ar', '1200', 'Piutang Usaha B2B (Accounts Receivable)');
+        const refLabel = paymentReference ? ` [Ref: ${String(paymentReference).trim()}]` : '';
+
+        generalLedger.unshift(
+          {
+            id: glDrId,
+            timestamp,
+            storeId: branchScope,
+            storeName,
+            accountCode: bankCoa.accountCode,
+            accountName: bankCoa.accountName,
+            category: 'Asset',
+            debit: totalAllocatedIDR,
+            credit: 0,
+            referenceType: 'B2B_AR_CREDIT',
+            referenceId: paymentId,
+            description: `Penerimaan pembayaran B2B ${customer.companyName} (${paymentMethod})${refLabel}${notes ? ` — ${String(notes).trim()}` : ''}`,
+          },
+          {
+            id: glCrId,
+            timestamp,
+            storeId: branchScope,
+            storeName,
+            accountCode: arCoa.accountCode,
+            accountName: arCoa.accountName,
+            category: 'Asset',
+            debit: 0,
+            credit: totalAllocatedIDR,
+            referenceType: 'B2B_AR_CREDIT',
+            referenceId: paymentId,
+            description: `Pelunasan piutang B2B ${customer.companyName} (${updatedInvoices.map((i) => i.orderId).join(', ')})`,
+          }
+        );
+        const bankAcct = chartOfAccounts.find((c) => c.accountCode === bankCoa.accountCode);
+        if (bankAcct) bankAcct.balance = roundIDR((bankAcct.balance || 0) + totalAllocatedIDR);
+        const arAcct = chartOfAccounts.find((c) => c.accountCode === arCoa.accountCode);
+        if (arAcct) arAcct.balance = Math.max(0, roundIDR((arAcct.balance || 0) - totalAllocatedIDR));
+
+        appendAuditTrailLog({
+          req,
+          branchScope,
+          module: 'FINANCE',
+          action: 'B2B_AR_PAYMENT_ALLOCATED',
+          referenceId: paymentId,
+          summary: `Allocated Rp ${totalAllocatedIDR.toLocaleString('id-ID')} from ${customer.companyName} across ${updatedInvoices.length} invoice(s). New AR: Rp ${customer.outstandingAR.toLocaleString('id-ID')}.`,
+        });
+        scheduleStateSave();
+
+        res.status(201).json({
+          success: true,
+          paymentId,
+          customerId: customer.id,
+          companyName: customer.companyName,
+          totalAllocatedIDR,
+          outstandingAR: customer.outstandingAR,
+          availableCredit: customer.availableCredit,
+          allocations: updatedInvoices,
+          journalEntryIds: [glDrId, glCrId],
+          message: `Pembayaran B2B sebesar Rp ${totalAllocatedIDR.toLocaleString('id-ID')} berhasil dialokasikan ke ${updatedInvoices.length} invoice.`,
+        });
+      }
+    );
+  });
+
   // B2B Wholesale Checkout Endpoint
   app.post('/api/b2b/checkout', async (req: Request, res: Response) => {
     const b2bPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
@@ -27165,13 +27599,44 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const b2bIdempKey =
       extractRequestIdempotencyKey(req) ||
       (req.body?.clientIdempotencyKey ? String(req.body.clientIdempotencyKey).trim() : '');
-    const cachedB2bResponse = await lookupIdempotencyHybrid('b2b_checkout', b2bIdempKey);
-    if (cachedB2bResponse) {
-      return res.json({
-        ...cachedB2bResponse,
-        deduplicated: true,
-        message: `Duplicate B2B checkout ignored by idempotency guard (${b2bIdempKey}).`,
+    const b2bPayloadHash = computeRequestPayloadHash(req);
+    const b2bIdempCheck = await checkIdempotencyHybrid('b2b_checkout', b2bIdempKey, b2bPayloadHash);
+    if (b2bIdempCheck.status === 'MISMATCH') {
+      return res.status(409).json({
+        success: false,
+        code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+        error: `Kunci idempotensi '${b2bIdempKey}' sudah digunakan untuk payload checkout B2B yang berbeda. Gunakan kunci baru.`,
       });
+    }
+    if (b2bIdempCheck.status === 'HIT') {
+      return res.json({
+        ...b2bIdempCheck.payload,
+        deduplicated: true,
+        message: `Permintaan checkout B2B duplikat diabaikan oleh proteksi idempotensi (${b2bIdempKey}).`,
+      });
+    }
+    if (b2bIdempKey && isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+      const b2bClaim = await claimSyncIdempotencyLog({
+        clientMutationId: `b2b_checkout:${b2bIdempKey}`,
+        entityType: 'B2B_CHECKOUT',
+        branchId: req.body?.storeId ? String(req.body.storeId) : null,
+        userId: getEffectiveOperatorId(req),
+        payloadHash: b2bPayloadHash,
+      });
+      if (!b2bClaim.claimed) {
+        if (b2bClaim.payloadMismatch) {
+          return res.status(409).json({
+            success: false,
+            code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+            error: `Kunci idempotensi '${b2bIdempKey}' sudah digunakan untuk payload checkout B2B yang berbeda. Gunakan kunci baru.`,
+          });
+        }
+        return res.status(409).json({
+          success: false,
+          code: 'REQUEST_IN_PROGRESS',
+          error: `Checkout B2B dengan kunci '${b2bIdempKey}' masih sedang diproses. Mohon tunggu.`,
+        });
+      }
     }
 
     const {
@@ -29799,13 +30264,39 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.post('/api/admin/procurement/vendor-bills/:id/pay', async (req: Request, res: Response) => {
     const vbPayIdempKey = extractRequestIdempotencyKey(req);
-    const cachedVbPayResponse = await lookupIdempotencyHybrid('vendor_bill_pay', vbPayIdempKey);
-    if (cachedVbPayResponse) {
-      return res.json({
-        ...cachedVbPayResponse,
-        deduplicated: true,
-        message: `Duplicate Vendor Bill payment ignored by idempotency guard (${vbPayIdempKey}).`,
+    const vbPayPayloadHash = computeRequestPayloadHash(req);
+    const vbPayCheck = await checkIdempotencyHybrid('vendor_bill_pay', vbPayIdempKey, vbPayPayloadHash);
+    if (vbPayCheck.status === 'MISMATCH') {
+      return res.status(409).json({
+        success: false,
+        code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+        error: `Kunci idempotensi '${vbPayIdempKey}' sudah digunakan untuk pembayaran Vendor Bill yang berbeda.`,
       });
+    }
+    if (vbPayCheck.status === 'HIT') {
+      return res.json({
+        ...vbPayCheck.payload,
+        deduplicated: true,
+        message: `Pembayaran Vendor Bill duplikat diabaikan oleh proteksi idempotensi (${vbPayIdempKey}).`,
+      });
+    }
+    if (vbPayIdempKey && isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+      const vbPayClaim = await claimSyncIdempotencyLog({
+        clientMutationId: `vendor_bill_pay:${vbPayIdempKey}`,
+        entityType: 'VENDOR_BILL_PAY',
+        branchId: req.body?.storeId ? String(req.body.storeId) : null,
+        userId: getEffectiveOperatorId(req),
+        payloadHash: vbPayPayloadHash,
+      });
+      if (!vbPayClaim.claimed) {
+        return res.status(409).json({
+          success: false,
+          code: vbPayClaim.payloadMismatch ? 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH' : 'REQUEST_IN_PROGRESS',
+          error: vbPayClaim.payloadMismatch
+            ? `Kunci idempotensi '${vbPayIdempKey}' sudah digunakan untuk pembayaran Vendor Bill yang berbeda.`
+            : `Pembayaran Vendor Bill dengan kunci '${vbPayIdempKey}' masih sedang diproses.`,
+        });
+      }
     }
 
     const { id } = req.params;
@@ -35423,7 +35914,44 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  app.post('/api/admin/returns', (req: Request, res: Response) => {
+  app.post('/api/admin/returns', async (req: Request, res: Response) => {
+    const admRetIdempKey = extractRequestIdempotencyKey(req);
+    const admRetPayloadHash = computeRequestPayloadHash(req);
+    if (admRetIdempKey) {
+      const admRetCheck = await checkIdempotencyHybrid('admin_return', admRetIdempKey, admRetPayloadHash);
+      if (admRetCheck.status === 'MISMATCH') {
+        return res.status(409).json({
+          success: false,
+          code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+          error: `Kunci idempotensi '${admRetIdempKey}' sudah digunakan untuk payload retur yang berbeda. Gunakan kunci baru.`,
+        });
+      }
+      if (admRetCheck.status === 'HIT') {
+        return res.json({
+          ...admRetCheck.payload,
+          deduplicated: true,
+          message: `Permintaan retur duplikat diabaikan oleh proteksi idempotensi (${admRetIdempKey}).`,
+        });
+      }
+      if (isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+        const admRetClaim = await claimSyncIdempotencyLog({
+          clientMutationId: `admin_return:${admRetIdempKey}`,
+          entityType: 'ADMIN_RETURN',
+          branchId: req.body?.storeId ? String(req.body.storeId) : null,
+          userId: getEffectiveOperatorId(req),
+          payloadHash: admRetPayloadHash,
+        });
+        if (!admRetClaim.claimed) {
+          return res.status(409).json({
+            success: false,
+            code: admRetClaim.payloadMismatch ? 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH' : 'REQUEST_IN_PROGRESS',
+            error: admRetClaim.payloadMismatch
+              ? `Kunci idempotensi '${admRetIdempKey}' sudah digunakan untuk payload retur yang berbeda.`
+              : `Permintaan retur dengan kunci '${admRetIdempKey}' masih sedang diproses.`,
+          });
+        }
+      }
+    }
     const {
       originalReceiptNumber,
       originalOrderId,
@@ -37517,12 +38045,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   }
 
-  app.post('/api/admin/compliance/rma', (req: Request, res: Response) => {
-    return executeCustomerRmaOrPosReturn(req, res, { requireSupervisorPin: false });
+  app.post('/api/admin/compliance/rma', async (req: Request, res: Response) => {
+    await runWithHybridIdempotency(
+      req,
+      res,
+      {
+        scope: 'rma',
+        entityType: 'CUSTOMER_RMA',
+        branchId: req.body?.storeId ? String(req.body.storeId) : null,
+        userId: getEffectiveOperatorId(req),
+        labelId: 'RMA Pelanggan',
+      },
+      async () => {
+        executeCustomerRmaOrPosReturn(req, res, { requireSupervisorPin: false });
+      }
+    );
   });
 
-  app.post('/api/pos/returns', (req: Request, res: Response) => {
-    return executeCustomerRmaOrPosReturn(req, res, { requireSupervisorPin: true, forcePosChannel: true });
+  app.post('/api/pos/returns', async (req: Request, res: Response) => {
+    await runWithHybridIdempotency(
+      req,
+      res,
+      {
+        scope: 'pos_return',
+        entityType: 'POS_RETURN',
+        branchId: req.body?.storeId ? String(req.body.storeId) : null,
+        userId: getEffectiveOperatorId(req),
+        labelId: 'Retur POS',
+      },
+      async () => {
+        executeCustomerRmaOrPosReturn(req, res, { requireSupervisorPin: true, forcePosChannel: true });
+      }
+    );
   });
 
   // --- MODULE 1B: RETURN-TO-VENDOR (RTV) & DEBIT NOTE (NOTA RETUR PEMBELIAN) ---
@@ -38025,12 +38579,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   }
 
-  app.post('/api/admin/compliance/rtv', (req: Request, res: Response) => {
-    return executePurchaseReturnToVendor(req, res);
+  app.post('/api/admin/compliance/rtv', async (req: Request, res: Response) => {
+    await runWithHybridIdempotency(
+      req,
+      res,
+      {
+        scope: 'rtv',
+        entityType: 'VENDOR_RTV',
+        branchId: req.body?.storeId ? String(req.body.storeId) : null,
+        userId: getEffectiveOperatorId(req),
+        labelId: 'Retur Vendor (RTV)',
+      },
+      async () => {
+        executePurchaseReturnToVendor(req, res);
+      }
+    );
   });
 
-  app.post('/api/admin/procurement/purchase-returns', (req: Request, res: Response) => {
-    return executePurchaseReturnToVendor(req, res);
+  app.post('/api/admin/procurement/purchase-returns', async (req: Request, res: Response) => {
+    await runWithHybridIdempotency(
+      req,
+      res,
+      {
+        scope: 'rtv',
+        entityType: 'VENDOR_RTV',
+        branchId: req.body?.storeId ? String(req.body.storeId) : null,
+        userId: getEffectiveOperatorId(req),
+        labelId: 'Retur Pembelian (RTV)',
+      },
+      async () => {
+        executePurchaseReturnToVendor(req, res);
+      }
+    );
   });
 
   // --- MODULE 2: BLIND STOCK OPNAME & SHRINKAGE VARIANCE ---
@@ -42372,8 +42952,45 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(409).json({
         code: 'DRAFT_ALREADY_APPLIED',
         status: draft.status,
-        error: `Draft '${draft.id}' has status '${draft.status}' and cannot be applied again.`,
+        error: `Draft impor '${draft.id}' berstatus '${draft.status}' dan tidak dapat diterapkan ulang.`,
       });
+    }
+    const importApplyIdempKey = extractRequestIdempotencyKey(req);
+    const importApplyHash = computeRequestPayloadHash(req);
+    if (importApplyIdempKey) {
+      const importCheck = await checkIdempotencyHybrid('import_draft_apply', importApplyIdempKey, importApplyHash);
+      if (importCheck.status === 'MISMATCH') {
+        return res.status(409).json({
+          success: false,
+          code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+          error: `Kunci idempotensi '${importApplyIdempKey}' sudah digunakan untuk penerapan draft impor yang berbeda.`,
+        });
+      }
+      if (importCheck.status === 'HIT') {
+        return res.json({
+          ...importCheck.payload,
+          deduplicated: true,
+          message: `Penerapan draft impor duplikat diabaikan oleh proteksi idempotensi (${importApplyIdempKey}).`,
+        });
+      }
+      if (isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+        const importClaim = await claimSyncIdempotencyLog({
+          clientMutationId: `import_draft_apply:${importApplyIdempKey}`,
+          entityType: 'IMPORT_DRAFT_APPLY',
+          branchId: draft.storeId || null,
+          userId: getEffectiveOperatorId(req),
+          payloadHash: importApplyHash,
+        });
+        if (!importClaim.claimed) {
+          return res.status(409).json({
+            success: false,
+            code: importClaim.payloadMismatch ? 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH' : 'REQUEST_IN_PROGRESS',
+            error: importClaim.payloadMismatch
+              ? `Kunci idempotensi '${importApplyIdempKey}' sudah digunakan untuk penerapan draft impor yang berbeda.`
+              : `Penerapan draft impor dengan kunci '${importApplyIdempKey}' masih sedang diproses.`,
+          });
+        }
+      }
     }
 
     const intentParsed = parseStrictImportIntent(
@@ -43178,13 +43795,39 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.post('/api/admin/inventory/stocktake/commit', async (req: Request, res: Response) => {
     const stkIdempKey = extractRequestIdempotencyKey(req);
-    const cachedStkResponse = await lookupIdempotencyHybrid('stocktake_commit', stkIdempKey);
-    if (cachedStkResponse) {
-      return res.json({
-        ...cachedStkResponse,
-        deduplicated: true,
-        message: `Duplicate Rack Stocktake commit ignored by idempotency guard (${stkIdempKey}).`,
+    const stkPayloadHash = computeRequestPayloadHash(req);
+    const stkCheck = await checkIdempotencyHybrid('stocktake_commit', stkIdempKey, stkPayloadHash);
+    if (stkCheck.status === 'MISMATCH') {
+      return res.status(409).json({
+        success: false,
+        code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+        error: `Kunci idempotensi '${stkIdempKey}' sudah digunakan untuk commit stok opname rak yang berbeda.`,
       });
+    }
+    if (stkCheck.status === 'HIT') {
+      return res.json({
+        ...stkCheck.payload,
+        deduplicated: true,
+        message: `Commit stok opname rak duplikat diabaikan oleh proteksi idempotensi (${stkIdempKey}).`,
+      });
+    }
+    if (stkIdempKey && isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+      const stkClaim = await claimSyncIdempotencyLog({
+        clientMutationId: `stocktake_commit:${stkIdempKey}`,
+        entityType: 'STOCKTAKE_COMMIT',
+        branchId: req.body?.storeId ? String(req.body.storeId) : null,
+        userId: getEffectiveOperatorId(req),
+        payloadHash: stkPayloadHash,
+      });
+      if (!stkClaim.claimed) {
+        return res.status(409).json({
+          success: false,
+          code: stkClaim.payloadMismatch ? 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH' : 'REQUEST_IN_PROGRESS',
+          error: stkClaim.payloadMismatch
+            ? `Kunci idempotensi '${stkIdempKey}' sudah digunakan untuk commit stok opname rak yang berbeda.`
+            : `Commit stok opname rak dengan kunci '${stkIdempKey}' masih sedang diproses.`,
+        });
+      }
     }
 
     const {
@@ -50045,16 +50688,94 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const qrisReceivablePendingIDR = getCoaBal('1030');
     const totalLiquidCashIDR = vaultAndRegistersIDR + posDrawerIDR + storeBankVaultIDR + bankBcaClearingIDR;
 
-    const totalCustomerAr = b2bCustomersList.reduce((s, c) => s + roundIDR(c.outstandingAR || 0), 0);
-    const current0To30IDR = b2bCustomersList.reduce((s, c) => s + roundIDR((c.outstandingAR || 0) * (c.overdueDaysMax > 0 ? 0.7 : 1)), 0);
-    const days31To60IDR = b2bCustomersList.reduce((s, c) => s + roundIDR(c.overdueDaysMax > 0 ? (c.outstandingAR || 0) * 0.2 : 0), 0);
-    const over60DaysIDR = Math.max(0, totalCustomerAr - current0To30IDR - days31To60IDR);
+    const nowMs = Date.now();
+    const dayMsTreasury = 86400000;
+    let arCurrentIDR = 0;
+    let arDays1To30IDR = 0;
+    let days31To60IDR = 0;
+    let arDays61To90IDR = 0;
+    let arDays90PlusIDR = 0;
+    const dueSoonAlerts: Array<{
+      orderId: string;
+      customerId: string;
+      companyName: string;
+      duePaymentDate: string;
+      daysUntilDue: number;
+      remainingDueIDR: number;
+      severity: 'DUE_SOON_H3';
+    }> = [];
+    const overdueAlerts: Array<{
+      orderId: string;
+      customerId: string;
+      companyName: string;
+      duePaymentDate: string;
+      daysOverdue: number;
+      remainingDueIDR: number;
+      severity: 'OVERDUE';
+    }> = [];
+    let unpaidB2bOrdersCount = 0;
+
+    for (const ord of b2bOrdersList) {
+      if (ord.status === 'DRAFT' || ord.paymentStatus === 'SETTLED' || ord.paymentStatus === 'BOUNCED') continue;
+      if (isSingleStore && (ord as any).storeId && (ord as any).storeId !== storeId) continue;
+      const remaining = Math.max(0, roundIDR(Number(ord.totalAmountIDR || 0) - Number(ord.paidAmountIDR || 0)));
+      if (remaining <= 0) continue;
+      unpaidB2bOrdersCount += 1;
+
+      const baseDateIso = ord.duePaymentDate || ord.orderDate;
+      const parsedMs = baseDateIso ? new Date(baseDateIso).getTime() : NaN;
+      let daysPastDue = 0;
+      if (Number.isFinite(parsedMs)) {
+        const termDays = ord.duePaymentDate
+          ? 0
+          : ord.paymentMethod === 'term_net7'
+          ? 7
+          : ord.paymentMethod === 'term_net14'
+          ? 14
+          : ord.paymentMethod === 'term_net30'
+          ? 30
+          : 0;
+        const dueMs = parsedMs + termDays * dayMsTreasury;
+        const dueDateStr = new Date(dueMs).toISOString().split('T')[0];
+        daysPastDue = Math.floor((nowMs - dueMs) / dayMsTreasury);
+        if (daysPastDue > 0) {
+          overdueAlerts.push({
+            orderId: ord.id,
+            customerId: ord.customerId,
+            companyName: ord.companyName,
+            duePaymentDate: dueDateStr,
+            daysOverdue: daysPastDue,
+            remainingDueIDR: remaining,
+            severity: 'OVERDUE',
+          });
+        } else {
+          const daysUntilDue = Math.ceil((dueMs - nowMs) / dayMsTreasury);
+          if (daysUntilDue >= 0 && daysUntilDue <= 3) {
+            dueSoonAlerts.push({
+              orderId: ord.id,
+              customerId: ord.customerId,
+              companyName: ord.companyName,
+              duePaymentDate: dueDateStr,
+              daysUntilDue,
+              remainingDueIDR: remaining,
+              severity: 'DUE_SOON_H3',
+            });
+          }
+        }
+      }
+
+      if (daysPastDue > 90) arDays90PlusIDR += remaining;
+      else if (daysPastDue > 60) arDays61To90IDR += remaining;
+      else if (daysPastDue > 30) days31To60IDR += remaining;
+      else if (daysPastDue > 0) arDays1To30IDR += remaining;
+      else arCurrentIDR += remaining;
+    }
+    const current0To30IDR = arCurrentIDR + arDays1To30IDR;
+    const over60DaysIDR = arDays61To90IDR + arDays90PlusIDR;
+    const totalCustomerAr = current0To30IDR + days31To60IDR + over60DaysIDR;
     const pendingGiroReceivableIDR = giroRecordsList
       .filter((g) => g.status === 'PENDING_CLEARING' && g.direction !== 'OUTGOING')
       .reduce((s, g) => s + roundIDR(g.amountIDR || 0), 0);
-    const unpaidB2bOrdersCount = b2bOrdersList.filter((o) => o.paymentStatus !== 'SETTLED').length;
-
-    const nowMs = Date.now();
     const scopedBills = vendorBillsList.filter((b) => {
       if (b.status === 'VOID' || b.status === 'PAID' || (b.remainingDue || 0) <= 0) return false;
       if (isSingleStore && b.storeId && b.storeId !== storeId) return false;
@@ -50090,11 +50811,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
         totalOutstandingArIDR: totalCustomerAr,
         coaArBalanceIDR: getCoaBal('1200'),
         pendingGiroReceivableIDR,
+        currentIDR: arCurrentIDR,
+        days1To30IDR: arDays1To30IDR,
         current0To30IDR,
         days31To60IDR,
+        days61To90IDR: arDays61To90IDR,
+        days90PlusIDR: arDays90PlusIDR,
         over60DaysIDR,
         lockedCustomersCount: b2bCustomersList.filter((c) => c.status === 'CREDIT_LOCKED').length,
         unpaidB2bOrdersCount,
+        dueSoonAlerts,
+        overdueAlerts,
       },
       upcomingPayables: {
         totalOpenApIDR: overduePayablesIDR + dueWithin7DaysIDR + dueWithin30DaysIDR,

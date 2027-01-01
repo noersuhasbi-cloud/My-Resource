@@ -1950,6 +1950,7 @@ export interface InventoryImportDraftRow {
   expiryDate: string; // YYYY-MM-DD
   serialNumbers: string[];
   isConsignment?: boolean;
+  rotationStrategy?: 'FEFO' | 'FIFO';
   status: InventoryImportDraftRowStatus;
   validationError?: string;
 }
@@ -3239,7 +3240,8 @@ export interface B2BWholesaleOrder {
   pb1TaxIDR?: number;
   totalAmountIDR: number;
   paymentMethod: 'term_net7' | 'term_net14' | 'term_net30' | 'bilyet_giro' | 'transfer_verification' | 'instant_va';
-  paymentStatus: 'AWAITING_APPROVAL' | 'PENDING_VERIFICATION' | 'APPROVED_CREDIT' | 'GIRO_PENDING' | 'SETTLED' | 'BOUNCED';
+  paymentStatus: 'AWAITING_APPROVAL' | 'PENDING_VERIFICATION' | 'APPROVED_CREDIT' | 'GIRO_PENDING' | 'PARTIALLY_PAID' | 'SETTLED' | 'BOUNCED';
+  paidAmountIDR?: number;
   giroDetails?: {
     giroNumber: string;
     bankName: string;
