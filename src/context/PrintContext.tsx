@@ -35,12 +35,12 @@ import type { LabelableProductItem } from '../components/AdminDashboard/BarcodeS
 import type { AccountingSubTab } from '../components/AdminDashboard/AdminSidebar';
 import { apiClient } from '../services/apiClient';
 
-export type PrintFormat = 'thermal80' | 'label50x30' | 'a4';
+export type PrintFormat = 'thermal80' | 'thermal58' | 'label50x30' | 'a4';
 
 export type PrintPayload =
   | {
       type: 'pos_receipt';
-      format: 'thermal80';
+      format: 'thermal80' | 'thermal58';
       receipt: POSTransactionReceipt;
     }
   | {
@@ -223,6 +223,7 @@ const PrintContext = createContext<PrintContextValue | undefined>(undefined);
 
 const PAGE_CSS_BY_FORMAT: Record<PrintFormat, string> = {
   thermal80: '@page { size: 80mm auto; margin: 3mm; }',
+  thermal58: '@page { size: 58mm auto; margin: 2mm; }',
   label50x30: '@page { size: 50mm 30mm; margin: 1.5mm; }',
   a4: '@page { size: A4 portrait; margin: 14mm; }',
 };

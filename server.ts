@@ -85,6 +85,7 @@ import type {
   WarehouseZone,
   StoreInventoryStock,
   GoodsReceiptRecord,
+  SupplierMasterRecord,
   ChartOfAccount,
   AccountCode,
   TrialBalanceAccountRow,
@@ -1081,6 +1082,84 @@ let warehouseRoutes: WarehouseMultiStepRoute[] = JSON.parse(JSON.stringify(INITI
 let vendorBillsList: VendorBill[] = JSON.parse(JSON.stringify(INITIAL_VENDOR_BILLS));
 let enterpriseQuotationsList: EnterpriseQuotation[] = JSON.parse(JSON.stringify(INITIAL_QUOTATIONS));
 let b2bCustomersList: B2BCustomer[] = JSON.parse(JSON.stringify(INITIAL_B2B_CUSTOMERS));
+
+function seedSuppliersFromExistingData(): SupplierMasterRecord[] {
+  const nowIso = new Date().toISOString();
+  const seenNames = new Set<string>();
+  const usedCodes = new Set<string>();
+  const seeded: SupplierMasterRecord[] = [];
+
+  const registerName = (rawName?: string, opts?: { paymentTerms?: string; isConsignment?: boolean }) => {
+    const cleanName = String(rawName || '').trim();
+    if (!cleanName) return;
+    const normKey = cleanName.toLowerCase();
+    if (seenNames.has(normKey)) return;
+    seenNames.add(normKey);
+
+    const slug = cleanName
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 10) || 'VEND';
+    let code = `SUP-${slug}`;
+    let suffix = 1;
+    while (usedCodes.has(code)) {
+      suffix += 1;
+      code = `SUP-${slug}-${suffix}`;
+    }
+    usedCodes.add(code);
+
+    const validTerms: SupplierMasterRecord['defaultPaymentTerms'][] = [
+      'COD',
+      'Net 7',
+      'Net 14',
+      'Net 30',
+      'Net 60',
+      'Advance Payment',
+    ];
+    const resolvedTerms = validTerms.includes(opts?.paymentTerms as any)
+      ? (opts!.paymentTerms as SupplierMasterRecord['defaultPaymentTerms'])
+      : 'Net 30';
+
+    seeded.push({
+      id: `SUP-${String(seeded.length + 1).padStart(3, '0')}`,
+      tenantId: 'default',
+      code,
+      name: cleanName,
+      defaultPaymentTerms: resolvedTerms,
+      isConsignment: Boolean(opts?.isConsignment),
+      isActive: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+  };
+
+  inventoryList.forEach((inv) => {
+    registerName(inv.supplierName, { isConsignment: Boolean(inv.isConsignment) });
+  });
+  purchaseOrders.forEach((po) => {
+    registerName(po.supplierName, { paymentTerms: po.paymentTerms });
+  });
+  vendorBillsList.forEach((vb) => {
+    registerName(vb.supplierName, { paymentTerms: vb.paymentTerms });
+  });
+  goodsReceipts.forEach((gr) => {
+    registerName(gr.vendorName);
+  });
+
+  return seeded;
+}
+
+let suppliersList: SupplierMasterRecord[] = seedSuppliersFromExistingData();
+
+function resolveSupplierMaster(supplierId?: string | null): SupplierMasterRecord | undefined {
+  const cleanId = String(supplierId || '').trim();
+  if (!cleanId) return undefined;
+  return suppliersList.find(
+    (s) => s.id === cleanId || s.code.toLowerCase() === cleanId.toLowerCase()
+  );
+}
+
 let wholesaleProductsList: WholesaleProduct[] = JSON.parse(JSON.stringify(WHOLESALE_PRODUCTS));
 let pwpRulesList: PWPRule[] = JSON.parse(JSON.stringify(INITIAL_PWP_RULES));
 let giroRecordsList: GiroPaymentRecord[] = JSON.parse(JSON.stringify(INITIAL_GIRO_RECORDS));
@@ -5051,12 +5130,12 @@ let weightToleranceConfigs: WeightToleranceConfig[] = [
 function createDefaultPosRegisterDevices(): PosRegisterDevice[] {
   const nowIso = new Date().toISOString();
   return [
-    { branchId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', registerId: 'REG-01', terminalId: 'REG-01', deviceLabel: 'Senopati Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, updatedAt: nowIso },
-    { branchId: 'store-jkt-pik', storeName: 'GroceMart PIK 2 The Avenue', registerId: 'REG-02', terminalId: 'REG-02', deviceLabel: 'PIK 2 Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, updatedAt: nowIso },
-    { branchId: 'store-bdg-dago', storeName: 'GroceMart Dago Green Market', registerId: 'REG-03', terminalId: 'REG-03', deviceLabel: 'Dago Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, updatedAt: nowIso },
-    { branchId: 'store-jkt-menteng', storeName: 'GroceMart Menteng Heritage', registerId: 'REG-04', terminalId: 'REG-04', deviceLabel: 'Menteng Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, updatedAt: nowIso },
-    { branchId: 'store-bali-canggu', storeName: 'GroceMart Batu Bolong Organic', registerId: 'REG-05', terminalId: 'REG-05', deviceLabel: 'Canggu Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, updatedAt: nowIso },
-    { branchId: 'store-sby-gubeng', storeName: 'GroceMart Gubeng Central Hub', registerId: 'REG-06', terminalId: 'REG-06', deviceLabel: 'Gubeng Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, updatedAt: nowIso },
+    { branchId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', registerId: 'REG-01', terminalId: 'REG-01', deviceLabel: 'Senopati Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, printerPaperWidth: '80mm', scannerMode: 'USB_HID', updatedAt: nowIso },
+    { branchId: 'store-jkt-pik', storeName: 'GroceMart PIK 2 The Avenue', registerId: 'REG-02', terminalId: 'REG-02', deviceLabel: 'PIK 2 Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, printerPaperWidth: '80mm', scannerMode: 'USB_HID', updatedAt: nowIso },
+    { branchId: 'store-bdg-dago', storeName: 'GroceMart Dago Green Market', registerId: 'REG-03', terminalId: 'REG-03', deviceLabel: 'Dago Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, printerPaperWidth: '80mm', scannerMode: 'USB_HID', updatedAt: nowIso },
+    { branchId: 'store-jkt-menteng', storeName: 'GroceMart Menteng Heritage', registerId: 'REG-04', terminalId: 'REG-04', deviceLabel: 'Menteng Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, printerPaperWidth: '80mm', scannerMode: 'USB_HID', updatedAt: nowIso },
+    { branchId: 'store-bali-canggu', storeName: 'GroceMart Batu Bolong Organic', registerId: 'REG-05', terminalId: 'REG-05', deviceLabel: 'Canggu Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, printerPaperWidth: '80mm', scannerMode: 'USB_HID', updatedAt: nowIso },
+    { branchId: 'store-sby-gubeng', storeName: 'GroceMart Gubeng Central Hub', registerId: 'REG-06', terminalId: 'REG-06', deviceLabel: 'Gubeng Lane 01', maxOpeningFloatIDR: 10000000, isLocked: true, printerPaperWidth: '80mm', scannerMode: 'USB_HID', updatedAt: nowIso },
   ];
 }
 
@@ -8913,7 +8992,10 @@ function computeVendorScorecards(): VendorScorecardResponse {
     }
   });
 
-  // 4. 3-Way Match Billing Accuracy % (25%) — within 0.5% tolerance threshold
+  // 4. 3-Way Match Billing Accuracy % (25%) — uses configurable ERP tolerance threshold
+  const rawMatchTolPct = Number(getErpSettings().threeWayMatchTolerancePct);
+  const matchToleranceRatio =
+    Number.isFinite(rawMatchTolPct) && rawMatchTolPct >= 0 ? rawMatchTolPct / 100 : 0.005;
   vendorBillsList
     .filter((bill) => bill.status !== 'VOID')
     .forEach((bill) => {
@@ -8927,7 +9009,7 @@ function computeVendorScorecards(): VendorScorecardResponse {
               if (item.hasQuantityVariance || item.hasPriceVariance) return false;
               const baseQty = Math.max(1, Number(item.grQuantity || item.poQuantity || 1));
               const qtyDiffRatio = Math.abs(Number(item.billedQuantity || 0) - Number(item.grQuantity || 0)) / baseQty;
-              return qtyDiffRatio <= 0.005;
+              return qtyDiffRatio <= matchToleranceRatio;
             })
           : true;
 
@@ -9750,6 +9832,7 @@ function captureServerState(options?: { includeAuthTokens?: boolean }) {
     warehouseRoutes,
     vendorBillsList,
     enterpriseQuotationsList,
+    suppliersList,
     b2bCustomersList,
     wholesaleProductsList,
     pwpRulesList,
@@ -9868,6 +9951,11 @@ function applyServerState(snap: any) {
   if (Array.isArray(snap.warehouseRoutes)) warehouseRoutes = snap.warehouseRoutes;
   if (Array.isArray(snap.vendorBillsList)) vendorBillsList = snap.vendorBillsList;
   if (Array.isArray(snap.enterpriseQuotationsList)) enterpriseQuotationsList = snap.enterpriseQuotationsList;
+  if (Array.isArray(snap.suppliersList) && snap.suppliersList.length > 0) {
+    suppliersList = snap.suppliersList;
+  } else {
+    suppliersList = seedSuppliersFromExistingData();
+  }
   if (Array.isArray(snap.b2bCustomersList)) b2bCustomersList = snap.b2bCustomersList;
   if (Array.isArray(snap.wholesaleProductsList)) wholesaleProductsList = snap.wholesaleProductsList;
   if (Array.isArray(snap.pwpRulesList)) pwpRulesList = snap.pwpRulesList;
@@ -18507,6 +18595,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       try {
     const {
       poId,
+      supplierId: rawGrSupplierId,
       deliveryNoteNumber = `SJ-${Date.now().toString().slice(-6)}`,
       receivedBy = 'Store Receiving Officer',
       receiverNotes,
@@ -18518,6 +18607,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       capitalizedToLandedCost = false,
     } = req.body as {
       poId: string;
+      supplierId?: string;
       deliveryNoteNumber?: string;
       receivedBy?: string;
       receiverNotes?: string;
@@ -19003,6 +19093,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const roundedOwnedCost = Math.max(0, roundIDR(ownedGrTotalCost));
 
+    const resolvedGrSupplier =
+      resolveSupplierMaster(rawGrSupplierId) || resolveSupplierMaster(po.supplierId);
+    const resolvedGrSupplierId =
+      resolvedGrSupplier?.id || (rawGrSupplierId ? String(rawGrSupplierId).trim() : po.supplierId);
+    const resolvedGrVendorName = resolvedGrSupplier?.name || po.supplierName;
+
     const newGR: GoodsReceiptRecord = {
       id: grId,
       poId: po.id,
@@ -19013,7 +19109,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       storeName: po.storeName,
       warehouseZoneId,
       deliveryNoteNumber,
-      vendorName: po.supplierName,
+      ...(resolvedGrSupplierId ? { supplierId: resolvedGrSupplierId } : {}),
+      vendorName: resolvedGrVendorName,
       receivedAt: new Date().toISOString(),
       receivedBy,
       isPartial,
@@ -26731,8 +26828,193 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // =============================================================
   // --- 3B. ENTERPRISE B2B WHOLESALE & GIRO CLEARING APIS ---
   // =============================================================
-  app.get('/api/b2b/customers', (_req: Request, res: Response) => {
-    res.json(b2bCustomersList);
+  app.get('/api/b2b/customers', (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    if (!scope.isBranchScoped || !scope.storeId || scope.storeId === 'ALL' || scope.storeId === 'CONSOLIDATED') {
+      return res.json(b2bCustomersList);
+    }
+    const filtered = b2bCustomersList.filter((c) => {
+      const custBranch = String(
+        c.storeId || c.branchId || c.preferredBranchId || 'ALL'
+      ).trim();
+      return !custBranch || custBranch === 'ALL' || custBranch === 'CONSOLIDATED' || custBranch === scope.storeId;
+    });
+    return res.json(filtered);
+  });
+
+  app.post('/api/b2b/customers', (req: Request, res: Response) => {
+    const actorSys = resolveSystemUserForRequest(req);
+    const actorRole = getEffectiveRequestRole(req);
+    const actorRoleCode = String(actorSys?.roleCode || actorRole || '').toUpperCase();
+    const canOnboardB2b =
+      isOwnerRoleCode(actorRoleCode) ||
+      ['super_admin', 'coo', 'admin'].includes(actorRole) ||
+      ['OWNER', 'SUPER_ADMIN', 'FINANCE_MANAGER', 'FINANCE_DIRECTOR', 'HEAD_ACCOUNTING', 'ADMIN'].includes(
+        actorRoleCode
+      );
+    if (!canOnboardB2b) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Hanya Owner, Finance Manager, atau Admin yang dapat mendaftarkan pelanggan B2B baru.',
+      });
+    }
+
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    if ('outstandingAR' in body || 'availableCredit' in body) {
+      return res.status(403).json({
+        success: false,
+        code: 'AR_MUTATION_FORBIDDEN',
+        error: 'Direct assignment of outstandingAR or availableCredit is strictly forbidden on customer creation.',
+      });
+    }
+
+    const cleanCompanyName = String(body.companyName ?? body.name ?? '').trim();
+    if (!cleanCompanyName) {
+      return res.status(400).json({ success: false, error: 'companyName wajib diisi.' });
+    }
+    if (
+      b2bCustomersList.some(
+        (c) => String(c.companyName || '').trim().toLowerCase() === cleanCompanyName.toLowerCase()
+      )
+    ) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_B2B_COMPANY',
+        error: `Pelanggan B2B '${cleanCompanyName}' sudah terdaftar.`,
+      });
+    }
+
+    const cleanCode =
+      typeof body.code === 'string' && body.code.trim()
+        ? body.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32)
+        : `B2B-${Date.now().toString().slice(-6)}`;
+    if (
+      b2bCustomersList.some(
+        (c) => String(c.code || '').trim().toLowerCase() === cleanCode.toLowerCase()
+      )
+    ) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_B2B_CODE',
+        error: `Kode pelanggan B2B '${cleanCode}' sudah terdaftar.`,
+      });
+    }
+
+    let normalizedNpwp: string | undefined;
+    if (body.npwp !== undefined && body.npwp !== null && String(body.npwp).trim() !== '') {
+      const check = validateNpwpOrNik(String(body.npwp).trim());
+      if (!check.valid) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_NPWP_NIK',
+          error: check.message || 'Format NPWP / NIK tidak valid (harus 15 atau 16 digit angka).',
+        });
+      }
+      normalizedNpwp = check.normalized;
+    }
+
+    const rawCreditLimit = body.creditLimit !== undefined ? Number(body.creditLimit) : 0;
+    if (!Number.isFinite(rawCreditLimit) || rawCreditLimit < 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_CREDIT_LIMIT',
+        error: 'creditLimit harus berupa angka >= 0.',
+      });
+    }
+    const creditLimit = roundIDR(rawCreditLimit);
+
+    const validPaymentTerms = new Set(['cash', 'net7', 'net14', 'net30', 'giro', 'transfer_proof']);
+    let paymentTermsAllowed: B2BCustomer['paymentTermsAllowed'] = ['cash', 'net30', 'transfer_proof'];
+    if (Array.isArray(body.paymentTermsAllowed) && body.paymentTermsAllowed.length > 0) {
+      const parsed = body.paymentTermsAllowed
+        .map((t) => String(t).trim().toLowerCase())
+        .filter((t): t is B2BCustomer['paymentTermsAllowed'][number] => validPaymentTerms.has(t));
+      if (parsed.length === 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_PAYMENT_TERMS',
+          error: 'paymentTermsAllowed tidak valid.',
+        });
+      }
+      paymentTermsAllowed = parsed;
+    } else if (typeof body.paymentTerms === 'string' && body.paymentTerms.trim()) {
+      const normTerm = body.paymentTerms.trim().toLowerCase().replace(/\s+/g, '');
+      if (!validPaymentTerms.has(normTerm)) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_PAYMENT_TERMS',
+          error: `paymentTerms '${body.paymentTerms}' tidak valid.`,
+        });
+      }
+      paymentTermsAllowed = [normTerm as B2BCustomer['paymentTermsAllowed'][number]];
+    }
+
+    const rawBranch = String(body.branchId ?? body.storeId ?? body.preferredBranchId ?? 'ALL').trim() || 'ALL';
+    if (!getDynamicBranchOptions().some((opt) => opt.storeId === rawBranch)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_BRANCH_ID',
+        error: `Cabang/hub '${rawBranch}' tidak valid.`,
+      });
+    }
+
+    const validTiers = new Set<B2BCustomer['tier']>(['warung_retailer', 'agen_grosir', 'horeca']);
+    const resolvedTier: B2BCustomer['tier'] =
+      body.tier && validTiers.has(body.tier as B2BCustomer['tier'])
+        ? (body.tier as B2BCustomer['tier'])
+        : 'warung_retailer';
+    const tierLabelMap: Record<B2BCustomer['tier'], string> = {
+      warung_retailer: 'Warung / Retailer',
+      agen_grosir: 'Agen Grosir',
+      horeca: 'HORECA',
+    };
+
+    let newId = `B2B-CUST-${String(b2bCustomersList.length + 1).padStart(3, '0')}`;
+    while (b2bCustomersList.some((c) => c.id === newId)) {
+      newId = `B2B-CUST-${crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+    }
+
+    const created: B2BCustomer = {
+      id: newId,
+      code: cleanCode,
+      name: String(body.name || cleanCompanyName).trim().slice(0, 120),
+      companyName: cleanCompanyName.slice(0, 160),
+      branchId: rawBranch,
+      storeId: rawBranch,
+      preferredBranchId: rawBranch,
+      tier: resolvedTier,
+      tierLabel: typeof body.tierLabel === 'string' && body.tierLabel.trim() ? body.tierLabel.trim() : tierLabelMap[resolvedTier],
+      creditLimit,
+      outstandingAR: 0,
+      availableCredit: creditLimit,
+      status: 'ACTIVE',
+      overdueDaysMax: 0,
+      overdueInvoicesCount: 0,
+      contactPerson: String(body.contactPerson || '').trim().slice(0, 120),
+      phone: String(body.phone || '').trim().slice(0, 40),
+      email: String(body.email || '').trim().toLowerCase().slice(0, 120),
+      address: String(body.address || '').trim().slice(0, 250),
+      ...(normalizedNpwp ? { npwp: normalizedNpwp } : {}),
+      paymentTermsAllowed,
+    };
+
+    b2bCustomersList.push(created);
+    appendAuditTrailLog({
+      req,
+      branchScope: rawBranch,
+      module: 'B2B',
+      action: 'B2B_CUSTOMER_CREATED',
+      referenceId: created.id,
+      summary: `Onboarded B2B customer ${created.companyName} (${created.code}, branch=${rawBranch}, creditLimit=${creditLimit}).`,
+    });
+    scheduleStateSave();
+
+    return res.status(201).json({
+      success: true,
+      customer: created,
+      message: `Pelanggan B2B '${created.companyName}' berhasil didaftarkan.`,
+    });
   });
 
   app.patch('/api/b2b/customers/:id', (req: Request, res: Response) => {
@@ -29046,14 +29328,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       poId,
       goodsReceiptId,
       linkedGrIds: rawLinkedGrIds,
-      supplierName = 'Farm Partner',
+      supplierId: rawBillSupplierId,
+      supplierName: rawBillSupplierName,
       supplierContact,
       storeId = 'store-jkt-senopati',
       storeName = 'GroceMart Senopati Flagship',
       deliveryNoteNumber,
       billDate = new Date().toISOString().split('T')[0],
       dueDate,
-      paymentTerms = 'Net 30',
+      paymentTerms: rawBillPaymentTerms,
       currency = 'IDR',
       exchangeRate = 1,
       items = [],
@@ -29063,6 +29346,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
       notes,
       autoApprove = false,
     } = req.body;
+    const matchedBillSupplier = resolveSupplierMaster(rawBillSupplierId);
+    const supplierName =
+      String(rawBillSupplierName || '').trim() ||
+      matchedBillSupplier?.name ||
+      'Farm Partner';
+    const paymentTerms =
+      String(rawBillPaymentTerms || '').trim() ||
+      matchedBillSupplier?.defaultPaymentTerms ||
+      'Net 30';
+    const resolvedBillSupplierId =
+      matchedBillSupplier?.id || (rawBillSupplierId ? String(rawBillSupplierId).trim() : undefined);
 
     const safeExchangeRate = Number(exchangeRate);
     if (!Number.isFinite(safeExchangeRate) || safeExchangeRate <= 0) {
@@ -29296,6 +29590,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const newBill: VendorBill = {
       id,
       billNumber: cleanBillNumber,
+      ...(resolvedBillSupplierId ? { supplierId: resolvedBillSupplierId } : {}),
       supplierName,
       supplierContact,
       storeId,
@@ -38340,7 +38635,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
     }
     const device = getOrCreatePosDeviceForBranch(branchId);
-    const { registerId, deviceLabel, maxOpeningFloatIDR } = req.body || {};
+    const {
+      registerId,
+      deviceLabel,
+      maxOpeningFloatIDR,
+      qrisNmid,
+      qrisMerchantName,
+      printerPaperWidth,
+      scannerMode,
+    } = req.body || {};
     if (registerId !== undefined && String(registerId).trim()) {
       const normalizedReg = String(registerId).trim().toUpperCase().slice(0, 32);
       device.registerId = normalizedReg;
@@ -38360,6 +38663,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
       device.maxOpeningFloatIDR = Math.round(cap);
     }
+    if (qrisNmid !== undefined) {
+      const cleanNmid = String(qrisNmid ?? '').trim().slice(0, 64);
+      device.qrisNmid = cleanNmid || undefined;
+    }
+    if (qrisMerchantName !== undefined) {
+      const cleanMerchant = String(qrisMerchantName ?? '').trim().slice(0, 80);
+      device.qrisMerchantName = cleanMerchant || undefined;
+    }
+    if (printerPaperWidth !== undefined) {
+      const cleanWidth = String(printerPaperWidth).trim();
+      if (cleanWidth !== '58mm' && cleanWidth !== '80mm') {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_PRINTER_PAPER_WIDTH',
+          error: "printerPaperWidth harus '58mm' atau '80mm'.",
+        });
+      }
+      device.printerPaperWidth = cleanWidth;
+    }
+    if (scannerMode !== undefined) {
+      const cleanMode = String(scannerMode).trim().toUpperCase();
+      if (cleanMode !== 'USB_HID' && cleanMode !== 'CAMERA' && cleanMode !== 'BOTH') {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_SCANNER_MODE',
+          error: "scannerMode harus 'USB_HID', 'CAMERA', atau 'BOTH'.",
+        });
+      }
+      device.scannerMode = cleanMode as 'USB_HID' | 'CAMERA' | 'BOTH';
+    }
+    if (!device.printerPaperWidth) device.printerPaperWidth = '80mm';
+    if (!device.scannerMode) device.scannerMode = 'USB_HID';
     device.updatedAt = new Date().toISOString();
     device.updatedBy = getEffectiveOperatorName(req);
     scheduleStateSave();
@@ -45883,6 +46218,270 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   // =============================================================
+  // SUPPLIER / VENDOR MASTER CRUD (/api/admin/suppliers)
+  // =============================================================
+  const VALID_SUPPLIER_PAYMENT_TERMS = new Set<SupplierMasterRecord['defaultPaymentTerms']>([
+    'COD',
+    'Net 7',
+    'Net 14',
+    'Net 30',
+    'Net 60',
+    'Advance Payment',
+  ]);
+  const canManageSuppliers = (req: Request): boolean => {
+    const resolvedSys = resolveSystemUserForRequest(req);
+    const rc = String(resolvedSys?.roleCode || '').toUpperCase();
+    const role = getEffectiveRequestRole(req);
+    return Boolean(
+      isOwnerRoleCode(rc) ||
+        ['super_admin', 'coo', 'admin', 'purchasing'].includes(role) ||
+        ['SUPER_ADMIN', 'PURCHASING_HEAD', 'PURCHASING_STAFF', 'FINANCE_MANAGER', 'HEAD_ACCOUNTING'].includes(rc)
+    );
+  };
+
+  app.get('/api/admin/suppliers', (req: Request, res: Response) => {
+    const search = String(req.query?.search || req.query?.q || '').trim().toLowerCase();
+    const isActiveRaw = req.query?.isActive;
+    const isConsignmentRaw = req.query?.isConsignment;
+
+    let items = [...suppliersList];
+    if (isActiveRaw !== undefined && String(isActiveRaw).trim() !== '') {
+      const wantActive = String(isActiveRaw).toLowerCase() === 'true' || String(isActiveRaw) === '1';
+      items = items.filter((s) => s.isActive === wantActive);
+    }
+    if (isConsignmentRaw !== undefined && String(isConsignmentRaw).trim() !== '') {
+      const wantConsign =
+        String(isConsignmentRaw).toLowerCase() === 'true' || String(isConsignmentRaw) === '1';
+      items = items.filter((s) => s.isConsignment === wantConsign);
+    }
+    if (search) {
+      items = items.filter(
+        (s) =>
+          s.name.toLowerCase().includes(search) ||
+          s.code.toLowerCase().includes(search) ||
+          String(s.email || '').toLowerCase().includes(search) ||
+          String(s.phone || '').toLowerCase().includes(search)
+      );
+    }
+
+    res.json({
+      success: true,
+      suppliers: items,
+      total: items.length,
+    });
+  });
+
+  app.post('/api/admin/suppliers', (req: Request, res: Response) => {
+    if (!canManageSuppliers(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Hanya Owner, Purchasing, atau Finance/Admin yang dapat menambah data supplier.',
+      });
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const cleanName = typeof body.name === 'string' ? body.name.trim() : '';
+    const cleanCode =
+      typeof body.code === 'string' && body.code.trim()
+        ? body.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32)
+        : `SUP-${Date.now().toString().slice(-6)}`;
+    if (!cleanName) {
+      return res.status(400).json({ success: false, error: 'Nama supplier wajib diisi.' });
+    }
+    if (suppliersList.some((s) => s.code.toLowerCase() === cleanCode.toLowerCase())) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_SUPPLIER_CODE',
+        error: `Kode supplier '${cleanCode}' sudah terdaftar.`,
+      });
+    }
+    if (suppliersList.some((s) => s.name.toLowerCase() === cleanName.toLowerCase())) {
+      return res.status(409).json({
+        success: false,
+        code: 'DUPLICATE_SUPPLIER_NAME',
+        error: `Nama supplier '${cleanName}' sudah terdaftar.`,
+      });
+    }
+
+    const rawTaxId =
+      body.npwpNik !== undefined ? body.npwpNik : body.npwp_nik !== undefined ? body.npwp_nik : body.npwp;
+    let normalizedTaxId: string | undefined;
+    if (rawTaxId !== undefined && rawTaxId !== null && String(rawTaxId).trim() !== '') {
+      const check = validateNpwpOrNik(String(rawTaxId).trim());
+      if (!check.valid) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_NPWP_NIK',
+          error: check.message || 'Format NPWP / NIK tidak valid (harus 15 atau 16 digit angka).',
+        });
+      }
+      normalizedTaxId = check.normalized;
+    }
+
+    const rawTerms = String(body.defaultPaymentTerms ?? body.default_payment_terms ?? 'Net 30').trim();
+    if (!VALID_SUPPLIER_PAYMENT_TERMS.has(rawTerms as SupplierMasterRecord['defaultPaymentTerms'])) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_PAYMENT_TERMS',
+        error: `defaultPaymentTerms '${rawTerms}' tidak valid.`,
+      });
+    }
+
+    const nowIso = new Date().toISOString();
+    let newId = `SUP-${String(suppliersList.length + 1).padStart(3, '0')}`;
+    while (suppliersList.some((s) => s.id === newId)) {
+      newId = `SUP-${crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+    }
+
+    const created: SupplierMasterRecord = {
+      id: newId,
+      tenantId: 'default',
+      code: cleanCode,
+      name: cleanName,
+      ...(normalizedTaxId ? { npwpNik: normalizedTaxId } : {}),
+      phone: typeof body.phone === 'string' && body.phone.trim() ? body.phone.trim().slice(0, 40) : undefined,
+      email: typeof body.email === 'string' && body.email.trim() ? body.email.trim().toLowerCase().slice(0, 120) : undefined,
+      address: typeof body.address === 'string' && body.address.trim() ? body.address.trim().slice(0, 250) : undefined,
+      defaultPaymentTerms: rawTerms as SupplierMasterRecord['defaultPaymentTerms'],
+      isConsignment: body.isConsignment === true || body.is_consignment === true,
+      isActive: body.isActive !== false && body.is_active !== false,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    suppliersList.push(created);
+    appendAuditTrailLog({
+      req,
+      branchScope: 'CONSOLIDATED',
+      module: 'PURCHASING',
+      action: 'SUPPLIER_CREATED',
+      referenceId: created.id,
+      summary: `Created supplier master ${created.code} — ${created.name} (terms=${created.defaultPaymentTerms}, consignment=${created.isConsignment}).`,
+    });
+    scheduleStateSave();
+
+    return res.status(201).json({
+      success: true,
+      supplier: created,
+      message: `Supplier '${created.name}' (${created.code}) berhasil ditambahkan.`,
+    });
+  });
+
+  app.patch('/api/admin/suppliers/:id', (req: Request, res: Response) => {
+    if (!canManageSuppliers(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses Ditolak: Hanya Owner, Purchasing, atau Finance/Admin yang dapat mengubah data supplier.',
+      });
+    }
+    const targetId = String(req.params.id || '').trim();
+    const supplier = suppliersList.find((s) => s.id === targetId || s.code === targetId);
+    if (!supplier) {
+      return res.status(404).json({ success: false, error: `Supplier '${targetId}' tidak ditemukan.` });
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    let nextCode: string | undefined;
+    if (body.code !== undefined) {
+      const cleaned = String(body.code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+      if (!cleaned) {
+        return res.status(400).json({ success: false, error: 'Kode supplier tidak boleh kosong.' });
+      }
+      if (suppliersList.some((s) => s.id !== supplier.id && s.code.toLowerCase() === cleaned.toLowerCase())) {
+        return res.status(409).json({
+          success: false,
+          code: 'DUPLICATE_SUPPLIER_CODE',
+          error: `Kode supplier '${cleaned}' sudah digunakan oleh supplier lain.`,
+        });
+      }
+      nextCode = cleaned;
+    }
+
+    let nextName: string | undefined;
+    if (body.name !== undefined) {
+      const cleaned = String(body.name || '').trim();
+      if (!cleaned) {
+        return res.status(400).json({ success: false, error: 'Nama supplier tidak boleh kosong.' });
+      }
+      if (suppliersList.some((s) => s.id !== supplier.id && s.name.toLowerCase() === cleaned.toLowerCase())) {
+        return res.status(409).json({
+          success: false,
+          code: 'DUPLICATE_SUPPLIER_NAME',
+          error: `Nama supplier '${cleaned}' sudah digunakan oleh supplier lain.`,
+        });
+      }
+      nextName = cleaned;
+    }
+
+    const hasTaxId = 'npwpNik' in body || 'npwp_nik' in body || 'npwp' in body;
+    let nextTaxId: string | undefined | null = undefined;
+    if (hasTaxId) {
+      const rawTax =
+        body.npwpNik !== undefined ? body.npwpNik : body.npwp_nik !== undefined ? body.npwp_nik : body.npwp;
+      if (rawTax === null || String(rawTax ?? '').trim() === '') {
+        nextTaxId = null;
+      } else {
+        const check = validateNpwpOrNik(String(rawTax).trim());
+        if (!check.valid) {
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_NPWP_NIK',
+            error: check.message || 'Format NPWP / NIK tidak valid (harus 15 atau 16 digit angka).',
+          });
+        }
+        nextTaxId = check.normalized;
+      }
+    }
+
+    let nextTerms: SupplierMasterRecord['defaultPaymentTerms'] | undefined;
+    if (body.defaultPaymentTerms !== undefined || body.default_payment_terms !== undefined) {
+      const rawTerms = String(body.defaultPaymentTerms ?? body.default_payment_terms ?? '').trim();
+      if (!VALID_SUPPLIER_PAYMENT_TERMS.has(rawTerms as SupplierMasterRecord['defaultPaymentTerms'])) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_PAYMENT_TERMS',
+          error: `defaultPaymentTerms '${rawTerms}' tidak valid.`,
+        });
+      }
+      nextTerms = rawTerms as SupplierMasterRecord['defaultPaymentTerms'];
+    }
+
+    if (nextCode !== undefined) supplier.code = nextCode;
+    if (nextName !== undefined) supplier.name = nextName;
+    if (nextTaxId === null) {
+      supplier.npwpNik = undefined;
+    } else if (nextTaxId !== undefined) {
+      supplier.npwpNik = nextTaxId;
+    }
+    if (typeof body.phone === 'string') supplier.phone = body.phone.trim().slice(0, 40) || undefined;
+    if (typeof body.email === 'string') supplier.email = body.email.trim().toLowerCase().slice(0, 120) || undefined;
+    if (typeof body.address === 'string') supplier.address = body.address.trim().slice(0, 250) || undefined;
+    if (nextTerms !== undefined) supplier.defaultPaymentTerms = nextTerms;
+    if (typeof body.isConsignment === 'boolean') supplier.isConsignment = body.isConsignment;
+    else if (typeof body.is_consignment === 'boolean') supplier.isConsignment = body.is_consignment;
+    if (typeof body.isActive === 'boolean') supplier.isActive = body.isActive;
+    else if (typeof body.is_active === 'boolean') supplier.isActive = body.is_active;
+    supplier.updatedAt = new Date().toISOString();
+
+    appendAuditTrailLog({
+      req,
+      branchScope: 'CONSOLIDATED',
+      module: 'PURCHASING',
+      action: 'SUPPLIER_UPDATED',
+      referenceId: supplier.id,
+      summary: `Updated supplier master ${supplier.code} — ${supplier.name} (active=${supplier.isActive}, consignment=${supplier.isConsignment}).`,
+    });
+    scheduleStateSave();
+
+    return res.json({
+      success: true,
+      supplier,
+      message: `Supplier '${supplier.name}' berhasil diperbarui.`,
+    });
+  });
+
+  // =============================================================
   // SUPPLIER SCORECARD (SRM), DIRECT PO & AUDIT TRAIL EXPLORER
   // =============================================================
   app.get('/api/admin/procurement/vendor-scorecard', (req: Request, res: Response) => {
@@ -45921,12 +46520,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
   app.post('/api/admin/procurement/orders', (req: Request, res: Response) => {
     const {
       storeId,
+      supplierId: rawPoSupplierId,
       supplierName,
       sku,
       quantity,
       bonusQty = 0,
       expectedDeliveryDate,
-      paymentTerms = 'Net 30',
+      paymentTerms: rawPoPaymentTerms,
       notes,
       isConsignment,
       consignmentSupplierId,
@@ -45938,6 +46538,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       unitCost: inputUnitCost,
     } = (req.body || {}) as {
       storeId?: string;
+      supplierId?: string;
       supplierName?: string;
       sku?: string;
       quantity?: number;
@@ -45955,7 +46556,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
       unitCost?: number;
     };
 
-    const cleanSupplier = String(supplierName || '').trim();
+    const matchedPoSupplier = resolveSupplierMaster(rawPoSupplierId);
+    const resolvedPoSupplierId =
+      matchedPoSupplier?.id || (rawPoSupplierId ? String(rawPoSupplierId).trim() : undefined);
+    const cleanSupplier = String(supplierName || matchedPoSupplier?.name || '').trim();
+    const resolvedPoTermsCandidate =
+      rawPoPaymentTerms || (matchedPoSupplier?.defaultPaymentTerms as any) || 'Net 30';
+    const paymentTerms: 'Net 30' | 'COD' | 'Advance Payment' =
+      resolvedPoTermsCandidate === 'COD' || resolvedPoTermsCandidate === 'Advance Payment'
+        ? resolvedPoTermsCandidate
+        : 'Net 30';
     const cleanSku = String(sku || '').trim();
     const orderedPackQty = Number(quantity);
     const parsedBonusPackQty = Math.max(0, Number(bonusQty) || 0);
@@ -46068,6 +46678,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       storeId: outlet.storeId,
       storeName: outlet.storeName,
       warehouseZoneId: `${outlet.storeId.toUpperCase()}-COLD`,
+      ...(resolvedPoSupplierId ? { supplierId: resolvedPoSupplierId } : {}),
       supplierName: cleanSupplier,
       supplierContact: 'Vendor Commercial Desk',
       items: [

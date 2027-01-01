@@ -492,6 +492,7 @@ export interface GoodsReceiptRecord {
   storeName: string;
   warehouseZoneId: string;
   deliveryNoteNumber: string; // Surat Jalan vendor
+  supplierId?: string;
   vendorName: string;
   receivedAt: string;
   receivedBy: string;
@@ -503,6 +504,22 @@ export interface GoodsReceiptRecord {
   unloadingFeePayerCoa?: '1011' | '1010' | '2010';
   capitalizedToLandedCost?: boolean;
   linkedReturnIds?: string[];
+}
+
+export interface SupplierMasterRecord {
+  id: string;
+  tenantId?: string;
+  code: string;
+  name: string;
+  npwpNik?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  defaultPaymentTerms: 'COD' | 'Net 7' | 'Net 14' | 'Net 30' | 'Net 60' | 'Advance Payment';
+  isConsignment: boolean;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 // -------------------------------------------------------------
@@ -528,6 +545,7 @@ export interface VendorBillItem {
 export interface VendorBill {
   id: string; // e.g. VB-2026-001
   billNumber: string; // Supplier's official invoice number (e.g. INV-KSB-2026-088)
+  supplierId?: string;
   supplierName: string;
   supplierContact?: string;
   storeId: string;
@@ -2818,6 +2836,10 @@ export interface PosRegisterDevice {
   deviceLabel: string;
   maxOpeningFloatIDR: number;
   isLocked: boolean;
+  qrisNmid?: string;
+  qrisMerchantName?: string;
+  printerPaperWidth?: '58mm' | '80mm';
+  scannerMode?: 'USB_HID' | 'CAMERA' | 'BOTH';
   updatedBy?: string;
   updatedAt: string;
 }
@@ -3088,8 +3110,12 @@ export type B2BCustomerTier = 'warung_retailer' | 'agen_grosir' | 'horeca';
 
 export interface B2BCustomer {
   id: string; // e.g. "B2B-CUST-001"
+  code?: string;
   name: string; // e.g. "Toko Berkah Mandiri"
   companyName: string;
+  branchId?: string;
+  storeId?: string;
+  preferredBranchId?: string;
   tier: B2BCustomerTier;
   tierLabel: string;
   creditLimit: number;

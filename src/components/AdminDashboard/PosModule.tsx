@@ -324,6 +324,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
   const [openGateShiftName, setOpenGateShiftName] = useState<string>(() => getDefaultWibShiftName());
   const [openGateRegisterId, setOpenGateRegisterId] = useState<string>('REG-01');
   const [openGateMaxFloatIDR, setOpenGateMaxFloatIDR] = useState<number>(10000000);
+  const [activePosDevice, setActivePosDevice] = useState<PosRegisterDevice | null>(null);
   const [openGatePettyCashInput, setOpenGatePettyCashInput] = useState<string>('Rp 500.000');
   const [openGateError, setOpenGateError] = useState<string>('');
   const [isOpeningRegister, setIsOpeningRegister] = useState<boolean>(false);
@@ -3037,25 +3038,32 @@ export const PosModule: React.FC<PosModuleProps> = ({
                 </div>
               )}
 
-              {!isSplitMode && paymentMethod === 'qris' && (
+              {!isSplitMode && paymentMethod === 'qris' && (() => {
+                const resolvedQrisNmid = (activePosDevice?.qrisNmid || 'ID1020039281744').trim();
+                const resolvedQrisMerchant = (activePosDevice?.qrisMerchantName || 'GroceMart SEN').trim();
+                const qrisMerchantShort = resolvedQrisMerchant.slice(0, 25);
+                const qrisTag59Len = String(qrisMerchantShort.length).padStart(2, '0');
+                const qrisTag02Len = String(resolvedQrisNmid.length).padStart(2, '0');
+                return (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 text-center space-y-3">
                   <div className="w-36 h-36 mx-auto bg-white p-2 rounded-xl border shadow-sm flex items-center justify-center">
                     <QRCodeSVG
-                      value={`00020101021226670014ID.LINKAJA.WWW01189360091438201948250215ID10200392817440303UME520454115303360540${totalAmount}5802ID5913GroceMart SEN6007Jakarta61051211062070703A016304`}
+                      value={`00020101021226670014ID.LINKAJA.WWW011893600914382019482502${qrisTag02Len}${resolvedQrisNmid}0303UME520454115303360540${totalAmount}5802ID59${qrisTag59Len}${qrisMerchantShort}6007Jakarta61051211062070703A016304`}
                       size={130}
                       level="M"
                     />
                   </div>
                   <div className="text-xs">
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">
-                      GroceMart Senopati Dynamic QRIS
+                      {activePosDevice?.qrisMerchantName || currentStoreInfo.storeName || 'GroceMart Senopati'} Dynamic QRIS
                     </span>
                     <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                      NMID: ID1020039281744 · ASPI Standard 2026
+                      NMID: {resolvedQrisNmid} · ASPI Standard 2026
                     </span>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {!isSplitMode && paymentMethod.includes('card') && (
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 text-center space-y-2">
@@ -3282,7 +3290,7 @@ export const PosModule: React.FC<PosModuleProps> = ({
                     onClick={() => {
                       triggerPrint({
                         type: 'pos_receipt',
-                        format: 'thermal80',
+                        format: activePosDevice?.printerPaperWidth === '58mm' ? 'thermal58' : 'thermal80',
                         receipt: completedReceipt,
                       });
                     }}
