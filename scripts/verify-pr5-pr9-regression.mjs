@@ -250,6 +250,10 @@ async function main() {
   }
 
   {
+    await api('PUT', '/api/admin/settings/config', {
+      token: owner.token,
+      body: { enableB2BFeatures: true },
+    });
     const stamp = Date.now().toString().slice(-6);
     const createCust = await api('POST', '/api/b2b/customers', {
       token: owner.token,
