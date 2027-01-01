@@ -3601,6 +3601,218 @@ function syncAllBatchesExpiryStatus(nowMs: number = Date.now()): void {
   });
 }
 
+let _lastBatchExpirySyncMs = 0;
+let _lastBatchExpirySyncLen = -1;
+
+function syncAllBatchesExpiryStatusIfStale(nowMs: number = Date.now(), minIntervalMs: number = 30000): void {
+  if (
+    _lastBatchExpirySyncLen === inventoryBatches.length &&
+    nowMs - _lastBatchExpirySyncMs < minIntervalMs
+  ) {
+    return;
+  }
+  syncAllBatchesExpiryStatus(nowMs);
+  _lastBatchExpirySyncMs = nowMs;
+  _lastBatchExpirySyncLen = inventoryBatches.length;
+}
+
+type InventoryLookupMaps = {
+  invBySku: Map<string, InventoryItem>;
+  invByProductId: Map<string, InventoryItem>;
+  invByLowerName: Map<string, InventoryItem>;
+  tiersByStoreSku: Map<string, StoreInventoryStock>;
+  tiersByStore: Map<string, StoreInventoryStock[]>;
+  batchesByStoreSku: Map<string, InventoryBatch[]>;
+  builtAtMs: number;
+};
+
+let _cachedInvMaps: InventoryLookupMaps | null = null;
+let _cachedInvMapsRefs: {
+  invRef: InventoryItem[];
+  invLen: number;
+  tierRef: StoreInventoryStock[];
+  tierLen: number;
+  batchRef: InventoryBatch[];
+  batchLen: number;
+} | null = null;
+
+function getInventoryLookupMaps(maxAgeMs: number = 2000): InventoryLookupMaps {
+  const nowMs = Date.now();
+  if (
+    _cachedInvMaps &&
+    _cachedInvMapsRefs &&
+    _cachedInvMapsRefs.invRef === inventoryList &&
+    _cachedInvMapsRefs.invLen === inventoryList.length &&
+    _cachedInvMapsRefs.tierRef === storeInventoryTiers &&
+    _cachedInvMapsRefs.tierLen === storeInventoryTiers.length &&
+    _cachedInvMapsRefs.batchRef === inventoryBatches &&
+    _cachedInvMapsRefs.batchLen === inventoryBatches.length &&
+    nowMs - _cachedInvMaps.builtAtMs < maxAgeMs
+  ) {
+    return _cachedInvMaps;
+  }
+  const invBySku = new Map<string, InventoryItem>();
+  const invByProductId = new Map<string, InventoryItem>();
+  const invByLowerName = new Map<string, InventoryItem>();
+  inventoryList.forEach((i) => {
+    invBySku.set(i.sku, i);
+    if (i.productId) invByProductId.set(i.productId, i);
+    if (i.productName) invByLowerName.set(i.productName.toLowerCase(), i);
+  });
+  const tiersByStoreSku = new Map<string, StoreInventoryStock>();
+  const tiersByStore = new Map<string, StoreInventoryStock[]>();
+  storeInventoryTiers.forEach((t) => {
+    tiersByStoreSku.set(`${t.storeId}::${t.sku}`, t);
+    let bucket = tiersByStore.get(t.storeId);
+    if (!bucket) {
+      bucket = [];
+      tiersByStore.set(t.storeId, bucket);
+    }
+    bucket.push(t);
+  });
+  const batchesByStoreSku = new Map<string, InventoryBatch[]>();
+  inventoryBatches.forEach((b) => {
+    const key = `${b.storeId}::${b.sku}`;
+    let bucket = batchesByStoreSku.get(key);
+    if (!bucket) {
+      bucket = [];
+      batchesByStoreSku.set(key, bucket);
+    }
+    bucket.push(b);
+  });
+  _cachedInvMaps = {
+    invBySku,
+    invByProductId,
+    invByLowerName,
+    tiersByStoreSku,
+    tiersByStore,
+    batchesByStoreSku,
+    builtAtMs: nowMs,
+  };
+  _cachedInvMapsRefs = {
+    invRef: inventoryList,
+    invLen: inventoryList.length,
+    tierRef: storeInventoryTiers,
+    tierLen: storeInventoryTiers.length,
+    batchRef: inventoryBatches,
+    batchLen: inventoryBatches.length,
+  };
+  return _cachedInvMaps;
+}
+
+function getPosCatalogLookupMaps(storeId: string) {
+  const maps = getInventoryLookupMaps();
+  const prodById = new Map<string, (typeof PRODUCTS)[number]>();
+  const prodByLowerName = new Map<string, (typeof PRODUCTS)[number]>();
+  PRODUCTS.forEach((p) => {
+    prodById.set(p.id, p);
+    prodByLowerName.set(p.name.toLowerCase(), p);
+  });
+  const isConsolidated = storeId === 'CONSOLIDATED';
+  const tiersByStoreSku = new Map<string, StoreInventoryStock>();
+  if (isConsolidated) {
+    storeInventoryTiers.forEach((t) => {
+      if (!tiersByStoreSku.has(t.sku)) tiersByStoreSku.set(t.sku, t);
+    });
+  } else {
+    (maps.tiersByStore.get(storeId) || []).forEach((t) => {
+      tiersByStoreSku.set(t.sku, t);
+    });
+  }
+  const batchesByStoreSku = new Map<string, InventoryBatch[]>();
+  inventoryBatches.forEach((b) => {
+    if (!isConsolidated && b.storeId !== storeId) return;
+    let bucket = batchesByStoreSku.get(b.sku);
+    if (!bucket) {
+      bucket = [];
+      batchesByStoreSku.set(b.sku, bucket);
+    }
+    bucket.push(b);
+  });
+  return {
+    invBySku: maps.invBySku,
+    invByProductId: maps.invByProductId,
+    invByLowerName: maps.invByLowerName,
+    prodById,
+    prodByLowerName,
+    tiersByStoreSku,
+    batchesByStoreSku,
+  };
+}
+
+function computeApControlBreakdown(branchStoreId?: string | null) {
+  const apCoaCode = coaMappingConfig.accountsPayableAccountCode || '2010';
+  const isScoped = Boolean(branchStoreId && branchStoreId !== 'ALL' && branchStoreId !== 'CONSOLIDATED');
+  const coa2010BalanceIDR = isScoped
+    ? Math.round(
+        generalLedger
+          .filter((g) => g.accountCode === apCoaCode && g.storeId === branchStoreId)
+          .reduce((sum, g) => sum + (Number(g.credit) || 0) - (Number(g.debit) || 0), 0)
+      )
+    : Math.round(chartOfAccounts.find((c) => c.accountCode === apCoaCode)?.balance ?? 0);
+
+  const reconciledGrIds = new Set<string>();
+  const OPEN_AP_STATUSES = new Set<string>(['APPROVED', 'PARTIALLY_PAID', 'OVERDUE']);
+  const RECONCILED_GR_STATUSES = new Set<string>(['APPROVED', 'PAID', 'PARTIALLY_PAID', 'OVERDUE']);
+
+  let billedOpenApIDR = 0;
+  let openBillsCount = 0;
+  vendorBillsList.forEach((b) => {
+    if (b.goodsReceiptId && RECONCILED_GR_STATUSES.has(String(b.status || '').toUpperCase())) {
+      reconciledGrIds.add(b.goodsReceiptId);
+    }
+    if (isScoped && b.storeId !== branchStoreId) return;
+    if (!OPEN_AP_STATUSES.has(String(b.status || '').toUpperCase())) return;
+    const exRate = Number(b.exchangeRate) || 1;
+    const rem =
+      b.remainingBalanceIDR !== undefined
+        ? Math.max(0, roundIDR(b.remainingBalanceIDR))
+        : Math.max(0, Math.round(Number(b.remainingDue ?? b.grandTotal ?? 0) * exRate));
+    billedOpenApIDR += rem;
+    openBillsCount += 1;
+  });
+
+  const poById = new Map<string, PurchaseOrder>();
+  purchaseOrders.forEach((po) => poById.set(po.id, po));
+
+  let unbilledGrniIDR = 0;
+  let unbilledGrsCount = 0;
+  goodsReceipts.forEach((gr) => {
+    if (isScoped && gr.storeId !== branchStoreId) return;
+    if (reconciledGrIds.has(gr.id)) return;
+    const po = poById.get(gr.poId);
+    if ((gr as any).isConsignment || (po as any)?.isConsignment) return;
+    const grValue = (gr.items || []).reduce((sum, grIt) => {
+      if ((grIt as any).isConsignment) return sum;
+      const storedLineCost = Number((grIt as any).lineBaseCostIDR);
+      if (Number.isFinite(storedLineCost) && storedLineCost >= 0 && (grIt as any).lineBaseCostIDR !== undefined) {
+        return sum + roundIDR(storedLineCost);
+      }
+      const poIt = po?.items.find((p) => p.sku === grIt.sku);
+      return sum + Math.round((Number(grIt.quantityReceived) || 0) * (Number(poIt?.unitCost) || 0));
+    }, 0);
+    if (grValue > 0) {
+      unbilledGrniIDR += grValue;
+      unbilledGrsCount += 1;
+    }
+  });
+
+  const billedPlusUnbilledGrniIDR = billedOpenApIDR + unbilledGrniIDR;
+  const driftIDR = Math.abs(coa2010BalanceIDR - billedPlusUnbilledGrniIDR);
+  return {
+    apAccountCode: apCoaCode,
+    branchStoreId: isScoped ? String(branchStoreId) : 'ALL',
+    coa2010BalanceIDR,
+    billedOpenApIDR,
+    unbilledGrniIDR,
+    billedPlusUnbilledGrniIDR,
+    driftIDR,
+    isReconciled: driftIDR === 0,
+    openBillsCount,
+    unbilledGrsCount,
+  };
+}
+
 function roundIDR(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.round(value);
@@ -10445,7 +10657,7 @@ let snapshotWriteInFlight = false;
 let isResettingState = false;
 
 function shouldSkipLocalDiskSnapshot(): boolean {
-  return Boolean(process.env.VERCEL || isDatabaseConfigured());
+  return Boolean(process.env.VERCEL || isDatabaseConfigured() || process.env.NODE_ENV === 'test');
 }
 
 function primeCurrentStateWatermarks() {
@@ -12217,6 +12429,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       .filter((b) => !b.isConsignment)
       .reduce((s, b) => s + getBatchValuationIDR(b), 0);
     const inventorySubledgerDriftIDR = Math.abs(coa1040Balance - ownedBatchTotalValue);
+    const apBreakdown = computeApControlBreakdown();
     res.json({
       status: 'ok',
       dbMode: getDbMode(),
@@ -12237,10 +12450,54 @@ async function initializeServerRoutes(): Promise<express.Express> {
         glBalanced: Math.abs(totalGlDebits - totalGlCredits) === 0,
         glDriftIDR: Math.abs(totalGlDebits - totalGlCredits),
         inventorySubledgerDriftIDR,
+        coa2010BalanceIDR: apBreakdown.coa2010BalanceIDR,
+        billedOpenApIDR: apBreakdown.billedOpenApIDR,
+        unbilledGrniIDR: apBreakdown.unbilledGrniIDR,
+        billedPlusUnbilledGrniIDR: apBreakdown.billedPlusUnbilledGrniIDR,
         negativeAtpTiersCount: negativeAtpCount,
         licenseMode: governance.licenseMode,
         effectiveTrialStatus: governance.effectiveStatus,
       },
+    });
+  });
+
+  app.get('/api/admin/accounting/ap-reconcile', (req: Request, res: Response) => {
+    const actorSys = resolveSystemUserForRequest(req);
+    const actorRoleCode = String(actorSys?.roleCode || getEffectiveRequestRole(req) || '').toUpperCase();
+    const ALLOWED_AP_RECON_ROLES = new Set<string>([
+      'CLIENT_OWNER',
+      'PLATFORM_OWNER',
+      'SUPER_ADMIN',
+      'FINANCE_MANAGER',
+      'HEAD_ACCOUNTING',
+      'AP_STAFF',
+      'ACCOUNTANT',
+    ]);
+    if (!isOwnerRoleCode(actorRoleCode) && !ALLOWED_AP_RECON_ROLES.has(actorRoleCode)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: `Akses Ditolak: Peran '${actorRoleCode || 'UNKNOWN'}' tidak berhak melihat rekonsiliasi AP/GRNI.`,
+      });
+    }
+    const scope = resolveRequestBranchScope(req);
+    const queryStoreId = typeof req.query?.storeId === 'string' ? req.query.storeId.trim() : '';
+    const effectiveStoreId = scope.isBranchScoped
+      ? scope.storeId
+      : queryStoreId && queryStoreId !== 'ALL' && queryStoreId !== 'CONSOLIDATED'
+      ? queryStoreId
+      : null;
+    if (queryStoreId && queryStoreId !== 'ALL' && queryStoreId !== 'CONSOLIDATED') {
+      const branchViolation = checkBranchIsolationViolation(req, queryStoreId);
+      if (branchViolation) {
+        return res.status(403).json({ success: false, code: 'BRANCH_SCOPE_FORBIDDEN', error: branchViolation });
+      }
+    }
+    const breakdown = computeApControlBreakdown(effectiveStoreId);
+    res.json({
+      success: true,
+      timestamp: new Date().toISOString(),
+      ...breakdown,
     });
   });
 
@@ -13291,7 +13548,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
           });
         } else {
           tx.amount = Math.max(0, roundIDR(Number(serverOrderAmount ?? tx.amount)));
-          totalCogs = Math.round(tx.amount * 0.6);
+          // Standalone QRIS settlement has no linked batch deductions; avoid synthetic #1040 COGS drift
+          totalCogs = 0;
           computedLineNetSum = tx.amount;
         }
 
@@ -14044,7 +14302,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // MULTI-WAREHOUSE & INVENTORY MANAGEMENT ENDPOINTS
   // -------------------------------------------------------------
   app.get('/api/admin/inventory', (req: Request, res: Response) => {
-    syncAllBatchesExpiryStatus(Date.now());
+    syncAllBatchesExpiryStatusIfStale(Date.now());
     const hideCost = shouldHideFinancialCostForRequest(req);
     const scope = resolveRequestBranchScope(req);
     const requestedStoreId = typeof req.query?.storeId === 'string' ? req.query.storeId.trim() : '';
@@ -14053,10 +14311,18 @@ async function initializeServerRoutes(): Promise<express.Express> {
       : requestedStoreId && requestedStoreId !== 'ALL' && requestedStoreId !== 'CONSOLIDATED'
       ? requestedStoreId
       : null;
+    const cleanSearch = typeof req.query?.search === 'string' ? req.query.search.toLowerCase().trim() : '';
+    const cleanCategory = typeof req.query?.category === 'string' ? req.query.category.toLowerCase().trim() : '';
+    const rawLimit = req.query?.limit !== undefined ? Number(req.query.limit) : Number.NaN;
+    const rawOffset = req.query?.offset !== undefined ? Number(req.query.offset) : 0;
+    const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+    const hasLimit = Number.isFinite(rawLimit) && rawLimit > 0;
+    const limit = hasLimit ? Math.min(5000, Math.floor(rawLimit)) : null;
 
     let scopedInventory: InventoryItem[] = inventoryList;
     if (effectiveStoreId) {
-      const branchTiers = storeInventoryTiers.filter((t) => t.storeId === effectiveStoreId);
+      const { tiersByStore } = getInventoryLookupMaps();
+      const branchTiers = tiersByStore.get(effectiveStoreId) || [];
       const tierBySku = new Map(branchTiers.map((t) => [t.sku, t]));
       scopedInventory = inventoryList
         .filter((item) => tierBySku.has(item.sku))
@@ -14070,6 +14336,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
             storeId: effectiveStoreId,
           } as InventoryItem;
         });
+    }
+
+    if (cleanCategory && cleanCategory !== 'all') {
+      scopedInventory = scopedInventory.filter((item) => String(item.category || '').toLowerCase() === cleanCategory);
+    }
+    if (cleanSearch) {
+      scopedInventory = scopedInventory.filter(
+        (item) =>
+          String(item.productName || item.name || '').toLowerCase().includes(cleanSearch) ||
+          String(item.sku || '').toLowerCase().includes(cleanSearch) ||
+          String(item.barcode || '').toLowerCase().includes(cleanSearch) ||
+          String(item.category || '').toLowerCase().includes(cleanSearch)
+      );
     }
 
     let totalStockCount = 0;
@@ -14104,17 +14383,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
       })
       .filter(Boolean);
 
+    const pagedInventory = limit !== null ? scopedInventory.slice(offset, offset + limit) : scopedInventory;
     const sanitizedItems = hideCost
-      ? scopedInventory.map((item) => ({
+      ? pagedInventory.map((item) => ({
           ...item,
           unitCost: 0,
           wacUnitCost: undefined,
           costMasked: true,
         }))
-      : scopedInventory;
+      : pagedInventory;
 
+    res.setHeader('X-Total-Count', String(scopedInventory.length));
     res.json({
       items: sanitizedItems,
+      offset,
+      limit,
+      returnedCount: sanitizedItems.length,
       metrics: {
         totalStockCount,
         totalValuationWAC: hideCost ? 0 : totalValuationWAC,
@@ -22287,14 +22571,39 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const storeId = resolvePosRetailStoreId(scope.isBranchScoped ? scope.storeId : String(queryStoreId || 'store-jkt-senopati'));
     const cleanSearch = String(search).toLowerCase().trim();
     const cleanCategory = String(category).toLowerCase().trim();
+    const rawLimit = req.query?.limit !== undefined ? Number(req.query.limit) : Number.NaN;
+    const rawOffset = req.query?.offset !== undefined ? Number(req.query.offset) : 0;
+    const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+    const hasLimit = Number.isFinite(rawLimit) && rawLimit > 0;
+    const limit = hasLimit ? Math.min(5000, Math.floor(rawLimit)) : 0;
     const nowMs = Date.now();
-    inventoryBatches.forEach((b) => syncBatchExpiryStatus(b, nowMs));
+    syncAllBatchesExpiryStatusIfStale(nowMs);
 
-    const posCatalog: POSProductItem[] = [];
+    const {
+      invBySku,
+      invByProductId,
+      invByLowerName,
+      prodById,
+      prodByLowerName,
+      tiersByStoreSku,
+      batchesByStoreSku,
+    } = getPosCatalogLookupMaps(String(storeId));
+
+    type PosCandidate =
+      | { kind: 'PROD'; prod: (typeof PRODUCTS)[number]; inv?: InventoryItem; sku: string; name: string; category: string; barcode: string; originalSku?: string }
+      | { kind: 'INV'; inv: InventoryItem; sku: string; name: string; category: string; barcode: string; originalSku?: string }
+      | { kind: 'MD'; batch: InventoryBatch; inv?: InventoryItem; prod?: (typeof PRODUCTS)[number]; sku: string; name: string; category: string; barcode: string; originalSku: string };
+
+    const markdownCandidates: PosCandidate[] = [];
+    const baseCandidates: PosCandidate[] = [];
+    const mappedSkus = new Set<string>();
+
+    // Lightweight candidate build (O(N) via Maps — no heavy ATP/batch sorting yet)
     PRODUCTS.forEach((prod) => {
-      const prodNameWords = prod.name.toLowerCase().split(/\s+/).filter((w) => w.length >= 4);
-      const invByExactName = inventoryList.find((i) => i.productName.toLowerCase() === prod.name.toLowerCase());
-      const invById = inventoryList.find((i) => i.productId === prod.id);
+      const prodLower = prod.name.toLowerCase();
+      const prodNameWords = prodLower.split(/\s+/).filter((w) => w.length >= 4);
+      const invByExactName = invByLowerName.get(prodLower);
+      const invById = invByProductId.get(prod.id);
       const invIdMatchesName = Boolean(
         invById && prodNameWords.some((w) => invById.productName.toLowerCase().includes(w))
       );
@@ -22304,24 +22613,95 @@ async function initializeServerRoutes(): Promise<express.Express> {
       if (resolveSkuClassification(sku, inv?.itemClassification ?? prod.itemClassification) !== 'MERCHANDISE') {
         return;
       }
+      mappedSkus.add(sku);
+      baseCandidates.push({
+        kind: 'PROD',
+        prod,
+        inv,
+        sku,
+        name: prod.name,
+        category: prod.category,
+        barcode: sku,
+      });
+    });
 
-      const tier = storeInventoryTiers.find(
-        (t) => t.sku === sku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
+    // Include additional sellable MERCHANDISE catalog SKUs from inventoryList
+    inventoryList.forEach((inv) => {
+      if (mappedSkus.has(inv.sku)) return;
+      if (normalizeItemClassification(inv.itemClassification) !== 'MERCHANDISE') return;
+      baseCandidates.push({
+        kind: 'INV',
+        inv,
+        sku: inv.sku,
+        name: inv.productName || inv.name || inv.sku,
+        category: inv.category,
+        barcode: inv.sku,
+      });
+    });
+
+    // Dynamic Discount SKUs created by Automated Dynamic Markdown Engine (strictly scoped to storeId)
+    for (let i = inventoryBatches.length - 1; i >= 0; i--) {
+      const b = inventoryBatches[i];
+      if (
+        b.markdownStatus === 'Marked Down' &&
+        (b.markdownDiscountPercent || 0) > 0 &&
+        b.currentStock > 0 &&
+        b.status !== 'quarantined' &&
+        b.status !== 'recalled' &&
+        b.status !== 'expired' &&
+        b.status !== 'depleted' &&
+        new Date(b.expiryDate).getTime() > nowMs &&
+        (b.storeId === storeId || storeId === 'CONSOLIDATED')
+      ) {
+        if (resolveSkuClassification(b.sku, b.itemClassification) !== 'MERCHANDISE') continue;
+        const batchAvail = Math.max(0, Number((b.currentStock - (b.reservedQuantity || 0)).toFixed(2)));
+        if (batchAvail <= 0) continue;
+        const inv = invBySku.get(b.sku);
+        const prod = (inv?.productId ? prodById.get(inv.productId) : undefined) || prodByLowerName.get(b.productName.toLowerCase());
+        const pct = Math.max(1, Math.min(80, Math.round(b.markdownDiscountPercent || 50)));
+        const dynSku =
+          b.dynamicDiscountSku ||
+          `${b.sku}-MD${pct}-${b.lotNumber.replace(/[^A-Z0-9]/gi, '').slice(-4).toUpperCase()}`;
+        markdownCandidates.push({
+          kind: 'MD',
+          batch: b,
+          inv,
+          prod,
+          sku: dynSku,
+          name: `${b.productName} [⚡ Marked Down -${pct}%]`,
+          category: prod?.category || inv?.category || 'produce',
+          barcode: dynSku,
+          originalSku: b.sku,
+        });
+      }
+    }
+
+    let candidates: PosCandidate[] = [...markdownCandidates, ...baseCandidates];
+    if (cleanCategory !== 'all') {
+      candidates = candidates.filter((c) => c.category.toLowerCase() === cleanCategory);
+    }
+    if (cleanSearch) {
+      candidates = candidates.filter(
+        (c) =>
+          c.name.toLowerCase().includes(cleanSearch) ||
+          c.sku.toLowerCase().includes(cleanSearch) ||
+          c.barcode.toLowerCase().includes(cleanSearch) ||
+          (c.originalSku && c.originalSku.toLowerCase().includes(cleanSearch)) ||
+          c.category.toLowerCase().includes(cleanSearch)
       );
-      const currentStock = tier ? tier.physicalStock : (inv ? inv.currentStock : 24);
-      const atpInfo = getSellableNonExpiredAtpStock(sku, String(storeId));
-      const availableStock = atpInfo.hasBatchTracking
-        ? atpInfo.effectiveAtp
-        : tier
-        ? tier.availableStock
-        : Math.max(0, currentStock - 2);
+    }
 
-      // Find nearest active sellable non-expired FEFO batch for this SKU
-      const batchesForSku = inventoryBatches
+    const totalCandidates = candidates.length;
+    res.setHeader('X-Total-Count', String(totalCandidates));
+    // Pre-enrichment slicing: filter + slice BEFORE heavy per-SKU ATP/batch/markdown enrichment
+    const targetCandidates = hasLimit ? candidates.slice(offset, offset + limit) : candidates;
+
+    const getSellableBatchesForSku = (skuKey: string): InventoryBatch[] => {
+      const list = batchesByStoreSku.get(skuKey);
+      if (!list || list.length === 0) return [];
+      return list
         .filter(
           (b) =>
-            b.sku === sku &&
-            (b.storeId === storeId || storeId === 'CONSOLIDATED') &&
             b.currentStock > 0 &&
             b.status !== 'quarantined' &&
             b.status !== 'recalled' &&
@@ -22330,67 +22710,121 @@ async function initializeServerRoutes(): Promise<express.Express> {
             new Date(b.expiryDate).getTime() > nowMs
         )
         .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+    };
 
-      const nearestBatch = batchesForSku[0];
-      const evaluatedMarkdown = nearestBatch ? evaluateBatchMarkdown(nearestBatch, dynamicMarkdownConfig) : null;
-      const activeMarkdownCandidate =
-        nearestBatch && ((nearestBatch.markdownDiscountPercent && nearestBatch.markdownDiscountPercent > 0) || evaluatedMarkdown)
-          ? evaluatedMarkdown
-          : null;
-      const effectiveSellingPrice = activeMarkdownCandidate
-        ? activeMarkdownCandidate.markdownPrice
-        : nearestBatch?.markdownDiscountPercent && nearestBatch.markdownDiscountPercent > 0
-        ? Math.round(prod.price * (1 - nearestBatch.markdownDiscountPercent / 100))
-        : prod.price;
+    const posCatalog: POSProductItem[] = [];
+    targetCandidates.forEach((cand) => {
+      if (cand.kind === 'MD') {
+        const { batch: b, inv, prod } = cand;
+        const origPrice = b.sellingPrice || prod?.price || inv?.sellingPrice || Math.round(b.unitCost * 1.45);
+        const pct = Math.max(1, Math.min(80, Math.round(b.markdownDiscountPercent || 50)));
+        const discPrice = Math.round(origPrice * (1 - pct / 100));
+        const batchAvail = Math.max(0, Number((b.currentStock - (b.reservedQuantity || 0)).toFixed(2)));
+        posCatalog.push({
+          sku: cand.sku,
+          productId: prod?.id || b.sku,
+          name: cand.name,
+          category: cand.category,
+          sellingPrice: discPrice,
+          originalSellingPrice: origPrice,
+          discountPercent: pct,
+          markdownStatus: 'Marked Down',
+          isDynamicDiscountSku: true,
+          sourceBatchId: b.batchId,
+          originalSku: b.sku,
+          unitCost: b.unitCost,
+          unit: prod?.unit || inv?.unit || 'pack',
+          barcode: cand.barcode,
+          image:
+            prod?.image ||
+            'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80',
+          currentStock: b.currentStock,
+          availableStock: batchAvail,
+          isWeighted: false,
+          pricePerKg: discPrice,
+          nearestBatchId: b.batchId,
+          lotNumber: b.lotNumber,
+          expiryDate: b.expiryDate,
+          daysUntilExpiry: b.daysUntilExpiry,
+          batchStatus: 'critical',
+          isConsignment: Boolean(inv?.isConsignment || b.isConsignment),
+          consignmentSupplier: inv?.consignmentSupplier || b.consignmentSupplier,
+          consignmentCommissionPercent: inv?.consignmentCommissionPercent ?? b.consignmentCommissionPercent,
+          halalStatus: inv?.halalStatus,
+          bpjphCertNumber: inv?.bpjphCertNumber,
+          bpjphExpiryDate: inv?.bpjphExpiryDate,
+          bpomRegNumber: inv?.bpomRegNumber,
+        });
+        return;
+      }
 
-      posCatalog.push({
-        sku,
-        productId: prod.id,
-        name: prod.name,
-        category: prod.category,
-        itemClassification: 'MERCHANDISE',
-        sellingPrice: effectiveSellingPrice,
-        unitCost: inv?.unitCost || Math.round(prod.price * 0.62),
-        unit: prod.unit,
-        barcode: sku,
-        image: prod.image,
-        currentStock,
-        availableStock,
-        isWeighted: Boolean(prod.isWeightBased || prod.category === 'produce' || prod.category === 'meat_seafood'),
-        pricePerKg: prod.pricePerKg || (prod.unit.includes('kg') ? effectiveSellingPrice : effectiveSellingPrice * 4),
-        nearestBatchId: nearestBatch?.batchId,
-        lotNumber: nearestBatch?.lotNumber,
-        expiryDate: nearestBatch?.expiryDate,
-        daysUntilExpiry: nearestBatch?.daysUntilExpiry,
-        batchStatus: nearestBatch
-          ? nearestBatch.daysUntilExpiry <= 2
-            ? 'critical'
-            : nearestBatch.daysUntilExpiry <= 5
-            ? 'near_expiry'
-            : 'fresh'
-          : 'fresh',
-        isConsignment: Boolean(inv?.isConsignment || nearestBatch?.isConsignment),
-        consignmentSupplier: inv?.consignmentSupplier || nearestBatch?.consignmentSupplier,
-        consignmentCommissionPercent:
-          inv?.consignmentCommissionPercent ?? nearestBatch?.consignmentCommissionPercent,
-        halalStatus: inv?.halalStatus,
-        bpjphCertNumber: inv?.bpjphCertNumber,
-        bpjphExpiryDate: inv?.bpjphExpiryDate,
-        bpomRegNumber: inv?.bpomRegNumber,
-        wholesaleTiers: inv?.wholesaleTiers,
-        priceUpdatedAt: inv?.priceUpdatedAt,
-        isPromoGimmick: Boolean(inv?.isPromoGimmick),
-      });
-    });
+      if (cand.kind === 'PROD') {
+        const { prod, inv, sku } = cand;
+        const tier = tiersByStoreSku.get(sku);
+        const currentStock = tier ? tier.physicalStock : (inv ? inv.currentStock : 24);
+        const atpInfo = getSellableNonExpiredAtpStock(sku, String(storeId));
+        const availableStock = atpInfo.hasBatchTracking
+          ? atpInfo.effectiveAtp
+          : tier
+          ? tier.availableStock
+          : Math.max(0, currentStock - 2);
 
-    // Include additional sellable MERCHANDISE catalog SKUs from inventoryList (strictly excluding FIXED_ASSET / CONSUMABLE)
-    const mappedSkus = new Set(posCatalog.map((p) => p.sku));
-    inventoryList.forEach((inv) => {
-      if (mappedSkus.has(inv.sku)) return;
-      if (normalizeItemClassification(inv.itemClassification) !== 'MERCHANDISE') return;
-      const tier = storeInventoryTiers.find(
-        (t) => t.sku === inv.sku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
-      );
+        const batchesForSku = getSellableBatchesForSku(sku);
+        const nearestBatch = batchesForSku[0];
+        const evaluatedMarkdown = nearestBatch ? evaluateBatchMarkdown(nearestBatch, dynamicMarkdownConfig) : null;
+        const activeMarkdownCandidate =
+          nearestBatch && ((nearestBatch.markdownDiscountPercent && nearestBatch.markdownDiscountPercent > 0) || evaluatedMarkdown)
+            ? evaluatedMarkdown
+            : null;
+        const effectiveSellingPrice = activeMarkdownCandidate
+          ? activeMarkdownCandidate.markdownPrice
+          : nearestBatch?.markdownDiscountPercent && nearestBatch.markdownDiscountPercent > 0
+          ? Math.round(prod.price * (1 - nearestBatch.markdownDiscountPercent / 100))
+          : prod.price;
+
+        posCatalog.push({
+          sku,
+          productId: prod.id,
+          name: prod.name,
+          category: prod.category,
+          itemClassification: 'MERCHANDISE',
+          sellingPrice: effectiveSellingPrice,
+          unitCost: inv?.unitCost || Math.round(prod.price * 0.62),
+          unit: prod.unit,
+          barcode: sku,
+          image: prod.image,
+          currentStock,
+          availableStock,
+          isWeighted: Boolean(prod.isWeightBased || prod.category === 'produce' || prod.category === 'meat_seafood'),
+          pricePerKg: prod.pricePerKg || (prod.unit.includes('kg') ? effectiveSellingPrice : effectiveSellingPrice * 4),
+          nearestBatchId: nearestBatch?.batchId,
+          lotNumber: nearestBatch?.lotNumber,
+          expiryDate: nearestBatch?.expiryDate,
+          daysUntilExpiry: nearestBatch?.daysUntilExpiry,
+          batchStatus: nearestBatch
+            ? nearestBatch.daysUntilExpiry <= 2
+              ? 'critical'
+              : nearestBatch.daysUntilExpiry <= 5
+              ? 'near_expiry'
+              : 'fresh'
+            : 'fresh',
+          isConsignment: Boolean(inv?.isConsignment || nearestBatch?.isConsignment),
+          consignmentSupplier: inv?.consignmentSupplier || nearestBatch?.consignmentSupplier,
+          consignmentCommissionPercent:
+            inv?.consignmentCommissionPercent ?? nearestBatch?.consignmentCommissionPercent,
+          halalStatus: inv?.halalStatus,
+          bpjphCertNumber: inv?.bpjphCertNumber,
+          bpjphExpiryDate: inv?.bpjphExpiryDate,
+          bpomRegNumber: inv?.bpomRegNumber,
+          wholesaleTiers: inv?.wholesaleTiers,
+          priceUpdatedAt: inv?.priceUpdatedAt,
+          isPromoGimmick: Boolean(inv?.isPromoGimmick),
+        });
+        return;
+      }
+
+      const { inv } = cand;
+      const tier = tiersByStoreSku.get(inv.sku);
       const currentStock = tier ? tier.physicalStock : inv.currentStock;
       const atpInfo = getSellableNonExpiredAtpStock(inv.sku, String(storeId));
       const availableStock = atpInfo.hasBatchTracking
@@ -22428,91 +22862,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     });
 
-    // Emit temporary Dynamic Discount SKUs created by the Automated Dynamic Markdown Engine ("Marked Down")
-    inventoryBatches.forEach((b) => {
-      if (
-        b.markdownStatus === 'Marked Down' &&
-        (b.markdownDiscountPercent || 0) > 0 &&
-        b.currentStock > 0 &&
-        b.status !== 'quarantined' &&
-        b.status !== 'recalled' &&
-        b.status !== 'expired' &&
-        b.status !== 'depleted' &&
-        new Date(b.expiryDate).getTime() > nowMs &&
-        (b.storeId === storeId || storeId === 'CONSOLIDATED')
-      ) {
-        if (resolveSkuClassification(b.sku, b.itemClassification) !== 'MERCHANDISE') return;
-        const inv = inventoryList.find((i) => i.sku === b.sku);
-        const prod = PRODUCTS.find(
-          (p) => p.id === inv?.productId || p.name.toLowerCase() === b.productName.toLowerCase()
-        );
-        const origPrice = b.sellingPrice || prod?.price || inv?.sellingPrice || Math.round(b.unitCost * 1.45);
-        const pct = Math.max(1, Math.min(80, Math.round(b.markdownDiscountPercent || 50)));
-        const discPrice = Math.round(origPrice * (1 - pct / 100));
-        const dynSku =
-          b.dynamicDiscountSku ||
-          `${b.sku}-MD${pct}-${b.lotNumber.replace(/[^A-Z0-9]/gi, '').slice(-4).toUpperCase()}`;
-        const batchAvail = Math.max(0, Number((b.currentStock - (b.reservedQuantity || 0)).toFixed(2)));
-        if (batchAvail <= 0) return;
-
-        posCatalog.unshift({
-          sku: dynSku,
-          productId: prod?.id || b.sku,
-          name: `${b.productName} [⚡ Marked Down -${pct}%]`,
-          category: prod?.category || inv?.category || 'produce',
-          sellingPrice: discPrice,
-          originalSellingPrice: origPrice,
-          discountPercent: pct,
-          markdownStatus: 'Marked Down',
-          isDynamicDiscountSku: true,
-          sourceBatchId: b.batchId,
-          originalSku: b.sku,
-          unitCost: b.unitCost,
-          unit: prod?.unit || inv?.unit || 'pack',
-          barcode: dynSku,
-          image:
-            prod?.image ||
-            'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80',
-          currentStock: b.currentStock,
-          availableStock: batchAvail,
-          isWeighted: false,
-          pricePerKg: discPrice,
-          nearestBatchId: b.batchId,
-          lotNumber: b.lotNumber,
-          expiryDate: b.expiryDate,
-          daysUntilExpiry: b.daysUntilExpiry,
-          batchStatus: 'critical',
-          isConsignment: Boolean(inv?.isConsignment || b.isConsignment),
-          consignmentSupplier: inv?.consignmentSupplier || b.consignmentSupplier,
-          consignmentCommissionPercent: inv?.consignmentCommissionPercent ?? b.consignmentCommissionPercent,
-          halalStatus: inv?.halalStatus,
-          bpjphCertNumber: inv?.bpjphCertNumber,
-          bpjphExpiryDate: inv?.bpjphExpiryDate,
-          bpomRegNumber: inv?.bpomRegNumber,
-        });
-      }
-    });
-
-    let filtered = posCatalog;
-    if (cleanCategory !== 'all') {
-      filtered = filtered.filter((p) => p.category.toLowerCase() === cleanCategory);
-    }
-    if (cleanSearch) {
-      filtered = filtered.filter(
-        (p) =>
-          p.name.toLowerCase().includes(cleanSearch) ||
-          p.sku.toLowerCase().includes(cleanSearch) ||
-          p.barcode.toLowerCase().includes(cleanSearch) ||
-          (p.originalSku && p.originalSku.toLowerCase().includes(cleanSearch)) ||
-          p.category.toLowerCase().includes(cleanSearch)
-      );
-    }
-
     const hideCost = shouldHideFinancialCostForRequest(req);
     res.json(
       hideCost
-        ? filtered.map((p) => ({ ...p, unitCost: 0, costMasked: true }))
-        : filtered
+        ? posCatalog.map((p) => ({ ...p, unitCost: 0, costMasked: true }))
+        : posCatalog
     );
   });
 
@@ -27391,15 +27745,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json(cust);
   });
 
-  app.get('/api/b2b/products', (_req: Request, res: Response) => {
-    syncAllBatchesExpiryStatus(Date.now());
-    // Sync current stock only for explicitly mapped/shared SKUs (avoid fragile partial name prefix matching)
+  app.get('/api/b2b/products', (req: Request, res: Response) => {
+    syncAllBatchesExpiryStatusIfStale(Date.now());
+    const invBySku = new Map<string, InventoryItem>();
+    inventoryList.forEach((i) => invBySku.set(i.sku, i));
+    // Sync current stock only for explicitly mapped/shared SKUs using O(1) Map lookup
     wholesaleProductsList.forEach((prod) => {
-      const inv = inventoryList.find((i) => i.sku === prod.sku);
+      const inv = invBySku.get(prod.sku);
       if (inv) {
         prod.currentStockBaseUnits = inv.currentStock;
       }
     });
+    const totalCount = wholesaleProductsList.length;
+    res.setHeader('X-Total-Count', String(totalCount));
+    const rawLimit = req.query?.limit !== undefined ? Number(req.query.limit) : Number.NaN;
+    const rawOffset = req.query?.offset !== undefined ? Number(req.query.offset) : 0;
+    const offset = Number.isFinite(rawOffset) && rawOffset >= 0 ? Math.floor(rawOffset) : 0;
+    if (Number.isFinite(rawLimit) && rawLimit > 0) {
+      const limit = Math.min(5000, Math.floor(rawLimit));
+      return res.json(wholesaleProductsList.slice(offset, offset + limit));
+    }
     res.json(wholesaleProductsList);
   });
 
@@ -36448,6 +36813,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
           tier.updatedAt = timestamp;
         }
         syncBatchesForStockVariance(it.sku, storeId, qty, isConsignmentLine ? 0 : it.unitCost);
+        appendStockLedgerEntry({
+          storeId,
+          storeName: resolvedStoreName,
+          sku: it.sku,
+          productName: it.productName || inv?.productName || inv?.name || it.sku,
+          movementType: 'POS_RETURN_RESTOCK',
+          quantityDisplayDelta: qty,
+          displayUnit: inv?.unit || 'unit',
+          unitCostIDR: isConsignmentLine ? 0 : it.unitCost,
+          referenceType: 'CUSTOMER_RETURN',
+          referenceId: returnId,
+          actorName: getEffectiveOperatorName(req),
+          actorRole: getEffectiveRequestRole(req),
+          notes: `Restock retur pelanggan (${returnId}) ke inventori ATP`,
+          timestamp,
+        });
       } else {
         if (!isConsignmentLine) {
           totalScrapCogs += lineCogs;
@@ -37734,6 +38115,23 @@ async function initializeServerRoutes(): Promise<express.Express> {
           inv.currentStock = Number(((inv.currentStock || 0) + qty).toFixed(2));
         }
         syncBatchesForStockVariance(it.sku, storeId, qty, uCost, it.lotNumber || (matchedLine as any)?.lotNumber);
+        appendStockLedgerEntry({
+          storeId,
+          storeName,
+          sku: it.sku,
+          productName: prodName,
+          lotNumber: it.lotNumber || (matchedLine as any)?.lotNumber,
+          movementType: 'POS_RETURN_RESTOCK',
+          quantityDisplayDelta: qty,
+          displayUnit: (matchedLine as any)?.unit || inv?.unit || 'unit',
+          unitCostIDR: isConsignmentLine ? 0 : uCost,
+          referenceType: 'CUSTOMER_RMA',
+          referenceId: notaReturNumber,
+          actorName: getEffectiveOperatorName(req),
+          actorRole: getEffectiveRequestRole(req),
+          notes: `Restock RMA/POS return (${notaReturNumber}) ke inventori ATP`,
+          timestamp,
+        });
       } else {
         if (!isConsignmentLine) {
           totalScrapLoss += Math.round(qty * uCost);
@@ -43242,10 +43640,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    // Per-request O(N) Map indexes so large SKU imports avoid O(N²) .find() scans
+    const invBySkuMap = new Map<string, InventoryItem>();
+    inventoryList.forEach((i) => invBySkuMap.set(i.sku, i));
+    const tierByStoreSkuMap = new Map<string, StoreInventoryStock>();
+    storeInventoryTiers.forEach((t) => tierByStoreSkuMap.set(`${t.storeId}::${t.sku}`, t));
+    const rackByStoreCodeMap = new Map<string, WarehouseRackConfig>();
+    warehouseRacks.forEach((r) => rackByStoreCodeMap.set(`${r.storeId}::${r.rackBinCode}`, r));
+    const skuTaxRuleBySkuMap = new Map<string, (typeof skuTaxRulesList)[number]>();
+    skuTaxRulesList.forEach((r) => skuTaxRuleBySkuMap.set(r.sku, r));
+
     // Period Lock Check BEFORE mutating any stock, batch, or GL state when GL entries will be generated
     const willPostGl = validatedRows.some((row) => {
       const rowIntent: InventoryImportIntent = row.importIntent || effectiveDraftIntent;
-      const existingInv = inventoryList.find((i) => i.sku === row.sku);
+      const existingInv = invBySkuMap.get(row.sku);
       const isConsign = Boolean(row.isConsignment || existingInv?.isConsignment);
       return rowIntent !== 'CATALOG_ONLY' && !isConsign && row.physicalStock > 0 && row.unitCost > 0;
     });
@@ -43321,9 +43729,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const rowBarcode = row.barcode ? String(row.barcode).trim() : undefined;
 
       // 1. Ensure or auto-provision Warehouse Rack / Bin
-      let rack = warehouseRacks.find(
-        (r) => r.storeId === outlet.storeId && r.rackBinCode === row.rackLocation
-      );
+      const rackMapKey = `${outlet.storeId}::${row.rackLocation}`;
+      let rack = rackByStoreCodeMap.get(rackMapKey);
       const inferredZone = explicitZone
         ? mapDraftStorageZoneToRackZone(explicitZone)
         : inferRackZoneFromCodeOrCategory(row.rackLocation, row.category);
@@ -43343,6 +43750,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           updatedBy: actorName,
         };
         warehouseRacks.push(rack);
+        rackByStoreCodeMap.set(rackMapKey, rack);
         createdRacksCount += 1;
       } else if (!rack.assignedSkus.includes(row.sku)) {
         rack.assignedSkus.push(row.sku);
@@ -43360,7 +43768,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         : 0;
 
       // 2. Upsert inventoryList + recalculate integer Moving Average Cost (WAC)
-      let inv = inventoryList.find((i) => i.sku === row.sku);
+      let inv = invBySkuMap.get(row.sku);
       const isConsignmentRow = Boolean(row.isConsignment || inv?.isConsignment);
       let resolvedWac = isConsignmentRow ? 0 : row.unitCost;
       const stockDelta = isCatalogOnly ? 0 : row.physicalStock;
@@ -43452,11 +43860,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
           serialNumbers: row.serialNumbers.length > 0 ? [...row.serialNumbers] : undefined,
         };
         inventoryList.push(inv);
+        invBySkuMap.set(inv.sku, inv);
         createdSkusCount += 1;
       }
 
       // 2b. Sync skuTaxRulesList so POS, B2B & e-Faktur read the exact tax rule immediately
-      const existingTaxRule = skuTaxRulesList.find((r) => r.sku === row.sku);
+      const existingTaxRule = skuTaxRuleBySkuMap.get(row.sku);
       if (existingTaxRule) {
         if (taxParsed.explicit) {
           existingTaxRule.taxCategory = taxParsed.indonesianTaxCategory;
@@ -43466,7 +43875,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         existingTaxRule.category = row.category;
         existingTaxRule.updatedAt = timestamp;
       } else {
-        skuTaxRulesList.push({
+        const newTaxRule = {
           sku: row.sku,
           productName: row.productName,
           category: row.category,
@@ -43475,11 +43884,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
           b2cTaxInclusive: true,
           b2bTaxExclusive: true,
           updatedAt: timestamp,
-        });
+        };
+        skuTaxRulesList.push(newTaxRule);
+        skuTaxRuleBySkuMap.set(row.sku, newTaxRule);
       }
 
       // 3. Upsert StoreInventoryStock tier for target outlet
-      let tier = storeInventoryTiers.find((t) => t.sku === row.sku && t.storeId === outlet.storeId);
+      let tier = tierByStoreSkuMap.get(`${outlet.storeId}::${row.sku}`);
       if (tier) {
         if (!isCatalogOnly) {
           tier.physicalStock = Number((tier.physicalStock + stockDelta).toFixed(2));
@@ -43574,6 +43985,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           taxCategory: taxParsed.indonesianTaxCategory,
         };
         storeInventoryTiers.push(tier);
+        tierByStoreSkuMap.set(`${outlet.storeId}::${row.sku}`, tier);
       }
 
       // 3b. Cross-Module Catalog Sync (Strictly Base Unit for stock; respects exact salesChannel)
