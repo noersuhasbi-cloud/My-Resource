@@ -12,6 +12,7 @@ import type {
   PurchaseOrder,
   GoodsReceiptRecord,
   B2BCustomer,
+  B2BWholesaleOrder,
   GiroPaymentRecord,
   EnterpriseSettingsConfig,
   StaffShiftSession,
@@ -258,6 +259,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
   // B2B Accounts Receivable & Bilyet Giro State
   const [b2bCustomers, setB2bCustomers] = useState<B2BCustomer[]>([]);
+  const [b2bOrders, setB2bOrders] = useState<B2BWholesaleOrder[]>([]);
   const [giroRecords, setGiroRecords] = useState<GiroPaymentRecord[]>([]);
   const [isProcessingGiro, setIsProcessingGiro] = useState<boolean>(false);
   const [bouncedReasonPrompt, setBouncedReasonPrompt] = useState<string>('Saldo giro tidak mencukupi (SKNBI Tolakan)');
@@ -315,18 +317,22 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   const loadB2bAccountingData = async () => {
     if (!canAccessAR || !enableB2BFeatures) {
       setB2bCustomers([]);
+      setB2bOrders([]);
       setGiroRecords([]);
       return;
     }
     try {
-      const [custs, giros] = await Promise.all([
+      const [custs, giros, orders] = await Promise.all([
         apiClient.getB2BCustomers().catch(() => [] as B2BCustomer[]),
         apiClient.getGiroRecords().catch(() => [] as GiroPaymentRecord[]),
+        apiClient.getB2BOrders().catch(() => [] as B2BWholesaleOrder[]),
       ]);
       setB2bCustomers(Array.isArray(custs) ? custs : []);
       setGiroRecords(Array.isArray(giros) ? giros : []);
+      setB2bOrders(Array.isArray(orders) ? orders : []);
     } catch {
       setB2bCustomers([]);
+      setB2bOrders([]);
       setGiroRecords([]);
     }
   };
@@ -2238,11 +2244,73 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80 font-normal">
                   {b2bCustomers.map((cust) => {
                     const isLocked = cust.status === 'CREDIT_LOCKED';
+                    const nowMs = Date.now();
+                    const dayMs = 86400000;
+                    const custOrders = b2bOrders.filter(
+                      (o) =>
+                        o.customerId === cust.id &&
+                        o.status !== 'DRAFT' &&
+                        o.paymentStatus !== 'SETTLED' &&
+                        o.paymentStatus !== 'BOUNCED'
+                    );
+                    let bucketCurrentAnd1to30 = 0;
+                    let bucket31to60 = 0;
+                    let bucket60Plus = 0;
+                    let dueSoonCount = 0;
+                    let overdueCount = 0;
+                    custOrders.forEach((ord) => {
+                      const rem = Math.max(0, Math.round(Number(ord.totalAmountIDR || 0) - Number(ord.paidAmountIDR || 0)));
+                      if (rem <= 0) return;
+                      const baseIso = ord.duePaymentDate || ord.orderDate;
+                      const baseMs = baseIso ? new Date(baseIso).getTime() : NaN;
+                      let daysPastDue = 0;
+                      if (Number.isFinite(baseMs)) {
+                        const termDays = ord.duePaymentDate
+                          ? 0
+                          : ord.paymentMethod === 'term_net7'
+                          ? 7
+                          : ord.paymentMethod === 'term_net14'
+                          ? 14
+                          : ord.paymentMethod === 'term_net30'
+                          ? 30
+                          : 0;
+                        const dueMs = baseMs + termDays * dayMs;
+                        daysPastDue = Math.floor((nowMs - dueMs) / dayMs);
+                        if (daysPastDue > 0) {
+                          overdueCount += 1;
+                        } else {
+                          const daysUntilDue = Math.ceil((dueMs - nowMs) / dayMs);
+                          if (daysUntilDue >= 0 && daysUntilDue <= 3) dueSoonCount += 1;
+                        }
+                      }
+                      if (daysPastDue > 60) bucket60Plus += rem;
+                      else if (daysPastDue > 30) bucket31to60 += rem;
+                      else bucketCurrentAnd1to30 += rem;
+                    });
+                    // Fallback when no linked invoice rows exist yet (still uses overdueDaysMax instead of synthetic splits)
+                    if (custOrders.length === 0 && (cust.outstandingAR || 0) > 0) {
+                      const ar = Math.round(Number(cust.outstandingAR || 0));
+                      if ((cust.overdueDaysMax || 0) > 60) bucket60Plus = ar;
+                      else if ((cust.overdueDaysMax || 0) > 30) bucket31to60 = ar;
+                      else bucketCurrentAnd1to30 = ar;
+                    }
                     return (
                       <tr key={cust.id} className="hover:bg-gray-50/60 dark:hover:bg-[#0B1714]/60 transition-colors">
                         <td className="py-3.5 px-3.5">
                           <div className="font-bold text-gray-900 dark:text-slate-100">{cust.companyName}</div>
-                          <div className="text-[11px] text-gray-500 dark:text-slate-400">{cust.name} ({cust.tierLabel})</div>
+                          <div className="text-[11px] text-gray-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
+                            <span>{cust.name} ({cust.tierLabel})</span>
+                            {overdueCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 text-[9px] font-bold">
+                                {overdueCount} OVERDUE
+                              </span>
+                            )}
+                            {dueSoonCount > 0 && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 text-[9px] font-bold">
+                                {dueSoonCount} H-3
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3.5 px-4 text-right text-gray-700 dark:text-slate-300">
                           {renderLedgerAmount(cust.creditLimit)}
@@ -2251,13 +2319,13 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                           {renderLedgerAmount(cust.outstandingAR)}
                         </td>
                         <td className="py-3.5 px-4 text-right text-emerald-700 dark:text-emerald-400">
-                          {renderLedgerAmount(Math.round(Math.max(0, cust.outstandingAR * 0.7)))}
+                          {renderLedgerAmount(bucketCurrentAnd1to30)}
                         </td>
                         <td className="py-3.5 px-4 text-right text-amber-700 dark:text-amber-400">
-                          {renderLedgerAmount(Math.round(Math.max(0, cust.outstandingAR * 0.2)))}
+                          {renderLedgerAmount(bucket31to60)}
                         </td>
                         <td className="py-3.5 px-4 text-right text-rose-600 dark:text-rose-400">
-                          {renderLedgerAmount(cust.overdueDaysMax > 0 ? Math.round(cust.outstandingAR * 0.1) : 0)}
+                          {renderLedgerAmount(bucket60Plus)}
                         </td>
                         <td className="py-3.5 px-3.5 whitespace-nowrap">
                           {isLocked ? (

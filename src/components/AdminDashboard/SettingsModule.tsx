@@ -567,6 +567,9 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [isDiscardingDraft, setIsDiscardingDraft] = useState<boolean>(false);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState<boolean>(false);
   const [lastImportFilename, setLastImportFilename] = useState<string>('');
+  const [pendingImportMatrix, setPendingImportMatrix] = useState<string[][]>([]);
+  const [pendingImportFilename, setPendingImportFilename] = useState<string>('');
+  const [importColumnMapping, setImportColumnMapping] = useState<Record<string, number>>({});
   const [isManualImportModalOpen, setIsManualImportModalOpen] = useState<boolean>(false);
   const [manualModalIntent, setManualModalIntent] = useState<InventoryImportIntent>('CATALOG_ONLY');
   type ManualEntryItem = {
@@ -1769,30 +1772,63 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     return out;
   };
 
-  const parseTabularRowsToDraftInput = (matrix: string[][]): Partial<InventoryImportDraftRow>[] => {
-    if (matrix.length < 2) return [];
-    const headers = matrix[0].map((h) => String(h || '').trim().toLowerCase());
+  const autoDetectImportColumnMapping = (rawHeaders: string[]): Record<string, number> => {
+    const headers = rawHeaders.map((h) => String(h || '').trim().toLowerCase());
     const findCol = (patterns: string[], fallbackIdx: number): number => {
       const idx = headers.findIndex((h) => patterns.some((p) => h.includes(p)));
       return idx >= 0 ? idx : fallbackIdx;
     };
+    const findOptionalCol = (patterns: string[]): number => {
+      return headers.findIndex((h) => patterns.some((p) => h.includes(p)));
+    };
+    return {
+      sku: findCol(['sku', 'kode'], 0),
+      productName: findCol(['product', 'nama', 'name'], 1),
+      category: findCol(['cat', 'kategori'], 2),
+      physicalStock: findCol(['stock', 'qty', 'stok', 'jumlah'], 3),
+      unitCost: findCol(['cost', 'hpp', 'beli'], 4),
+      sellingPrice: findCol(['sell', 'jual', 'price', 'harga'], 5),
+      minimumThreshold: findCol(['min', 'thresh'], 6),
+      unit: findCol(['unit', 'uom', 'satuan'], 7),
+      supplierName: findCol(['supp', 'vendor', 'pemasok'], 8),
+      rackLocation: findCol(['rack', 'bin', 'rak', 'lokasi'], 9),
+      lotNumber: findCol(['lot', 'batch'], 10),
+      expiryDate: findCol(['exp', 'kadaluarsa', 'ed'], 11),
+      serialNumbers: findCol(['serial', 'sn'], 12),
+      itemClassification: findOptionalCol(['class', 'klasifikasi', 'item_class', 'asset_type']),
+      bulkUnitLabel: findOptionalCol(['bulk_unit_label', 'bulk_unit', 'satuan_grosir', 'pack_label']),
+      unitsPerBulkPack: findOptionalCol(['units_per_pack', 'units_per_bulk', 'isi_per_pack', 'pack_qty', 'conversion']),
+      taxCategory: findOptionalCol(['tax_category', 'kategori_pajak', 'pajak', 'tax_cat']),
+      rotationStrategy: findOptionalCol(['rotation_strategy', 'removal_strategy', 'rotasi', 'fefo', 'fifo']),
+    };
+  };
 
-    const skuIdx = findCol(['sku', 'kode'], 0);
-    const nameIdx = findCol(['product', 'nama', 'name'], 1);
-    const catIdx = findCol(['cat', 'kategori'], 2);
-    const stockIdx = findCol(['stock', 'qty', 'stok', 'jumlah'], 3);
-    const costIdx = findCol(['cost', 'hpp', 'beli'], 4);
-    const priceIdx = findCol(['sell', 'jual', 'price', 'harga'], 5);
-    const minIdx = findCol(['min', 'thresh'], 6);
-    const unitIdx = findCol(['unit', 'uom', 'satuan'], 7);
-    const supIdx = findCol(['supp', 'vendor', 'pemasok'], 8);
-    const rackIdx = findCol(['rack', 'bin', 'rak', 'lokasi'], 9);
-    const lotIdx = findCol(['lot', 'batch'], 10);
-    const expIdx = findCol(['exp', 'kadaluarsa', 'ed'], 11);
-    const snIdx = findCol(['serial', 'sn'], 12);
-    const classIdx = headers.findIndex((h) =>
-      ['class', 'klasifikasi', 'item_class', 'asset_type'].some((p) => h.includes(p))
-    );
+  const parseTabularRowsToDraftInput = (
+    matrix: string[][],
+    columnMappingOverride?: Record<string, number>
+  ): Partial<InventoryImportDraftRow>[] => {
+    if (matrix.length < 2) return [];
+    const detected = autoDetectImportColumnMapping(matrix[0]);
+    const mapping = columnMappingOverride ? { ...detected, ...columnMappingOverride } : detected;
+
+    const skuIdx = mapping.sku;
+    const nameIdx = mapping.productName;
+    const catIdx = mapping.category;
+    const stockIdx = mapping.physicalStock;
+    const costIdx = mapping.unitCost;
+    const priceIdx = mapping.sellingPrice;
+    const minIdx = mapping.minimumThreshold;
+    const unitIdx = mapping.unit;
+    const supIdx = mapping.supplierName;
+    const rackIdx = mapping.rackLocation;
+    const lotIdx = mapping.lotNumber;
+    const expIdx = mapping.expiryDate;
+    const snIdx = mapping.serialNumbers;
+    const classIdx = mapping.itemClassification;
+    const bulkUnitIdx = mapping.bulkUnitLabel;
+    const unitsPerPackIdx = mapping.unitsPerBulkPack;
+    const taxCatIdx = mapping.taxCategory;
+    const rotationIdx = mapping.rotationStrategy;
 
     const normalizeDraftClass = (raw: string): ItemClassification => {
       const up = raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
@@ -1803,6 +1839,26 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         return 'CONSUMABLE';
       }
       return 'MERCHANDISE';
+    };
+
+    const normalizeTaxCategory = (
+      raw: string
+    ): InventoryImportDraftRow['taxCategory'] | undefined => {
+      const up = raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
+      if (!up) return undefined;
+      if (up.includes('EXEMPT') || up.includes('DIBEBASKAN') || up.includes('BEBAS') || up.includes('SEMBAKO')) {
+        return 'PPN_EXEMPT_STAPLE';
+      }
+      if (up.includes('PB1') || up.includes('RESTAURANT') || up.includes('NON_BKP')) {
+        return 'PB1_10';
+      }
+      return 'PPN_BKP_11';
+    };
+
+    const normalizeRotationStrategy = (raw: string): 'FEFO' | 'FIFO' | undefined => {
+      const up = raw.trim().toUpperCase();
+      if (up === 'FEFO' || up === 'FIFO') return up;
+      return undefined;
     };
 
     const todayStamp = new Date().toISOString().split('T')[0].replace(/-/g, '');
@@ -1829,12 +1885,23 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       const itemClassification: ItemClassification | undefined = rawClassVal
         ? normalizeDraftClass(rawClassVal)
         : undefined;
+      const bulkUnitLabel = bulkUnitIdx >= 0 ? getVal(bulkUnitIdx) || undefined : undefined;
+      const rawUnitsPerPack = unitsPerPackIdx >= 0 ? Number(getVal(unitsPerPackIdx).replace(/[^0-9.-]/g, '')) : NaN;
+      const unitsPerBulkPack =
+        Number.isFinite(rawUnitsPerPack) && rawUnitsPerPack > 0 ? rawUnitsPerPack : undefined;
+      const taxCategory = taxCatIdx >= 0 ? normalizeTaxCategory(getVal(taxCatIdx)) : undefined;
+      const rotationStrategy =
+        rotationIdx >= 0 ? normalizeRotationStrategy(getVal(rotationIdx)) : undefined;
 
       parsed.push({
         sku,
         productName: getVal(nameIdx) || `Product ${sku}`,
         category,
         itemClassification,
+        ...(bulkUnitLabel ? { bulkUnitLabel } : {}),
+        ...(unitsPerBulkPack ? { unitsPerBulkPack } : {}),
+        ...(taxCategory ? { taxCategory } : {}),
+        ...(rotationStrategy ? { rotationStrategy } : {}),
         physicalStock,
         unitCost,
         sellingPrice,
@@ -1973,8 +2040,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           .map(parseCsvLineQuoted);
       }
 
-      const draftRows = parseTabularRowsToDraftInput(matrix);
-      if (draftRows.length === 0) {
+      if (matrix.length < 2 || parseTabularRowsToDraftInput(matrix).length === 0) {
         const emptyDiag = buildDiagnosticFromError({
           operation: 'IMPORT',
           source: file.name,
@@ -1988,7 +2054,10 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         onShowToast('Empty File', 'No valid data rows found in the uploaded file.');
         return;
       }
-      await stageRowsAsServerDraft(draftRows, file.name);
+      setPendingImportMatrix(matrix);
+      setPendingImportFilename(file.name);
+      setImportColumnMapping(autoDetectImportColumnMapping(matrix[0]));
+      onShowToast('Review Column Mapping', `Detected ${matrix[0].length} columns in ${file.name}. Confirm mapping to stage draft.`);
     } catch (err: any) {
       const parseDiag = buildDiagnosticFromError({
         operation: 'IMPORT',
@@ -2042,6 +2111,21 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       await stageRowsAsServerDraft(parseTabularRowsToDraftInput(matrix), lastImportFilename || 'pasted_csv_import.csv');
     } catch (err: any) {
       onShowToast('CSV Staging Failed', err?.message || 'Failed to parse or stage pasted CSV rows.');
+    }
+  };
+
+  const handleConfirmMappedImportDraft = async () => {
+    if (pendingImportMatrix.length < 2) return;
+    const mappedRows = parseTabularRowsToDraftInput(pendingImportMatrix, importColumnMapping);
+    if (mappedRows.length === 0) {
+      onShowToast('No Valid Rows', 'Check column mapping — at least one row with a valid SKU is required.');
+      return;
+    }
+    const staged = await stageRowsAsServerDraft(mappedRows, pendingImportFilename || 'mapped_import.csv');
+    if (staged) {
+      setPendingImportMatrix([]);
+      setPendingImportFilename('');
+      setImportColumnMapping({});
     }
   };
 
@@ -8472,6 +8556,83 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 </div>
 
                 {/* BULK UPLOAD (CSV / XLSX) — 100% PRESERVED */}
+                {pendingImportMatrix.length >= 2 && (
+                  <div className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/25 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                          Map Columns — {pendingImportFilename} ({pendingImportMatrix.length - 1} rows)
+                        </p>
+                        <p className="text-[11px] text-emerald-700/90 dark:text-emerald-300/80">
+                          Auto-mapped from file headers. Adjust any field below before staging draft.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPendingImportMatrix([]);
+                            setPendingImportFilename('');
+                            setImportColumnMapping({});
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleConfirmMappedImportDraft}
+                          disabled={isStagingDraft || !canMutateStock}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs disabled:opacity-50 cursor-pointer"
+                        >
+                          {isStagingDraft ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <FileCheck2 className="w-3.5 h-3.5" />}
+                          <span>Confirm Mapping & Stage Draft</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                      {[
+                        { key: 'sku', label: 'SKU *' },
+                        { key: 'productName', label: 'Product Name' },
+                        { key: 'category', label: 'Category' },
+                        { key: 'physicalStock', label: 'Physical Stock' },
+                        { key: 'unitCost', label: 'Unit Cost' },
+                        { key: 'sellingPrice', label: 'Selling Price' },
+                        { key: 'unit', label: 'Base Unit' },
+                        { key: 'supplierName', label: 'Supplier' },
+                        { key: 'rackLocation', label: 'Rack / Bin' },
+                        { key: 'lotNumber', label: 'Lot / Batch' },
+                        { key: 'expiryDate', label: 'Expiry Date' },
+                        { key: 'bulkUnitLabel', label: 'Bulk Unit Label' },
+                        { key: 'unitsPerBulkPack', label: 'Units Per Pack' },
+                        { key: 'taxCategory', label: 'Tax Category' },
+                        { key: 'rotationStrategy', label: 'Rotation (FEFO/FIFO)' },
+                      ].map((field) => (
+                        <label key={field.key} className="block text-[10px] font-semibold space-y-0.5">
+                          <span className="text-slate-700 dark:text-slate-300">{field.label}</span>
+                          <select
+                            value={importColumnMapping[field.key] ?? -1}
+                            onChange={(e) =>
+                              setImportColumnMapping((prev) => ({
+                                ...prev,
+                                [field.key]: Number(e.target.value),
+                              }))
+                            }
+                            className={`w-full text-[11px] px-1.5 py-1 rounded ${inputClass}`}
+                          >
+                            <option value={-1}>— Skip / Default —</option>
+                            {pendingImportMatrix[0].map((header, idx) => (
+                              <option key={`${field.key}-${idx}`} value={idx}>
+                                {header || `Column ${idx + 1}`}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
