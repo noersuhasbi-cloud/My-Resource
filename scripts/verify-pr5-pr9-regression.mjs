@@ -99,8 +99,8 @@ async function login(identifier, password) {
 async function main() {
   console.log(`\nRunning PR #5–#9 regression gate against ${BASE_URL}\n`);
 
-  // Verify health endpoint first
-  const health0 = await api('GET', '/api/admin/system/health');
+  // Verify public health endpoint first
+  const health0 = await api('GET', '/api/health');
   if (health0.status !== 200) {
     console.error(`Server unreachable or unhealthy at ${BASE_URL} (HTTP ${health0.status}).`);
     process.exit(1);
@@ -422,7 +422,7 @@ async function main() {
   }
 
   {
-    const healthBefore = await api('GET', '/api/admin/system/health');
+    const healthBefore = await api('GET', '/api/admin/system/health', { token: owner.token });
     const driftBefore = Number(healthBefore.json?.invariants?.inventorySubledgerDriftIDR ?? 0);
     const qrisRes = await api('POST', '/api/qris/simulate-pay', {
       token: owner.token,
@@ -432,7 +432,7 @@ async function main() {
         items: [],
       },
     });
-    const healthAfter = await api('GET', '/api/admin/system/health');
+    const healthAfter = await api('GET', '/api/admin/system/health', { token: owner.token });
     const driftAfter = Number(healthAfter.json?.invariants?.inventorySubledgerDriftIDR ?? 0);
     const noNewDrift = driftAfter === driftBefore;
     record(
