@@ -1012,15 +1012,24 @@ export const apiClient = {
     isNonCreditableVat?: boolean;
     notes?: string;
     autoApprove?: boolean;
+    idempotencyKey?: string;
   }): Promise<{
     success: boolean;
     vendorBill: VendorBill;
     journalEntryIds?: string[];
     message?: string;
   }> {
+    const idemKey =
+      (payload.idempotencyKey && String(payload.idempotencyKey).trim()) ||
+      (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `vb-${crypto.randomUUID()}`
+        : `vb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
     const res = await fetchApi('/api/admin/procurement/vendor-bills', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idemKey,
+      },
       body: JSON.stringify(payload),
     });
     if (!res.ok) {

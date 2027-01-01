@@ -291,6 +291,7 @@ import {
 import {
   beginInProcessRuntimeMutation,
   claimSyncIdempotencyLog,
+  computeCanonicalPayloadHash,
   ensureLatestRuntimeStateFromDb,
   ensureSchemaAndSeed,
   getDbMode,
@@ -333,9 +334,10 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// 10-second rapid double-submit idempotency cache for POS Checkout & Goods Receipt
-const IDEMPOTENCY_WINDOW_MS = 10_000;
-const recentIdempotencyCache = new Map<string, { expiresAt: number; payload: any }>();
+// 5-minute rapid double-submit & retry idempotency cache across POS Checkout, Goods Receipt & Vendor Bills
+const IDEMPOTENCY_WINDOW_MS = 300_000;
+const recentIdempotencyCache = new Map<string, { expiresAt: number; payload: any; payloadHash?: string }>();
+const inFlightIdempotencyQueues = new Map<string, Promise<unknown>>();
 
 function extractRequestIdempotencyKey(req: Request): string {
   const headerKey =
@@ -345,7 +347,73 @@ function extractRequestIdempotencyKey(req: Request): string {
   return String(headerKey || bodyKey).trim();
 }
 
-function getCachedIdempotencyPayload(scope: string, key: string): any | null {
+function computeRequestPayloadHash(req: Request): string {
+  const body = req.body;
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    const copy = { ...(body as Record<string, unknown>) };
+    delete copy.idempotencyKey;
+    delete copy.clientIdempotencyKey;
+    return computeCanonicalPayloadHash(copy);
+  }
+  return computeCanonicalPayloadHash(body ?? {});
+}
+
+function stripInternalIdempotencyMeta(obj: any): any {
+  if (obj && typeof obj === 'object' && !Array.isArray(obj) && '__payloadHash' in obj) {
+    const { __payloadHash: _omit, ...rest } = obj as Record<string, unknown>;
+    return rest;
+  }
+  return obj;
+}
+
+function isWeightedOrVolumeItem(params: {
+  unit?: string | null;
+  category?: string | null;
+  isWeighted?: boolean | null;
+  baseUom?: string | null;
+}): boolean {
+  if (params.isWeighted === true) return true;
+  const unitStr = String(params.unit || '').trim();
+  const baseStr = String(params.baseUom || '').trim();
+  const combined = `${unitStr} ${baseStr}`.trim();
+  if (/\b(kg|kilogram|g|gr|gram|ons|lb|oz|l|lt|liter|litre|ml|milliliter)\b/i.test(combined)) {
+    return true;
+  }
+  if (String(params.category || '').trim().toLowerCase() === 'meat_seafood') {
+    return true;
+  }
+  return false;
+}
+
+async function runSerializedByIdempotencyKey<T>(
+  scope: string,
+  key: string,
+  fn: () => Promise<T>
+): Promise<T> {
+  if (!key) return fn();
+  const compositeKey = `${scope}:${key}`;
+  const prev = inFlightIdempotencyQueues.get(compositeKey) || Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = prev.catch(() => undefined).then(() => gate);
+  inFlightIdempotencyQueues.set(compositeKey, tail);
+  try {
+    await prev.catch(() => undefined);
+    return await fn();
+  } finally {
+    release();
+    if (inFlightIdempotencyQueues.get(compositeKey) === tail) {
+      inFlightIdempotencyQueues.delete(compositeKey);
+    }
+  }
+}
+
+function getCachedIdempotencyEntry(
+  scope: string,
+  key: string
+): { payload: any; payloadHash?: string } | null {
   if (!key) return null;
   const now = Date.now();
   // Prune expired entries opportunistically
@@ -354,46 +422,72 @@ function getCachedIdempotencyPayload(scope: string, key: string): any | null {
   }
   const hit = recentIdempotencyCache.get(`${scope}:${key}`);
   if (hit && hit.expiresAt > now) {
-    return hit.payload;
+    return { payload: hit.payload, payloadHash: hit.payloadHash };
   }
   return null;
 }
 
-function storeIdempotencyPayload(scope: string, key: string, payload: any): void {
+function storeIdempotencyPayload(scope: string, key: string, payload: any, payloadHash?: string): void {
   if (!key) return;
   recentIdempotencyCache.set(`${scope}:${key}`, {
     expiresAt: Date.now() + IDEMPOTENCY_WINDOW_MS,
-    payload,
+    payload: stripInternalIdempotencyMeta(payload),
+    payloadHash,
   });
 }
 
-async function lookupIdempotencyHybrid(scope: string, key: string): Promise<any | null> {
-  if (!key) return null;
-  const memHit = getCachedIdempotencyPayload(scope, key);
-  if (memHit) return memHit;
+async function checkIdempotencyHybrid(
+  scope: string,
+  key: string,
+  expectedPayloadHash?: string
+): Promise<{ status: 'MISS' | 'HIT' | 'MISMATCH'; payload?: any }> {
+  if (!key) return { status: 'MISS' };
+  const memHit = getCachedIdempotencyEntry(scope, key);
+  if (memHit) {
+    if (expectedPayloadHash && memHit.payloadHash && memHit.payloadHash !== expectedPayloadHash) {
+      return { status: 'MISMATCH' };
+    }
+    return { status: 'HIT', payload: memHit.payload };
+  }
   const dbRow = await lookupSyncIdempotencyLog(`${scope}:${key}`);
   if (dbRow && dbRow.response_json && typeof dbRow.response_json === 'object') {
-    storeIdempotencyPayload(scope, key, dbRow.response_json);
-    return dbRow.response_json;
+    const dbObj = dbRow.response_json as Record<string, unknown>;
+    const storedHash = typeof dbObj.__payloadHash === 'string' ? dbObj.__payloadHash : undefined;
+    if (expectedPayloadHash && storedHash && storedHash !== expectedPayloadHash) {
+      return { status: 'MISMATCH' };
+    }
+    if (dbRow.status === 'PROCESSING') {
+      return { status: 'MISS' };
+    }
+    const cleanPayload = stripInternalIdempotencyMeta(dbObj);
+    storeIdempotencyPayload(scope, key, cleanPayload, storedHash);
+    return { status: 'HIT', payload: cleanPayload };
   }
-  return null;
+  return { status: 'MISS' };
+}
+
+async function lookupIdempotencyHybrid(scope: string, key: string): Promise<any | null> {
+  const res = await checkIdempotencyHybrid(scope, key);
+  return res.status === 'HIT' ? res.payload : null;
 }
 
 async function saveIdempotencyHybrid(
   scope: string,
   key: string,
   payload: any,
-  meta?: { entityType?: string; branchId?: string | null; userId?: string | null; status?: string }
+  meta?: { entityType?: string; branchId?: string | null; userId?: string | null; status?: string; payloadHash?: string }
 ): Promise<void> {
   if (!key) return;
-  storeIdempotencyPayload(scope, key, payload);
+  const cleanPayload = stripInternalIdempotencyMeta(payload);
+  storeIdempotencyPayload(scope, key, cleanPayload, meta?.payloadHash);
   await saveSyncIdempotencyLog({
     clientMutationId: `${scope}:${key}`,
     entityType: meta?.entityType || scope.toUpperCase(),
     branchId: meta?.branchId ?? null,
     userId: meta?.userId ?? null,
     status: meta?.status || 'COMMITTED',
-    responseJson: payload,
+    responseJson: cleanPayload,
+    payloadHash: meta?.payloadHash,
   });
 }
 
@@ -3366,8 +3460,10 @@ function syncBatchesForStockVariance(
       .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
     for (const batch of ordered) {
       if (toRemove <= 0) break;
+      const prevStock = batch.currentStock;
       const take = Math.min(batch.currentStock, toRemove);
       batch.currentStock = Math.max(0, Number((batch.currentStock - take).toFixed(2)));
+      deductBatchCostIDR(batch, prevStock, take);
       toRemove = Number((toRemove - take).toFixed(2));
       if (batch.currentStock === 0) batch.status = 'depleted';
     }
@@ -3376,23 +3472,34 @@ function syncBatchesForStockVariance(
     const storeInfo = storeSchedules.find((s) => s.storeId === targetStoreId);
     const tier = storeInventoryTiers.find((t) => t.sku === sku && t.storeId === targetStoreId);
     const inv = inventoryList.find((i) => i.sku === sku);
-    const targetUnitCost = roundIDR(unitCost || tier?.unitCost || inv?.unitCost || 15000);
-
     const activeMatch =
       (preferredLotNumber ? candidates.find((b) => b.lotNumber === preferredLotNumber) : undefined) ||
       candidates
         .filter((b) => new Date(b.expiryDate).getTime() > nowMs)
-        .sort((a, b) => new Date(b.expiryDate).getTime() - new Date(a.expiryDate).getTime())[0];
+        .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime())[0];
 
+    const isConsignmentItem = Boolean(
+      activeMatch?.isConsignment || inv?.isConsignment || tier?.isConsignment
+    );
+    const targetUnitCost = isConsignmentItem
+      ? 0
+      : roundIDR(unitCost || tier?.unitCost || inv?.unitCost || 15000);
     const sameUnitCost = activeMatch && Math.abs((Number(activeMatch.unitCost) || 0) - targetUnitCost) < 0.0001;
 
     if (activeMatch && (sameUnitCost || Boolean(preferredLotNumber))) {
       const oldStock = Math.max(0, Number(activeMatch.currentStock) || 0);
       const oldCost = Number(activeMatch.unitCost) || 0;
+      const prevBatchValIDR = isConsignmentItem ? 0 : getBatchValuationIDR(activeMatch);
       const newStock = Number((oldStock + deltaQty).toFixed(2));
-      if (!sameUnitCost && newStock > 0) {
-        const blendedTotalVal = oldStock * oldCost + deltaQty * targetUnitCost;
-        activeMatch.unitCost = Number((blendedTotalVal / newStock).toFixed(4));
+      if (isConsignmentItem) {
+        activeMatch.isConsignment = true;
+        activeMatch.remainingCostIDR = 0;
+      } else {
+        if (!sameUnitCost && newStock > 0) {
+          const blendedTotalVal = oldStock * oldCost + deltaQty * targetUnitCost;
+          activeMatch.unitCost = Number((blendedTotalVal / newStock).toFixed(4));
+        }
+        activeMatch.remainingCostIDR = Math.max(0, prevBatchValIDR + Math.round(deltaQty * targetUnitCost));
       }
       activeMatch.currentStock = newStock;
       if (activeMatch.status === 'depleted') {
@@ -3410,6 +3517,8 @@ function syncBatchesForStockVariance(
         initialQuantity: deltaQty,
         currentStock: deltaQty,
         unitCost: targetUnitCost,
+        remainingCostIDR: isConsignmentItem ? 0 : Math.round(deltaQty * targetUnitCost),
+        isConsignment: isConsignmentItem || undefined,
         sellingPrice: inv?.sellingPrice || tier?.sellingPrice || Math.round((targetUnitCost || 15000) * 1.4),
         receivedDate: new Date().toISOString(),
         expiryDate: new Date(nowMs + 86400000 * 30).toISOString(),
@@ -7148,17 +7257,40 @@ function evaluateSystemUserModulePermission(
     }
     return mp.settings.edit === true ? { allowed: true } : deny('settings', 'edit');
   }
+  if (urlPath === '/admin/settings/enterprise') {
+    if (isRead) return { allowed: true };
+    return mp.settings.edit === true ? { allowed: true } : deny('settings', 'edit');
+  }
+  const normalizedRoleUpper = String(user.roleCode || '').trim().toUpperCase();
+  const isCashierOrWarehouse =
+    normalizedRoleUpper === 'POS_CASHIER' ||
+    normalizedRoleUpper === 'CASHIER' ||
+    normalizedRoleUpper.startsWith('WAREHOUSE_') ||
+    normalizedRoleUpper === 'PICKER' ||
+    normalizedRoleUpper === 'CHECKER';
+  const isCommAdminOrManager =
+    !isCashierOrWarehouse &&
+    (isOwnerRoleCode(normalizedRoleUpper) ||
+      ['STORE_MANAGER', 'FINANCE_MANAGER', 'HEAD_ACCOUNTING', 'PROCUREMENT_MANAGER', 'SUPER_ADMIN', 'ADMIN', 'COO'].includes(
+        normalizedRoleUpper
+      ) ||
+      mp.settings.view === true ||
+      mp.settings.edit === true ||
+      mp.settings.approve === true);
   if (
-    urlPath === '/admin/settings/enterprise' ||
     urlPath === '/admin/settings/communication-gateway' ||
     urlPath === '/admin/communications/test-email' ||
     urlPath === '/admin/communications/test-whatsapp'
   ) {
-    if (isRead) return { allowed: true };
-    return mp.settings.edit === true ? { allowed: true } : deny('settings', 'edit');
+    if (isRead) {
+      return isCommAdminOrManager ? { allowed: true } : deny('settings', 'view');
+    }
+    return !isCashierOrWarehouse && (mp.settings.edit === true || mp.settings.approve === true)
+      ? { allowed: true }
+      : deny('settings', 'edit');
   }
   if (urlPath === '/admin/communications/send-document') {
-    return { allowed: true };
+    return isCommAdminOrManager ? { allowed: true } : deny('settings', 'edit');
   }
 
   // 5. Fraud Radar
@@ -7863,6 +7995,7 @@ interface IdempotencyRecord {
   statusCode: number;
   responseBody: any;
   qrisReference: string;
+  payloadHash?: string;
 }
 const idempotencyStore = new Map<string, IdempotencyRecord>();
 
@@ -7940,6 +8073,8 @@ const qrisTransactions = new Map<string, {
   expiresAt: string;
   paidAt?: string;
   settlementChannel?: string;
+  ownerUserId?: string;
+  ownerEmail?: string;
 }>();
 
 const inTransitTransferLots = new Map<
@@ -12211,10 +12346,113 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // -------------------------------------------------------------
   // QRIS PAYMENT ENDPOINTS
   // -------------------------------------------------------------
+  function resolveActiveCustomerForRequest(req: Request): {
+    claims: NonNullable<ReturnType<typeof verifyCustomerToken>>;
+    account: StoredCustomerAccount;
+  } | null {
+    const token = extractCustomerToken(req);
+    if (!token) return null;
+    const claims = verifyCustomerToken(token);
+    if (!claims) return null;
+    const account = customerAccounts.find((acc) => {
+      const meta = acc as StoredCustomerAccount & {
+        isActive?: boolean;
+        deletedAt?: string | null;
+        status?: string;
+      };
+      return (
+        acc.id === claims.sub &&
+        meta.isActive !== false &&
+        !meta.deletedAt &&
+        String(meta.status || '').toUpperCase() !== 'DEACTIVATED'
+      );
+    });
+    if (!account) return null;
+    return { claims, account };
+  }
+
+  function doesCustomerOwnOrder(
+    orderId: string,
+    customer: { claims: NonNullable<ReturnType<typeof verifyCustomerToken>>; account: StoredCustomerAccount }
+  ): { exists: boolean; owned: boolean } {
+    const custOrder = customerOrders.find((o) => o.id === orderId);
+    const pickerOrder = pickerOrders.find((p) => p.orderId === orderId);
+    const qrisTx = qrisTransactions.get(orderId);
+    const exists = Boolean(custOrder || pickerOrder || qrisTx);
+    if (!exists) return { exists: false, owned: false };
+
+    const custId = customer.account.id;
+    const custEmail = String(customer.account.email || customer.claims.email || '').trim().toLowerCase();
+    const orderUserIds = [
+      custOrder?.userId,
+      pickerOrder?.crmAccountId,
+      qrisTx?.ownerUserId,
+    ]
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.trim());
+    const orderEmails = [
+      custOrder?.customerEmail,
+      pickerOrder?.customerEmail,
+      qrisTx?.ownerEmail,
+    ]
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.trim().toLowerCase());
+
+    const owned =
+      orderUserIds.some((id) => id === custId) ||
+      (custEmail.length > 0 && orderEmails.some((em) => em === custEmail));
+    return { exists, owned };
+  }
+
   app.post('/api/qris/generate', (req: Request, res: Response) => {
-    const { orderId, amount, customerName, customerEmail } = req.body;
-    if (!orderId || !amount) {
-      return res.status(400).json({ success: false, error: 'Missing orderId or amount' });
+    const staffAuth = validateSessionTokenAndHeaders(req);
+    const activeCustomer = resolveActiveCustomerForRequest(req);
+    if ((!staffAuth.ok || !staffAuth.user) && !activeCustomer) {
+      return res.status(401).json({
+        success: false,
+        code: 'UNAUTHORIZED',
+        error: 'Authentication required (staff session or verified customer session) to generate QRIS payment.',
+      });
+    }
+
+    const { orderId: rawOrderId, amount, customerEmail } = req.body || {};
+    const orderId = String(rawOrderId || '').trim();
+    if (!orderId) {
+      return res.status(400).json({ success: false, error: 'Missing orderId' });
+    }
+
+    const custOrder = customerOrders.find((o) => o.id === orderId);
+    const pickerOrder = pickerOrders.find((p) => p.orderId === orderId);
+
+    if ((!staffAuth.ok || !staffAuth.user) && activeCustomer) {
+      const ownership = doesCustomerOwnOrder(orderId, activeCustomer);
+      if (ownership.exists && !ownership.owned) {
+        return res.status(403).json({
+          success: false,
+          code: 'FORBIDDEN_ORDER_OWNER',
+          error: 'Access denied: you may only generate QRIS for your own orders.',
+        });
+      }
+      if (
+        !ownership.exists &&
+        customerEmail &&
+        String(customerEmail).trim().toLowerCase() !== String(activeCustomer.account.email || '').trim().toLowerCase()
+      ) {
+        return res.status(403).json({
+          success: false,
+          code: 'FORBIDDEN_ORDER_OWNER',
+          error: 'Access denied: customer email mismatch.',
+        });
+      }
+    }
+
+    const serverOrderAmount = custOrder?.total ?? pickerOrder?.totalFinalIDR;
+    const rawNumericAmount = Number(amount);
+    if (
+      serverOrderAmount === undefined &&
+      (!Number.isFinite(rawNumericAmount) || rawNumericAmount <= 0)
+    ) {
+      return res.status(400).json({ success: false, error: 'Missing or invalid positive amount' });
     }
 
     // Check store closure
@@ -12226,7 +12464,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    const roundedAmount = Math.max(0, roundIDR(Number(amount)));
+    const roundedAmount = Math.max(
+      0,
+      roundIDR(serverOrderAmount !== undefined ? Number(serverOrderAmount) : rawNumericAmount)
+    );
     const qrisRef = `QRIS-GCM-${Date.now().toString().slice(-6)}`;
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     const qrPayload = generateQRISPayload(orderId, roundedAmount);
@@ -12237,6 +12478,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
       amount: roundedAmount,
       status: 'unpaid',
       expiresAt,
+      ownerUserId: activeCustomer?.account.id || custOrder?.userId || pickerOrder?.crmAccountId,
+      ownerEmail:
+        activeCustomer?.account.email ||
+        custOrder?.customerEmail ||
+        pickerOrder?.customerEmail ||
+        (typeof customerEmail === 'string' && customerEmail.trim() ? customerEmail.trim().toLowerCase() : undefined),
     });
 
     res.json({
@@ -12257,7 +12504,35 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.get('/api/qris/status/:orderId', (req: Request, res: Response) => {
-    const { orderId } = req.params;
+    const staffAuth = validateSessionTokenAndHeaders(req);
+    const activeCustomer = resolveActiveCustomerForRequest(req);
+    if ((!staffAuth.ok || !staffAuth.user) && !activeCustomer) {
+      return res.status(401).json({
+        success: false,
+        code: 'UNAUTHORIZED',
+        error: 'Authentication required to check QRIS payment status.',
+      });
+    }
+
+    const orderId = String(req.params.orderId || '').trim();
+    if ((!staffAuth.ok || !staffAuth.user) && activeCustomer) {
+      const ownership = doesCustomerOwnOrder(orderId, activeCustomer);
+      if (!ownership.exists) {
+        return res.status(404).json({
+          success: false,
+          code: 'ORDER_NOT_FOUND',
+          error: `Order '${orderId}' not found.`,
+        });
+      }
+      if (!ownership.owned) {
+        return res.status(403).json({
+          success: false,
+          code: 'FORBIDDEN_ORDER_OWNER',
+          error: 'Access denied: you may only view QRIS status for your own orders.',
+        });
+      }
+    }
+
     const tx = qrisTransactions.get(orderId);
     if (!tx) {
       return res.json({
@@ -12270,17 +12545,53 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/qris/simulate-pay', async (req: Request, res: Response) => {
-    const staffAuth = validateSessionTokenAndHeaders(req);
-    const customerToken = extractCustomerToken(req);
-    const customerClaims = customerToken ? verifyCustomerToken(customerToken) : null;
-    if (!staffAuth.ok && !customerClaims) {
-      return res.status(401).json({
+    if (
+      process.env.NODE_ENV === 'production' ||
+      trialGovernanceConfig.mode === 'PRODUCTION' ||
+      trialGovernanceConfig.licenseMode === 'ENTERPRISE_PRODUCTION'
+    ) {
+      return res.status(403).json({
         success: false,
-        code: 'UNAUTHORIZED',
-        error: 'Autentikasi wajib diperlukan (sesi kasir/staf atau sesi pelanggan) untuk mensimulasikan pembayaran QRIS.',
+        code: 'SIMULATE_PAY_DISABLED_IN_PRODUCTION',
+        error: 'QRIS payment simulation is disabled in production mode.',
       });
     }
-    const { orderId, channel = 'BCA QRIS', customerName = 'GroceMart Customer', customerEmail = 'customer@grocemart.co.id', items = [], storeId: rawStoreId } = req.body;
+
+    const staffAuth = validateSessionTokenAndHeaders(req);
+    if (!staffAuth.ok || !staffAuth.user) {
+      const hasCustomerToken = Boolean(resolveActiveCustomerForRequest(req));
+      return res.status(hasCustomerToken ? 403 : 401).json({
+        success: false,
+        code: hasCustomerToken ? 'STAFF_AUTH_REQUIRED' : 'UNAUTHORIZED',
+        error: hasCustomerToken
+          ? 'Akses Ditolak: Pelanggan B2C tidak diizinkan mensimulasikan pelunasan QRIS.'
+          : 'Autentikasi staf terotorisasi wajib diperlukan untuk mensimulasikan pembayaran QRIS.',
+      });
+    }
+
+    const ALLOWED_SIMULATE_PAY_ROLES = new Set<string>([
+      'CLIENT_OWNER',
+      'PLATFORM_OWNER',
+      'SUPER_ADMIN',
+      'STORE_MANAGER',
+      'POS_CASHIER',
+      'FINANCE_MANAGER',
+      'HEAD_ACCOUNTING',
+      'AR_STAFF',
+    ]);
+    if (!isOwnerRoleCode(staffAuth.user.roleCode) && !ALLOWED_SIMULATE_PAY_ROLES.has(staffAuth.user.roleCode)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: `Akses Ditolak: Peran '${staffAuth.user.roleCode}' tidak berhak mensimulasikan pembayaran QRIS.`,
+      });
+    }
+
+    const { orderId: rawOrderId, channel = 'BCA QRIS', customerName = 'GroceMart Customer', customerEmail = 'customer@grocemart.co.id', items = [], storeId: rawStoreId } = req.body || {};
+    const orderId = String(rawOrderId || '').trim();
+    if (!orderId) {
+      return res.status(400).json({ success: false, error: 'orderId is required.' });
+    }
     const requestedStoreId = String(rawStoreId || 'store-jkt-senopati');
     const LEGACY_STORE_MAP: Record<string, string> = {
       'store-sby-dharmahusada': 'store-sby-gubeng',
@@ -12292,6 +12603,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const resolvedStoreId = storeSchedules.some((s) => s.storeId === requestedStoreId)
       ? requestedStoreId
       : LEGACY_STORE_MAP[requestedStoreId] || 'store-jkt-senopati';
+
+    const qrisBranchViolation = checkBranchIsolationViolation(req, resolvedStoreId);
+    if (qrisBranchViolation) {
+      return res.status(403).json({ success: false, code: 'BRANCH_SCOPE_FORBIDDEN', error: qrisBranchViolation });
+    }
 
     if (!storeStatus.isOpen || storeStatus.isHolidayMode) {
       return res.status(400).json({
@@ -12311,10 +12627,18 @@ async function initializeServerRoutes(): Promise<express.Express> {
       req.header('X-Idempotency-Key') ||
       req.body.idempotencyKey ||
       `idem_order_${orderId}`
-    ).toString();
+    ).toString().trim();
+    const simulatePayPayloadHash = computeRequestPayloadHash(req);
 
     if (idempotencyStore.has(idempotencyKey)) {
       const cached = idempotencyStore.get(idempotencyKey)!;
+      if (cached.payloadHash && cached.payloadHash !== simulatePayPayloadHash) {
+        return res.status(409).json({
+          success: false,
+          code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+          error: `Idempotency key '${idempotencyKey}' was already used with a different request payload.`,
+        });
+      }
       res.setHeader('X-Idempotency-Lookup', 'HIT');
       res.setHeader('X-Idempotency-Key', idempotencyKey);
       return res.status(cached.statusCode).json({
@@ -12347,6 +12671,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         statusCode: 200,
         responseBody: replayPayload,
         qrisReference: existingTx?.qrisReference || existingSettled?.qrisReference || '',
+        payloadHash: simulatePayPayloadHash,
       });
       return res.json(replayPayload);
     }
@@ -12362,15 +12687,29 @@ async function initializeServerRoutes(): Promise<express.Express> {
         const preReservedFulfillment = pickerOrders.find(
           (po) => po.orderId === orderId && po.stockReserved
         );
+        const linkedCustomerOrder = customerOrders.find((o) => o.id === orderId);
 
         // Anti-Overselling & Non-Expired ATP Guard: verify real-time sellable stock atomically before mutating anything
         const skuTotals = new Map<string, number>();
         if (!preReservedFulfillment && Array.isArray(items) && items.length > 0) {
           for (const item of items) {
             const prodId = item.product?.id || item.productId;
-            const qty = Math.max(0, Number(item.quantity) || 1);
+            const qty = Number(item.quantity ?? 1);
+            if (!Number.isFinite(qty) || qty <= 0) {
+              const qtyErr = new Error('Every item quantity must be a positive finite number.');
+              (qtyErr as any).statusCode = 400;
+              throw qtyErr;
+            }
             const invItem = inventoryList.find((inv) => inv.productId === prodId || inv.sku === item.sku);
-            const targetSku = invItem?.sku || item.sku;
+            const prodItem = PRODUCTS.find(
+              (p) => p.id === prodId || (item.sku && (p as any).sku === item.sku) || (invItem && p.id === invItem.productId)
+            );
+            if (!invItem && !prodItem) {
+              const skuErr = new Error(`Unregistered SKU/product '${item.sku || prodId || 'unknown'}' cannot be settled.`);
+              (skuErr as any).statusCode = 400;
+              throw skuErr;
+            }
+            const targetSku = invItem?.sku || (prodItem as any)?.sku || item.sku;
             if (targetSku) {
               skuTotals.set(targetSku, (skuTotals.get(targetSku) || 0) + qty);
             }
@@ -12389,23 +12728,32 @@ async function initializeServerRoutes(): Promise<express.Express> {
           }
         }
 
+        const serverOrderAmount =
+          linkedCustomerOrder?.total ??
+          preReservedFulfillment?.totalFinalIDR ??
+          existingTx?.amount;
+        if (
+          serverOrderAmount === undefined &&
+          (!Array.isArray(items) || items.length === 0)
+        ) {
+          const missingErr = new Error(
+            `Cannot settle QRIS for unknown order '${orderId}' without server-side order record or valid items.`
+          );
+          (missingErr as any).statusCode = 400;
+          throw missingErr;
+        }
+
         const tx = existingTx || {
           orderId,
           qrisReference: `QRIS-GCM-${Date.now().toString().slice(-6)}`,
-          amount: roundIDR(Number(req.body.amount) || 75000),
+          amount: Math.max(0, roundIDR(Number(serverOrderAmount ?? 0))),
           status: 'unpaid' as const,
           expiresAt: new Date().toISOString(),
           paidAt: undefined as string | undefined,
           settlementChannel: undefined as string | undefined,
         };
 
-        tx.amount = Math.max(0, roundIDR(Number(tx.amount) || 0));
-        tx.status = 'paid';
-        tx.paidAt = new Date().toISOString();
-        tx.settlementChannel = channel;
-        qrisTransactions.set(orderId, tx);
-
-        // 1. Deduct Inventory Stock, Calculate COGS & Post-Markdown Net VAT Split
+        // 1. Deduct Inventory Stock, Calculate COGS & Post-Markdown Net VAT Split (strictly server-authoritative pricing)
         const inventoryDeductions: { sku: string; quantity: number; cogsCost: number }[] = [];
         let totalCogs = 0;
         const triggeredPRs: PurchaseRequest[] = [];
@@ -12414,17 +12762,35 @@ async function initializeServerRoutes(): Promise<express.Express> {
         let computedPb1IDR = 0;
 
         if (preReservedFulfillment) {
+          const authoritativeTotal = Math.max(
+            0,
+            roundIDR(Number(linkedCustomerOrder?.total ?? preReservedFulfillment.totalFinalIDR ?? tx.amount))
+          );
+          tx.amount = authoritativeTotal;
           preReservedFulfillment.paymentStatus = 'paid';
           preReservedFulfillment.updatedAt = new Date().toISOString();
-          computedLineNetSum = tx.amount;
+          computedLineNetSum = authoritativeTotal;
           totalCogs = 0;
         } else if (Array.isArray(items) && items.length > 0) {
           const rawLineItems = items.map((item: any) => {
             const prodId = item.product?.id || item.productId;
-            const qty = Math.max(0, Number(item.quantity) || 1);
+            const qty = Math.max(0, Number(item.quantity ?? 1));
             const invItem = inventoryList.find((inv) => inv.productId === prodId || inv.sku === item.sku);
-            const targetSku = invItem?.sku || item.sku || '';
-            const catalogPrice = Number(item.product?.price ?? item.unitPrice ?? item.price ?? invItem?.sellingPrice ?? 0) || 0;
+            const prodItem = PRODUCTS.find(
+              (p) => p.id === prodId || (item.sku && (p as any).sku === item.sku) || (invItem && p.id === invItem.productId)
+            );
+            const tier = storeInventoryTiers.find(
+              (t) => t.storeId === resolvedStoreId && (t.sku === (invItem?.sku || item.sku) || t.productId === prodId)
+            );
+            const targetSku = invItem?.sku || (prodItem as any)?.sku || item.sku || '';
+            const catalogPrice = roundIDR(
+              Number(tier?.sellingPrice ?? invItem?.sellingPrice ?? prodItem?.price ?? 0)
+            );
+            if (!Number.isFinite(catalogPrice) || catalogPrice <= 0) {
+              const priceErr = new Error(`Catalog price missing for SKU '${targetSku}'.`);
+              (priceErr as any).statusCode = 400;
+              throw priceErr;
+            }
             const nearestSellableBatch = inventoryBatches
               .filter((b) => {
                 syncBatchExpiryStatus(b);
@@ -12461,24 +12827,27 @@ async function initializeServerRoutes(): Promise<express.Express> {
               qty,
               invItem,
               lineSubtotal: Math.round(unitPrice * qty),
-              category: item.product?.category || item.category || invItem?.category || '',
-              name: item.product?.name || item.name || invItem?.productName || targetSku,
+              category: invItem?.category || prodItem?.category || '',
+              name: invItem?.productName || prodItem?.name || targetSku,
               sku: targetSku,
             };
           });
 
           const rawGrossSum = rawLineItems.reduce((acc, r) => acc + r.lineSubtotal, 0);
-          const cartDiscount = Math.min(rawGrossSum, Math.max(0, roundIDR(Number(req.body.discount) || 0)));
+          const cartDiscount = Math.min(
+            rawGrossSum,
+            Math.max(0, roundIDR(Number(linkedCustomerOrder?.discount ?? 0)))
+          );
+          const explicitDeliveryFee = Math.max(
+            0,
+            roundIDR(Number(linkedCustomerOrder?.deliveryFee ?? 0))
+          );
           const effectiveAfterDiscount = Math.max(0, rawGrossSum - cartDiscount);
-          const explicitDeliveryFee =
-            req.body.deliveryFee !== undefined
-              ? Math.max(0, roundIDR(Number(req.body.deliveryFee) || 0))
-              : ([0, 10000, 15000].includes(tx.amount - effectiveAfterDiscount)
-                  ? tx.amount - effectiveAfterDiscount
-                  : 0);
-          const isInclusivePriceMode =
-            Math.abs(effectiveAfterDiscount + explicitDeliveryFee - tx.amount) <=
-            Math.max(5, rawLineItems.length * 2);
+          tx.amount =
+            linkedCustomerOrder?.total !== undefined
+              ? Math.max(0, roundIDR(Number(linkedCustomerOrder.total)))
+              : Math.max(0, effectiveAfterDiscount + explicitDeliveryFee);
+          const isInclusivePriceMode = true;
 
           let remainingDiscount = cartDiscount;
           rawLineItems.forEach((entry, idx) => {
@@ -12514,7 +12883,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
                 tier.physicalStock = Math.max(0, tier.physicalStock - qty);
                 tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
                 tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-                tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
+                tier.totalValuation = invItem.isConsignment || tier.isConsignment ? 0 : Math.round(tier.physicalStock * tier.unitCost);
                 tier.updatedAt = new Date().toISOString();
               }
 
@@ -12555,9 +12924,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
             }
           });
         } else {
+          tx.amount = Math.max(0, roundIDR(Number(serverOrderAmount ?? tx.amount)));
           totalCogs = Math.round(tx.amount * 0.6);
           computedLineNetSum = tx.amount;
         }
+
+        tx.amount = Math.max(0, roundIDR(Number(tx.amount) || 0));
+        tx.status = 'paid';
+        tx.paidAt = new Date().toISOString();
+        tx.settlementChannel = channel;
+        qrisTransactions.set(orderId, tx);
 
         // Reconcile GL Credits so DR 1030 === CR 4010 + CR 2025 + CR 2027 (strict integer IDR)
         const qrisPpnIDR = Math.min(tx.amount, roundIDR(computedPpnIDR));
@@ -12761,6 +13137,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           statusCode: 200,
           responseBody: responsePayload,
           qrisReference: tx.qrisReference,
+          payloadHash: simulatePayPayloadHash,
         });
 
         return responsePayload;
@@ -12891,19 +13268,34 @@ async function initializeServerRoutes(): Promise<express.Express> {
       req.body.transactionId ||
       `whk_${orderId}`
     ).toString().trim();
+    const webhookPayloadHash = computeRequestPayloadHash(req);
 
     // Check persistent (PostgreSQL sync_idempotency_log) + local idempotency store before processing
-    const persistedCached = await lookupIdempotencyHybrid('qris_webhook', idempotencyKey);
-    if (persistedCached) {
+    const persistedCheck = await checkIdempotencyHybrid('qris_webhook', idempotencyKey, webhookPayloadHash);
+    if (persistedCheck.status === 'MISMATCH') {
+      return res.status(409).json({
+        success: false,
+        code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+        error: `Idempotency key '${idempotencyKey}' was already used with a different request payload.`,
+      });
+    }
+    if (persistedCheck.status === 'HIT') {
       res.setHeader('X-Idempotency-Lookup', 'HIT');
       return res.status(200).json({
-        ...persistedCached,
+        ...persistedCheck.payload,
         isIdempotentReplay: true,
         message: 'Idempotency Key Recognized: Webhook already processed.',
       });
     }
     if (idempotencyStore.has(idempotencyKey)) {
       const cached = idempotencyStore.get(idempotencyKey)!;
+      if (cached.payloadHash && cached.payloadHash !== webhookPayloadHash) {
+        return res.status(409).json({
+          success: false,
+          code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+          error: `Idempotency key '${idempotencyKey}' was already used with a different request payload.`,
+        });
+      }
       res.setHeader('X-Idempotency-Lookup', 'HIT');
       return res.status(200).json({
         ...cached.responseBody,
@@ -12918,12 +13310,20 @@ async function initializeServerRoutes(): Promise<express.Express> {
         entityType: 'QRIS_WEBHOOK',
         branchId: null,
         userId: 'QRIS_WEBHOOK',
+        payloadHash: webhookPayloadHash,
       });
       if (!claim.claimed) {
+        if (claim.payloadMismatch) {
+          return res.status(409).json({
+            success: false,
+            code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+            error: `Idempotency key '${idempotencyKey}' was already used with a different request payload.`,
+          });
+        }
         if (claim.existing?.status === 'SYNCED' && claim.existing.response_json) {
           res.setHeader('X-Idempotency-Lookup', 'HIT');
           return res.status(200).json({
-            ...(claim.existing.response_json as Record<string, unknown>),
+            ...stripInternalIdempotencyMeta(claim.existing.response_json as Record<string, unknown>),
             isIdempotentReplay: true,
             message: 'Idempotency Key Recognized: Webhook already processed.',
           });
@@ -12973,11 +13373,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
       statusCode: 200,
       responseBody: payload,
       qrisReference: tx.qrisReference,
+      payloadHash: webhookPayloadHash,
     });
     await saveIdempotencyHybrid('qris_webhook', idempotencyKey, payload, {
       entityType: 'QRIS_WEBHOOK',
       branchId: null,
       userId: 'QRIS_WEBHOOK',
+      payloadHash: webhookPayloadHash,
     });
     scheduleStateSave();
 
@@ -13041,21 +13443,66 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // -------------------------------------------------------------
   app.get('/api/tracking/:orderId', (req: Request, res: Response) => {
     const { orderId } = req.params;
-    const { userId, email } = req.query;
+    const staffAuth = validateSessionTokenAndHeaders(req);
+    const activeCustomer = resolveActiveCustomerForRequest(req);
 
-    if (!userId && !email) {
+    if ((!staffAuth.ok || !staffAuth.user) && !activeCustomer) {
       return res.status(401).json({
         authorized: false,
-        error: 'Authentication Required: Live order tracking requires your authenticated customer session.',
+        code: 'UNAUTHORIZED',
+        error: 'Authentication Required: Live order tracking requires a verified staff or customer session.',
       });
     }
 
-    // In a live system, query database for order owner
-    // If authenticated user does not match the order's owner, strictly block access!
-    res.json({
+    const custOrder = customerOrders.find((o) => o.id === orderId);
+    const pickerOrder = pickerOrders.find((p) => p.orderId === orderId);
+
+    if (staffAuth.ok && staffAuth.user) {
+      if (!custOrder && !pickerOrder) {
+        return res.status(404).json({
+          authorized: false,
+          code: 'ORDER_NOT_FOUND',
+          error: `Order ${orderId} not found.`,
+        });
+      }
+      if (pickerOrder) {
+        const branchViolation = checkBranchIsolationViolation(req, pickerOrder.storeId);
+        if (branchViolation) {
+          return res.status(403).json({
+            authorized: false,
+            code: 'BRANCH_ISOLATION_VIOLATION',
+            error: branchViolation,
+          });
+        }
+      }
+      return res.json({
+        authorized: true,
+        orderId,
+        requestedBy: { staffId: staffAuth.user.id, role: staffAuth.user.roleCode },
+        statusMessage: 'Authorized: Access granted to order tracking data.',
+      });
+    }
+
+    const ownership = doesCustomerOwnOrder(orderId, activeCustomer!);
+    if (!ownership.exists) {
+      return res.status(404).json({
+        authorized: false,
+        code: 'ORDER_NOT_FOUND',
+        error: `Order ${orderId} not found.`,
+      });
+    }
+    if (!ownership.owned) {
+      return res.status(403).json({
+        authorized: false,
+        code: 'FORBIDDEN',
+        error: 'Forbidden: Order belongs to another customer.',
+      });
+    }
+
+    return res.json({
       authorized: true,
       orderId,
-      requestedBy: { userId, email },
+      requestedBy: { userId: activeCustomer!.account.id, email: activeCustomer!.account.email },
       statusMessage: 'Authorized: Access granted to personal order tracking data.',
     });
   });
@@ -13613,6 +14060,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const tier = storeInventoryTiers.find((t) => t.id === id);
     if (!tier) return res.status(404).json({ error: 'Stock tier record not found' });
 
+    const tierBranchViolation = checkBranchIsolationViolation(req, tier.storeId);
+    if (tierBranchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: tierBranchViolation,
+      });
+    }
+
     if (
       req.body?.physicalStock !== undefined ||
       req.body?.currentStock !== undefined ||
@@ -13799,6 +14255,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
         success: false,
         code: 'INVALID_ADJUSTMENT_QTY',
         error: 'Jumlah penyesuaian stok tidak valid.',
+      });
+    }
+    const adjWeighted = isWeightedOrVolumeItem({
+      unit: tier?.unit || item.unit,
+      category: tier?.category || item.category,
+      isWeighted: (item as any)?.isWeighted,
+      baseUom: (item as any)?.baseUom,
+    });
+    if (!adjWeighted && Math.abs(adjQtyNum - Math.round(adjQtyNum)) > 1e-6) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_DECIMAL_QUANTITY',
+        sku,
+        unit: tier?.unit || item.unit || 'pack',
+        error: `Non-weighted item '${sku}' (${tier?.unit || item.unit || 'pack'}) requires an integer adjustment quantity.`,
       });
     }
     const rules = getBusinessRules();
@@ -14481,6 +14952,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    const wasteWeighted = isWeightedOrVolumeItem({
+      unit: tier?.unit || item.unit,
+      category: tier?.category || item.category,
+      isWeighted: (item as any)?.isWeighted,
+      baseUom: (item as any)?.baseUom,
+    });
+    if (!wasteWeighted && Math.abs(qty - Math.round(qty)) > 1e-6) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_DECIMAL_QUANTITY',
+        sku,
+        unit: tier?.unit || item.unit || 'pack',
+        error: `Non-weighted item '${sku}' (${tier?.unit || item.unit || 'pack'}) requires an integer waste quantity.`,
+      });
+    }
+
     const targetBatch = batchId
       ? inventoryBatches.find((b) => b.batchId === batchId)
       : inventoryBatches
@@ -14631,18 +15118,61 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    const isConsignmentWaste = Boolean(
+      item.isConsignment || tier?.isConsignment || targetBatch?.isConsignment
+    );
+    const merchBatchBefore = inventoryBatches
+      .filter((b) => (!b.itemClassification || b.itemClassification === 'MERCHANDISE') && !b.isConsignment)
+      .reduce((s, b) => s + getBatchValuationIDR(b), 0);
+
     item.currentStock = Math.max(0, Number((item.currentStock - qty).toFixed(2)));
     if (tier) {
       tier.physicalStock = Math.max(0, Number((tier.physicalStock - qty).toFixed(2)));
       tier.reservedStock = Math.min(tier.reservedStock, tier.physicalStock);
       tier.availableStock = Math.max(0, Number((tier.physicalStock - tier.reservedStock).toFixed(2)));
-      tier.totalValuation = item.isConsignment || tier.isConsignment ? 0 : Math.round(tier.physicalStock * tier.unitCost);
+      tier.totalValuation = isConsignmentWaste ? 0 : Math.round(tier.physicalStock * tier.unitCost);
       tier.updatedAt = timestamp;
     }
-    if (targetBatch) {
-      targetBatch.currentStock = Math.max(0, Number((targetBatch.currentStock - qty).toFixed(2)));
+
+    let remainingToDeduct = qty;
+    if (targetBatch && targetBatch.currentStock > 0) {
+      const prevStock = targetBatch.currentStock;
+      const take = Math.min(targetBatch.currentStock, remainingToDeduct);
+      targetBatch.currentStock = Math.max(0, Number((targetBatch.currentStock - take).toFixed(2)));
+      deductBatchCostIDR(targetBatch, prevStock, take);
       if (targetBatch.currentStock === 0) targetBatch.status = 'depleted';
+      remainingToDeduct = Math.max(0, Number((remainingToDeduct - take).toFixed(2)));
     }
+    if (remainingToDeduct > 0) {
+      const candidateBatches = inventoryBatches
+        .filter(
+          (b) =>
+            b.sku === sku &&
+            (b.storeId === storeId || storeId === 'CONSOLIDATED') &&
+            b.currentStock > 0
+        )
+        .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+      for (const b of candidateBatches) {
+        if (remainingToDeduct <= 0) break;
+        const prevStock = b.currentStock;
+        const take = Math.min(b.currentStock, remainingToDeduct);
+        b.currentStock = Math.max(0, Number((b.currentStock - take).toFixed(2)));
+        deductBatchCostIDR(b, prevStock, take);
+        if (b.currentStock === 0) b.status = 'depleted';
+        remainingToDeduct = Math.max(0, Number((remainingToDeduct - take).toFixed(2)));
+      }
+    }
+    syncMasterSkuWacFromBatches(sku);
+
+    const merchBatchAfter = inventoryBatches
+      .filter((b) => (!b.itemClassification || b.itemClassification === 'MERCHANDISE') && !b.isConsignment)
+      .reduce((s, b) => s + getBatchValuationIDR(b), 0);
+    const actualBatchDeductedIDR = Math.max(0, merchBatchBefore - merchBatchAfter);
+    const realizedLossIDR = isConsignmentWaste
+      ? 0
+      : actualBatchDeductedIDR > 0
+      ? actualBatchDeductedIDR
+      : estimatedLossIDR;
 
     const ledgerEntry = appendStockLedgerEntry({
       storeId,
@@ -14654,7 +15184,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       movementType: 'WASTE_APPROVED',
       quantityDisplayDelta: -qty,
       displayUnit: item.unit,
-      unitCostIDR: unitCost,
+      unitCostIDR: isConsignmentWaste ? 0 : unitCost,
       referenceType: 'WASTE_AUTO_APPROVED',
       referenceId: wasteId,
       actorName,
@@ -14666,7 +15196,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     ensureRegulatoryCoaAccounts();
     const journalEntryIds: string[] = [];
     let gleId1 = '';
-    if (estimatedLossIDR > 0) {
+    if (realizedLossIDR > 0) {
       gleId1 = generateUniqueGlEntryId();
       const gleId2 = generateUniqueGlEntryId();
       journalEntryIds.push(gleId1, gleId2);
@@ -14685,7 +15215,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
             accountCode: shrinkCode,
             accountName: shrinkName,
             category: 'Expense',
-            debit: estimatedLossIDR,
+            debit: realizedLossIDR,
             credit: 0,
             referenceType: 'WASTE_SHRINKAGE',
             referenceId: wasteId,
@@ -14700,7 +15230,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
             accountName: invName,
             category: 'Asset',
             debit: 0,
-            credit: estimatedLossIDR,
+            credit: realizedLossIDR,
             referenceType: 'WASTE_SHRINKAGE',
             referenceId: wasteId,
             description: `Pengurangan persediaan untuk waste #${wasteId}`,
@@ -14723,10 +15253,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       unit: item.unit,
       baseUom: conv.baseUom,
       quantityBaseDelta,
-      unitCost,
-      totalShrinkageCost: estimatedLossIDR,
-      estimatedLossIDR,
-      realizedLossIDR: estimatedLossIDR,
+      unitCost: isConsignmentWaste ? 0 : unitCost,
+      totalShrinkageCost: realizedLossIDR,
+      estimatedLossIDR: isConsignmentWaste ? 0 : estimatedLossIDR,
+      realizedLossIDR,
       reason: canonicalReason,
       standardReason: canonicalReason,
       reasonCode: canonicalReason,
@@ -15928,8 +16458,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
           const invCheck = entry.invItem || inventoryList.find((i) => i.sku === entry.sku);
           const serverUnit = String(tierCheck?.unit || invCheck?.unit || 'pack').trim();
           const serverCategory = String(tierCheck?.category || invCheck?.category || 'produce');
-          const isWeightedServerItem =
-            /\b(kg|g|gram|gr|ons|lb|oz)\b/i.test(serverUnit) || serverCategory === 'meat_seafood';
+          const isWeightedServerItem = isWeightedOrVolumeItem({
+            unit: serverUnit,
+            category: serverCategory,
+            isWeighted: (invCheck as any)?.isWeighted,
+            baseUom: (invCheck as any)?.baseUom,
+          });
           if (isWeightedServerItem) {
             if (entry.qty < 0.05) {
               const err: any = new Error(
@@ -15943,6 +16477,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
               `Non-weighted item '${entry.sku}' (${serverUnit}) requires an integer quantity >= 1.`
             );
             err.statusCode = 400;
+            err.code = 'INVALID_DECIMAL_QUANTITY';
             throw err;
           }
           skuQtyTotals.set(entry.sku, (skuQtyTotals.get(entry.sku) || 0) + entry.qty);
@@ -17611,6 +18146,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const po = purchaseOrders.find((p) => p.id === id || p.poNumber === id);
     if (!po) return res.status(404).json({ error: 'Purchase Order not found' });
 
+    const poBranchViolation = checkBranchIsolationViolation(req, po.storeId);
+    if (poBranchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: poBranchViolation,
+      });
+    }
+
     const totalRemaining = po.items.reduce((sum, item) => sum + item.remainingBackorder, 0);
 
     if (status === 'Completed') {
@@ -17720,15 +18264,59 @@ async function initializeServerRoutes(): Promise<express.Express> {
       : new Date().toISOString();
 
     const grIdempotencyKey = extractRequestIdempotencyKey(req);
-    const cachedGrResponse = await lookupIdempotencyHybrid('gr', grIdempotencyKey);
-    if (cachedGrResponse) {
-      return res.json({
-        ...cachedGrResponse,
-        deduplicated: true,
-        message: `Duplicate Goods Receipt ignored by idempotency guard (${grIdempotencyKey}).`,
-      });
-    }
+    const grPayloadHash = computeRequestPayloadHash(req);
+    return await runSerializedByIdempotencyKey('gr', grIdempotencyKey, async () => {
+      const grIdempCheck = await checkIdempotencyHybrid('gr', grIdempotencyKey, grPayloadHash);
+      if (grIdempCheck.status === 'MISMATCH') {
+        return res.status(409).json({
+          success: false,
+          code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+          error: `Idempotency key '${grIdempotencyKey}' was already used with a different Goods Receipt payload.`,
+        });
+      }
+      if (grIdempCheck.status === 'HIT') {
+        return res.json({
+          ...grIdempCheck.payload,
+          deduplicated: true,
+          message: `Duplicate Goods Receipt ignored by idempotency guard (${grIdempotencyKey}).`,
+        });
+      }
 
+      let grClaimedInDb = false;
+      let grCommitted = false;
+      if (grIdempotencyKey && isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+        const claim = await claimSyncIdempotencyLog({
+          clientMutationId: `gr:${grIdempotencyKey}`,
+          entityType: 'GOODS_RECEIPT',
+          branchId: req.body?.storeId ? String(req.body.storeId) : null,
+          userId: getEffectiveOperatorId(req),
+          payloadHash: grPayloadHash,
+        });
+        if (!claim.claimed) {
+          if (claim.payloadMismatch) {
+            return res.status(409).json({
+              success: false,
+              code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+              error: `Idempotency key '${grIdempotencyKey}' was already used with a different Goods Receipt payload.`,
+            });
+          }
+          if (claim.existing?.status !== 'PROCESSING' && claim.existing?.response_json) {
+            return res.json({
+              ...stripInternalIdempotencyMeta(claim.existing.response_json as Record<string, unknown>),
+              deduplicated: true,
+              message: `Duplicate Goods Receipt ignored by idempotency guard (${grIdempotencyKey}).`,
+            });
+          }
+          return res.status(409).json({
+            success: false,
+            code: 'GOODS_RECEIPT_IN_PROGRESS',
+            error: `Goods Receipt '${grIdempotencyKey}' is already being processed.`,
+          });
+        }
+        grClaimedInDb = true;
+      }
+
+      try {
     const {
       poId,
       deliveryNoteNumber = `SJ-${Date.now().toString().slice(-6)}`,
@@ -17798,7 +18386,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
       );
       const uomFactor = Number.isFinite(rawUomFactor) && rawUomFactor > 0 ? rawUomFactor : 1;
       const receivedUnitMode: 'PACK' | 'BASE' =
-        String(itemInput.receivedUnit || '').trim().toUpperCase() === 'BASE' ? 'BASE' : 'PACK';
+        itemInput.receivedUnit !== undefined
+          ? (String(itemInput.receivedUnit).trim().toUpperCase() as 'PACK' | 'BASE')
+          : 'PACK';
       const receivedBaseQty =
         receivedUnitMode === 'BASE' ? Number(receivedQty.toFixed(4)) : Number((receivedQty * uomFactor).toFixed(4));
       const bonusIsPack =
@@ -17826,17 +18416,83 @@ async function initializeServerRoutes(): Promise<express.Express> {
       };
     };
 
-    // Strict State Machine Pre-Validation: Validate no line item exceeds remaining backorder balance (in base units)
+    // Strict State Machine Pre-Validation: Validate units, non-negative finite quantities, non-zero total, and aggregated backorder per SKU BEFORE mutating state
+    const requestedBaseBySku = new Map<string, number>();
+    let totalReceivedBaseAcrossLines = 0;
     for (const itemInput of items) {
-      const poItem = po.items.find((i) => i.sku === itemInput.sku);
-      if (poItem) {
-        const catalogItem = inventoryList.find((i) => i.sku === poItem.sku);
-        const { receivedBaseQty } = resolveGrLineQuantities(poItem, itemInput, catalogItem);
-        if (receivedBaseQty > poItem.remainingBackorder) {
+      const sku = String(itemInput?.sku || '').trim();
+      if (!sku) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_GR_SKU',
+          error: 'Each Goods Receipt line must specify a valid SKU.',
+        });
+      }
+      if (itemInput.receivedUnit !== undefined) {
+        const normalizedUnit = String(itemInput.receivedUnit).trim().toUpperCase();
+        if (normalizedUnit !== 'BASE' && normalizedUnit !== 'PACK') {
           return res.status(400).json({
-            error: `Strict State Machine Guard: Received quantity (${receivedBaseQty} base units) exceeds remaining open backorder balance (${poItem.remainingBackorder}) for SKU ${poItem.sku}. Receipt rejected.`,
+            success: false,
+            code: 'INVALID_RECEIVED_UNIT',
+            sku,
+            receivedUnit: itemInput.receivedUnit,
+            error: `Invalid receivedUnit '${itemInput.receivedUnit}' for SKU ${sku}. Allowed values: 'BASE' or 'PACK'.`,
           });
         }
+      }
+      const rawQtyRecv = itemInput.quantityReceived;
+      const parsedQtyRecv = rawQtyRecv === undefined || rawQtyRecv === null ? 0 : Number(rawQtyRecv);
+      if (!Number.isFinite(parsedQtyRecv) || parsedQtyRecv < 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_GR_QUANTITY',
+          sku,
+          error: `Invalid quantityReceived (${rawQtyRecv}) for SKU ${sku}: must be a finite non-negative number.`,
+        });
+      }
+      const rawBonusQty = itemInput.bonusQty;
+      const parsedBonusQty = rawBonusQty === undefined || rawBonusQty === null ? 0 : Number(rawBonusQty);
+      if (!Number.isFinite(parsedBonusQty) || parsedBonusQty < 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_BONUS_QUANTITY',
+          sku,
+          error: `Invalid bonusQty (${rawBonusQty}) for SKU ${sku}: must be a finite non-negative number.`,
+        });
+      }
+      const poItem = po.items.find((i) => i.sku === sku);
+      if (!poItem) {
+        return res.status(400).json({
+          success: false,
+          code: 'SKU_NOT_ON_PO',
+          sku,
+          error: `SKU '${sku}' is not listed on Purchase Order #${po.id}.`,
+        });
+      }
+      const catalogItem = inventoryList.find((i) => i.sku === poItem.sku);
+      const { receivedBaseQty } = resolveGrLineQuantities(poItem, itemInput, catalogItem);
+      totalReceivedBaseAcrossLines = Number((totalReceivedBaseAcrossLines + receivedBaseQty).toFixed(4));
+      requestedBaseBySku.set(
+        poItem.sku,
+        Number(((requestedBaseBySku.get(poItem.sku) || 0) + receivedBaseQty).toFixed(4))
+      );
+    }
+    if (totalReceivedBaseAcrossLines <= 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'EMPTY_GR_QUANTITY',
+        error: 'Total received quantity across all Goods Receipt lines must be greater than zero.',
+      });
+    }
+    for (const [reqSku, combinedBaseQty] of requestedBaseBySku.entries()) {
+      const poItem = po.items.find((i) => i.sku === reqSku)!;
+      if (combinedBaseQty > poItem.remainingBackorder + 1e-6) {
+        return res.status(400).json({
+          success: false,
+          code: 'GR_EXCEEDS_BACKORDER',
+          sku: reqSku,
+          error: `Strict State Machine Guard: Combined received quantity (${combinedBaseQty} base units) exceeds remaining open backorder balance (${poItem.remainingBackorder}) for SKU ${poItem.sku}. Receipt rejected.`,
+        });
       }
     }
 
@@ -18514,8 +19170,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
       entityType: 'GOODS_RECEIPT',
       branchId: po?.storeId || null,
       userId: getEffectiveOperatorId(req),
+      payloadHash: grPayloadHash,
     });
-    res.json(grResponsePayload);
+    grCommitted = true;
+    return res.json(grResponsePayload);
+      } finally {
+        if (grClaimedInDb && !grCommitted && grIdempotencyKey) {
+          await releaseSyncIdempotencyClaim(`gr:${grIdempotencyKey}`);
+        }
+      }
+    });
   };
   app.post('/api/admin/procurement/gr/receive-partial', handleReceivePartialGoods);
   app.post('/api/admin/procurement/goods-receipts', handleReceivePartialGoods);
@@ -18774,14 +19438,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
   };
 
   app.get('/api/admin/accounting/pnl', (req: Request, res: Response) => {
+    const scoped = resolveScopedQueryStoreId(req, req.query.storeId);
+    if (!scoped.ok) {
+      return res.status(scoped.status).json({ success: false, code: 'BRANCH_ISOLATION_VIOLATION', error: scoped.error });
+    }
     syncAllBatchesExpiryStatus(Date.now());
-    res.json(buildDynamicPnlSnapshot(req.query.storeId));
+    res.json(buildDynamicPnlSnapshot(scoped.storeId || 'CONSOLIDATED'));
   });
 
   app.get('/api/admin/accounting/balance-sheet', (req: Request, res: Response) => {
+    const scoped = resolveScopedQueryStoreId(req, req.query.storeId);
+    if (!scoped.ok) {
+      return res.status(scoped.status).json({ success: false, code: 'BRANCH_ISOLATION_VIOLATION', error: scoped.error });
+    }
     syncAllBatchesExpiryStatus(Date.now());
-    const { storeId } = req.query;
-    const storeIdStr = storeId ? String(storeId) : 'CONSOLIDATED';
+    const storeIdStr = scoped.storeId || 'CONSOLIDATED';
     const isSingleStore = Boolean(storeIdStr && storeIdStr !== 'CONSOLIDATED' && storeIdStr !== 'ALL');
 
     // Merge COA catalog with any GL-only account codes so every posted entry is represented
@@ -20867,9 +21538,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.get('/api/admin/rbac/security-audit-trail', (req: Request, res: Response) => {
     const { storeId, actionType } = req.query;
+    const scoped = resolveScopedQueryStoreId(req, storeId);
+    if (!scoped.ok) {
+      return res.status(scoped.status).json({ success: false, code: 'BRANCH_ISOLATION_VIOLATION', error: scoped.error });
+    }
     let list = securityAuditTrail;
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
-      list = list.filter((a) => a.storeId === storeId);
+    if (scoped.storeId) {
+      list = list.filter((a) => a.storeId === scoped.storeId);
     }
     if (actionType && actionType !== 'ALL') {
       list = list.filter((a) => a.actionType === actionType);
@@ -20917,22 +21592,22 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/rbac/handover', (req: Request, res: Response) => {
-    const callerId = getEffectiveOperatorId(req);
-    const callerSysUser = resolveSystemUserForRequest(req);
-    const callerProfile =
-      AVAILABLE_STAFF_USERS.find((u) => u.userId === callerId) ||
-      (callerSysUser ? buildSessionFromSystemUser(callerSysUser) : null);
-    if (!callerProfile) {
+    const staffAuth = validateSessionTokenAndHeaders(req);
+    const callerSysUser = staffAuth.user || resolveSystemUserForRequest(req);
+    if (!callerSysUser) {
       return res.status(401).json({ success: false, code: 'AUTH_REQUIRED', error: 'Autentikasi diperlukan.' });
     }
-    const { nextShift = 'Afternoon Shift', notes = '', outgoingUserId, outgoingUserName } = req.body || {};
+    const callerProfile =
+      AVAILABLE_STAFF_USERS.find((u) => u.userId === callerSysUser.id) ||
+      buildSessionFromSystemUser(callerSysUser);
+    const { nextShift = 'Afternoon Shift', notes = '' } = req.body || {};
     const record: SecurityAuditTrailRecord = {
       id: `AUD-SEC-2026-${crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`,
       timestamp: new Date().toISOString(),
       actionType: 'SHIFT_HANDOVER' as any,
       resourceId: callerProfile.activeShiftId,
-      userId: outgoingUserId || callerProfile.userId,
-      userName: outgoingUserName || callerProfile.userName,
+      userId: callerSysUser.id,
+      userName: callerSysUser.fullName || callerProfile.userName,
       userRole: callerProfile.userRole,
       storeId: callerProfile.storeId,
       shiftId: callerProfile.activeShiftId,
@@ -21372,31 +22047,76 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const cleanIdempotencyKey = extractRequestIdempotencyKey(req) || (clientIdempotencyKey ? String(clientIdempotencyKey).trim() : '');
-    const cachedPosResponse = await lookupIdempotencyHybrid('pos', cleanIdempotencyKey);
-    if (cachedPosResponse) {
-      return res.json({
-        ...cachedPosResponse,
-        deduplicated: true,
-        message: `Duplicate POS checkout ignored by idempotency guard (${cleanIdempotencyKey}) — zero duplicate GL or stock mutation.`,
-      });
-    }
-    const rawOfflineId = offlineReceiptNumber || (req.body as any)?.offlineReceiptId;
-    const cleanOfflineReceiptNo = rawOfflineId ? String(rawOfflineId).trim() : '';
-    if (cleanIdempotencyKey || cleanOfflineReceiptNo) {
-      const existingReceipt = posTransactionsHistory.find(
-        (r) =>
-          (cleanIdempotencyKey && r.clientIdempotencyKey === cleanIdempotencyKey) ||
-          (cleanOfflineReceiptNo && r.offlineReceiptNumber === cleanOfflineReceiptNo)
-      );
-      if (existingReceipt) {
-        return res.json({
-          success: true,
-          receipt: existingReceipt,
-          deduplicated: true,
-          message: `Idempotent POS replay recognized for ${cleanOfflineReceiptNo || cleanIdempotencyKey} — zero duplicate GL or stock mutation.`,
+    const posPayloadHash = computeRequestPayloadHash(req);
+    return await runSerializedByIdempotencyKey('pos', cleanIdempotencyKey, async () => {
+      const posIdempCheck = await checkIdempotencyHybrid('pos', cleanIdempotencyKey, posPayloadHash);
+      if (posIdempCheck.status === 'MISMATCH') {
+        return res.status(409).json({
+          success: false,
+          code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+          error: `Idempotency key '${cleanIdempotencyKey}' was already used with a different POS checkout payload.`,
         });
       }
-    }
+      if (posIdempCheck.status === 'HIT') {
+        return res.json({
+          ...posIdempCheck.payload,
+          deduplicated: true,
+          message: `Duplicate POS checkout ignored by idempotency guard (${cleanIdempotencyKey}) — zero duplicate GL or stock mutation.`,
+        });
+      }
+      const rawOfflineId = offlineReceiptNumber || (req.body as any)?.offlineReceiptId;
+      const cleanOfflineReceiptNo = rawOfflineId ? String(rawOfflineId).trim() : '';
+      if (cleanIdempotencyKey || cleanOfflineReceiptNo) {
+        const existingReceipt = posTransactionsHistory.find(
+          (r) =>
+            (cleanIdempotencyKey && r.clientIdempotencyKey === cleanIdempotencyKey) ||
+            (cleanOfflineReceiptNo && r.offlineReceiptNumber === cleanOfflineReceiptNo)
+        );
+        if (existingReceipt) {
+          return res.json({
+            success: true,
+            receipt: existingReceipt,
+            deduplicated: true,
+            message: `Idempotent POS replay recognized for ${cleanOfflineReceiptNo || cleanIdempotencyKey} — zero duplicate GL or stock mutation.`,
+          });
+        }
+      }
+
+      let posClaimedInDb = false;
+      let posCommitted = false;
+      if (cleanIdempotencyKey && isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+        const claim = await claimSyncIdempotencyLog({
+          clientMutationId: `pos:${cleanIdempotencyKey}`,
+          entityType: 'POS_CHECKOUT',
+          branchId: storeId,
+          userId: effectiveOperatorId,
+          payloadHash: posPayloadHash,
+        });
+        if (!claim.claimed) {
+          if (claim.payloadMismatch) {
+            return res.status(409).json({
+              success: false,
+              code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+              error: `Idempotency key '${cleanIdempotencyKey}' was already used with a different POS checkout payload.`,
+            });
+          }
+          if (claim.existing?.status !== 'PROCESSING' && claim.existing?.response_json) {
+            return res.json({
+              ...stripInternalIdempotencyMeta(claim.existing.response_json as Record<string, unknown>),
+              deduplicated: true,
+              message: `Duplicate POS checkout ignored by idempotency guard (${cleanIdempotencyKey}) — zero duplicate GL or stock mutation.`,
+            });
+          }
+          return res.status(409).json({
+            success: false,
+            code: 'POS_CHECKOUT_IN_PROGRESS',
+            error: `POS checkout '${cleanIdempotencyKey}' is already being processed.`,
+          });
+        }
+        posClaimedInDb = true;
+      }
+
+      try {
 
     if (!items || items.length === 0) {
       return res.status(400).json({ error: 'Cannot process POS checkout with an empty cart.' });
@@ -21489,8 +22209,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     }
 
-    // ATOMIC PRE-CHECK: Resolve temporary Dynamic Discount SKUs & validate sellable non-expired ATP before mutation
-    const nowMs = Date.now();
     const resolveDynamicDiscountBatch = (item: any): InventoryBatch | undefined => {
       const skuStr = String(item?.sku || '').trim();
       const byBatchId = item?.sourceBatchId
@@ -21505,6 +22223,53 @@ async function initializeServerRoutes(): Promise<express.Express> {
       );
     };
 
+    const posLockKeySet = new Set<string>();
+    (items as any[]).forEach((it: any, idx: number) => {
+      const dynB = resolveDynamicDiscountBatch(it);
+      const lockBaseSku = String(dynB ? dynB.sku : it?.sku || `idx_${idx}`).trim();
+      posLockKeySet.add(`lock_sku_${lockBaseSku || idx}`);
+    });
+    if (cleanIdempotencyKey) {
+      posLockKeySet.add(`lock_pos_idem_${cleanIdempotencyKey}`);
+    }
+    const posLockKeys = Array.from(posLockKeySet);
+
+    return await inventoryConcurrencyManager.runWithLock(posLockKeys, async () => {
+    // Re-check idempotency inside lock to serialize concurrent duplicate checkouts
+    const lockedPosIdemp = await checkIdempotencyHybrid('pos', cleanIdempotencyKey, posPayloadHash);
+    if (lockedPosIdemp.status === 'MISMATCH') {
+      return res.status(409).json({
+        success: false,
+        code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+        error: `Idempotency key '${cleanIdempotencyKey}' was already used with a different POS checkout payload.`,
+      });
+    }
+    if (lockedPosIdemp.status === 'HIT') {
+      return res.json({
+        ...lockedPosIdemp.payload,
+        deduplicated: true,
+        message: `Duplicate POS checkout ignored by idempotency guard (${cleanIdempotencyKey}) — zero duplicate GL or stock mutation.`,
+      });
+    }
+    if (cleanIdempotencyKey || cleanOfflineReceiptNo) {
+      const existingReceiptInsideLock = posTransactionsHistory.find(
+        (r) =>
+          (cleanIdempotencyKey && r.clientIdempotencyKey === cleanIdempotencyKey) ||
+          (cleanOfflineReceiptNo && r.offlineReceiptNumber === cleanOfflineReceiptNo)
+      );
+      if (existingReceiptInsideLock) {
+        return res.json({
+          success: true,
+          receipt: existingReceiptInsideLock,
+          deduplicated: true,
+          message: `Idempotent POS replay recognized for ${cleanOfflineReceiptNo || cleanIdempotencyKey} — zero duplicate GL or stock mutation.`,
+        });
+      }
+    }
+
+    // ATOMIC PRE-CHECK: Resolve temporary Dynamic Discount SKUs & validate sellable non-expired ATP before mutation
+    const nowMs = Date.now();
+
     const requestedBySku = new Map<string, number>();
     const requestedByDynBatch = new Map<string, { batch: InventoryBatch; qty: number }>();
     const combinedBaseSkuDemand = new Map<string, number>();
@@ -21515,6 +22280,27 @@ async function initializeServerRoutes(): Promise<express.Express> {
         return res.status(400).json({ error: `Invalid SKU or quantity in POS cart (${sku || 'unknown'}).` });
       }
       const dynBatch = resolveDynamicDiscountBatch(item);
+      const baseQtySku = dynBatch ? dynBatch.sku : sku;
+      const qtyInv = inventoryList.find((i) => i.sku === baseQtySku);
+      const qtyTier = storeInventoryTiers.find((t) => t.sku === baseQtySku && t.storeId === storeId);
+      const qtyProd = PRODUCTS.find(
+        (p) => p.id === (item.productId || qtyInv?.productId) || (p as any).sku === baseQtySku
+      );
+      const posWeighted = isWeightedOrVolumeItem({
+        unit: qtyTier?.unit || qtyInv?.unit || (qtyProd as any)?.unit,
+        category: qtyTier?.category || qtyInv?.category || qtyProd?.category,
+        isWeighted: (qtyInv as any)?.isWeighted,
+        baseUom: (qtyInv as any)?.baseUom,
+      });
+      if (!posWeighted && Math.abs(qty - Math.round(qty)) > 1e-6) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_DECIMAL_QUANTITY',
+          sku: baseQtySku,
+          unit: qtyTier?.unit || qtyInv?.unit || 'pack',
+          error: `Non-weighted item '${baseQtySku}' (${qtyTier?.unit || qtyInv?.unit || 'pack'}) requires an integer quantity.`,
+        });
+      }
       if (dynBatch) {
         if (dynBatch.storeId && dynBatch.storeId !== storeId) {
           return res.status(400).json({
@@ -21642,9 +22428,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       let serverAuthorizedUnitPrice =
         dynBatch && blendedDynUnitPrice > 0
           ? blendedDynUnitPrice
-          : authoritativeBasePrice > 0
-          ? authoritativeBasePrice
-          : clientRequestedPrice;
+          : authoritativeBasePrice;
       let appliedWholesaleTierLabel: string | undefined;
 
       const isScaleWeightedLine = Boolean(item.netWeightGrams || (item.isWeighted && item.unit === 'kg'));
@@ -21719,6 +22503,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         inv,
         prod,
         nearestBatch,
+        authoritativeBasePrice,
         effectiveUnitPrice: isGimmickLine ? 0 : roundIDR(effectiveUnitPrice),
         appliedWholesaleTierLabel,
         unitCost,
@@ -21729,6 +22514,18 @@ async function initializeServerRoutes(): Promise<express.Express> {
         name: item.name || inv?.productName || prod?.name || item.sku,
       };
     });
+
+    const unregisteredPosLine = prePricedLines.find(
+      (l) => !l.isPromoGimmick && ((!l.inv && !l.prod && !l.dynBatch) || l.authoritativeBasePrice <= 0)
+    );
+    if (unregisteredPosLine) {
+      return res.status(400).json({
+        success: false,
+        code: 'UNREGISTERED_OR_UNPRICED_SKU',
+        sku: String(unregisteredPosLine.rawItem?.sku || unregisteredPosLine.baseLookupSku || ''),
+        error: `POS checkout rejected: SKU '${unregisteredPosLine.rawItem?.sku || unregisteredPosLine.baseLookupSku || 'unknown'}' is not registered in the authoritative catalog or has no valid selling price.`,
+      });
+    }
 
     const preSubtotal = roundIDR(prePricedLines.reduce((s, l) => s + l.lineTotal, 0));
     const baseDiscountAmount = Math.min(preSubtotal, Math.max(0, roundIDR(Number(discount) || 0)));
@@ -22861,8 +23658,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
       entityType: 'POS_CHECKOUT',
       branchId: storeId,
       userId: effectiveOperatorId,
+      payloadHash: posPayloadHash,
     });
-    res.json(posResponsePayload);
+    posCommitted = true;
+    return res.json(posResponsePayload);
+    });
+      } finally {
+        if (posClaimedInDb && !posCommitted && cleanIdempotencyKey) {
+          await releaseSyncIdempotencyClaim(`pos:${cleanIdempotencyKey}`);
+        }
+      }
+    });
   });
 
   app.get('/api/pos/history', (req: Request, res: Response) => {
@@ -22986,9 +23792,45 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // =============================================================
 
   // --- 1. ENTERPRISE SETTINGS MASTER CONFIG ---
-  app.get('/api/admin/settings/enterprise', (_req: Request, res: Response) => {
+  app.get('/api/admin/settings/enterprise', (req: Request, res: Response) => {
     const erp = getErpSettings();
-    res.json({
+    const callerUser = resolveSystemUserForRequest(req);
+    const callerMp = callerUser ? normalizeModulePermissionsInput(callerUser.modulePermissions, callerUser.roleCode) : null;
+    const isAdminSettingsReader = Boolean(
+      callerUser &&
+        (isOwnerRoleCode(callerUser.roleCode) ||
+          callerMp?.settings?.view === true ||
+          callerMp?.settings?.approve === true)
+    );
+    if (!isAdminSettingsReader) {
+      return res.json({
+        landedCosts: { enabled: Boolean(enterpriseSettings.landedCosts?.enabled) },
+        invoiceTracking: enterpriseSettings.invoiceTracking,
+        warehouseRouting: {
+          multiStepRoutingEnabled: Boolean(enterpriseSettings.warehouseRouting?.multiStepRoutingEnabled),
+          defaultRouteSteps: enterpriseSettings.warehouseRouting?.defaultRouteSteps,
+          storageBinsEnabled: Boolean(enterpriseSettings.warehouseRouting?.storageBinsEnabled),
+        },
+        threeWayMatching: {
+          enforcementMode: enterpriseSettings.threeWayMatching?.enforcementMode,
+        },
+        quotationsAndSales: {
+          mandatoryProductsEnabled: Boolean(enterpriseSettings.quotationsAndSales?.mandatoryProductsEnabled),
+          onlineSignaturesRequired: Boolean(enterpriseSettings.quotationsAndSales?.onlineSignaturesRequired),
+        },
+        inventorySubModules: erp.inventorySubModules,
+        erpSettings: {
+          language: erp.language,
+          activeModules: erp.activeModules,
+          inventorySubModules: erp.inventorySubModules,
+          enableB2BFeatures: erp.enableB2BFeatures,
+          enableB2BAndStorefrontPortal: erp.enableB2BAndStorefrontPortal,
+          coldStorageMode: erp.coldStorageMode,
+          activeVatRatePct: erp.activeVatRatePct,
+        },
+      });
+    }
+    return res.json({
       ...enterpriseSettings,
       inventorySubModules: erp.inventorySubModules,
       erpSettings: erp,
@@ -27774,6 +28616,60 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/procurement/vendor-bills', async (req: Request, res: Response) => {
+    const vbIdempKey = extractRequestIdempotencyKey(req);
+    const vbPayloadHash = computeRequestPayloadHash(req);
+    return await runSerializedByIdempotencyKey('vendor_bill', vbIdempKey, async () => {
+      const vbIdempCheck = await checkIdempotencyHybrid('vendor_bill', vbIdempKey, vbPayloadHash);
+      if (vbIdempCheck.status === 'MISMATCH') {
+        return res.status(409).json({
+          success: false,
+          code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+          error: `Idempotency key '${vbIdempKey}' was already used with a different Vendor Bill payload.`,
+        });
+      }
+      if (vbIdempCheck.status === 'HIT') {
+        return res.json({
+          ...vbIdempCheck.payload,
+          deduplicated: true,
+          message: `Duplicate Vendor Bill ignored by idempotency guard (${vbIdempKey}).`,
+        });
+      }
+
+      let vbClaimedInDb = false;
+      let vbCommitted = false;
+      if (vbIdempKey && isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+        const claim = await claimSyncIdempotencyLog({
+          clientMutationId: `vendor_bill:${vbIdempKey}`,
+          entityType: 'VENDOR_BILL',
+          branchId: req.body?.storeId ? String(req.body.storeId) : null,
+          userId: getEffectiveOperatorId(req),
+          payloadHash: vbPayloadHash,
+        });
+        if (!claim.claimed) {
+          if (claim.payloadMismatch) {
+            return res.status(409).json({
+              success: false,
+              code: 'IDEMPOTENCY_KEY_PAYLOAD_MISMATCH',
+              error: `Idempotency key '${vbIdempKey}' was already used with a different Vendor Bill payload.`,
+            });
+          }
+          if (claim.existing?.status !== 'PROCESSING' && claim.existing?.response_json) {
+            return res.json({
+              ...stripInternalIdempotencyMeta(claim.existing.response_json as Record<string, unknown>),
+              deduplicated: true,
+              message: `Duplicate Vendor Bill ignored by idempotency guard (${vbIdempKey}).`,
+            });
+          }
+          return res.status(409).json({
+            success: false,
+            code: 'VENDOR_BILL_IN_PROGRESS',
+            error: `Vendor Bill request '${vbIdempKey}' is already being processed.`,
+          });
+        }
+        vbClaimedInDb = true;
+      }
+
+      try {
     const {
       billNumber,
       poId,
@@ -28137,12 +29033,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     scheduleStateSave();
-    res.json({
+    const vbResponsePayload = {
       success: true,
       vendorBill: newBill,
       approvalRequestId,
       journalEntryIds: glEntryIds,
       message: `Vendor Bill #${id} created with 3-Way status [${billStatus}]${approvalRequestId ? ' and flagged in Approval Matrix' : ''}.`,
+    };
+    await saveIdempotencyHybrid('vendor_bill', vbIdempKey, vbResponsePayload, {
+      entityType: 'VENDOR_BILL',
+      branchId: storeId,
+      userId: getEffectiveOperatorId(req),
+      payloadHash: vbPayloadHash,
+    });
+    vbCommitted = true;
+    return res.json(vbResponsePayload);
+      } finally {
+        if (vbClaimedInDb && !vbCommitted && vbIdempKey) {
+          await releaseSyncIdempotencyClaim(`vendor_bill:${vbIdempKey}`);
+        }
+      }
     });
   });
 
@@ -29343,6 +30253,36 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const opActorName = rawSession.auditorName || getEffectiveOperatorName(req);
     const opActorRole = getEffectiveRequestRole(req);
 
+    for (const line of items) {
+      const tierCheck = storeInventoryTiers.find((t) => t.sku === line.sku && t.storeId === storeId);
+      const invCheck = inventoryList.find((i) => i.sku === line.sku);
+      const sysQtyCheck = Number(line.systemStock ?? tierCheck?.physicalStock ?? 0);
+      const rawCounted = line.countedStock !== undefined && line.countedStock !== null ? Number(line.countedStock) : sysQtyCheck;
+      if (!Number.isFinite(rawCounted) || rawCounted < 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_COUNTED_STOCK',
+          sku: line.sku,
+          error: `Invalid countedStock (${line.countedStock}) for SKU '${line.sku || 'unknown'}': must be a finite non-negative number.`,
+        });
+      }
+      const opnWeighted = isWeightedOrVolumeItem({
+        unit: tierCheck?.unit || invCheck?.unit,
+        category: tierCheck?.category || invCheck?.category,
+        isWeighted: (invCheck as any)?.isWeighted,
+        baseUom: (invCheck as any)?.baseUom,
+      });
+      if (!opnWeighted && Math.abs(rawCounted - Math.round(rawCounted)) > 1e-6) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_DECIMAL_QUANTITY',
+          sku: line.sku,
+          unit: tierCheck?.unit || invCheck?.unit || 'pack',
+          error: `Non-weighted item '${line.sku}' (${tierCheck?.unit || invCheck?.unit || 'pack'}) requires an integer countedStock.`,
+        });
+      }
+    }
+
     let totalSystemUnits = 0;
     let totalCountedUnits = 0;
     let totalVarianceUnits = 0;
@@ -29353,7 +30293,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const invForLine = inventoryList.find((i) => i.sku === line.sku);
       const isConsignmentLine = Boolean(tier?.isConsignment || invForLine?.isConsignment);
       const sysQty = Number(line.systemStock ?? tier?.physicalStock ?? 0);
-      const counted = Math.max(0, Number(line.countedStock ?? sysQty));
+      const counted = Number(line.countedStock ?? sysQty);
       const variance = Number((counted - sysQty).toFixed(2));
       const unitCost = Number(line.unitCost ?? tier?.unitCost ?? 15000);
       const financialVar = isConsignmentLine ? 0 : Math.round(variance * unitCost);
@@ -29657,9 +30597,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const { sku, sourceStoreId, destinationStoreId, quantity, notes, status: reqStatus, returnableAsset } = req.body;
-    const qty = Math.max(0, Number(quantity) || 0);
+    const rawQtyNum = Number(quantity);
+    const qty = Number.isFinite(rawQtyNum) ? Math.max(0, rawQtyNum) : 0;
 
-    if (!sku || !sourceStoreId || !destinationStoreId || qty <= 0) {
+    if (!sku || !sourceStoreId || !destinationStoreId || !Number.isFinite(rawQtyNum) || qty <= 0) {
       return res.status(400).json({ error: 'sku, sourceStoreId, destinationStoreId, and positive quantity are required.' });
     }
     if (sourceStoreId === destinationStoreId) {
@@ -29674,6 +30615,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
       (t) => t.sku === sku && t.storeId === sourceStoreId
     );
     const inv = inventoryList.find((i) => i.sku === sku);
+    const trfWeighted = isWeightedOrVolumeItem({
+      unit: sourceTier?.unit || inv?.unit,
+      category: sourceTier?.category || inv?.category,
+      isWeighted: (inv as any)?.isWeighted,
+      baseUom: (inv as any)?.baseUom,
+    });
+    if (!trfWeighted && Math.abs(qty - Math.round(qty)) > 1e-6) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_DECIMAL_QUANTITY',
+        sku,
+        unit: sourceTier?.unit || inv?.unit || 'pack',
+        error: `Non-weighted item '${sku}' (${sourceTier?.unit || inv?.unit || 'pack'}) requires an integer transfer quantity.`,
+      });
+    }
     const atpCheck = getSellableNonExpiredAtpStock(sku, sourceStoreId);
     if (qty > atpCheck.effectiveAtp) {
       return res.status(400).json({
@@ -29773,25 +30729,31 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const normalizedStatus: 'completed' | 'in_transit' =
       String(reqStatus || '').toLowerCase() === 'in_transit' ? 'in_transit' : 'completed';
 
+    const isConsignmentTransfer = Boolean(
+      sourceTier?.isConsignment || inv?.isConsignment
+    );
+
     // Deduct source tier stock
     if (sourceTier) {
       sourceTier.physicalStock = Math.max(0, Number((sourceTier.physicalStock - qty).toFixed(2)));
       sourceTier.reservedStock = Math.min(sourceTier.reservedStock, sourceTier.physicalStock);
       sourceTier.availableStock = Math.max(0, Number((sourceTier.physicalStock - sourceTier.reservedStock).toFixed(2)));
-      sourceTier.totalValuation = Math.round(sourceTier.physicalStock * sourceTier.unitCost);
+      sourceTier.totalValuation = isConsignmentTransfer || sourceTier.isConsignment ? 0 : Math.round(sourceTier.physicalStock * sourceTier.unitCost);
       sourceTier.updatedAt = timestamp;
     }
     const movedLots = batchDeduction.allocations.length > 0
       ? batchDeduction.allocations.map((al) => {
           const orig = inventoryBatches.find((b) => b.batchId === al.batchId);
+          const lotIsConsignment = Boolean(orig?.isConsignment || isConsignmentTransfer);
           return {
             lotNumber: al.lotNumber,
             expiryDate: al.expiryDate,
             allocatedQty: al.allocatedQty,
-            unitCost: al.unitCost,
+            unitCost: lotIsConsignment ? 0 : al.unitCost,
             storageZone: orig?.storageZone || sourceTier?.storageType || 'cold_chilled',
             sellingPrice: orig?.sellingPrice || sourceTier?.sellingPrice || inv?.sellingPrice || Math.round(al.unitCost * 1.45),
             supplierName: orig?.supplierName || sourceTier?.supplierName || 'Internal Hub Transfer',
+            isConsignment: lotIsConsignment || undefined,
           };
         })
       : [
@@ -29799,10 +30761,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
             lotNumber: `TRF-LOT-${Date.now().toString().slice(-5)}`,
             expiryDate: new Date(Date.now() + 86400000 * 14).toISOString(),
             allocatedQty: qty,
-            unitCost: resolvedUnitCost,
+            unitCost: isConsignmentTransfer ? 0 : resolvedUnitCost,
             storageZone: sourceTier?.storageType || 'cold_chilled',
             sellingPrice: sourceTier?.sellingPrice || inv?.sellingPrice || Math.round(resolvedUnitCost * 1.45),
             supplierName: sourceTier?.supplierName || 'Internal Hub Transfer',
+            isConsignment: isConsignmentTransfer || undefined,
           },
         ];
 
@@ -29833,12 +30796,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
         safetyStockBuffer: sourceTier?.safetyStockBuffer ?? 5,
         maxCapacity: sourceTier?.maxCapacity ?? 120,
         reorderQuantity: sourceTier?.reorderQuantity ?? 30,
-        unitCost: resolvedUnitCost,
+        unitCost: isConsignmentTransfer ? 0 : resolvedUnitCost,
         sellingPrice: sourceTier?.sellingPrice || inv?.sellingPrice || Math.round(resolvedUnitCost * 1.45),
         unit: sourceTier?.unit || inv?.unit || 'pack',
         handlingInstructions: sourceTier?.handlingInstructions || 'Standard cold-chain handling',
         supplierId: sourceTier?.supplierId || 'SUP-INTERNAL',
         supplierName: sourceTier?.supplierName || sourceStoreName,
+        isConsignment: isConsignmentTransfer || undefined,
         lastRestockedAt: timestamp,
         updatedAt: timestamp,
       };
@@ -29846,21 +30810,25 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     if (normalizedStatus === 'completed') {
+      const destIsConsignment = Boolean(isConsignmentTransfer || destTier.isConsignment);
+      if (destIsConsignment) destTier.isConsignment = true;
       const oldDestStock = Math.max(0, Number(destTier.physicalStock) || 0);
       const newDestStock = Number((oldDestStock + qty).toFixed(2));
-      const newDestWac =
-        newDestStock > 0
-          ? Math.round(((oldDestStock * (destTier.unitCost || resolvedUnitCost)) + (qty * resolvedUnitCost)) / newDestStock)
-          : resolvedUnitCost;
+      const newDestWac = destIsConsignment
+        ? 0
+        : newDestStock > 0
+        ? Math.round(((oldDestStock * (destTier.unitCost || resolvedUnitCost)) + (qty * resolvedUnitCost)) / newDestStock)
+        : resolvedUnitCost;
       destTier.unitCost = newDestWac;
       destTier.physicalStock = newDestStock;
       destTier.availableStock = Math.max(0, Number((destTier.physicalStock - destTier.reservedStock).toFixed(2)));
-      destTier.totalValuation = Math.round(destTier.physicalStock * destTier.unitCost);
+      destTier.totalValuation = destIsConsignment ? 0 : Math.round(destTier.physicalStock * destTier.unitCost);
       destTier.lastRestockedAt = timestamp;
       destTier.updatedAt = timestamp;
 
       movedLots.forEach((lot, idx) => {
         const daysUntilExpiry = Math.max(1, Math.ceil((new Date(lot.expiryDate).getTime() - Date.now()) / 86400000));
+        const lotIsConsignment = Boolean((lot as any).isConsignment || destIsConsignment);
         inventoryBatches.unshift({
           batchId: `BAT-TRF-${Date.now().toString().slice(-5)}-${idx + 1}`,
           sku,
@@ -29871,7 +30839,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
           lotNumber: lot.lotNumber,
           initialQuantity: lot.allocatedQty,
           currentStock: lot.allocatedQty,
-          unitCost: lot.unitCost,
+          unitCost: lotIsConsignment ? 0 : lot.unitCost,
+          remainingCostIDR: lotIsConsignment ? 0 : Math.round(lot.allocatedQty * lot.unitCost),
+          isConsignment: lotIsConsignment || undefined,
           sellingPrice: lot.sellingPrice,
           receivedDate: timestamp,
           expiryDate: lot.expiryDate,
@@ -32865,9 +33835,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // --- 11. INVENTORY QUALITY CONTROL (QC) APIS ---
   app.get('/api/admin/qc/inspections', (req: Request, res: Response) => {
     const { storeId, disposition } = req.query as { storeId?: string; disposition?: string };
+    const scoped = resolveScopedQueryStoreId(req, storeId);
+    if (!scoped.ok) {
+      return res.status(scoped.status).json({ success: false, code: 'BRANCH_ISOLATION_VIOLATION', error: scoped.error });
+    }
     let result = [...qcInspectionsList];
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
-      result = result.filter((qc) => qc.storeId === storeId);
+    if (scoped.storeId) {
+      result = result.filter((qc) => qc.storeId === scoped.storeId);
     }
     if (disposition && disposition !== 'ALL') {
       result = result.filter((qc) => qc.disposition === disposition);
@@ -33252,12 +34226,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // =============================================================
   app.get('/api/admin/cold-chain/logs', (req: Request, res: Response) => {
     const { zoneId, storeId } = req.query as { zoneId?: string; storeId?: string };
+    const scoped = resolveScopedQueryStoreId(req, storeId);
+    if (!scoped.ok) {
+      return res.status(scoped.status).json({ success: false, code: 'BRANCH_ISOLATION_VIOLATION', error: scoped.error });
+    }
     let filtered = [...coldChainLogs];
     if (zoneId && zoneId !== 'ALL') {
       filtered = filtered.filter((l) => l.warehouseZoneId === zoneId);
     }
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
-      filtered = filtered.filter((l) => l.storeId === storeId);
+    if (scoped.storeId) {
+      filtered = filtered.filter((l) => l.storeId === scoped.storeId);
     }
     res.json(filtered);
   });
@@ -33566,34 +34544,53 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // 17. REVERSE LOGISTICS, RETURNS, & REFUNDS
   // =============================================================
   app.get('/api/admin/returns', (req: Request, res: Response) => {
-    const { storeId } = req.query as { storeId?: string };
+    const scoped = resolveScopedQueryStoreId(req, (req.query as { storeId?: string }).storeId);
+    if (!scoped.ok) {
+      return res.status(scoped.status).json({ success: false, code: 'BRANCH_ISOLATION_VIOLATION', error: scoped.error });
+    }
     let filtered = [...posReturnsList];
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
-      filtered = filtered.filter((r) => r.storeId === storeId);
+    if (scoped.storeId) {
+      filtered = filtered.filter((r) => r.storeId === scoped.storeId);
     }
     res.json(filtered);
   });
 
   app.get('/api/admin/returns/lookup-receipt/:query', (req: Request, res: Response) => {
+    const scoped = resolveScopedQueryStoreId(req, (req.query as { storeId?: string }).storeId);
+    if (!scoped.ok) {
+      return res.status(scoped.status).json({ success: false, code: 'BRANCH_ISOLATION_VIOLATION', error: scoped.error });
+    }
     const { query } = req.params;
     const cleanQ = String(query ?? '').toLowerCase().trim();
     if (!cleanQ) {
       return res.status(400).json({ error: 'Receipt search query is required' });
     }
 
+    const matchesPosQuery = (tx: POSTransactionReceipt) =>
+      String(tx.receiptNumber ?? '').toLowerCase().includes(cleanQ) ||
+      String(tx.transactionId ?? '').toLowerCase().includes(cleanQ) ||
+      String(tx.orderId ?? '').toLowerCase().includes(cleanQ) ||
+      String(tx.cashierName ?? '').toLowerCase().includes(cleanQ) ||
+      (Array.isArray(tx.items) &&
+        tx.items.some(
+          (i) =>
+            String(i?.name ?? '').toLowerCase().includes(cleanQ) ||
+            String(i?.sku ?? '').toLowerCase().includes(cleanQ)
+        ));
+
     const posMatch = posTransactionsHistory.find(
-      (tx) =>
-        String(tx.receiptNumber ?? '').toLowerCase().includes(cleanQ) ||
-        String(tx.transactionId ?? '').toLowerCase().includes(cleanQ) ||
-        String(tx.orderId ?? '').toLowerCase().includes(cleanQ) ||
-        String(tx.cashierName ?? '').toLowerCase().includes(cleanQ) ||
-        (Array.isArray(tx.items) &&
-          tx.items.some(
-            (i) =>
-              String(i?.name ?? '').toLowerCase().includes(cleanQ) ||
-              String(i?.sku ?? '').toLowerCase().includes(cleanQ)
-          ))
+      (tx) => (!scoped.storeId || tx.storeId === scoped.storeId) && matchesPosQuery(tx)
     );
+    if (!posMatch && scoped.isBranchScoped) {
+      const crossBranchPos = posTransactionsHistory.find((tx) => matchesPosQuery(tx));
+      if (crossBranchPos) {
+        return res.status(403).json({
+          success: false,
+          code: 'BRANCH_ISOLATION_VIOLATION',
+          error: `Cross-branch receipt lookup denied: receipt belongs to branch '${crossBranchPos.storeId}'.`,
+        });
+      }
+    }
 
     if (posMatch) {
       return res.json({
@@ -33617,13 +34614,25 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    const matchesOrderQuery = (o: any) =>
+      String(o.id ?? '').toLowerCase().includes(cleanQ) ||
+      String(o.customerName ?? '').toLowerCase().includes(cleanQ) ||
+      (Array.isArray(o.items) &&
+        o.items.some((i: any) => String(i?.product?.name || i?.name || '').toLowerCase().includes(cleanQ)));
+
     const order = customerOrders.find(
-      (o) =>
-        String(o.id ?? '').toLowerCase().includes(cleanQ) ||
-        String(o.customerName ?? '').toLowerCase().includes(cleanQ) ||
-        (Array.isArray(o.items) &&
-          o.items.some((i: any) => String(i?.product?.name || i?.name || '').toLowerCase().includes(cleanQ)))
+      (o) => (!scoped.storeId || ((o as any).storeId || o.pickupStore?.id || 'store-jkt-senopati') === scoped.storeId) && matchesOrderQuery(o)
     );
+    if (!order && scoped.isBranchScoped) {
+      const crossBranchOrder = customerOrders.find((o) => matchesOrderQuery(o));
+      if (crossBranchOrder) {
+        return res.status(403).json({
+          success: false,
+          code: 'BRANCH_ISOLATION_VIOLATION',
+          error: `Cross-branch order lookup denied: order belongs to another branch.`,
+        });
+      }
+    }
 
     if (!order) {
       return res.status(404).json({ error: `Receipt '${query}' not found in POS archives` });
@@ -33662,7 +34671,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const {
       originalReceiptNumber,
       originalOrderId,
-      storeId = 'store-jkt-senopati',
+      storeId: rawStoreId = 'store-jkt-senopati',
       processedByUserId,
       processedByUserName,
       items = [],
@@ -33675,43 +34684,217 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(400).json({ error: 'At least one return item is required.' });
     }
 
-    const storeInfo = storeSchedules.find((s) => s.storeId === storeId);
-    const resolvedStoreName = storeInfo?.storeName || 'GroceMart Senopati Flagship';
-    const matchedPosReceipt = originalReceiptNumber
-      ? posTransactionsHistory.find((r) => r.receiptNumber === originalReceiptNumber)
+    const cleanReceiptRef = originalReceiptNumber ? String(originalReceiptNumber).trim() : '';
+    const cleanOrderRef = originalOrderId ? String(originalOrderId).trim() : '';
+    const matchedPosReceipt = cleanReceiptRef
+      ? posTransactionsHistory.find(
+          (r) =>
+            r.receiptNumber === cleanReceiptRef ||
+            r.transactionId === cleanReceiptRef ||
+            r.orderId === cleanReceiptRef
+        )
       : undefined;
+    if (cleanReceiptRef && !matchedPosReceipt) {
+      return res.status(404).json({
+        success: false,
+        code: 'RECEIPT_NOT_FOUND',
+        error: `POS receipt '${cleanReceiptRef}' not found.`,
+      });
+    }
+    if (matchedPosReceipt && ((matchedPosReceipt as any).status === 'VOIDED' || (matchedPosReceipt as any).voided === true)) {
+      return res.status(409).json({
+        success: false,
+        code: 'RECEIPT_ALREADY_VOIDED',
+        error: `Cannot return items from voided POS receipt '${matchedPosReceipt.receiptNumber}'.`,
+      });
+    }
+
+    const storeId = String(matchedPosReceipt?.storeId || rawStoreId || 'store-jkt-senopati');
+    const branchViolation = checkBranchIsolationViolation(req, storeId);
+    if (branchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: branchViolation,
+      });
+    }
+
+    const returnPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
+    if (returnPeriodLock.locked) {
+      return sendAccountingPeriodLockResponse(res, returnPeriodLock);
+    }
+
+    const matchedCustomerOrder = cleanOrderRef
+      ? customerOrders.find((o) => o.id === cleanOrderRef)
+      : undefined;
+    const canonicalReceiptRef = matchedPosReceipt?.receiptNumber || cleanReceiptRef;
+
+    // Aggregate cumulative already-returned quantities per SKU across posReturnsList & customerRmaList
+    const priorReturnedBySku: Record<string, number> = {};
+    if (canonicalReceiptRef || cleanOrderRef) {
+      posReturnsList
+        .filter(
+          (r) =>
+            (canonicalReceiptRef && r.originalReceiptNumber === canonicalReceiptRef) ||
+            (cleanOrderRef && r.originalOrderId === cleanOrderRef)
+        )
+        .forEach((r) => {
+          (r.items || []).forEach((it) => {
+            priorReturnedBySku[it.sku] = Number(
+              ((priorReturnedBySku[it.sku] || 0) + Number(it.returnQuantity || 0)).toFixed(4)
+            );
+          });
+        });
+      customerRmaList
+        .filter(
+          (r) =>
+            (canonicalReceiptRef && r.sourceReferenceId === canonicalReceiptRef) ||
+            (cleanOrderRef && r.sourceReferenceId === cleanOrderRef)
+        )
+        .forEach((r) => {
+          (r.items || []).forEach((it) => {
+            priorReturnedBySku[it.sku] = Number(
+              ((priorReturnedBySku[it.sku] || 0) + Number(it.quantity || 0)).toFixed(4)
+            );
+          });
+        });
+    }
+
+    // Validate item SKUs, positive finite quantities, and cumulative return caps BEFORE any mutation
+    const requestedTotalsBySku: Record<string, number> = {};
+    for (const it of items as any[]) {
+      const sku = String(it?.sku || '').trim();
+      const rawReturnQty = it?.returnQuantity ?? it?.quantity;
+      const qty = Number(rawReturnQty);
+      if (!sku || rawReturnQty === undefined || rawReturnQty === null || !Number.isFinite(qty) || qty <= 0) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_RETURN_QUANTITY',
+          error: `Valid SKU and positive return quantity required (got '${rawReturnQty}' for '${sku || 'unknown'}').`,
+        });
+      }
+      requestedTotalsBySku[sku] = Number(((requestedTotalsBySku[sku] || 0) + qty).toFixed(4));
+
+      if (matchedPosReceipt) {
+        const receiptPurchasedQty = (matchedPosReceipt.items || [])
+          .filter((ri: any) => ri.sku === sku)
+          .reduce((sum: number, ri: any) => sum + Number(ri.quantity || 0), 0);
+        if (receiptPurchasedQty <= 0) {
+          return res.status(400).json({
+            success: false,
+            code: 'SKU_NOT_ON_RECEIPT',
+            error: `SKU '${sku}' was not purchased on receipt '${canonicalReceiptRef}'.`,
+          });
+        }
+        const already = priorReturnedBySku[sku] || 0;
+        if (already + requestedTotalsBySku[sku] > receiptPurchasedQty + 1e-6) {
+          const remaining = Math.max(0, Number((receiptPurchasedQty - already).toFixed(2)));
+          return res.status(409).json({
+            success: false,
+            code: 'RETURN_QUANTITY_EXCEEDED',
+            sku,
+            purchasedQty: receiptPurchasedQty,
+            alreadyReturnedQty: already,
+            remainingReturnableQty: remaining,
+            error: `Cumulative return quantity (${already + requestedTotalsBySku[sku]}) exceeds original purchased quantity (${receiptPurchasedQty}) for SKU '${sku}'. Remaining returnable: ${remaining}.`,
+          });
+        }
+      } else if (matchedCustomerOrder) {
+        const orderPurchasedQty = (matchedCustomerOrder.items || [])
+          .filter((oi: any) => (oi.product?.sku || oi.sku) === sku)
+          .reduce((sum: number, oi: any) => sum + Number(oi.quantity || 0), 0);
+        if (orderPurchasedQty > 0) {
+          const already = priorReturnedBySku[sku] || 0;
+          if (already + requestedTotalsBySku[sku] > orderPurchasedQty + 1e-6) {
+            const remaining = Math.max(0, Number((orderPurchasedQty - already).toFixed(2)));
+            return res.status(409).json({
+              success: false,
+              code: 'RETURN_QUANTITY_EXCEEDED',
+              sku,
+              purchasedQty: orderPurchasedQty,
+              alreadyReturnedQty: already,
+              remainingReturnableQty: remaining,
+              error: `Cumulative return quantity (${already + requestedTotalsBySku[sku]}) exceeds original ordered quantity (${orderPurchasedQty}) for SKU '${sku}'. Remaining returnable: ${remaining}.`,
+            });
+          }
+        }
+      } else {
+        const knownSku = inventoryList.some((p) => p.sku === sku) || PRODUCTS.some((p: any) => p.sku === sku);
+        if (!knownSku) {
+          return res.status(400).json({
+            success: false,
+            code: 'UNKNOWN_RETURN_SKU',
+            error: `Unknown SKU '${sku}' cannot be returned.`,
+          });
+        }
+      }
+    }
+
+    const storeInfo = storeSchedules.find((s) => s.storeId === storeId);
+    const resolvedStoreName = matchedPosReceipt?.storeName || storeInfo?.storeName || resolveBranchNameById(storeId) || 'GroceMart Senopati Flagship';
     const posReceiptNetRatio =
       matchedPosReceipt && matchedPosReceipt.subtotal > 0 && matchedPosReceipt.discount > 0
         ? Math.max(0, matchedPosReceipt.subtotal - matchedPosReceipt.discount) / matchedPosReceipt.subtotal
         : 1;
 
+    const itemConsignmentMap = new Map<string, boolean>();
     const normalizedItems: POSReturnItemLine[] = items.map((it: any) => {
-      const inv = inventoryList.find((p) => p.sku === it.sku);
-      const returnQty = Math.max(0.01, Number(it.returnQuantity ?? it.quantity ?? 1));
-      const origQty = Math.max(returnQty, Number(it.originalQuantity ?? returnQty));
-      const rawUnitPrice = Number(it.unitPrice ?? inv?.sellingPrice ?? 0);
-      const matchedReceiptLine = matchedPosReceipt?.items?.find((ri: any) => ri.sku === it.sku);
+      const sku = String(it.sku || '').trim();
+      const inv = inventoryList.find((p) => p.sku === sku);
+      const tier = storeInventoryTiers.find((t) => t.sku === sku && t.storeId === storeId);
+      const matchedReceiptLine = matchedPosReceipt?.items?.find((ri: any) => ri.sku === sku);
+      const matchedBatch = inventoryBatches.find(
+        (b) => b.sku === sku && b.storeId === storeId && (it.lotNumber ? b.lotNumber === it.lotNumber : true)
+      );
+      const isConsignmentLine = Boolean(
+        inv?.isConsignment ||
+          tier?.isConsignment ||
+          (matchedReceiptLine as any)?.isConsignment ||
+          matchedBatch?.isConsignment
+      );
+      itemConsignmentMap.set(sku, isConsignmentLine);
+
+      const returnQty = Number(it.returnQuantity ?? it.quantity);
+      const receiptOrigQty = matchedPosReceipt
+        ? (matchedPosReceipt.items || [])
+            .filter((ri: any) => ri.sku === sku)
+            .reduce((sum: number, ri: any) => sum + Number(ri.quantity || 0), 0)
+        : 0;
+      const origQty = receiptOrigQty > 0 ? receiptOrigQty : Math.max(returnQty, Number(it.originalQuantity ?? returnQty));
+
+      // Derive unitPrice and unitCost strictly server-side from receipt/batch/tier/inventory valuation
+      const serverUnitPriceBase = Number(
+        (matchedReceiptLine as any)?.unitPrice ?? inv?.sellingPrice ?? tier?.sellingPrice ?? 0
+      );
       const uPrice =
-        matchedReceiptLine && posReceiptNetRatio < 1
-          ? Math.min(rawUnitPrice || Infinity, Math.round((matchedReceiptLine.unitPrice || rawUnitPrice) * posReceiptNetRatio))
-          : posReceiptNetRatio < 1 && !it.netDiscountApplied
-          ? Math.round(rawUnitPrice * posReceiptNetRatio)
-          : rawUnitPrice;
-      const uCost = Number(it.unitCost ?? inv?.unitCost ?? Math.round(uPrice * 0.65));
+        posReceiptNetRatio < 1
+          ? Math.round(serverUnitPriceBase * posReceiptNetRatio)
+          : Math.round(serverUnitPriceBase);
+      const uCost = isConsignmentLine
+        ? 0
+        : Math.max(
+            0,
+            Math.round(
+              Number(
+                (matchedReceiptLine as any)?.unitCost ||
+                  matchedBatch?.unitCost ||
+                  tier?.unitCost ||
+                  inv?.wacUnitCost ||
+                  inv?.unitCost ||
+                  Math.round(uPrice * 0.65)
+              )
+            )
+          );
       const computedNetRefund = Math.round(returnQty * uPrice);
-      const refundAmt =
-        it.refundAmount !== undefined && !(posReceiptNetRatio < 1 && !it.netDiscountApplied)
-          ? Math.min(Number(it.refundAmount) || computedNetRefund, matchedPosReceipt ? Math.round((matchedReceiptLine?.unitPrice || uPrice) * returnQty) : Number(it.refundAmount) || computedNetRefund)
-          : computedNetRefund;
       return {
-        sku: it.sku || inv?.sku || 'SKU-PRD-001',
-        productName: it.productName || it.name || inv?.productName || 'GroceMart Item',
-        category: it.category || inv?.category || 'produce',
+        sku: sku || inv?.sku || 'SKU-PRD-001',
+        productName: (matchedReceiptLine as any)?.name || inv?.productName || it.productName || it.name || 'GroceMart Item',
+        category: (matchedReceiptLine as any)?.category || inv?.category || it.category || 'produce',
         originalQuantity: origQty,
         returnQuantity: returnQty,
         unitPrice: uPrice,
         unitCost: uCost,
-        refundAmount: refundAmt,
+        refundAmount: computedNetRefund,
         returnReason: it.returnReason || 'PERISHABLE_DEFECT',
         disposition: it.disposition === 'RESTOCK_INVENTORY' ? 'RESTOCK_INVENTORY' : 'RETURN_CAGE_WASTE',
         conditionNotes: it.conditionNotes || it.reason,
@@ -33791,31 +34974,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let totalRestockCogs = 0;
     let totalScrapCogs = 0;
 
-    // Restore restockable inventory & track restock vs scrap COGS
+    // Restore restockable inventory & track restock vs scrap COGS (consignment never debits #1040 or inflates valuation)
     normalizedItems.forEach((it) => {
-      const lineCogs = Math.round(it.returnQuantity * it.unitCost);
+      const inv = inventoryList.find((p) => p.sku === it.sku);
+      const tier = storeInventoryTiers.find(
+        (t) => t.sku === it.sku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
+      );
+      const isConsignmentLine = Boolean(
+        itemConsignmentMap.get(it.sku) || inv?.isConsignment || tier?.isConsignment
+      );
+      const lineCogs = isConsignmentLine ? 0 : Math.round(it.returnQuantity * it.unitCost);
       if (it.disposition === 'RESTOCK_INVENTORY') {
-        totalRestockCogs += lineCogs;
+        if (!isConsignmentLine) {
+          totalRestockCogs += lineCogs;
+        }
         const qty = it.returnQuantity;
-        const inv = inventoryList.find((p) => p.sku === it.sku);
         if (inv) {
           inv.currentStock = Number(((inv.currentStock || 0) + qty).toFixed(2));
           if (typeof inv.stockLevel === 'number') {
             inv.stockLevel = Number((inv.stockLevel + qty).toFixed(2));
           }
         }
-        const tier = storeInventoryTiers.find(
-          (t) => t.sku === it.sku && (t.storeId === storeId || storeId === 'CONSOLIDATED')
-        );
         if (tier) {
           tier.physicalStock = Number((tier.physicalStock + qty).toFixed(2));
           tier.availableStock = Math.max(0, tier.physicalStock - tier.reservedStock);
-          tier.totalValuation = Math.round(tier.physicalStock * tier.unitCost);
+          tier.totalValuation = isConsignmentLine ? 0 : Math.round(tier.physicalStock * tier.unitCost);
           tier.updatedAt = timestamp;
         }
-        syncBatchesForStockVariance(it.sku, storeId, qty, it.unitCost);
+        syncBatchesForStockVariance(it.sku, storeId, qty, isConsignmentLine ? 0 : it.unitCost);
       } else {
-        totalScrapCogs += lineCogs;
+        if (!isConsignmentLine) {
+          totalScrapCogs += lineCogs;
+        }
       }
     });
 
@@ -33899,7 +35089,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     const newReturn: POSReturnRecord = {
       id: returnId,
-      originalReceiptNumber: originalReceiptNumber || `RCP-${Date.now()}`,
+      originalReceiptNumber: canonicalReceiptRef || `RCP-${Date.now()}`,
       originalOrderId,
       storeId,
       storeName: resolvedStoreName,
@@ -34782,10 +35972,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   // --- MODULE 1A: CUSTOMER RMA & NOTA RETUR PENJUALAN (B2C / B2B / POS) ---
   app.get('/api/admin/compliance/rma', (req: Request, res: Response) => {
-    const { storeId } = req.query as { storeId?: string };
+    const scoped = resolveScopedQueryStoreId(req, (req.query as { storeId?: string }).storeId);
+    if (!scoped.ok) {
+      return res.status(scoped.status).json({ success: false, code: 'BRANCH_ISOLATION_VIOLATION', error: scoped.error });
+    }
     let list = [...customerRmaList];
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
-      list = list.filter((r) => r.storeId === storeId);
+    if (scoped.storeId) {
+      list = list.filter((r) => r.storeId === scoped.storeId);
     }
     res.json(list);
   });
@@ -35569,10 +36762,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   // --- MODULE 1B: RETURN-TO-VENDOR (RTV) & DEBIT NOTE (NOTA RETUR PEMBELIAN) ---
   app.get('/api/admin/compliance/rtv', (req: Request, res: Response) => {
-    const { storeId } = req.query as { storeId?: string };
+    const scoped = resolveScopedQueryStoreId(req, (req.query as { storeId?: string }).storeId);
+    if (!scoped.ok) {
+      return res.status(scoped.status).json({ success: false, code: 'BRANCH_ISOLATION_VIOLATION', error: scoped.error });
+    }
     let list = [...vendorRtvList];
-    if (storeId && storeId !== 'ALL' && storeId !== 'CONSOLIDATED') {
-      list = list.filter((r) => r.storeId === storeId);
+    if (scoped.storeId) {
+      list = list.filter((r) => r.storeId === scoped.storeId);
     }
     res.json(list);
   });
@@ -35768,13 +36964,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const seq = crypto.randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase();
     const rtvId = `RTV-2026-${seq}`;
     const debitNoteNumber = `NRP-2026-${seq}`;
-    const subtotalReturnedIDR = Math.round(qty * resolvedUnitCost);
-    const rule = skuTaxRulesList.find((r) => r.sku === sku);
-    const taxCat: IndonesianTaxCategory =
-      rule?.taxCategory || inferDefaultTaxCategory(inv?.category || '', productName || inv?.name || '');
-    const taxCalc = computeIndonesianTax(subtotalReturnedIDR, taxCat, false, rule?.taxRatePercent || 11);
-    const ppnMasukanReversedIDR = taxCalc.ppnIDR;
-    const totalDebitNoteIDR = subtotalReturnedIDR + ppnMasukanReversedIDR;
+
+    const merchBatchBefore = inventoryBatches
+      .filter((b) => (!b.itemClassification || b.itemClassification === 'MERCHANDISE') && !b.isConsignment)
+      .reduce((s, b) => s + getBatchValuationIDR(b), 0);
 
     // Deduct stock from batch(es), tier, and catalog
     if (tier) {
@@ -35790,24 +36983,45 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (inv) {
       inv.currentStock = Math.max(0, Number(((inv.currentStock || 0) - qty).toFixed(2)));
     }
-    if (matchingBatch) {
-      matchingBatch.currentStock = Math.max(0, Number((matchingBatch.currentStock - qty).toFixed(2)));
+    let remToDeduct = qty;
+    if (matchingBatch && matchingBatch.currentStock > 0) {
+      const prevStock = matchingBatch.currentStock;
+      const take = Math.min(matchingBatch.currentStock, remToDeduct);
+      matchingBatch.currentStock = Math.max(0, Number((matchingBatch.currentStock - take).toFixed(2)));
+      deductBatchCostIDR(matchingBatch, prevStock, take);
       if (matchingBatch.currentStock === 0) matchingBatch.status = 'depleted';
       matchingBatch.notes = `Dispatched via RTV ${debitNoteNumber}`;
-    } else {
-      let rem = qty;
+      remToDeduct = Number((remToDeduct - take).toFixed(2));
+    }
+    if (remToDeduct > 0) {
       const candidateBatches = inventoryBatches
         .filter((b) => b.sku === sku && b.storeId === storeId && b.currentStock > 0 && !b.isConsignment)
         .sort((a, b) => Date.parse(a.expiryDate || '') - Date.parse(b.expiryDate || ''));
       for (const b of candidateBatches) {
-        if (rem <= 0) break;
-        const ded = Math.min(b.currentStock, rem);
+        if (remToDeduct <= 0) break;
+        const prevStock = b.currentStock;
+        const ded = Math.min(b.currentStock, remToDeduct);
         b.currentStock = Math.max(0, Number((b.currentStock - ded).toFixed(2)));
+        deductBatchCostIDR(b, prevStock, ded);
         if (b.currentStock === 0) b.status = 'depleted';
         b.notes = `Dispatched via RTV ${debitNoteNumber}`;
-        rem = Number((rem - ded).toFixed(2));
+        remToDeduct = Number((remToDeduct - ded).toFixed(2));
       }
     }
+    syncMasterSkuWacFromBatches(sku);
+
+    const merchBatchAfter = inventoryBatches
+      .filter((b) => (!b.itemClassification || b.itemClassification === 'MERCHANDISE') && !b.isConsignment)
+      .reduce((s, b) => s + getBatchValuationIDR(b), 0);
+    const actualBatchDeductedIDR = Math.max(0, merchBatchBefore - merchBatchAfter);
+    const subtotalReturnedIDR =
+      actualBatchDeductedIDR > 0 ? actualBatchDeductedIDR : Math.round(qty * resolvedUnitCost);
+    const rule = skuTaxRulesList.find((r) => r.sku === sku);
+    const taxCat: IndonesianTaxCategory =
+      rule?.taxCategory || inferDefaultTaxCategory(inv?.category || '', productName || inv?.name || '');
+    const taxCalc = computeIndonesianTax(subtotalReturnedIDR, taxCat, false, rule?.taxRatePercent || 11);
+    const ppnMasukanReversedIDR = taxCalc.ppnIDR;
+    const totalDebitNoteIDR = subtotalReturnedIDR + ppnMasukanReversedIDR;
 
     const linkedBill = findLinkedVendorBillForRtv({
       vendorBillId,
@@ -38080,8 +39294,33 @@ async function initializeServerRoutes(): Promise<express.Express> {
   }
 
   app.get('/api/admin/settings/communication-gateway', (req: Request, res: Response) => {
+    const sysUser = resolveSystemUserForRequest(req);
+    const rc = String(sysUser?.roleCode || '').trim().toUpperCase();
     const role = getEffectiveRequestRole(req);
-    const canEdit = role === 'super_admin' || role === 'coo';
+    const isDeniedRole =
+      !sysUser ||
+      rc === 'POS_CASHIER' ||
+      rc === 'CASHIER' ||
+      rc.startsWith('WAREHOUSE_') ||
+      rc === 'PICKER' ||
+      rc === 'CHECKER' ||
+      role === 'cashier';
+    const mp = sysUser ? normalizeModulePermissionsInput(sysUser.modulePermissions, sysUser.roleCode) : null;
+    const isAllowed =
+      !isDeniedRole &&
+      (isOwnerRoleCode(rc) ||
+        ['STORE_MANAGER', 'FINANCE_MANAGER', 'HEAD_ACCOUNTING', 'SUPER_ADMIN', 'ADMIN', 'COO'].includes(rc) ||
+        mp?.settings?.view === true ||
+        mp?.settings?.edit === true ||
+        mp?.settings?.approve === true);
+    if (!isAllowed) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Access Denied: Only authorized Admin, Owner, or Manager roles may view communication gateway settings.',
+      });
+    }
+    const canEdit = role === 'super_admin' || role === 'coo' || isOwnerRoleCode(rc);
     res.json({
       config: maskCommunicationConfig(communicationGatewayConfig, canEdit),
       logs: communicationLogs.slice(0, 100),
@@ -38265,6 +39504,32 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.post('/api/admin/communications/send-document', async (req: Request, res: Response) => {
     try {
+      const sysUser = resolveSystemUserForRequest(req);
+      const rc = String(sysUser?.roleCode || '').trim().toUpperCase();
+      const role = getEffectiveRequestRole(req);
+      const isDeniedRole =
+        !sysUser ||
+        rc === 'POS_CASHIER' ||
+        rc === 'CASHIER' ||
+        rc.startsWith('WAREHOUSE_') ||
+        rc === 'PICKER' ||
+        rc === 'CHECKER' ||
+        role === 'cashier';
+      const mp = sysUser ? normalizeModulePermissionsInput(sysUser.modulePermissions, sysUser.roleCode) : null;
+      const isAllowed =
+        !isDeniedRole &&
+        (isOwnerRoleCode(rc) ||
+          ['STORE_MANAGER', 'FINANCE_MANAGER', 'HEAD_ACCOUNTING', 'PROCUREMENT_MANAGER', 'SUPER_ADMIN', 'ADMIN', 'COO'].includes(rc) ||
+          mp?.settings?.view === true ||
+          mp?.settings?.edit === true ||
+          mp?.settings?.approve === true);
+      if (!isAllowed) {
+        return res.status(403).json({
+          success: false,
+          code: 'RBAC_FORBIDDEN',
+          error: 'Access Denied: Only authorized Admin, Owner, or Manager roles may dispatch documents.',
+        });
+      }
       const {
         channel,
         docType,
@@ -38358,6 +39623,34 @@ async function initializeServerRoutes(): Promise<express.Express> {
       isBranchScoped: true,
       storeId: 'NONE',
     };
+  }
+
+  function resolveScopedQueryStoreId(
+    req: Request,
+    rawStoreId: unknown
+  ): { ok: true; storeId?: string; isBranchScoped: boolean } | { ok: false; status: number; error: string } {
+    const scope = resolveRequestBranchScope(req);
+    const requested = rawStoreId !== undefined && rawStoreId !== null ? String(rawStoreId).trim() : '';
+    if (scope.isBranchScoped) {
+      if (scope.storeId === 'NONE') {
+        return {
+          ok: false,
+          status: 401,
+          error: 'Authentication required for branch-scoped data access.',
+        };
+      }
+      if (requested && requested !== 'ALL' && requested !== 'CONSOLIDATED') {
+        const violation = checkBranchIsolationViolation(req, requested);
+        if (violation) {
+          return { ok: false, status: 403, error: violation };
+        }
+      }
+      return { ok: true, storeId: scope.storeId, isBranchScoped: true };
+    }
+    if (requested && requested !== 'ALL' && requested !== 'CONSOLIDATED') {
+      return { ok: true, storeId: requested, isBranchScoped: false };
+    }
+    return { ok: true, storeId: undefined, isBranchScoped: false };
   }
 
   function resolveOutletFromCodeOrId(outletCodeOrId: string): StoreOutletSchedule | undefined {
