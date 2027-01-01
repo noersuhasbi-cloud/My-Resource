@@ -20,6 +20,7 @@ import type {
   CrmLoyaltyTier,
   PosValidatePromoResponse,
   POSSplitPaymentLeg,
+  PosRegisterDevice,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
 import {
