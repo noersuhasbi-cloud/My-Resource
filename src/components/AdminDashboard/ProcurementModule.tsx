@@ -3871,9 +3871,9 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 )}
 
                 {activeReceivingPO.items.map((item, idx) => {
-                  const itemState = receivingItemsState[item.sku] || {
-                    const invItem = inventory.find((i) => i.sku === item.sku);
+                  const invItem = inventory.find((i) => i.sku === item.sku);
                   const baseUnit = invItem?.unit || 'pcs';
+                  const itemState = receivingItemsState[item.sku] || {
                     quantityReceived: item.remainingBackorder,
                     bonusQty: item.bonusQty || 0,
                     batchNumber: 'BAT-NEW',
