@@ -313,7 +313,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
       activeStaffSession.modulePermissions.accounting?.canAccessAR === true);
 
   const loadB2bAccountingData = async () => {
-    if (!canAccessAR) {
+    if (!canAccessAR || !enableB2BFeatures) {
       setB2bCustomers([]);
       setGiroRecords([]);
       return;
@@ -333,7 +333,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
   useEffect(() => {
     void loadB2bAccountingData();
-  }, [canAccessAR]);
+  }, [canAccessAR, enableB2BFeatures]);
 
   const loadExecSummary = React.useCallback(async () => {
     setIsLoadingExecSummary(true);
