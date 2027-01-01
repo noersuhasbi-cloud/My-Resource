@@ -8833,12 +8833,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                         data-testid={`manual-intent-${opt.id.toLowerCase()}`}
                                         title={opt.desc}
                                         onClick={() => handleManualIntentChange(opt.id)}
-                                        className="h-9 px-2.5 rounded-lg text-[11px] font-bold transition-all duration-150 cursor-pointer truncate flex items-center justify-center border"
+                                        className={`h-9 px-2.5 rounded-lg text-[11px] font-bold transition-all duration-150 cursor-pointer truncate flex items-center justify-center border ${
+                                          active ? 'gm-pill-active text-white' : ''
+                                        }`}
                                         style={
                                           active
                                             ? {
                                                 backgroundColor: 'var(--theme-primary)',
-                                                color: 'var(--theme-primary-contrast)',
+                                                color: 'var(--theme-primary-contrast, #FFFFFF)',
                                                 borderColor: 'var(--theme-primary)',
                                               }
                                             : {
