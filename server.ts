@@ -11716,6 +11716,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const totalGlDebits = generalLedger.reduce((s, g) => s + (Number(g.debit) || 0), 0);
     const totalGlCredits = generalLedger.reduce((s, g) => s + (Number(g.credit) || 0), 0);
     const negativeAtpCount = storeInventoryTiers.filter((t) => (Number(t.availableStock) || 0) < 0).length;
+    const invCoaCode = coaMappingConfig.inventoryAssetAccountCode || '1040';
+    const coa1040Balance = Math.round(chartOfAccounts.find((c) => c.accountCode === invCoaCode)?.balance ?? 0);
+    const ownedBatchTotalValue = inventoryBatches
+      .filter((b) => !b.isConsignment)
+      .reduce((s, b) => s + getBatchValuationIDR(b), 0);
+    const inventorySubledgerDriftIDR = Math.abs(coa1040Balance - ownedBatchTotalValue);
     res.json({
       status: 'ok',
       timestamp: new Date(nowMs).toISOString(),
@@ -11733,6 +11739,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         generalLedgerEntriesCount: generalLedger.length,
         glBalanced: Math.abs(totalGlDebits - totalGlCredits) === 0,
         glDriftIDR: Math.abs(totalGlDebits - totalGlCredits),
+        inventorySubledgerDriftIDR,
         negativeAtpTiersCount: negativeAtpCount,
         licenseMode: governance.licenseMode,
         effectiveTrialStatus: governance.effectiveStatus,
@@ -17795,7 +17802,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const receivedBaseQty =
         receivedUnitMode === 'BASE' ? Number(receivedQty.toFixed(4)) : Number((receivedQty * uomFactor).toFixed(4));
       const bonusIsPack =
-        String(itemInput.bonusUnit || '').trim().toUpperCase() === 'PACK' || itemInput.bonusIsPack === true;
+        receivedUnitMode !== 'BASE' &&
+        (String(itemInput.bonusUnit || '').trim().toUpperCase() === 'PACK' || itemInput.bonusIsPack === true);
       const bonusBaseQty = bonusIsPack ? Number((bonusQty * uomFactor).toFixed(4)) : Number(bonusQty.toFixed(4));
       const totalStockAdded = Number((receivedBaseQty + bonusBaseQty).toFixed(4));
       const poBaseUnitCost = Number(poItem.baseUnitCost ?? poItem.unitCost) || 0;
