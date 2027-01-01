@@ -331,6 +331,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   const [receivedByInput, setReceivedByInput] = useState<string>('');
   const [receiverNotesInput, setReceiverNotesInput] = useState<string>('');
   const [isSubmittingGR, setIsSubmittingGR] = useState<boolean>(false);
+  const [grModalError, setGrModalError] = useState<string | null>(null);
   const grSubmitLockRef = useRef<boolean>(false);
   const grIdempotencyKeyRef = useRef<string | null>(null);
 
@@ -428,6 +429,17 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   }, [isWarehouseRole, activeTab]);
 
   const jumpToSubDoc = React.useCallback((subTab: 'pr' | 'po' | 'gr', docId: string) => {
+    React.useEffect(() => {
+    if (!activeReceivingPO || isSubmittingGR || showGrCameraScanner) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveReceivingPO(null);
+        setGrModalError(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeReceivingPO, isSubmittingGR, showGrCameraScanner]);
     if (isWarehouseRole && subTab !== 'gr') return;
     setActiveTab(subTab);
     setPrFilter('ALL');
@@ -1065,6 +1077,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
   const openReceivingModal = (po: PurchaseOrder) => {
     setActiveReceivingPO(po);
+    setGrModalError(null);
     setHighlightedGrSku(null);
     setReceiveMode('standard');
     setDeliveryNoteInput(`SJ-VND-${Date.now().toString().slice(-5)}`);
@@ -1103,15 +1116,15 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
   const handleSubmitPartialGR = async () => {
     if (!activeReceivingPO || isSubmittingGR || grSubmitLockRef.current) return;
+    setGrModalError(null);
 
     // Strict State Machine Guard: Verify no line item exceeds remaining open backorder
     for (const item of activeReceivingPO.items) {
       const inputQty = receivingItemsState[item.sku]?.quantityReceived || 0;
       if (inputQty > item.remainingBackorder) {
-        onShowToast(
-          'Validation Error: Over-Receipt Disallowed',
-          `Received quantity (${inputQty}) exceeds remaining open backorder (${item.remainingBackorder}) for ${item.productName}.`
-        );
+        const validationMsg = `Received quantity (${inputQty}) exceeds remaining open backorder (${item.remainingBackorder}) for ${item.productName}.`;
+        setGrModalError(validationMsg);
+        onShowToast('Validation Error: Over-Receipt Disallowed', validationMsg);
         return;
       }
     }
@@ -1172,6 +1185,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         sku,
         quantityReceived: data.quantityReceived,
         bonusQty: data.bonusQty || 0,
+        receivedUnit: 'BASE' as const,
         batchNumber: data.batchNumber,
         expiryDate: data.expiryDate,
         qualityCondition: data.qualityCondition,
@@ -1243,10 +1257,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         setLastRecordedGr(res.goodsReceipt);
       }
       grIdempotencyKeyRef.current = null;
+      setGrModalError(null);
       setActiveReceivingPO(null);
       await Promise.resolve(onRefreshData());
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
+      setGrModalError(msg);
       await Promise.resolve(onRefreshData());
       onShowToast('Goods Receipt Failed', msg);
     } finally {
@@ -3632,7 +3648,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => setActiveReceivingPO(null)}
+                onClick={() => {
+                  setActiveReceivingPO(null);
+                  setGrModalError(null);
+                }}
                 className={`p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] transition-colors cursor-pointer shrink-0 ${
                   isLight ? 'text-gray-500' : 'text-slate-400'
                 }`}
@@ -3853,6 +3872,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
                 {activeReceivingPO.items.map((item, idx) => {
                   const itemState = receivingItemsState[item.sku] || {
+                    const invItem = inventory.find((i) => i.sku === item.sku);
+                  const baseUnit = invItem?.unit || 'pcs';
                     quantityReceived: item.remainingBackorder,
                     bonusQty: item.bonusQty || 0,
                     batchNumber: 'BAT-NEW',
@@ -3910,14 +3931,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
                             <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                              {tp.receiveQtyNowLabel}
+                              {tp.receiveQtyNowLabel} ({baseUnit})
                             </label>
                             <QuantityInput
                               ref={(el) => {
                                 grQtyInputRefs.current[item.sku] = el;
                               }}
                               allowDecimal={(() => {
-                                const invItem = inventory.find((i) => i.sku === item.sku);
                                 const u = String(invItem?.unit || '').toLowerCase();
                                 return Boolean((invItem as any)?.isWeighted || ['kg', 'g', 'gr', 'gram', 'liter', 'l', 'oz'].includes(u));
                               })()}
@@ -3925,6 +3945,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               max={item.remainingBackorder}
                               value={itemState.quantityReceived}
                               onChange={(val) => {
+                                if (grModalError) setGrModalError(null);
                                 setReceivingItemsState((prev) => ({
                                   ...prev,
                                   [item.sku]: { ...itemState, quantityReceived: val },
@@ -3940,12 +3961,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
                           <div>
                             <label className={`block text-[11px] mb-1 font-semibold ${isLight ? 'text-slate-800' : 'text-slate-200'}`}>
-                              {tp.receiveBonusFocLabel}
+                              {tp.receiveBonusFocLabel} ({baseUnit})
                             </label>
                             <QuantityInput
                               min={0}
                               value={itemState.bonusQty || 0}
                               onChange={(val) => {
+                                if (grModalError) setGrModalError(null);
                                 setReceivingItemsState((prev) => ({
                                   ...prev,
                                   [item.sku]: { ...itemState, bonusQty: Math.max(0, val) },
@@ -4384,11 +4406,37 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               )}
             </div>
 
+            {grModalError && (
+              <div
+                role="alert"
+                data-testid="receive-goods-error-banner"
+                className={`mx-5 sm:mx-6 my-2.5 px-3.5 py-2.5 rounded-xl border text-xs flex items-start gap-2.5 shrink-0 ${
+                  isLight
+                    ? 'bg-red-50 border-red-200 text-red-800'
+                    : 'bg-red-950/50 border-red-800/70 text-red-200'
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0 break-words">{grModalError}</div>
+                <button
+                  type="button"
+                  onClick={() => setGrModalError(null)}
+                  className="p-0.5 rounded hover:bg-red-500/10 shrink-0 cursor-pointer"
+                  aria-label={dict.common.close}
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             {/* Sticky Footer */}
             <div className={`px-5 sm:px-6 py-3.5 flex justify-end gap-2 border-t shrink-0 ${isLight ? 'border-gray-200 bg-white' : 'border-[#1A312A]/80 bg-[#0B1714]'}`}>
               <button
                 type="button"
-                onClick={() => setActiveReceivingPO(null)}
+                onClick={() => {
+                  setActiveReceivingPO(null);
+                  setGrModalError(null);
+                }}
                 className={`px-4 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer ${
                   isLight
                     ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 shadow-2xs'
