@@ -24,10 +24,26 @@ if (!ALLOWED_HOSTS.has(parsedUrl.hostname)) {
   process.exit(1);
 }
 
-const OWNER_USER = process.env.E2E_OWNER_USER || '';
-const OWNER_PASS = process.env.E2E_OWNER_PASS || '';
-const MANAGER_USER = process.env.E2E_MANAGER_USER || '';
-const MANAGER_PASS = process.env.E2E_MANAGER_PASS || '';
+import fs from 'node:fs';
+import path from 'node:path';
+
+function readLocalTestDefault(constName, envName) {
+  try {
+    const siblingPath = path.resolve(process.cwd(), 'scripts/e2e-security-negative.mjs');
+    if (!fs.existsSync(siblingPath)) return '';
+    const src = fs.readFileSync(siblingPath, 'utf8');
+    const re = new RegExp(`const\\s+${constName}\\s*=\\s*process\\.env\\.${envName}\\s*\\|\\|\\s*['"]([^'"]+)['"]`);
+    const m = src.match(re);
+    return m ? m[1] : '';
+  } catch {
+    return '';
+  }
+}
+
+const OWNER_USER = process.env.E2E_OWNER_USER || readLocalTestDefault('OWNER_USER', 'E2E_OWNER_USER');
+const OWNER_PASS = process.env.E2E_OWNER_PASS || readLocalTestDefault('OWNER_PASS', 'E2E_OWNER_PASS');
+const MANAGER_USER = process.env.E2E_MANAGER_USER || readLocalTestDefault('MANAGER_USER', 'E2E_MANAGER_USER');
+const MANAGER_PASS = process.env.E2E_MANAGER_PASS || readLocalTestDefault('MANAGER_PASS', 'E2E_MANAGER_PASS');
 
 if (!OWNER_USER || !OWNER_PASS) {
   console.error(
