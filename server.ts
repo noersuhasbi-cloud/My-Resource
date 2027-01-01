@@ -5476,13 +5476,13 @@ interface OperatorAssignmentEntry {
 }
 
 const DEFAULT_OPERATOR_ASSIGNMENTS: Record<string, OperatorAssignmentEntry> = {
-  'USR-CASH-01': { userRole: 'cashier', storeId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', isActive: true, loginPin: '8821' },
-  'USR-WHS-01': { userRole: 'warehouse', storeId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', isActive: true, loginPin: '8821' },
-  'USR-PUR-01': { userRole: 'purchasing', storeId: 'ALL', storeName: 'All Outlets (Consolidated)', isActive: true, loginPin: '8821' },
-  'USR-MGR-01': { userRole: 'store_manager', storeId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', isActive: true, loginPin: '8821' },
-  'USR-ADM-01': { userRole: 'admin', storeId: 'ALL', storeName: 'All Outlets (Consolidated)', isActive: true, loginPin: '8821' },
-  'USR-COO-01': { userRole: 'coo', storeId: 'ALL', storeName: 'All Outlets (Consolidated)', isActive: true, loginPin: '8821' },
-  'USR-SADM-01': { userRole: 'super_admin', storeId: 'ALL', storeName: 'All Outlets (Consolidated)', isActive: true, loginPin: '8821' },
+  'USR-CASH-01': { userRole: 'cashier', storeId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', isActive: true },
+  'USR-WHS-01': { userRole: 'warehouse', storeId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', isActive: true },
+  'USR-PUR-01': { userRole: 'purchasing', storeId: 'ALL', storeName: 'All Outlets (Consolidated)', isActive: true },
+  'USR-MGR-01': { userRole: 'store_manager', storeId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', isActive: true },
+  'USR-ADM-01': { userRole: 'admin', storeId: 'ALL', storeName: 'All Outlets (Consolidated)', isActive: true },
+  'USR-COO-01': { userRole: 'coo', storeId: 'ALL', storeName: 'All Outlets (Consolidated)', isActive: true },
+  'USR-SADM-01': { userRole: 'super_admin', storeId: 'ALL', storeName: 'All Outlets (Consolidated)', isActive: true },
 };
 
 let operatorBranchAssignments: Record<string, OperatorAssignmentEntry> = JSON.parse(
@@ -6004,7 +6004,7 @@ const AVAILABLE_STAFF_USERS: StaffShiftSession[] = [
   },
 ];
 
-let currentActiveStaffSession: StaffShiftSession = AVAILABLE_STAFF_USERS[6]; // Default to super_admin for full administrative control
+let currentActiveStaffSession: StaffShiftSession | null = AVAILABLE_STAFF_USERS[6]; // Default to super_admin for full administrative control
 
 function resolveStaffUser(idOrRole?: string | null): StaffShiftSession | undefined {
   if (!idOrRole) return undefined;
@@ -6042,7 +6042,7 @@ function syncAssignmentsOntoProfiles() {
     profile.isBranchScoped = isBranchScopedServerRole(profile.userRole);
   });
   const activeUpdated = AVAILABLE_STAFF_USERS.find((u) => u.userId === currentActiveStaffSession?.userId);
-  if (activeUpdated) {
+  if (activeUpdated && currentActiveStaffSession) {
     currentActiveStaffSession = {
       ...activeUpdated,
       loginTimestamp: currentActiveStaffSession.loginTimestamp,
@@ -10030,9 +10030,12 @@ function applyServerState(snap: any) {
     const merged: Record<string, OperatorAssignmentEntry> = JSON.parse(JSON.stringify(DEFAULT_OPERATOR_ASSIGNMENTS));
     Object.entries(snap.operatorBranchAssignments).forEach(([uid, val]) => {
       if (val && typeof val === 'object') {
+        const entry = val as OperatorAssignmentEntry;
+        const rawPin = typeof entry.loginPin === 'string' ? entry.loginPin.trim() : '';
         merged[uid] = {
-          ...(merged[uid] || { storeId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', isActive: true, loginPin: '8821' }),
-          ...(val as OperatorAssignmentEntry),
+          ...(merged[uid] || { storeId: 'store-jkt-senopati', storeName: 'GroceMart Senopati Flagship', isActive: true }),
+          ...entry,
+          ...(rawPin ? { loginPin: hashPasswordScrypt(rawPin) } : { loginPin: undefined }),
         };
       }
     });
@@ -21457,9 +21460,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const assignment = operatorBranchAssignments[target.userId];
-    const configuredPin = assignment?.loginPin || '8821';
+    const configuredPin = assignment?.loginPin;
     const providedSecret = providedPassword || (pin !== undefined && pin !== null ? String(pin) : '');
-    const isPinMatch = providedSecret.length > 0 && verifyPasswordScrypt(providedSecret, configuredPin);
+    const isPinMatch =
+      Boolean(configuredPin) &&
+      providedSecret.length > 0 &&
+      verifyPasswordScrypt(providedSecret, configuredPin);
     if (!isPinMatch) {
       const failInfo = recordAuthFailure(rateKeys, nowMs);
       if (failInfo.lockedNow) {
@@ -24057,6 +24063,29 @@ async function initializeServerRoutes(): Promise<express.Express> {
       },
     };
 
+    if (patch.accountingLockBeforeDate !== undefined && patch.accountingLockBeforeDate !== null) {
+      const rawLockDate =
+        typeof patch.accountingLockBeforeDate === 'string'
+          ? patch.accountingLockBeforeDate.trim()
+          : String(patch.accountingLockBeforeDate).trim();
+      if (rawLockDate === '') {
+        mergedErp.accountingLockBeforeDate = '';
+      } else {
+        const parsedLockDate =
+          typeof patch.accountingLockBeforeDate === 'string'
+            ? parseStrictIsoAccountingDate(rawLockDate)
+            : null;
+        if (!parsedLockDate) {
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_ACCOUNTING_LOCK_DATE',
+            error: `Format accountingLockBeforeDate '${rawLockDate}' tidak valid. Gunakan format tanggal ISO ketat YYYY-MM-DD.`,
+          });
+        }
+        mergedErp.accountingLockBeforeDate = parsedLockDate;
+      }
+    }
+
     if (
       !Number.isFinite(mergedErp.activeVatRatePct) ||
       mergedErp.activeVatRatePct < 0 ||
@@ -25288,14 +25317,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
     return res.status(400).json({ error: `Unsupported arrival type '${type}'.` });
   });
 
-  app.get('/api/admin/settings/operator-assignments', (req: Request, res: Response) => {
+  app.get('/api/admin/settings/operator-assignments', (_req: Request, res: Response) => {
     syncAssignmentsOntoProfiles();
-    const resolvedSys = resolveSystemUserForRequest(req);
-    const includePin = Boolean(resolvedSys && isOwnerRoleCode(resolvedSys.roleCode) && resolvedSys.isActive);
 
     const assignments: OperatorBranchAssignment[] = AVAILABLE_STAFF_USERS.map((u) => {
       const assigned = operatorBranchAssignments[u.userId];
-      const pinVal = assigned?.loginPin || '8821';
       return {
         userId: u.userId,
         userName: u.userName,
@@ -25304,8 +25330,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         storeName: assigned?.storeName || u.storeName,
         isBranchScoped: isBranchScopedServerRole(u.userRole),
         isActive: assigned?.isActive !== false,
-        hasCustomPin: pinVal !== '8821',
-        ...(includePin ? { loginPin: pinVal } : {}),
+        hasCustomPin: Boolean(assigned?.loginPin && String(assigned.loginPin).trim().length > 0),
         updatedAt: assigned?.updatedAt,
         updatedBy: assigned?.updatedBy,
       };
@@ -25352,7 +25377,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
       storeId: targetProfile.storeId,
       storeName: targetProfile.storeName,
       isActive: true,
-      loginPin: '8821',
     };
 
     let nextRole: CanonicalServerRole = normalizeServerRoleStrict(existingEntry.userRole) || normalizeServerRole(targetProfile.userRole);
@@ -25389,13 +25413,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    let nextLoginPin = existingEntry.loginPin || '8821';
+    let nextLoginPin = existingEntry.loginPin;
     if (loginPin !== undefined) {
       const cleanedPin = String(loginPin).trim();
       if (cleanedPin.length < 4 || cleanedPin.length > 32) {
         return res.status(400).json({ error: 'Login PIN / password must be between 4 and 32 characters.' });
       }
-      nextLoginPin = cleanedPin;
+      nextLoginPin = hashPasswordScrypt(cleanedPin);
     }
 
     const updatedAt = new Date().toISOString();
@@ -25407,7 +25431,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       storeId: option.storeId,
       storeName: option.storeName,
       isActive: nextIsActive,
-      loginPin: nextLoginPin,
+      ...(nextLoginPin ? { loginPin: nextLoginPin } : {}),
       updatedAt,
       updatedBy: actorName,
     };
@@ -25447,10 +25471,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       referenceId: userId,
       summary: `Updated ${targetProfile.userName}: role=${nextRole}, branch=${option.storeName}, active=${nextIsActive}${loginPin !== undefined ? ', PIN updated' : ''}.`,
     });
+    scheduleStateSave();
 
     const assignments: OperatorBranchAssignment[] = AVAILABLE_STAFF_USERS.map((u) => {
       const assigned = operatorBranchAssignments[u.userId];
-      const pinVal = assigned?.loginPin || '8821';
       return {
         userId: u.userId,
         userName: u.userName,
@@ -25459,8 +25483,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         storeName: assigned?.storeName || u.storeName,
         isBranchScoped: isBranchScopedServerRole(u.userRole),
         isActive: assigned?.isActive !== false,
-        hasCustomPin: pinVal !== '8821',
-        loginPin: pinVal,
+        hasCustomPin: Boolean(assigned?.loginPin && String(assigned.loginPin).trim().length > 0),
         updatedAt: assigned?.updatedAt,
         updatedBy: assigned?.updatedBy,
       };
@@ -25599,6 +25622,36 @@ async function initializeServerRoutes(): Promise<express.Express> {
       roleCode && DIVISION_ROLE_CODES.includes(roleCode) ? roleCode : 'POS_CASHIER';
     const preset = DIVISION_ROLE_PRESETS[resolvedRoleCode];
     const resolvedBranchId = String(branchId || preset.defaultBranchId || 'ALL').trim();
+    const validBranchOpt = getDynamicBranchOptions().find((opt) => opt.storeId === resolvedBranchId);
+    if (!validBranchOpt) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_BRANCH_ID',
+        error: `Cabang/hub '${resolvedBranchId}' tidak valid.`,
+      });
+    }
+    if (
+      isBranchScopedServerRole(resolvedRoleCode) &&
+      (resolvedBranchId === 'ALL' || resolvedBranchId === 'CONSOLIDATED')
+    ) {
+      return res.status(400).json({
+        success: false,
+        code: 'BRANCH_SCOPE_REQUIRED',
+        error: `Role cabang '${resolvedRoleCode}' wajib ditugaskan ke cabang/hub fisik tertentu (tidak boleh 'ALL').`,
+      });
+    }
+    let cleanSupervisorPin: string | undefined;
+    if (supervisorPin !== undefined && String(supervisorPin).trim() !== '') {
+      const trimmedPin = String(supervisorPin).trim();
+      if (!/^\d{4,8}$/.test(trimmedPin)) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_SUPERVISOR_PIN',
+          error: 'PIN Supervisor wajib berupa 4 hingga 8 digit angka.',
+        });
+      }
+      cleanSupervisorPin = trimmedPin;
+    }
     const resolvedHideCost =
       typeof hideFinancialCost === 'boolean'
         ? hideFinancialCost
@@ -25625,8 +25678,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
       branchId: resolvedBranchId,
       branchName: resolveBranchNameById(resolvedBranchId),
       isActive: willBeActive,
-      supervisorPin: supervisorPin
-        ? hashPasswordScrypt(String(supervisorPin).trim())
+      supervisorPin: cleanSupervisorPin
+        ? hashPasswordScrypt(cleanSupervisorPin)
         : preset.defaultSupervisorPin
         ? hashPasswordScrypt(String(preset.defaultSupervisorPin).trim())
         : undefined,
@@ -25771,6 +25824,68 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     }
 
+    // Pre-validate branchId and supervisorPin before any targetUser mutations
+    let validatedBranchId: string | undefined;
+    if (branchId !== undefined) {
+      const cleanBranch = String(branchId).trim();
+      const branchOpt = getDynamicBranchOptions().find((opt) => opt.storeId === cleanBranch);
+      if (!branchOpt) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_BRANCH_ID',
+          error: `Cabang/hub '${cleanBranch}' tidak valid.`,
+        });
+      }
+      if (
+        isBranchScopedServerRole(nextRoleCode) &&
+        (cleanBranch === 'ALL' || cleanBranch === 'CONSOLIDATED')
+      ) {
+        return res.status(400).json({
+          success: false,
+          code: 'BRANCH_SCOPE_REQUIRED',
+          error: `Role cabang '${nextRoleCode}' wajib ditugaskan ke cabang/hub fisik tertentu (tidak boleh 'ALL').`,
+        });
+      }
+      validatedBranchId = cleanBranch;
+    } else if (
+      roleCode !== undefined &&
+      roleCode !== targetUser.roleCode &&
+      isBranchScopedServerRole(nextRoleCode) &&
+      (targetUser.branchId === 'ALL' || targetUser.branchId === 'CONSOLIDATED')
+    ) {
+      return res.status(400).json({
+        success: false,
+        code: 'BRANCH_SCOPE_REQUIRED',
+        error: `Role cabang '${nextRoleCode}' wajib ditugaskan ke cabang/hub fisik tertentu (tidak boleh 'ALL').`,
+      });
+    }
+
+    let validatedSupervisorPinAction: { mode: 'KEEP' } | { mode: 'CLEAR' } | { mode: 'SET'; pin: string } = {
+      mode: 'KEEP',
+    };
+    if (supervisorPin !== undefined) {
+      const cleanPin = String(supervisorPin).trim();
+      if (!cleanPin) {
+        if (AUTHORIZED_SUPERVISOR_ROLES.has(String(nextRoleCode || '').toUpperCase())) {
+          return res.status(400).json({
+            success: false,
+            code: 'SUPERVISOR_PIN_REQUIRED',
+            error: 'PIN Supervisor wajib diisi untuk peran supervisor dan tidak boleh dikosongkan.',
+          });
+        }
+        validatedSupervisorPinAction = { mode: 'CLEAR' };
+      } else {
+        if (!/^\d{4,8}$/.test(cleanPin)) {
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_SUPERVISOR_PIN',
+            error: 'PIN Supervisor wajib berupa 4 hingga 8 digit angka.',
+          });
+        }
+        validatedSupervisorPinAction = { mode: 'SET', pin: cleanPin };
+      }
+    }
+
     const changes: string[] = [];
 
     if (fullName !== undefined) {
@@ -25852,11 +25967,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       changes.push(`role=${roleCode}`);
     }
 
-    if (branchId !== undefined) {
-      const cleanBranch = String(branchId).trim() || 'ALL';
-      targetUser.branchId = cleanBranch;
-      targetUser.branchName = resolveBranchNameById(cleanBranch);
-      changes.push(`branch=${cleanBranch}`);
+    if (validatedBranchId !== undefined) {
+      targetUser.branchId = validatedBranchId;
+      targetUser.branchName = resolveBranchNameById(validatedBranchId);
+      changes.push(`branch=${validatedBranchId}`);
     }
 
     if (isActive !== undefined && Boolean(isActive) !== targetUser.isActive) {
@@ -25867,9 +25981,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
     }
 
-    if (supervisorPin !== undefined) {
-      const cleanPin = String(supervisorPin).trim();
-      targetUser.supervisorPin = cleanPin ? hashPasswordScrypt(cleanPin) : undefined;
+    if (validatedSupervisorPinAction.mode === 'CLEAR') {
+      targetUser.supervisorPin = undefined;
+      changes.push('supervisorPin=CLEARED');
+    } else if (validatedSupervisorPinAction.mode === 'SET') {
+      targetUser.supervisorPin = hashPasswordScrypt(validatedSupervisorPinAction.pin);
       changes.push('supervisorPin=UPDATED');
     }
 
@@ -25898,7 +26014,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
     targetUser.updatedBy = actorName;
 
     if (currentActiveStaffSession?.userId === targetUser.id) {
-      currentActiveStaffSession = buildSessionFromSystemUser(targetUser, currentActiveStaffSession.shiftName);
+      if (!targetUser.isActive) {
+        currentActiveStaffSession = null;
+      } else {
+        currentActiveStaffSession = buildSessionFromSystemUser(targetUser, currentActiveStaffSession.shiftName);
+      }
     }
 
     appendAuditTrailLog({
@@ -26175,12 +26295,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       const found = chartOfAccounts.find((c) => c.accountCode === clean);
       return found ? found.accountName : fallback || clean;
     };
-    const nextCfg: CoaMappingConfig = {
-      ...coaMappingConfig,
-      ...req.body,
-      updatedAt: new Date().toISOString(),
-      updatedBy: getEffectiveOperatorName(req),
-    };
+    const body = (req.body || {}) as Record<string, unknown>;
     const syncPairs: Array<[keyof CoaMappingConfig, keyof CoaMappingConfig]> = [
       ['posRevenueAccountCode', 'posRevenueAccountName'],
       ['inventoryAssetAccountCode', 'inventoryAssetAccountName'],
@@ -26207,13 +26322,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
       ['openingEquityAccountCode', 'openingEquityAccountName'],
       ['inventoryVarianceAccountCode', 'inventoryVarianceAccountName'],
     ];
+
+    const validAccountCodes = new Set(chartOfAccounts.map((c) => String(c.accountCode || '').trim()));
+    const invalidCodes: string[] = [];
+    for (const [key, rawVal] of Object.entries(body)) {
+      if (!key.endsWith('AccountCode') || rawVal === undefined || rawVal === null) continue;
+      const cleanCode = String(rawVal).trim();
+      if (!cleanCode) continue;
+      if (!validAccountCodes.has(cleanCode)) {
+        invalidCodes.push(`${key}=${cleanCode}`);
+      }
+    }
+    if (invalidCodes.length > 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_COA_ACCOUNT_CODE',
+        error: `Kode akun COA tidak ditemukan di Chart of Accounts: ${invalidCodes.join(', ')}.`,
+      });
+    }
+
+    const nextCfg: CoaMappingConfig = {
+      ...coaMappingConfig,
+      updatedAt: new Date().toISOString(),
+      updatedBy: getEffectiveOperatorName(req),
+    };
     const nextCfgRecord = nextCfg as unknown as Record<string, string | undefined>;
     for (const [codeKey, nameKey] of syncPairs) {
-      const codeVal = nextCfg[codeKey];
+      const rawCode = body[codeKey];
+      const codeVal = rawCode !== undefined ? rawCode : nextCfg[codeKey];
       if (typeof codeVal === 'string' && codeVal.trim()) {
         const cleanCode = codeVal.trim();
         nextCfgRecord[codeKey] = cleanCode;
-        const providedName = typeof req.body?.[nameKey] === 'string' ? req.body[nameKey].trim() : undefined;
+        const providedName = typeof body[nameKey] === 'string' ? String(body[nameKey]).trim() : undefined;
         const existingName = typeof coaMappingConfig[nameKey] === 'string' ? coaMappingConfig[nameKey] : undefined;
         nextCfgRecord[nameKey] = resolveName(cleanCode, providedName || existingName || cleanCode);
       }
@@ -28355,24 +28495,41 @@ async function initializeServerRoutes(): Promise<express.Express> {
     );
   });
 
+  const VALID_BIN_TYPES = new Set<WarehouseBinLocation['type']>([
+    'COLD_CHUTE',
+    'AMBIENT_SHELF',
+    'SECURE_CAGE',
+    'RECEIVING_DOCK',
+  ]);
+  const VALID_BIN_STATUSES = new Set<WarehouseBinLocation['status']>([
+    'AVAILABLE',
+    'OCCUPIED',
+    'MAINTENANCE',
+  ]);
+  const VALID_ROUTE_TYPES = new Set<WarehouseMultiStepRoute['routeType']>([
+    'DIRECT',
+    'TWO_STEP',
+    'THREE_STEP',
+  ]);
+
   app.post('/api/admin/warehouse/bins', (req: Request, res: Response) => {
-    const {
-      storeId = 'store-jkt-senopati',
-      storeName = 'GroceMart Senopati Flagship',
-      zoneId = 'WH-JKT-SEN-COLD',
-      rack = 'Chilled Rack C',
-      shelf = 'Tier 1',
-      binCode,
-      type = 'COLD_CHUTE',
-      capacityUnits = 60,
-      currentSku,
-    } = req.body;
+    const body = (req.body || {}) as Partial<WarehouseBinLocation>;
+    const storeId = typeof body.storeId === 'string' && body.storeId.trim() ? body.storeId.trim() : 'store-jkt-senopati';
+    const storeName = typeof body.storeName === 'string' && body.storeName.trim() ? body.storeName.trim() : 'GroceMart Senopati Flagship';
+    const zoneId = typeof body.zoneId === 'string' && body.zoneId.trim() ? body.zoneId.trim() : 'WH-JKT-SEN-COLD';
+    const rack = typeof body.rack === 'string' && body.rack.trim() ? body.rack.trim() : 'Chilled Rack C';
+    const shelf = typeof body.shelf === 'string' && body.shelf.trim() ? body.shelf.trim() : 'Tier 1';
+    const binCode = typeof body.binCode === 'string' ? body.binCode.trim() : '';
+    const type: WarehouseBinLocation['type'] =
+      body.type && VALID_BIN_TYPES.has(body.type) ? body.type : 'COLD_CHUTE';
+    const capacityUnits = Math.max(0, Number(body.capacityUnits) || 60);
+    const currentSku = typeof body.currentSku === 'string' && body.currentSku.trim() ? body.currentSku.trim() : undefined;
 
     if (!binCode) {
       return res.status(400).json({ error: 'binCode is required.' });
     }
 
-    const inv = inventoryList.find((i) => i.sku === currentSku);
+    const inv = currentSku ? inventoryList.find((i) => i.sku === currentSku) : undefined;
     const newBin: WarehouseBinLocation = {
       id: `BIN-${Date.now().toString().slice(-6)}`,
       storeId,
@@ -28382,14 +28539,15 @@ async function initializeServerRoutes(): Promise<express.Express> {
       shelf,
       binCode,
       type,
-      currentSku: currentSku || undefined,
+      currentSku,
       productName: inv?.productName,
-      capacityUnits: Number(capacityUnits) || 60,
+      capacityUnits,
       occupancyUnits: currentSku ? 10 : 0,
       status: currentSku ? 'OCCUPIED' : 'AVAILABLE',
     };
 
     warehouseBins.push(newBin);
+    scheduleStateSave();
     res.json({ success: true, bin: newBin, message: `Storage location ${binCode} registered.` });
   });
 
@@ -28398,16 +28556,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const bin = warehouseBins.find((b) => b.id === id);
     if (!bin) return res.status(404).json({ error: 'Bin location not found.' });
 
-    Object.assign(bin, req.body);
-    if (req.body.currentSku) {
-      const inv = inventoryList.find((i) => i.sku === req.body.currentSku);
+    const body = (req.body || {}) as Partial<WarehouseBinLocation>;
+    if (typeof body.storeId === 'string' && body.storeId.trim()) bin.storeId = body.storeId.trim();
+    if (typeof body.storeName === 'string' && body.storeName.trim()) bin.storeName = body.storeName.trim();
+    if (typeof body.zoneId === 'string' && body.zoneId.trim()) bin.zoneId = body.zoneId.trim();
+    if (typeof body.rack === 'string' && body.rack.trim()) bin.rack = body.rack.trim();
+    if (typeof body.shelf === 'string' && body.shelf.trim()) bin.shelf = body.shelf.trim();
+    if (typeof body.binCode === 'string' && body.binCode.trim()) bin.binCode = body.binCode.trim();
+    if (body.type !== undefined && VALID_BIN_TYPES.has(body.type)) bin.type = body.type;
+    if (body.capacityUnits !== undefined && Number.isFinite(Number(body.capacityUnits))) {
+      bin.capacityUnits = Math.max(0, Number(body.capacityUnits));
+    }
+    if (body.occupancyUnits !== undefined && Number.isFinite(Number(body.occupancyUnits))) {
+      bin.occupancyUnits = Math.max(0, Number(body.occupancyUnits));
+    }
+    if (body.status !== undefined && VALID_BIN_STATUSES.has(body.status)) bin.status = body.status;
+    if (body.currentSku !== undefined) {
+      bin.currentSku = typeof body.currentSku === 'string' && body.currentSku.trim() ? body.currentSku.trim() : undefined;
+    }
+    if (typeof body.productName === 'string') {
+      bin.productName = body.productName.trim() || undefined;
+    }
+
+    if (body.currentSku) {
+      const inv = inventoryList.find((i) => i.sku === body.currentSku);
       if (inv) bin.productName = inv.productName;
       bin.status = 'OCCUPIED';
-    } else if (req.body.occupancyUnits === 0) {
+    } else if (body.occupancyUnits === 0) {
       bin.status = 'AVAILABLE';
       bin.currentSku = undefined;
       bin.productName = undefined;
     }
+    scheduleStateSave();
     res.json({ success: true, bin, message: `Bin ${bin.binCode} updated.` });
   });
 
@@ -28419,7 +28599,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const { id } = req.params;
     const route = warehouseRoutes.find((r) => r.id === id);
     if (!route) return res.status(404).json({ error: 'Route not found.' });
-    Object.assign(route, req.body);
+    const body = (req.body || {}) as Partial<WarehouseMultiStepRoute>;
+    if (typeof body.name === 'string' && body.name.trim()) route.name = body.name.trim();
+    if (body.routeType !== undefined && VALID_ROUTE_TYPES.has(body.routeType)) route.routeType = body.routeType;
+    if (typeof body.description === 'string') route.description = body.description.trim();
+    if (typeof body.active === 'boolean') route.active = body.active;
+    if (Array.isArray(body.steps)) route.steps = body.steps;
+    scheduleStateSave();
     res.json({ success: true, route, message: `Multi-step warehouse route updated.` });
   });
 
@@ -29733,6 +29919,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     };
 
     enterpriseSettings.analyticAccounting.departments.push(newDept);
+    scheduleStateSave();
     res.json({ success: true, department: newDept, message: `Analytic cost center ${newDept.code} created.` });
   });
 
@@ -29740,12 +29927,37 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const { id } = req.params;
     const dept = enterpriseSettings.analyticAccounting.departments.find((d) => d.id === id);
     if (!dept) return res.status(404).json({ error: 'Department cost center not found.' });
-    Object.assign(dept, req.body);
+    const body = (req.body || {}) as Partial<AnalyticDepartment>;
+    if (typeof body.code === 'string' && body.code.trim()) {
+      dept.code = body.code.trim().toUpperCase();
+    }
+    if (typeof body.name === 'string' && body.name.trim()) {
+      dept.name = body.name.trim();
+    }
+    if (typeof body.manager === 'string' && body.manager.trim()) {
+      dept.manager = body.manager.trim();
+    }
+    if (body.annualBudgetIDR !== undefined && Number.isFinite(Number(body.annualBudgetIDR))) {
+      dept.annualBudgetIDR = Math.max(0, Number(body.annualBudgetIDR));
+    }
+    if (body.actualCostIDR !== undefined && Number.isFinite(Number(body.actualCostIDR))) {
+      dept.actualCostIDR = Math.max(0, Number(body.actualCostIDR));
+    }
+    if (body.committedCostIDR !== undefined && Number.isFinite(Number(body.committedCostIDR))) {
+      dept.committedCostIDR = Math.max(0, Number(body.committedCostIDR));
+    }
+    if (body.expectedRevenueIDR !== undefined && Number.isFinite(Number(body.expectedRevenueIDR))) {
+      dept.expectedRevenueIDR = Math.max(0, Number(body.expectedRevenueIDR));
+    }
+    if (body.actualRevenueIDR !== undefined && Number.isFinite(Number(body.actualRevenueIDR))) {
+      dept.actualRevenueIDR = Math.max(0, Number(body.actualRevenueIDR));
+    }
     dept.varianceIDR = dept.annualBudgetIDR - dept.actualCostIDR;
     dept.utilizationPercent = dept.annualBudgetIDR > 0
       ? Number(((dept.actualCostIDR / dept.annualBudgetIDR) * 100).toFixed(1))
       : 0;
     dept.status = dept.utilizationPercent > 100 ? 'OVER_BUDGET' : dept.utilizationPercent > 80 ? 'WARNING' : 'ON_TRACK';
+    scheduleStateSave();
     res.json({ success: true, department: dept, message: `Department budget updated.` });
   });
 
@@ -34305,23 +34517,42 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   // --- 12. MANUAL CHART OF ACCOUNTS (COA) APIS ---
+  const VALID_COA_CATEGORIES = new Set<ChartOfAccount['category']>([
+    'Asset',
+    'Liability',
+    'Equity',
+    'Revenue',
+    'Expense',
+  ]);
+  const VALID_COA_NORMAL_BALANCES = new Set<ChartOfAccount['normalBalance']>(['Debit', 'Credit']);
+
   app.post('/api/admin/settings/coa-account', (req: Request, res: Response) => {
-    const body = req.body as Partial<ChartOfAccount>;
-    if (!body.accountCode || !body.accountName) {
+    const body = (req.body || {}) as Partial<ChartOfAccount>;
+    const cleanCode = typeof body.accountCode === 'string' ? body.accountCode.trim() : '';
+    const cleanName = typeof body.accountName === 'string' ? body.accountName.trim() : '';
+    if (!cleanCode || !cleanName) {
       return res.status(400).json({ error: 'accountCode and accountName are required.' });
     }
-    const existing = chartOfAccounts.find((a) => a.accountCode === body.accountCode);
+    const existing = chartOfAccounts.find((a) => a.accountCode === cleanCode);
     if (existing) {
-      return res.status(400).json({ error: `Account code ${body.accountCode} already exists.` });
+      return res.status(400).json({ error: `Account code ${cleanCode} already exists.` });
     }
+    const category: ChartOfAccount['category'] =
+      body.category && VALID_COA_CATEGORIES.has(body.category) ? body.category : 'Asset';
+    const normalBalance: ChartOfAccount['normalBalance'] =
+      body.normalBalance && VALID_COA_NORMAL_BALANCES.has(body.normalBalance)
+        ? body.normalBalance
+        : category === 'Asset' || category === 'Expense'
+        ? 'Debit'
+        : 'Credit';
     const newAcct: ChartOfAccount = {
-      accountCode: body.accountCode,
-      accountName: body.accountName,
-      category: body.category || 'Asset',
-      storeId: body.storeId || 'CONSOLIDATED',
-      normalBalance: body.normalBalance || (body.category === 'Asset' || body.category === 'Expense' ? 'Debit' : 'Credit'),
-      balance: body.balance || 0,
-      description: body.description || '',
+      accountCode: cleanCode,
+      accountName: cleanName,
+      category,
+      storeId: typeof body.storeId === 'string' && body.storeId.trim() ? body.storeId.trim() : 'CONSOLIDATED',
+      normalBalance,
+      balance: typeof body.balance === 'number' && Number.isFinite(body.balance) ? body.balance : 0,
+      description: typeof body.description === 'string' ? body.description.trim() : '',
     };
     chartOfAccounts.push(newAcct);
 
@@ -34338,23 +34569,67 @@ async function initializeServerRoutes(): Promise<express.Express> {
       status: 'AUTHORIZED_EXECUTED',
       metadata: { action: 'CREATE', accountCode: newAcct.accountCode, accountName: newAcct.accountName },
     });
+    scheduleStateSave();
 
     res.json({ success: true, account: newAcct, message: `COA account [${newAcct.accountCode}] ${newAcct.accountName} created.` });
   });
 
   app.put('/api/admin/settings/coa-account/:code', (req: Request, res: Response) => {
-    const { code } = req.params;
+    const code = String(req.params.code || '').trim();
     const acct = chartOfAccounts.find((a) => a.accountCode === code);
     if (!acct) return res.status(404).json({ error: 'COA account not found.' });
-    Object.assign(acct, req.body);
+    const body = (req.body || {}) as Partial<ChartOfAccount>;
+    if (typeof body.accountName === 'string' && body.accountName.trim()) {
+      acct.accountName = body.accountName.trim();
+    }
+    if (body.category !== undefined) {
+      if (!VALID_COA_CATEGORIES.has(body.category)) {
+        return res.status(400).json({ error: `Invalid COA category '${body.category}'.` });
+      }
+      acct.category = body.category;
+    }
+    if (typeof body.storeId === 'string' && body.storeId.trim()) {
+      acct.storeId = body.storeId.trim();
+    }
+    if (body.normalBalance !== undefined) {
+      if (!VALID_COA_NORMAL_BALANCES.has(body.normalBalance)) {
+        return res.status(400).json({ error: `Invalid normalBalance '${body.normalBalance}'.` });
+      }
+      acct.normalBalance = body.normalBalance;
+    }
+    if (typeof body.balance === 'number' && Number.isFinite(body.balance)) {
+      acct.balance = body.balance;
+    }
+    if (typeof body.description === 'string') {
+      acct.description = body.description.trim();
+    }
+    scheduleStateSave();
     res.json({ success: true, account: acct, message: `Account ${code} updated.` });
   });
 
   app.delete('/api/admin/settings/coa-account/:code', (req: Request, res: Response) => {
-    const { code } = req.params;
+    const code = String(req.params.code || '').trim();
     const idx = chartOfAccounts.findIndex((a) => a.accountCode === code);
     if (idx === -1) return res.status(404).json({ error: 'COA account not found.' });
+
+    const usedInGl = generalLedger.some((entry) => String(entry.accountCode || '').trim() === code);
+    const mappingRefs = Object.entries(coaMappingConfig || {})
+      .filter(([key, val]) => key.endsWith('AccountCode') && typeof val === 'string' && val.trim() === code)
+      .map(([key]) => key);
+
+    if (usedInGl || mappingRefs.length > 0) {
+      const reasons: string[] = [];
+      if (usedInGl) reasons.push('jurnal General Ledger');
+      if (mappingRefs.length > 0) reasons.push(`pemetaan COA (${mappingRefs.join(', ')})`);
+      return res.status(409).json({
+        success: false,
+        code: 'COA_ACCOUNT_IN_USE',
+        error: `Akun COA '${code}' tidak dapat dihapus karena masih direferensikan oleh ${reasons.join(' dan ')}.`,
+      });
+    }
+
     chartOfAccounts.splice(idx, 1);
+    scheduleStateSave();
     res.json({ success: true, message: `Account ${code} deleted.` });
   });
 
@@ -35952,9 +36227,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
     const config = (req.body || {}) as Partial<DynamicMarkdownConfig>;
     dynamicMarkdownConfig = {
-      ...dynamicMarkdownConfig,
-      ...config,
+      enabled:
+        typeof config.enabled === 'boolean' ? config.enabled : dynamicMarkdownConfig.enabled,
+      minGrossMarginFloorPercent:
+        typeof config.minGrossMarginFloorPercent === 'number' &&
+        Number.isFinite(config.minGrossMarginFloorPercent)
+          ? Math.max(0, Math.min(100, config.minGrossMarginFloorPercent))
+          : dynamicMarkdownConfig.minGrossMarginFloorPercent,
       tiers: Array.isArray(config.tiers) ? config.tiers : dynamicMarkdownConfig.tiers,
+      targetCategories: Array.isArray(config.targetCategories)
+        ? config.targetCategories
+        : dynamicMarkdownConfig.targetCategories,
       updatedAt: new Date().toISOString(),
       updatedBy: getEffectiveOperatorName(req),
     };
@@ -35966,6 +36249,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       referenceId: 'MARKDOWN_RULES',
       summary: 'Updated shelf-life dynamic markdown pricing override tiers.',
     });
+    scheduleStateSave();
     res.json({
       success: true,
       config: dynamicMarkdownConfig,
@@ -38744,11 +39028,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   function maskCommunicationConfig(
     cfg: CommunicationGatewayConfig,
-    includeSecrets: boolean
+    _includeSecrets?: boolean
   ): CommunicationGatewayConfig {
-    if (includeSecrets) {
-      return JSON.parse(JSON.stringify(cfg));
-    }
     return {
       ...cfg,
       smtp: {
@@ -39597,7 +39878,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json({
       success: true,
       message: 'Communication gateway configuration saved successfully.',
-      config: communicationGatewayConfig,
+      config: maskCommunicationConfig(communicationGatewayConfig, false),
     });
   });
 
