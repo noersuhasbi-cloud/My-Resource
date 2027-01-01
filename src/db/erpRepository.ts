@@ -461,7 +461,8 @@ export async function syncFullErpStateRelational(
     batches?: Array<Record<string, unknown>>;
     stockQuants?: Array<Record<string, unknown>>;
     forceOverwriteVersion?: boolean;
-  }
+  },
+  existingClient?: PoolClient | null
 ): Promise<boolean> {
   if (getDbMode() !== 'cloud_sql' || !getPgPool()) return false;
 
@@ -507,7 +508,7 @@ export async function syncFullErpStateRelational(
   let committedVersion = 0;
   let committedUpdatedAt: string | null = null;
 
-  await withTransaction(async (client) => {
+  const runRelationalSync = async (client: PoolClient) => {
     // Serialize erp_runtime_state snapshot commits across concurrent serverless instances
     await client.query('SELECT pg_advisory_xact_lock($1)', [PG_RUNTIME_STATE_LOCK_KEY]);
 
@@ -692,7 +693,7 @@ export async function syncFullErpStateRelational(
         if (nonZeroLines.length === 0) continue;
         const totalDebit = nonZeroLines.reduce((sum, l) => sum + Math.max(0, Number(l.debitIdr || 0)), 0);
         const totalCredit = nonZeroLines.reduce((sum, l) => sum + Math.max(0, Number(l.creditIdr || 0)), 0);
-        if (Math.abs(totalDebit - totalCredit) > 0.01) {
+        if (Math.abs(totalDebit - totalCredit) > 0.001) {
           throw new Error(
             `UNBALANCED_GL_VOUCHER: Voucher ${voucher} failed double-entry balance (Debit=${totalDebit}, Credit=${totalCredit}).`
           );
@@ -940,7 +941,13 @@ export async function syncFullErpStateRelational(
         [quantRowsJson]
       );
     }
-  });
+  };
+
+  if (existingClient) {
+    await runRelationalSync(existingClient);
+  } else {
+    await withTransaction(runRelationalSync);
+  }
 
   // Update watermarks strictly AFTER ACID transaction commits and invalidate the 150ms GET coalesce window
   if (committedVersion > 0) {
