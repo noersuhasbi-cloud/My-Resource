@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { Pool, type PoolClient, type PoolConfig } from 'pg';
 
@@ -819,6 +820,28 @@ export async function lookupSyncIdempotencyLog(
   }
 }
 
+export function canonicalizeJsonValue(val: unknown): unknown {
+  if (val === null || val === undefined) return null;
+  if (Array.isArray(val)) return val.map(canonicalizeJsonValue);
+  if (typeof val === 'object') {
+    if (val instanceof Date) return val.toISOString();
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(val as Record<string, unknown>).sort()) {
+      const v = (val as Record<string, unknown>)[k];
+      if (v !== undefined) {
+        out[k] = canonicalizeJsonValue(v);
+      }
+    }
+    return out;
+  }
+  return val;
+}
+
+export function computeCanonicalPayloadHash(payload: unknown): string {
+  const canonical = JSON.stringify(canonicalizeJsonValue(payload ?? {}));
+  return crypto.createHash('sha256').update(canonical).digest('hex');
+}
+
 export async function saveSyncIdempotencyLog(
   record: {
     clientMutationId: string;
@@ -827,12 +850,22 @@ export async function saveSyncIdempotencyLog(
     userId?: string | null;
     status: string;
     responseJson: unknown;
+    payloadHash?: string;
   },
   client?: PoolClient
 ): Promise<boolean> {
   if (getDbMode() !== 'cloud_sql') return false;
   const executor = client || getPgPool();
   if (!executor) return false;
+  const persistedJson =
+    record.payloadHash &&
+    record.responseJson &&
+    typeof record.responseJson === 'object' &&
+    !Array.isArray(record.responseJson)
+      ? { ...(record.responseJson as Record<string, unknown>), __payloadHash: record.payloadHash }
+      : record.payloadHash
+      ? { value: record.responseJson ?? null, __payloadHash: record.payloadHash }
+      : record.responseJson ?? {};
   try {
     await executor.query(
       `INSERT INTO sync_idempotency_log (client_mutation_id, entity_type, branch_id, user_id, status, response_json, processed_at)
@@ -847,7 +880,7 @@ export async function saveSyncIdempotencyLog(
         record.branchId || null,
         record.userId || null,
         record.status,
-        JSON.stringify(record.responseJson ?? {}),
+        JSON.stringify(persistedJson),
       ]
     );
     return true;
@@ -860,7 +893,7 @@ export async function saveSyncIdempotencyLog(
 /**
  * Atomically claim a client_mutation_id before executing a mutating handler.
  * Returns { claimed: true } if this request acquired the unique lock; otherwise returns
- * { claimed: false, existing } with the prior row (either PROCESSING or SYNCED).
+ * { claimed: false, existing, payloadMismatch } with the prior row (either PROCESSING or SYNCED).
  */
 export async function claimSyncIdempotencyLog(
   record: {
@@ -868,9 +901,10 @@ export async function claimSyncIdempotencyLog(
     entityType: string;
     branchId?: string | null;
     userId?: string | null;
+    payloadHash?: string;
   },
   client?: PoolClient
-): Promise<{ claimed: boolean; existing?: SyncIdempotencyRow | null }> {
+): Promise<{ claimed: boolean; existing?: SyncIdempotencyRow | null; payloadMismatch?: boolean }> {
   if (getDbMode() !== 'cloud_sql') return { claimed: true };
   const executor = client || getPgPool();
   if (!executor) {
@@ -882,16 +916,17 @@ export async function claimSyncIdempotencyLog(
     err.code = 'IDEMPOTENCY_STORE_UNAVAILABLE';
     throw err;
   }
+  const initialJson = JSON.stringify(record.payloadHash ? { __payloadHash: record.payloadHash } : {});
   // Atomically acquire new key OR reclaim stale PROCESSING row older than 120 seconds (TTL reaper)
   const inserted = await executor.query<{ client_mutation_id: string }>(
     `INSERT INTO sync_idempotency_log (client_mutation_id, entity_type, branch_id, user_id, status, response_json, processed_at)
-     VALUES ($1, $2, $3, $4, 'PROCESSING', '{}'::jsonb, NOW())
+     VALUES ($1, $2, $3, $4, 'PROCESSING', $5::jsonb, NOW())
      ON CONFLICT (client_mutation_id) DO UPDATE
        SET entity_type = EXCLUDED.entity_type,
            branch_id = EXCLUDED.branch_id,
            user_id = EXCLUDED.user_id,
            status = 'PROCESSING',
-           response_json = '{}'::jsonb,
+           response_json = EXCLUDED.response_json,
            processed_at = NOW()
        WHERE sync_idempotency_log.status = 'PROCESSING'
          AND sync_idempotency_log.processed_at < NOW() - INTERVAL '120 seconds'
@@ -901,13 +936,23 @@ export async function claimSyncIdempotencyLog(
       record.entityType,
       record.branchId || null,
       record.userId || null,
+      initialJson,
     ]
   );
   if (inserted.rows.length > 0) {
     return { claimed: true };
   }
   const existing = await lookupSyncIdempotencyLog(record.clientMutationId, client);
-  return { claimed: false, existing };
+  const existingObj =
+    existing?.response_json && typeof existing.response_json === 'object' && !Array.isArray(existing.response_json)
+      ? (existing.response_json as Record<string, unknown>)
+      : null;
+  const existingPayloadHash =
+    typeof existingObj?.__payloadHash === 'string' ? existingObj.__payloadHash : undefined;
+  const payloadMismatch = Boolean(
+    record.payloadHash && existingPayloadHash && existingPayloadHash !== record.payloadHash
+  );
+  return { claimed: false, existing, payloadMismatch };
 }
 
 /**
