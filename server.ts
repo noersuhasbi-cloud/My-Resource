@@ -847,6 +847,72 @@ function getBusinessRules(): SystemBusinessRules {
   return mergeBusinessRules(getErpSettings().businessRules);
 }
 
+function requireInventorySubModuleEnabled(flagKey: keyof InventorySubModulesFlags, res: Response): boolean {
+  const invSub = getErpSettings().inventorySubModules;
+  if (invSub && invSub[flagKey] === false) {
+    res.status(403).json({
+      success: false,
+      code: 'MODULE_DISABLED',
+      subModule: flagKey,
+      error: `Sub-modul inventaris '${flagKey}' sedang dinonaktifkan oleh Super Admin di Pengaturan Sistem.`,
+    });
+    return false;
+  }
+  return true;
+}
+
+function isAllowedCorsOrigin(origin: string): boolean {
+  const cleanOrigin = origin.trim();
+  if (!cleanOrigin) return false;
+  const envOrigins = String(process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (envOrigins.includes(cleanOrigin)) return true;
+
+  const vercelHost = String(process.env.VERCEL_URL || '').trim();
+  const vercelProdHost = String(process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim();
+  if (vercelHost && cleanOrigin === `https://${vercelHost}`) return true;
+  if (vercelProdHost && cleanOrigin === `https://${vercelProdHost}`) return true;
+
+  if (/^https:\/\/(my-resource|grocematrix|grocemart)(-[a-z0-9-]+)*\.vercel\.app$/i.test(cleanOrigin)) {
+    return true;
+  }
+  if (process.env.NODE_ENV !== 'production') {
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const slidingWindowRateStore = new Map<string, number[]>();
+function checkSlidingWindowRateLimit(
+  bucketKey: string,
+  maxRequests: number,
+  windowMs: number
+): { allowed: boolean; retryAfterSeconds: number } {
+  const nowMs = Date.now();
+  const cutoff = nowMs - windowMs;
+  const timestamps = (slidingWindowRateStore.get(bucketKey) || []).filter((ts) => ts > cutoff);
+  if (timestamps.length >= maxRequests) {
+    const oldest = timestamps[0] || nowMs;
+    const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - nowMs) / 1000));
+    slidingWindowRateStore.set(bucketKey, timestamps);
+    return { allowed: false, retryAfterSeconds };
+  }
+  timestamps.push(nowMs);
+  slidingWindowRateStore.set(bucketKey, timestamps);
+  if (slidingWindowRateStore.size > 5000) {
+    for (const [k, arr] of slidingWindowRateStore.entries()) {
+      if (arr.length === 0 || arr[arr.length - 1] <= cutoff) {
+        slidingWindowRateStore.delete(k);
+      }
+    }
+  }
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
 function resolveFeatureFlagForApiPath(urlPath: string): ActiveModuleFlagKey | null {
   if (
     urlPath.startsWith('/admin/system-settings') ||
@@ -10897,9 +10963,60 @@ async function initializeServerRoutes(): Promise<express.Express> {
   httpServer.keepAliveTimeout = 65000;
   httpServer.headersTimeout = 66000;
 
+  app.use('/api', (req: Request, res: Response, next) => {
+    const reqOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+    if (reqOrigin) {
+      if (isAllowedCorsOrigin(reqOrigin)) {
+        res.setHeader('Access-Control-Allow-Origin', reqOrigin);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+        res.setHeader(
+          'Access-Control-Allow-Headers',
+          'Content-Type, Authorization, X-Session-Token, X-Customer-Token, Idempotency-Key, X-Idempotency-Key, X-Requested-With'
+        );
+      }
+      if (req.method.toUpperCase() === 'OPTIONS') {
+        return res.status(isAllowedCorsOrigin(reqOrigin) ? 204 : 403).end();
+      }
+    }
+
+    const urlPath = req.path || req.originalUrl.split('?')[0];
+    const method = req.method.toUpperCase();
+    const clientIp = getClientIpKey(req);
+    if (
+      method === 'POST' &&
+      (urlPath === '/auth/login' ||
+        urlPath === '/admin/auth/login' ||
+        urlPath === '/customer/auth/login' ||
+        urlPath === '/customer/auth/register')
+    ) {
+      const rl = checkSlidingWindowRateLimit(`auth:${clientIp}:${urlPath}`, 20, 60_000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfterSeconds));
+        return res.status(429).json({
+          success: false,
+          code: 'RATE_LIMIT_EXCEEDED',
+          error: 'Too many authentication requests. Please retry shortly.',
+        });
+      }
+    } else if (method === 'POST' && urlPath === '/pos/checkout') {
+      const rl = checkSlidingWindowRateLimit(`pos:${clientIp}`, 120, 60_000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfterSeconds));
+        return res.status(429).json({
+          success: false,
+          code: 'RATE_LIMIT_EXCEEDED',
+          error: 'POS checkout rate limit exceeded. Please retry shortly.',
+        });
+      }
+    }
+    next();
+  });
+
   app.use(
     express.json({
-      limit: '25mb',
+      limit: '5mb',
       verify: (req, _res, buf) => {
         (req as unknown as { rawBody?: Buffer }).rawBody = Buffer.from(buf);
       },
@@ -18155,9 +18272,58 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    const rawNextStatus = String(status || '').trim();
+    const PO_STATUS_CANONICAL_MAP: Record<string, string> = {
+      draft: 'Draft',
+      pending: 'PENDING_APPROVAL',
+      pending_approval: 'PENDING_APPROVAL',
+      approved: 'APPROVED',
+      sent: 'Sent',
+      ordered: 'Ordered',
+      'in transit': 'In Transit',
+      'partially received': 'Partially Received',
+      completed: 'Completed',
+      cancelled: 'Cancelled',
+      rejected: 'REJECTED',
+      closed: 'Closed',
+    };
+    const canonicalNextStatus = PO_STATUS_CANONICAL_MAP[rawNextStatus.toLowerCase()];
+    if (!canonicalNextStatus) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_PO_STATUS',
+        requestedStatus: status,
+        error: `Invalid Purchase Order status '${rawNextStatus}'.`,
+      });
+    }
+
+    const currentStatusKey = String(po.status || '').trim().toLowerCase();
+    const TERMINAL_PO_STATUSES = new Set(['completed', 'cancelled', 'closed', 'rejected']);
+    if (TERMINAL_PO_STATUSES.has(currentStatusKey)) {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_PO_STATUS_TRANSITION',
+        currentStatus: po.status,
+        requestedStatus: canonicalNextStatus,
+        error: `Purchase Order #${po.id} is in terminal state '${po.status}' and cannot transition to '${canonicalNextStatus}'.`,
+      });
+    }
+    if (
+      currentStatusKey === 'partially received' &&
+      (canonicalNextStatus === 'Draft' || canonicalNextStatus === 'PENDING_APPROVAL')
+    ) {
+      return res.status(409).json({
+        success: false,
+        code: 'INVALID_PO_STATUS_TRANSITION',
+        currentStatus: po.status,
+        requestedStatus: canonicalNextStatus,
+        error: `Purchase Order #${po.id} is 'Partially Received' and cannot revert to '${canonicalNextStatus}'.`,
+      });
+    }
+
     const totalRemaining = po.items.reduce((sum, item) => sum + item.remainingBackorder, 0);
 
-    if (status === 'Completed') {
+    if (canonicalNextStatus === 'Completed') {
       if (totalRemaining > 0 && !closureNotes) {
         return res.status(422).json({
           success: false,
@@ -30586,6 +30752,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/inventory/transfer', async (req: Request, res: Response) => {
+    if (!requireInventorySubModuleEnabled('kanbanOperations', res)) return;
     const trfIdempKey = extractRequestIdempotencyKey(req);
     const cachedTrfResponse = await lookupIdempotencyHybrid('transfer', trfIdempKey);
     if (cachedTrfResponse) {
@@ -43197,6 +43364,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   // MODULE 3: WAREHOUSE REPACKING (BREAK-BULK) & BUNDLING ASSEMBLY
   // =============================================================
   app.post('/api/admin/inventory/repack-bundle', (req: Request, res: Response) => {
+    if (!requireInventorySubModuleEnabled('repacking', res)) return;
     const repackLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
     if (repackLock.locked) {
       return sendAccountingPeriodLockResponse(res, repackLock);
@@ -47306,6 +47474,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/inventory/returnable-containers', async (req: Request, res: Response) => {
+    if (!requireInventorySubModuleEnabled('cratesDeposits', res)) return;
     const retPeriodLock = checkAccountingPeriodLock((req.body as any)?.transactionDate);
     if (retPeriodLock.locked) {
       return sendAccountingPeriodLockResponse(res, retPeriodLock);
@@ -49053,7 +49222,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (err instanceof SyntaxError && (err as any).status === 400 && 'body' in err) {
       return res.status(400).json({
         success: false,
-        code: 'INVALID_JSON',
+        code: 'INVALID_JSON_PAYLOAD',
         error: 'Malformed JSON request body.',
       });
     }
@@ -49061,7 +49230,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     return res.status(status).json({
       success: false,
       code: status >= 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_ERROR',
-      error: status >= 500 ? 'Internal server error' : err?.message || 'Request failed',
+      error: status >= 500 ? 'An unexpected internal error occurred.' : err?.message || 'Request failed',
     });
   });
 

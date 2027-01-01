@@ -50,13 +50,18 @@ function compactSnippet(raw) {
   return singleLine.length > 260 ? `${singleLine.slice(0, 257)}...` : singleLine;
 }
 
-async function apiRequest(method, urlPath, { token, headers = {}, body } = {}) {
+async function apiRequest(method, urlPath, { token, headers = {}, body, rawBody } = {}) {
   const reqHeaders = { ...headers };
   if (token) {
     reqHeaders['Authorization'] = `Bearer ${token}`;
   }
   let payload;
-  if (body !== undefined) {
+  if (rawBody !== undefined) {
+    if (!reqHeaders['Content-Type']) {
+      reqHeaders['Content-Type'] = 'application/json';
+    }
+    payload = rawBody;
+  } else if (body !== undefined) {
     reqHeaders['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
@@ -93,6 +98,7 @@ async function apiRequest(method, urlPath, { token, headers = {}, body } = {}) {
   return {
     status: res.status,
     ok: res.ok,
+    headers: res.headers,
     json,
     rawText,
     code: json?.code ?? null,
@@ -647,7 +653,8 @@ try {
     'Atomic Idempotency & SHA-256 Payload Hash Mismatch',
     'POS 200 -> replay 200 (deduplicated:true) -> mismatch 409; GR 200 -> mismatch 409',
     async () => {
-      const posIdempKey = 'neg-test-pos-001';
+      const runSuffix = Date.now();
+      const posIdempKey = `neg-test-pos-${runSuffix}`;
       const posBody = {
         storeId: BRANCH_A,
         paymentMethod: 'cash',
@@ -695,7 +702,7 @@ try {
 
       // GR idempotency & payload hash mismatch
       assert(testPoId, 'Missing testPoId from NEG-05 for GR idempotency test');
-      const grIdempKey = 'neg-test-gr-001';
+      const grIdempKey = `neg-test-gr-${runSuffix}`;
       const futureExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
       const grBody = {
         poId: testPoId,
@@ -782,7 +789,139 @@ try {
   );
 
   // ---------------------------------------------------------------------------
-  // 10. NEG-10 & NEG-19: Post-Attack Accounting & Subledger Parity Check
+  // 10. NEG-03: Modular Inventory Feature-Flag Enforcement
+  // ---------------------------------------------------------------------------
+  await runScenario(
+    'NEG-03',
+    'Modular Inventory Feature-Flag Enforcement',
+    '403 MODULE_DISABLED when repacking flag is false, then cleanly restored to true',
+    async () => {
+      const disableRes = await apiRequest('PUT', '/api/admin/settings/enterprise', {
+        token: ownerAuth.token,
+        body: { inventorySubModules: { repacking: false } },
+      });
+      assert(disableRes.status === 200, `Failed to disable repacking flag: HTTP ${disableRes.status}`);
+
+      let blockedRes;
+      try {
+        blockedRes = await apiRequest('POST', '/api/admin/inventory/repack-bundle', {
+          token: ownerAuth.token,
+          body: {
+            mode: 'REPACK',
+            storeId: BRANCH_A,
+            sourceSku: TEST_SKU,
+            targetSku: TEST_SKU,
+            quantity: 1,
+          },
+        });
+        assert(
+          blockedRes.status === 403 && blockedRes.code === 'MODULE_DISABLED',
+          `Expected 403 MODULE_DISABLED on repack-bundle, got ${blockedRes.status} ${blockedRes.code}`
+        );
+      } finally {
+        const restoreRes = await apiRequest('PUT', '/api/admin/settings/enterprise', {
+          token: ownerAuth.token,
+          body: { inventorySubModules: { repacking: true } },
+        });
+        assert(restoreRes.status === 200, `Failed to restore repacking flag: HTTP ${restoreRes.status}`);
+      }
+
+      return {
+        actual: `repack(disabled)=${blockedRes.status}/${blockedRes.code}, flagRestored=true`,
+        note: 'Disabled repacking sub-module rejected 403 MODULE_DISABLED and restored cleanly',
+      };
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // 11. NEG-06: Strict PO Status State Machine
+  // ---------------------------------------------------------------------------
+  await runScenario(
+    'NEG-06',
+    'Strict PO Status State Machine',
+    '409 INVALID_PO_STATUS_TRANSITION from terminal Cancelled/Completed; 400 INVALID_PO_STATUS on HACKED_STATE',
+    async () => {
+      assert(testPoId, 'Missing testPoId for NEG-06');
+      const cancelRes = await apiRequest('POST', `/api/admin/procurement/orders/${testPoId}/status`, {
+        token: ownerAuth.token,
+        body: { status: 'Cancelled', closureNotes: 'NEG-06 terminal state check' },
+      });
+      assert(cancelRes.status === 200, `Failed to cancel PO ${testPoId}: HTTP ${cancelRes.status}`);
+
+      const revertDraftRes = await apiRequest('POST', `/api/admin/procurement/orders/${testPoId}/status`, {
+        token: ownerAuth.token,
+        body: { status: 'Draft' },
+      });
+      assert(
+        revertDraftRes.status === 409 && revertDraftRes.code === 'INVALID_PO_STATUS_TRANSITION',
+        `Expected 409 INVALID_PO_STATUS_TRANSITION on Draft, got ${revertDraftRes.status} ${revertDraftRes.code}`
+      );
+
+      const revertApprovedRes = await apiRequest('POST', `/api/admin/procurement/orders/${testPoId}/status`, {
+        token: ownerAuth.token,
+        body: { status: 'Approved' },
+      });
+      assert(
+        revertApprovedRes.status === 409 && revertApprovedRes.code === 'INVALID_PO_STATUS_TRANSITION',
+        `Expected 409 INVALID_PO_STATUS_TRANSITION on Approved, got ${revertApprovedRes.status} ${revertApprovedRes.code}`
+      );
+
+      const hackedStatusRes = await apiRequest('POST', `/api/admin/procurement/orders/${testPoId}/status`, {
+        token: ownerAuth.token,
+        body: { status: 'HACKED_STATE' },
+      });
+      assert(
+        hackedStatusRes.status === 400 && hackedStatusRes.code === 'INVALID_PO_STATUS',
+        `Expected 400 INVALID_PO_STATUS on HACKED_STATE, got ${hackedStatusRes.status} ${hackedStatusRes.code}`
+      );
+
+      return {
+        actual: `draft=${revertDraftRes.status}/${revertDraftRes.code}, approved=${revertApprovedRes.status}/${revertApprovedRes.code}, hacked=${hackedStatusRes.status}/${hackedStatusRes.code}`,
+        note: `Terminal PO ${testPoId} rejected backwards & invalid status transitions`,
+      };
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // 12. NEG-07/20: CORS Allowlist & Malformed JSON Guard
+  // ---------------------------------------------------------------------------
+  await runScenario(
+    'NEG-07/20',
+    'CORS Allowlist & Malformed JSON Guard',
+    'Untrusted Origin not echoed in ACAO; malformed JSON returns 400 INVALID_JSON_PAYLOAD without stack trace',
+    async () => {
+      const evilOrigin = 'https://evil-attacker.example';
+      const corsRes = await apiRequest('GET', '/api/health', {
+        headers: { Origin: evilOrigin },
+      });
+      const acao = corsRes.headers.get('access-control-allow-origin');
+      assert(
+        acao !== evilOrigin && acao !== '*',
+        `CORS reflected untrusted Origin '${evilOrigin}' in Access-Control-Allow-Origin: '${acao}'`
+      );
+
+      const badJsonRes = await apiRequest('POST', '/api/auth/login', {
+        rawBody: '{bad json',
+      });
+      assert(
+        badJsonRes.status === 400 && badJsonRes.code === 'INVALID_JSON_PAYLOAD',
+        `Expected 400 INVALID_JSON_PAYLOAD, got ${badJsonRes.status} ${badJsonRes.code}`
+      );
+      const rawLower = String(badJsonRes.rawText || '').toLowerCase();
+      assert(
+        !rawLower.includes('syntaxerror') && !rawLower.includes('.ts:') && !rawLower.includes('node_modules'),
+        `Malformed JSON response leaked internal details: ${compactSnippet(badJsonRes.rawText)}`
+      );
+
+      return {
+        actual: `acao=${acao || 'OMITTED'}, badJson=${badJsonRes.status}/${badJsonRes.code}`,
+        note: 'Untrusted CORS origin blocked & malformed JSON sanitized at 400',
+      };
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // 13. NEG-10 & NEG-19: Post-Attack Accounting & Subledger Parity Check
   // ---------------------------------------------------------------------------
   await runScenario(
     'NEG-10/19',
