@@ -62,6 +62,9 @@ function record(id, title, status, detail = '') {
   results.push({ id, title, status, detail });
   const icon = status === 'PASS' ? 'PASS' : status === 'SKIP' ? 'SKIP' : 'FAIL';
   console.log(`[${icon}] ${id} — ${title}${detail ? ` (${detail})` : ''}`);
+  if (status === 'FAIL' && process.env.GITHUB_ACTIONS === 'true') {
+    console.log(`::error::[${id}] ${title}${detail ? ` (${detail})` : ''}`);
+  }
 }
 
 async function api(method, urlPath, { token, headers = {}, body, rawBody } = {}) {
