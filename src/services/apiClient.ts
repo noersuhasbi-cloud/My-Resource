@@ -844,6 +844,7 @@ export const apiClient = {
     items: {
       sku: string;
       quantityReceived: number;
+      receivedUnit?: 'BASE' | 'PACK';
       bonusQty?: number;
       batchNumber?: string;
       expiryDate?: string;
