@@ -21,6 +21,7 @@ function getDocumentMeta(payload: PrintPayload): {
   const formatMeta: Record<PrintFormat, { formatLabel: string; dimensionsLabel: string }> = {
     a4: { formatLabel: 'A4 Portrait', dimensionsLabel: '210 × 297 mm • 14mm margin' },
     thermal80: { formatLabel: '80mm Thermal Roll', dimensionsLabel: '80mm width • 3mm margin' },
+    thermal58: { formatLabel: '58mm Thermal Roll', dimensionsLabel: '58mm width • 2mm margin' },
     label50x30: { formatLabel: '50 × 30 mm Label', dimensionsLabel: '50 × 30 mm • 1.5mm margin' },
   };
 
@@ -129,7 +130,7 @@ export const PrintPreviewModal: React.FC = () => {
 
   const meta = getDocumentMeta(activePrintPayload);
   const FormatIcon =
-    activePrintPayload.format === 'thermal80'
+    activePrintPayload.format === 'thermal80' || activePrintPayload.format === 'thermal58'
       ? Receipt
       : activePrintPayload.format === 'label50x30'
       ? Tag
@@ -143,6 +144,8 @@ export const PrintPreviewModal: React.FC = () => {
       ? 'w-full max-w-[210mm] min-h-[260mm] bg-white text-slate-900 p-6 sm:p-[14mm] rounded-sm shadow-[0_18px_48px_rgba(0,0,0,0.32)] border border-stone-300'
       : activePrintPayload.format === 'thermal80'
       ? 'w-[80mm] max-w-full bg-white text-black px-3 py-4 rounded-sm shadow-[0_14px_38px_rgba(0,0,0,0.32)] border-y-4 border-dashed border-stone-300'
+      : activePrintPayload.format === 'thermal58'
+      ? 'w-[58mm] max-w-full bg-white text-black px-2 py-3 rounded-sm shadow-[0_14px_38px_rgba(0,0,0,0.32)] border-y-4 border-dashed border-stone-300'
       : 'bg-white text-black p-4 rounded-xl shadow-[0_14px_38px_rgba(0,0,0,0.32)] border border-stone-300 [&_.print-page-label50x30]:w-[50mm] [&_.print-page-label50x30]:min-h-[30mm] [&_.print-page-label50x30]:p-1.5 [&_.print-page-label50x30]:border [&_.print-page-label50x30]:border-dashed [&_.print-page-label50x30]:border-slate-400 [&_.print-page-label50x30]:rounded [&_.print-page-label50x30]:mb-3 [&_.print-page-label50x30:last-child]:mb-0';
 
   return createPortal(

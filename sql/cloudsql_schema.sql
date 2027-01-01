@@ -299,8 +299,27 @@ CREATE TABLE IF NOT EXISTS markdown_requests (
 CREATE INDEX IF NOT EXISTS idx_markdown_requests_branch_status ON markdown_requests(branch_id, status);
 
 -- ----------------------------------------------------------------------------
--- 8. Procurement: Purchase Requests, Orders, Goods Receipts & Vendor Bills
+-- 8. Procurement: Suppliers Master, Purchase Requests, Orders, GR & Vendor Bills
 -- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS suppliers (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL DEFAULT 'default',
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  npwp_nik TEXT,
+  phone TEXT,
+  email TEXT,
+  address TEXT,
+  default_payment_terms TEXT NOT NULL DEFAULT 'Net 30',
+  is_consignment BOOLEAN NOT NULL DEFAULT FALSE,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (tenant_id, code)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_suppliers_tenant_lower_name ON suppliers(tenant_id, lower(name));
+CREATE INDEX IF NOT EXISTS idx_suppliers_tenant_active ON suppliers(tenant_id, is_active);
+
 CREATE TABLE IF NOT EXISTS purchase_requests (
   id TEXT PRIMARY KEY,
   pr_number TEXT NOT NULL UNIQUE,
