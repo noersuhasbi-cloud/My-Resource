@@ -1,0 +1,89 @@
+name: Verify PR5-PR9 Gate (Typecheck, Build & Regression)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify-pr5-pr9-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      DATABASE_URL: ""
+      PGHOST: ""
+      PORT: "3000"
+      NODE_ENV: "test"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install app dependencies
+        run: npm install --no-package-lock --legacy-peer-deps
+
+      - name: TypeScript typecheck (tsc --noEmit)
+        run: ./node_modules/.bin/tsc --noEmit
+
+      - name: Production frontend build (npm run build)
+        run: npm run build
+
+      - name: Start isolated local server
+        run: |
+          DATABASE_URL="" PGHOST="" NODE_ENV=test npm start > server.log 2>&1 &
+          echo $! > server.pid
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:3000/api/health > /dev/null; then
+              echo "Server ready on :3000"
+              curl -s http://127.0.0.1:3000/api/health
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Server failed to start within 120s"
+          cat server.log
+          exit 1
+
+      - name: Run PR #5-#9 targeted regression suite
+        env:
+          E2E_BASE_URL: "http://127.0.0.1:3000"
+          SECRET_OWNER_USER: ${{ secrets.E2E_OWNER_USER }}
+          SECRET_OWNER_PASS: ${{ secrets.E2E_OWNER_PASS }}
+          SECRET_MANAGER_USER: ${{ secrets.E2E_MANAGER_USER }}
+          SECRET_MANAGER_PASS: ${{ secrets.E2E_MANAGER_PASS }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import { spawnSync } from "node:child_process";
+            const src = fs.readFileSync("./scripts/e2e-security-negative.mjs", "utf8");
+            const pick = (name) => {
+              const m = src.match(new RegExp(`const\\s+${name}\\s*=\\s*process\\.env\\.${name}\\s*\\|\\|\\s*[\x27"]([^\x27"]+)[\x27"]`));
+              return m ? m[1] : "";
+            };
+            const env = {
+              ...process.env,
+              E2E_OWNER_USER: process.env.SECRET_OWNER_USER || pick("OWNER_USER"),
+              E2E_OWNER_PASS: process.env.SECRET_OWNER_PASS || pick("OWNER_PASS"),
+              E2E_MANAGER_USER: process.env.SECRET_MANAGER_USER || pick("MANAGER_USER"),
+              E2E_MANAGER_PASS: process.env.SECRET_MANAGER_PASS || pick("MANAGER_PASS"),
+            };
+            const res = spawnSync("node", ["./scripts/verify-pr5-pr9-regression.mjs"], { env, stdio: "inherit" });
+            process.exit(res.status ?? 1);
+          '
+
+      - name: Stop local server
+        if: always()
+        run: |
+          if [ -f server.pid ]; then kill $(cat server.pid) || true; fi
+
+      - name: Upload server log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-pr5-pr9-gate-artifacts
+          path: |
+            server.log

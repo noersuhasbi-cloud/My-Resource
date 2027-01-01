@@ -1,0 +1,19 @@
+{
+  "accounts": [
+    { "id": "SYS-USR-01", "password": "REPLACE_WITH_STRONG_PASSWORD_01" },
+    { "id": "SYS-USR-02", "password": "REPLACE_WITH_STRONG_PASSWORD_02" },
+    { "id": "SYS-USR-03", "password": "REPLACE_WITH_STRONG_PASSWORD_03" },
+    { "id": "SYS-USR-04", "password": "REPLACE_WITH_STRONG_PASSWORD_04" },
+    { "id": "SYS-USR-05", "password": "REPLACE_WITH_STRONG_PASSWORD_05" },
+    { "id": "SYS-USR-06", "password": "REPLACE_WITH_STRONG_PASSWORD_06" },
+    { "id": "SYS-USR-07", "password": "REPLACE_WITH_STRONG_PASSWORD_07" },
+    { "id": "SYS-USR-08", "password": "REPLACE_WITH_STRONG_PASSWORD_08" },
+    { "id": "SYS-USR-09", "password": "REPLACE_WITH_STRONG_PASSWORD_09", "supervisorPin": "000000" },
+    { "id": "SYS-USR-10", "password": "REPLACE_WITH_STRONG_PASSWORD_10" },
+    { "id": "SYS-USR-11", "password": "REPLACE_WITH_STRONG_PASSWORD_11" },
+    { "id": "SYS-USR-12", "password": "REPLACE_WITH_STRONG_PASSWORD_12" },
+    { "id": "SYS-USR-13", "password": "REPLACE_WITH_STRONG_PASSWORD_13" },
+    { "id": "SYS-USR-14", "password": "REPLACE_WITH_STRONG_PASSWORD_14" },
+    { "id": "SYS-USR-00", "password": "REPLACE_WITH_STRONG_PASSWORD_00", "supervisorPin": "000000" }
+  ]
+}
