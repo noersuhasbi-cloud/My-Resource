@@ -3850,6 +3850,7 @@ function applyProportionalBatchCostAdjustment(params: {
       Math.abs(nextUnitCost - Math.round(nextUnitCost)) < 0.00005
         ? Math.round(nextUnitCost)
         : Number(nextUnitCost.toFixed(4));
+    batch.remainingCostIDR = Math.max(0, Math.round(targetVal));
     batch.notes = batch.notes ? `${batch.notes} | ${params.reasonTag}` : params.reasonTag;
     affectedSkus.add(batch.sku);
   });
@@ -8529,7 +8530,11 @@ function appendAuditTrailLog(params: {
       : 'CONSOLIDATED');
 
   const seq = (auditTrailLogs.length + 1).toString().padStart(4, '0');
-  const entry: AuditTrailLogEntry = {
+  const reqTraceId =
+    params.req && typeof (params.req as any).requestId === 'string'
+      ? String((params.req as any).requestId).trim()
+      : '';
+  const entry: AuditTrailLogEntry & { requestId?: string } = {
     id: `AUD-LOG-2026-${seq}`,
     timestamp: params.timestamp || new Date().toISOString(),
     actorName: resolvedActor,
@@ -8539,6 +8544,7 @@ function appendAuditTrailLog(params: {
     action: params.action,
     referenceId: params.referenceId,
     summary: redactSensitiveText(params.summary),
+    ...(reqTraceId ? { requestId: reqTraceId } : {}),
   };
   auditTrailLogs.unshift(entry);
   return entry;
@@ -10608,6 +10614,83 @@ function mapGlEntriesToRepoInputs(entries: GeneralLedgerEntry[], postedBy?: stri
   }));
 }
 
+async function syncCurrentStateRelational(
+  forceOverwriteVersion: boolean = false,
+  existingClient?: any
+): Promise<boolean> {
+  return await syncFullErpStateRelational(
+    captureServerState({ includeAuthTokens: false }) as Record<string, unknown>,
+    {
+      tenantId: 'TENANT-GROCEMART-ID',
+      forceOverwriteVersion,
+      systemSettings: {
+        activeModules: getActiveModulesFlags() as unknown as Record<string, unknown>,
+        coaMapping: coaMappingConfig as unknown as Record<string, unknown>,
+        businessRules: getBusinessRules() as unknown as Record<string, unknown>,
+        governancePolicy: trialGovernanceConfig as unknown as Record<string, unknown>,
+        erpConfig: getErpSettings() as unknown as Record<string, unknown>,
+      },
+      users: systemUsers.map((u) => ({
+        id: u.id,
+        branchId: u.branchId || 'ALL',
+        username: u.username,
+        email: u.email,
+        fullName: u.fullName,
+        passwordHash: u.password || '',
+        supervisorPinHash: u.supervisorPin || undefined,
+        role: divisionRoleToCanonicalRole(u.roleCode),
+        roleCode: u.roleCode,
+        divisionLabel: u.divisionLabel || u.roleCode,
+        isActive: u.isActive !== false,
+        hideFinancialCost: Boolean(u.hideFinancialCost),
+        themePreference: u.themePreference || 'emerald-night',
+        modulePermissions: u.modulePermissions || {},
+      })),
+      consignmentLedger: consignmentLedger as unknown as Array<Record<string, unknown>>,
+      batches: inventoryBatches as unknown as Array<Record<string, unknown>>,
+      stockQuants: storeInventoryTiers as unknown as Array<Record<string, unknown>>,
+      ledgerEntries: stockLedger.map((le) => ({
+        entryId: le.id,
+        branchId: le.storeId || 'store-jkt-senopati',
+        sku: le.sku,
+        batchId: le.batchId || null,
+        lotNumber: le.lotNumber || null,
+        movementType: le.movementType,
+        deltaBaseQty: Number(le.quantityBaseDelta || 0),
+        balanceAfterQty: Number(le.balanceAfterBase || 0),
+        unitCostIdr: Number(le.unitCostIDR || 0),
+        referenceDoc: le.referenceId || le.id,
+        operatorName: le.actorName || 'System',
+        notes: le.notes || null,
+      })),
+      generalLedgerEntries: mapGlEntriesToRepoInputs(generalLedger, 'System'),
+      auditLogs: auditTrailLogs.map((al) => {
+        const extraMeta = (al as unknown as { metadata?: Record<string, unknown> }).metadata;
+        return {
+          id: al.id,
+          branchId: al.branchScope || 'ALL',
+          module: al.module,
+          action: al.action,
+          referenceId: al.referenceId || null,
+          actorId: null,
+          actorName: al.actorName || 'System',
+          actorRole: al.actorRole || null,
+          summary: al.summary || '',
+          metadata:
+            extraMeta && typeof extraMeta === 'object'
+              ? extraMeta
+              : {
+                  timestamp: al.timestamp,
+                  branchScope: al.branchScope || 'ALL',
+                  actorRole: al.actorRole || null,
+                },
+        };
+      }),
+    },
+    existingClient
+  );
+}
+
 function flushSnapshotAtomic(force: boolean = false): Promise<void> {
   if (isResettingState && !force) return snapshotWriteQueue;
   // Cloud SQL mode persists relationally to PostgreSQL; Vercel skips read-only disk writes
@@ -10623,76 +10706,7 @@ function flushSnapshotAtomic(force: boolean = false): Promise<void> {
             snapshotWritePending = false;
             if (isResettingState && !force) break;
             try {
-              await syncFullErpStateRelational(
-                captureServerState({ includeAuthTokens: false }) as Record<string, unknown>,
-                {
-                  tenantId: 'TENANT-GROCEMART-ID',
-                  forceOverwriteVersion: force,
-                  systemSettings: {
-                    activeModules: getActiveModulesFlags() as unknown as Record<string, unknown>,
-                    coaMapping: coaMappingConfig as unknown as Record<string, unknown>,
-                    businessRules: getBusinessRules() as unknown as Record<string, unknown>,
-                    governancePolicy: trialGovernanceConfig as unknown as Record<string, unknown>,
-                    erpConfig: getErpSettings() as unknown as Record<string, unknown>,
-                  },
-                  users: systemUsers.map((u) => ({
-                    id: u.id,
-                    branchId: u.branchId || 'ALL',
-                    username: u.username,
-                    email: u.email,
-                    fullName: u.fullName,
-                    passwordHash: u.password || '',
-                    supervisorPinHash: u.supervisorPin || undefined,
-                    role: divisionRoleToCanonicalRole(u.roleCode),
-                    roleCode: u.roleCode,
-                    divisionLabel: u.divisionLabel || u.roleCode,
-                    isActive: u.isActive !== false,
-                    hideFinancialCost: Boolean(u.hideFinancialCost),
-                    themePreference: u.themePreference || 'emerald-night',
-                    modulePermissions: u.modulePermissions || {},
-                  })),
-                  consignmentLedger: consignmentLedger as unknown as Array<Record<string, unknown>>,
-                  batches: inventoryBatches as unknown as Array<Record<string, unknown>>,
-                  stockQuants: storeInventoryTiers as unknown as Array<Record<string, unknown>>,
-                  ledgerEntries: stockLedger.map((le) => ({
-                    entryId: le.id,
-                    branchId: le.storeId || 'store-jkt-senopati',
-                    sku: le.sku,
-                    batchId: le.batchId || null,
-                    lotNumber: le.lotNumber || null,
-                    movementType: le.movementType,
-                    deltaBaseQty: Number(le.quantityBaseDelta || 0),
-                    balanceAfterQty: Number(le.balanceAfterBase || 0),
-                    unitCostIdr: Number(le.unitCostIDR || 0),
-                    referenceDoc: le.referenceId || le.id,
-                    operatorName: le.actorName || 'System',
-                    notes: le.notes || null,
-                  })),
-                  generalLedgerEntries: mapGlEntriesToRepoInputs(generalLedger, 'System'),
-                  auditLogs: auditTrailLogs.map((al) => {
-                    const extraMeta = (al as unknown as { metadata?: Record<string, unknown> }).metadata;
-                    return {
-                      id: al.id,
-                      branchId: al.branchScope || 'ALL',
-                      module: al.module,
-                      action: al.action,
-                      referenceId: al.referenceId || null,
-                      actorId: null,
-                      actorName: al.actorName || 'System',
-                      actorRole: al.actorRole || null,
-                      summary: al.summary || '',
-                      metadata:
-                        extraMeta && typeof extraMeta === 'object'
-                          ? extraMeta
-                          : {
-                              timestamp: al.timestamp,
-                              branchScope: al.branchScope || 'ALL',
-                              actorRole: al.actorRole || null,
-                            },
-                    };
-                  }),
-                }
-              );
+              await syncCurrentStateRelational(force);
             } catch (err) {
               markLocalRuntimeStateVersion(0, null);
               resetRelationalSyncWatermarks();
@@ -10857,6 +10871,10 @@ async function resetDemoStateToBaseline() {
         await fsPromises.unlink(STATE_SNAPSHOT_PATH).catch(() => {});
       }
     }
+    if (isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+      resetRelationalSyncWatermarks();
+    }
+    await flushSnapshotAtomic(true);
   } finally {
     isResettingState = false;
   }
@@ -11163,6 +11181,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
   httpServer.headersTimeout = 66000;
 
   app.use('/api', (req: Request, res: Response, next) => {
+    const incomingReqId =
+      typeof req.headers['x-request-id'] === 'string' && req.headers['x-request-id'].trim()
+        ? req.headers['x-request-id'].trim().slice(0, 64)
+        : `req-${crypto.randomUUID().slice(0, 8)}`;
+    (req as any).requestId = incomingReqId;
+    res.setHeader('X-Request-Id', incomingReqId);
+
     const reqOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
     if (reqOrigin) {
       if (isAllowedCorsOrigin(reqOrigin)) {
@@ -11172,7 +11197,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
         res.setHeader(
           'Access-Control-Allow-Headers',
-          'Content-Type, Authorization, X-Session-Token, X-Customer-Token, Idempotency-Key, X-Idempotency-Key, X-Requested-With'
+          'Content-Type, Authorization, X-Session-Token, X-Customer-Token, Idempotency-Key, X-Idempotency-Key, X-Request-Id, X-Requested-With'
         );
       }
       if (req.method.toUpperCase() === 'OPTIONS') {
@@ -11936,6 +11961,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
           getDbMode() === 'cloud_sql' ? captureServerState({ includeAuthTokens: true }) : null;
         const originalJson = res.json.bind(res);
         (res as any).json = (body: any) => {
+          if (res.locals?.__relationalCommitSucceeded) {
+            return originalJson(body);
+          }
           if (res.statusCode < 400 && !isResettingState && getDbMode() === 'cloud_sql') {
             flushSnapshotAtomic()
               .then(() => {
@@ -12227,6 +12255,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.get('/api/admin/system/backup', (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    if (scope.isBranchScoped && scope.storeId && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED') {
+      return res.status(403).json({
+        success: false,
+        code: 'BRANCH_SCOPE_FORBIDDEN',
+        error: 'Akses Ditolak: Backup penuh lintas cabang hanya diizinkan untuk Owner / Super Admin.',
+      });
+    }
     const exportedAt = new Date().toISOString();
     const dateStamp = exportedAt.slice(0, 10);
     const filename = `.grocematrix-backup-${dateStamp}.json`;
@@ -13130,7 +13166,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
                 syncBatchExpiryStatus(b);
                 return (
                   b.sku === targetSku &&
-                  (b.storeId === resolvedStoreId || b.storeId === 'store-jkt-senopati') &&
+                  b.storeId === resolvedStoreId &&
                   b.currentStock > 0 &&
                   b.status !== 'quarantined' &&
                   b.status !== 'recalled' &&
@@ -13138,11 +13174,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
                   b.status !== 'depleted'
                 );
               })
-              .sort((a, b) => {
-                const storePref = (b.storeId === resolvedStoreId ? 0 : 1) - (a.storeId === resolvedStoreId ? 0 : 1);
-                if (storePref !== 0) return storePref;
-                return new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime();
-              })[0];
+              .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime())[0];
             const mdCandidate = nearestSellableBatch
               ? evaluateBatchMarkdown(nearestSellableBatch, dynamicMarkdownConfig)
               : null;
@@ -13581,6 +13613,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const existingQrisTx = qrisTransactions.get(orderId);
     const existingCustomerOrder = customerOrders.find((o) => o.id === orderId);
     const existingB2bOrder = b2bOrdersList.find((o) => o.id === orderId);
+    const requestedWebhookStoreId = String(req.body?.storeId || req.body?.branchId || '').trim();
+    const recordStoreId = String(
+      (existingQrisTx as any)?.storeId ||
+        existingCustomerOrder?.pickupStore?.id ||
+        (existingB2bOrder as any)?.storeId ||
+        ''
+    ).trim();
+    if (
+      requestedWebhookStoreId &&
+      recordStoreId &&
+      requestedWebhookStoreId !== 'ALL' &&
+      requestedWebhookStoreId !== 'CONSOLIDATED' &&
+      requestedWebhookStoreId !== recordStoreId
+    ) {
+      return res.status(403).json({
+        success: false,
+        code: 'WEBHOOK_BRANCH_MISMATCH',
+        error: `Webhook QRIS untuk order #${orderId} tidak cocok dengan cabang '${requestedWebhookStoreId}' (cabang order: '${recordStoreId}').`,
+      });
+    }
     const expectedOrderAmount =
       existingQrisTx?.amount ??
       existingCustomerOrder?.total ??
@@ -14089,20 +14141,27 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const skuLower = rawSku.toLowerCase();
     const hideFinancial = shouldHideFinancialCostForRequest(req);
     const invItem = inventoryList.find((i) => i.sku.toLowerCase() === skuLower);
-    const matchingTiers = storeInventoryTiers.filter((t) => t.sku.toLowerCase() === skuLower);
-    const matchingBatches = inventoryBatches.filter((b) => b.sku.toLowerCase() === skuLower);
+    const scope = resolveRequestBranchScope(req);
+    const enforceScope = Boolean(scope.isBranchScoped && scope.storeId && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED');
+    const matchingTiers = storeInventoryTiers.filter(
+      (t) => t.sku.toLowerCase() === skuLower && (!enforceScope || t.storeId === scope.storeId)
+    );
+    const matchingBatches = inventoryBatches.filter(
+      (b) => b.sku.toLowerCase() === skuLower && (!enforceScope || b.storeId === scope.storeId)
+    );
 
     // 1. Collect matching Purchase Orders containing this SKU
-    const matchedPOs = purchaseOrders.filter((po) =>
-      po.items.some((it) => it.sku.toLowerCase() === skuLower)
+    const matchedPOs = purchaseOrders.filter(
+      (po) => (!enforceScope || po.storeId === scope.storeId) && po.items.some((it) => it.sku.toLowerCase() === skuLower)
     );
     const matchedPoIds = new Set(matchedPOs.map((p) => p.id));
 
     // 2. Collect matching Goods Receipts containing this SKU or linked to matched POs
     const matchedGRs = goodsReceipts.filter(
       (gr) =>
-        gr.items.some((it) => it.sku.toLowerCase() === skuLower) ||
-        (matchedPoIds.has(gr.sourcePoId || gr.poId) && gr.items.some((it) => it.sku.toLowerCase() === skuLower))
+        (!enforceScope || gr.storeId === scope.storeId) &&
+        (gr.items.some((it) => it.sku.toLowerCase() === skuLower) ||
+          (matchedPoIds.has(gr.sourcePoId || gr.poId) && gr.items.some((it) => it.sku.toLowerCase() === skuLower)))
     );
     const matchedGrIds = new Set(matchedGRs.map((g) => g.id));
 
@@ -18756,6 +18815,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'At least one item must be received' });
     }
+    const preGrSnapshot =
+      isDatabaseConfigured() && getDbMode() === 'cloud_sql'
+        ? captureServerState({ includeAuthTokens: true })
+        : null;
 
     // Helper to resolve Multi-UOM quantities & costs consistently (pack ordered qty -> base units ONCE; FOC bonus defaults to base units)
     const resolveGrLineQuantities = (poItem: any, itemInput: any, catalogItem: any) => {
@@ -19531,32 +19594,49 @@ async function initializeServerRoutes(): Promise<express.Express> {
         ? generalLedger.filter((g) => createdJournalIds.includes(g.id))
         : [];
     if (grGlEntries.length > 0 || grStockLedgerEntries.length > 0) {
-      await withErpTransaction(async (client) => {
-        if (!client) return;
-        for (const slItem of grStockLedgerEntries) {
-          await appendStockLedgerRowTx(client, {
-            entryId: slItem.entry.id,
-            branchId: po.storeId,
-            sku: slItem.sku,
-            batchId: slItem.batchId,
-            lotNumber: slItem.lotNumber,
-            movementType: slItem.movementType,
-            deltaBaseQty: slItem.deltaBaseQty,
-            balanceAfterQty: Number(slItem.entry.balanceAfterBase ?? 0),
-            unitCostIdr: slItem.unitCostIdr,
-            referenceDoc: grId,
-            operatorName: grActorName,
-            notes: slItem.notes,
-          });
+      try {
+        await withErpTransaction(async (client) => {
+          if (!client) return;
+          for (const slItem of grStockLedgerEntries) {
+            await appendStockLedgerRowTx(client, {
+              entryId: slItem.entry.id,
+              branchId: po.storeId,
+              sku: slItem.sku,
+              batchId: slItem.batchId,
+              lotNumber: slItem.lotNumber,
+              movementType: slItem.movementType,
+              deltaBaseQty: slItem.deltaBaseQty,
+              balanceAfterQty: Number(slItem.entry.balanceAfterBase ?? 0),
+              unitCostIdr: slItem.unitCostIdr,
+              referenceDoc: grId,
+              operatorName: grActorName,
+              notes: slItem.notes,
+            });
+          }
+          if (grGlEntries.length > 0) {
+            await appendBalancedGeneralLedgerBatchTx(
+              client,
+              grId,
+              mapGlEntriesToRepoInputs(grGlEntries, grActorName)
+            );
+          }
+          await syncCurrentStateRelational(false, client);
+        });
+        if (isDatabaseConfigured() && getDbMode() === 'cloud_sql') {
+          res.locals.__relationalCommitSucceeded = true;
         }
-        if (grGlEntries.length > 0) {
-          await appendBalancedGeneralLedgerBatchTx(
-            client,
-            grId,
-            mapGlEntriesToRepoInputs(grGlEntries, grActorName)
-          );
+      } catch (dbErr) {
+        if (preGrSnapshot) {
+          try {
+            applyServerState(preGrSnapshot);
+          } catch (rbErr) {
+            console.error('[CloudSQL] GRN RAM rollback failed:', rbErr instanceof Error ? rbErr.message : rbErr);
+          }
         }
-      });
+        markLocalRuntimeStateVersion(0, null);
+        resetRelationalSyncWatermarks();
+        throw dbErr;
+      }
     }
     await saveIdempotencyHybrid('gr', grIdempotencyKey, grResponsePayload, {
       entityType: 'GOODS_RECEIPT',
@@ -22241,7 +22321,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         .filter(
           (b) =>
             b.sku === sku &&
-            (b.storeId === storeId || storeId === 'CONSOLIDATED' || b.storeId === 'store-jkt-senopati') &&
+            (b.storeId === storeId || storeId === 'CONSOLIDATED') &&
             b.currentStock > 0 &&
             b.status !== 'quarantined' &&
             b.status !== 'recalled' &&
@@ -22359,7 +22439,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         b.status !== 'expired' &&
         b.status !== 'depleted' &&
         new Date(b.expiryDate).getTime() > nowMs &&
-        (b.storeId === storeId || storeId === 'CONSOLIDATED' || b.storeId === 'store-jkt-senopati')
+        (b.storeId === storeId || storeId === 'CONSOLIDATED')
       ) {
         if (resolveSkuClassification(b.sku, b.itemClassification) !== 'MERCHANDISE') return;
         const inv = inventoryList.find((i) => i.sku === b.sku);
@@ -27339,8 +27419,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json(b2bOrdersList);
   });
 
-  app.get('/api/b2b/giro-records', (_req: Request, res: Response) => {
-    res.json(giroRecordsList);
+  app.get('/api/b2b/giro-records', (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    if (!scope.isBranchScoped || !scope.storeId || scope.storeId === 'ALL' || scope.storeId === 'CONSOLIDATED') {
+      return res.json(giroRecordsList);
+    }
+    const filtered = giroRecordsList.filter((g) => {
+      const giroStore = String((g as any).storeId || (g as any).branchId || 'ALL').trim();
+      return !giroStore || giroStore === 'ALL' || giroStore === 'CONSOLIDATED' || giroStore === scope.storeId;
+    });
+    return res.json(filtered);
   });
 
   // B2B Partial & Multi-Invoice AR Payment Allocation Endpoint
@@ -29644,6 +29732,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const po = purchaseOrders.find((p) => p.id === rawPoId || p.poNumber === rawPoId);
     if (!po) {
       return res.status(404).json({ success: false, error: `Purchase Order '${rawPoId}' not found.` });
+    }
+    const previewBranchViolation = checkBranchIsolationViolation(req, po.storeId);
+    if (previewBranchViolation) {
+      return res.status(403).json({
+        success: false,
+        code: 'BRANCH_SCOPE_FORBIDDEN',
+        error: previewBranchViolation,
+      });
     }
 
     const linkedGrIds = appendUniqueId(po.linkedGrIds, undefined);
@@ -36186,6 +36282,31 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
 
     const totalRefund = normalizedItems.reduce((sum, it) => sum + (Number(it.refundAmount) || 0), 0);
+    const returnActiveVat = Number(getErpSettings().activeVatRatePct ?? 11);
+    let totalReturnPpnIDR = 0;
+    let totalReturnPb1IDR = 0;
+    normalizedItems.forEach((it) => {
+      const lineRefund = roundIDR(Number(it.refundAmount) || 0);
+      if (lineRefund <= 0) return;
+      const invRef = inventoryList.find((p) => p.sku === it.sku);
+      const rule = skuTaxRulesList.find((r) => r.sku === it.sku);
+      const taxCat: IndonesianTaxCategory =
+        rule?.taxCategory || inferDefaultTaxCategory(invRef?.category || 'produce', it.productName || invRef?.productName || it.sku);
+      const taxBreakdown = computeIndonesianTax(
+        lineRefund,
+        taxCat,
+        Boolean(posCheckoutConfig.isTaxInclusive),
+        rule?.taxRatePercent ?? returnActiveVat
+      );
+      totalReturnPpnIDR += roundIDR(taxBreakdown.ppnIDR || 0);
+      totalReturnPb1IDR += roundIDR(taxBreakdown.pb1IDR || 0);
+    });
+    // Ensure debit sum strictly equals totalRefund (integer IDR double-entry balance)
+    const totalTaxReversedIDR = Math.min(totalRefund, totalReturnPpnIDR + totalReturnPb1IDR);
+    const clampedPb1IDR = Math.min(totalReturnPb1IDR, totalTaxReversedIDR);
+    const clampedPpnIDR = Math.max(0, totalTaxReversedIDR - clampedPb1IDR);
+    const totalReturnDppIDR = Math.max(0, totalRefund - totalTaxReversedIDR);
+
     const returnId = `RET-${Date.now()}`;
     const timestamp = new Date().toISOString();
     const resolvedChannel = (refundChannel as RefundPaymentChannel) || 'CASH_DRAWER';
@@ -36194,21 +36315,61 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const settleGleId = `GLE-RET-${seq}-SETTLE`;
     const glVoucherIds: string[] = [revGleId, settleGleId];
 
-    // Double-entry 1: Debit Grocery Sales Revenue (#4010) / Credit Cash (#1010) or Store Credit (#2020)
-    const revEntry: GeneralLedgerEntry = {
-      id: revGleId,
-      timestamp,
-      storeId,
-      storeName: resolvedStoreName,
-      accountCode: resolveMappedCoaAccount('sales_revenue', '4010', 'Grocery Sales Revenue').accountCode,
-      accountName: 'Grocery Sales Revenue',
-      category: 'Revenue',
-      debit: totalRefund,
-      credit: 0,
-      referenceType: 'POS_SALE',
-      referenceId: returnId,
-      description: `POS Sales Return Reversal (${returnId}) for receipt ${originalReceiptNumber || 'Walk-in'}`,
-    };
+    // Double-entry 1: Debit Revenue DPP (#4010) + PPN Keluaran (#2025) + PB1 (#2027) / Credit Cash (#1010) or Store Credit (#2020)
+    const returnGlEntries: GeneralLedgerEntry[] = [
+      {
+        id: revGleId,
+        timestamp,
+        storeId,
+        storeName: resolvedStoreName,
+        accountCode: resolveMappedCoaAccount('sales_revenue', '4010', 'Grocery Sales Revenue').accountCode,
+        accountName: 'Grocery Sales Revenue',
+        category: 'Revenue',
+        debit: totalReturnDppIDR,
+        credit: 0,
+        referenceType: 'POS_SALE',
+        referenceId: returnId,
+        description: `POS Sales Return Reversal DPP (${returnId}) for receipt ${originalReceiptNumber || 'Walk-in'}`,
+      },
+    ];
+    if (clampedPpnIDR > 0) {
+      const ppnGleId = `GLE-RET-${seq}-PPN`;
+      const vatCoa = resolveMappedCoaAccount('output_vat', '2025', 'PPN Keluaran (VAT Output Payable 11%/12%)');
+      returnGlEntries.push({
+        id: ppnGleId,
+        timestamp,
+        storeId,
+        storeName: resolvedStoreName,
+        accountCode: vatCoa.accountCode,
+        accountName: vatCoa.accountName,
+        category: 'Liability',
+        debit: clampedPpnIDR,
+        credit: 0,
+        referenceType: 'POS_SALE',
+        referenceId: returnId,
+        description: `POS Sales Return PPN Keluaran Reversal (${returnId})`,
+      });
+      glVoucherIds.push(ppnGleId);
+    }
+    if (clampedPb1IDR > 0) {
+      const pb1GleId = `GLE-RET-${seq}-PB1`;
+      const pb1Coa = resolveMappedCoaAccount('pb1_payable', '2027', 'Pajak Daerah PB1 (10% Ready-to-Eat Deli)');
+      returnGlEntries.push({
+        id: pb1GleId,
+        timestamp,
+        storeId,
+        storeName: resolvedStoreName,
+        accountCode: pb1Coa.accountCode,
+        accountName: pb1Coa.accountName,
+        category: 'Liability',
+        debit: clampedPb1IDR,
+        credit: 0,
+        referenceType: 'POS_SALE',
+        referenceId: returnId,
+        description: `POS Sales Return PB1 Reversal (${returnId})`,
+      });
+      glVoucherIds.push(pb1GleId);
+    }
 
     let settleEntry: GeneralLedgerEntry;
     if (resolvedChannel === 'CASH_DRAWER') {
@@ -36253,7 +36414,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
         description: `Store Credit / E-Wallet Refund (${resolvedChannel}) for Return ${returnId}`,
       };
     }
-    commitBalancedGlBatch([revEntry, settleEntry], true);
+    returnGlEntries.push(settleEntry);
+    commitBalancedGlBatch(returnGlEntries, true);
 
     let totalRestockCogs = 0;
     let totalScrapCogs = 0;
@@ -38708,7 +38870,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
       tiers = tiers.filter((t) => t.warehouseZoneId === zoneFilter);
     }
     if (tiers.length === 0) {
-      tiers = storeInventoryTiers.slice(0, 6);
+      return res.status(400).json({
+        success: false,
+        code: 'NO_BRANCH_INVENTORY_TIERS',
+        error: `Tidak ada SKU inventori pada cabang '${targetStoreId}'${zoneFilter && zoneFilter !== 'ALL' ? ` (zona '${zoneFilter}')` : ''} untuk membuat lembar opname buta.`,
+      });
     }
 
     const seq = (blindOpnameSheetsList.length + 1).toString().padStart(3, '0');
@@ -47470,6 +47636,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const q = String(req.query?.q || '').trim().toLowerCase();
 
     let logs = [...auditTrailLogs];
+    const scope = resolveRequestBranchScope(req);
+    if (scope.isBranchScoped && scope.storeId && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED') {
+      logs = logs.filter((l) => !l.branchScope || l.branchScope === 'CONSOLIDATED' || l.branchScope === 'ALL' || l.branchScope === scope.storeId);
+    }
     if (moduleFilter !== 'ALL') {
       logs = logs.filter((l) => l.module === moduleFilter);
     }
@@ -47951,8 +48121,25 @@ async function initializeServerRoutes(): Promise<express.Express> {
     };
   }
 
-  app.get('/api/admin/crm/kanvas-ledger', (_req: Request, res: Response) => {
-    res.json(buildKanvasLedgerPayload());
+  app.get('/api/admin/crm/kanvas-ledger', (req: Request, res: Response) => {
+    const payload = buildKanvasLedgerPayload();
+    const scope = resolveRequestBranchScope(req);
+    if (!scope.isBranchScoped || !scope.storeId || scope.storeId === 'ALL' || scope.storeId === 'CONSOLIDATED') {
+      return res.json(payload);
+    }
+    const routes = payload.routes.filter((r: any) => !r.storeId || r.storeId === 'ALL' || r.storeId === scope.storeId);
+    const kasbonAccounts = payload.kasbonAccounts.filter((a: any) => !a.storeId || a.storeId === 'ALL' || a.storeId === scope.storeId);
+    return res.json({
+      routes,
+      kasbonAccounts,
+      summary: {
+        totalRoutes: routes.length,
+        activeRoutes: routes.filter((r) => r.status === 'ON_ROUTE').length,
+        totalOutstandingKasbonIDR: kasbonAccounts.reduce((s, a) => s + Math.max(0, a.outstandingBalanceIDR), 0),
+        overdueKasbonCount: kasbonAccounts.filter((a) => a.outstandingBalanceIDR > 0 && (a.agingStatus === 'JATUH_TEMPO' || a.agingStatus === 'MENUNGGAK_7_HARI')).length,
+        totalCollectedTodayIDR: routes.reduce((s, r) => s + Math.max(0, r.collectedKasbonIDR), 0),
+      },
+    });
   });
 
   app.post('/api/admin/crm/kanvas-ledger', (req: Request, res: Response) => {
@@ -49828,13 +50015,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json(dnPayload);
   });
 
-  app.get('/api/admin/accounting/settlement-reconcile', (_req: Request, res: Response) => {
+  app.get('/api/admin/accounting/settlement-reconcile', (req: Request, res: Response) => {
     ensureRegulatoryCoaAccounts();
+    const scope = resolveRequestBranchScope(req);
+    const enforceScope = Boolean(scope.isBranchScoped && scope.storeId && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED');
     const settledIds = new Set(settlementBatchesList.flatMap((b) => b.receiptIds || []));
     const unsettledQrisItems: UnsettledTenderItem[] = [];
     const unsettledEdcItems: UnsettledTenderItem[] = [];
 
     posTransactionsHistory.forEach((rcpt) => {
+      if (enforceScope && rcpt.storeId && rcpt.storeId !== scope.storeId) return;
       if (settledIds.has(rcpt.receiptNumber)) return;
       const splitLegs = (rcpt as any).splitPayments as Array<{ method: string; amountIDR: number }> | undefined;
       if (Array.isArray(splitLegs) && splitLegs.length > 0) {
@@ -50092,8 +50282,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(400).json({ error: 'sku query parameter is required.' });
     }
 
+    const scope = resolveRequestBranchScope(req);
+    const enforceScope = Boolean(scope.isBranchScoped && scope.storeId && scope.storeId !== 'ALL' && scope.storeId !== 'CONSOLIDATED');
     const inv = inventoryList.find((i) => i.sku === sku);
-    const tier = storeInventoryTiers.find((t) => t.sku === sku);
+    const tier = storeInventoryTiers.find((t) => t.sku === sku && (!enforceScope || t.storeId === scope.storeId));
     const currentCatalogCostIDR = roundIDR(inv?.unitCost || tier?.unitCost || 0);
 
     const normalizeSup = (v: string) =>
@@ -50843,32 +51035,43 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.status(404).json({
       success: false,
       code: 'API_NOT_FOUND',
+      requestId: (req as any).requestId || undefined,
       error: `API endpoint not found: ${req.method} ${req.originalUrl}`,
     });
   });
 
-  app.use('/api', (err: any, _req: Request, res: Response, _next: express.NextFunction) => {
-    console.error('[GroceMart Backend API Error]', err);
+  app.use('/api', (err: any, req: Request, res: Response, _next: express.NextFunction) => {
+    const requestId =
+      typeof (req as any)?.requestId === 'string' && (req as any).requestId
+        ? String((req as any).requestId)
+        : `req-${crypto.randomUUID().slice(0, 8)}`;
+    if (!res.headersSent) {
+      res.setHeader('X-Request-Id', requestId);
+    }
+    console.error(`[GroceMart Backend API Error] [${requestId}]`, err);
     if (res.headersSent) return;
     if (err?.type === 'entity.too.large') {
       return res.status(413).json({
         success: false,
         code: 'PAYLOAD_TOO_LARGE',
-        error: 'Request payload exceeds the maximum allowed size.',
+        requestId,
+        error: 'Ukuran payload melebihi batas maksimum yang diizinkan.',
       });
     }
-    if (err instanceof SyntaxError && (err as any).status === 400 && 'body' in err) {
+    if (err instanceof SyntaxError && ((err as any).status === 400 || (err as any).statusCode === 400 || err?.type === 'entity.parse.failed')) {
       return res.status(400).json({
         success: false,
         code: 'INVALID_JSON_PAYLOAD',
-        error: 'Malformed JSON request body.',
+        requestId,
+        error: 'Format JSON pada body permintaan tidak valid. Periksa kembali sintaks JSON yang dikirim.',
       });
     }
     const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
     return res.status(status).json({
       success: false,
       code: status >= 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_ERROR',
-      error: status >= 500 ? 'An unexpected internal error occurred.' : err?.message || 'Request failed',
+      requestId,
+      error: status >= 500 ? 'Terjadi kesalahan internal pada server.' : err?.message || 'Permintaan gagal diproses.',
     });
   });
 
