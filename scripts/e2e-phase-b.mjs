@@ -824,31 +824,24 @@ try {
       ]);
       const coa1040 = Array.isArray(coa) ? coa.find((c) => c.accountCode === '1040')?.balance ?? 0 : null;
       const tb1040 = Array.isArray(tb?.accounts) ? tb.accounts.find((a) => a.accountCode === '1040')?.endingBalance ?? 0 : null;
+      const calcBatchVal = (b) => {
+        const stock = Math.max(0, Number(b.currentStock ?? b.remainingQuantity ?? b.quantity) || 0);
+        if (stock <= 0) return 0;
+        if (typeof b.remainingCostIDR === 'number' && Number.isFinite(b.remainingCostIDR)) {
+          return Math.max(0, Math.round(b.remainingCostIDR));
+        }
+        return Math.round(stock * (Number(b.unitCost) || 0));
+      };
       const ownedBatchesVal = Array.isArray(batches)
-        ? batches
-            .filter((b) => !b.isConsignment)
-            .reduce(
-              (s, b) =>
-                s +
-                Math.round(
-                  (Number(b.currentStock ?? b.remainingQuantity ?? b.quantity) || 0) * (Number(b.unitCost) || 0)
-                ),
-              0
-            )
+        ? batches.filter((b) => !b.isConsignment).reduce((s, b) => s + calcBatchVal(b), 0)
         : 0;
       const allBatchesVal = Array.isArray(batches)
-        ? batches.reduce(
-            (s, b) =>
-              s +
-              Math.round(
-                (Number(b.currentStock ?? b.remainingQuantity ?? b.quantity) || 0) * (Number(b.unitCost) || 0)
-              ),
-            0
-          )
+        ? batches.reduce((s, b) => s + calcBatchVal(b), 0)
         : 0;
       return {
         glBalanced: health?.invariants?.glBalanced,
         glDriftIDR: health?.invariants?.glDriftIDR,
+        inventorySubledgerDriftIDR: health?.invariants?.inventorySubledgerDriftIDR,
         tbIsBalanced: tb?.isBalanced,
         tbVariance: tb?.variance,
         coa1040,
@@ -867,6 +860,14 @@ try {
     }
     if (parity.coa1040 !== parity.tb1040) {
       throw new Error(`#1040 mismatch between COA (${parity.coa1040}) and Trial Balance (${parity.tb1040})`);
+    }
+    if (parity.inventorySubledgerDriftIDR !== 0) {
+      throw new Error(
+        `Inventory sub-ledger drift non-zero: inventorySubledgerDriftIDR=${parity.inventorySubledgerDriftIDR} (#1040=${parity.coa1040}, ownedBatches=${parity.ownedBatchesVal})`
+      );
+    }
+    if (parity.coa1040 !== parity.ownedBatchesVal) {
+      throw new Error(`#1040 (${parity.coa1040}) mismatch with owned non-consignment batches (${parity.ownedBatchesVal})`);
     }
 
     // Print Safety: open Accounting Print Preview modal and verify clean A4 render & zero overflow
@@ -893,7 +894,7 @@ try {
     await page.screenshot({ path: path.join(ARTIFACTS_DIR, 'UI-06-finance-parity-print.png'), fullPage: false });
     await printDialog.locator('button:has-text("Cancel")').click();
 
-    return `glDrift=${parity.glDriftIDR}, TB variance=${parity.tbVariance}, #1040=${parity.tb1040} (ownedBatches=${parity.ownedBatchesVal}, allBatches=${parity.allBatchesVal}, sub-ledger WAC=${parity.invWac}), Print Preview OK`;
+    return `glDrift=${parity.glDriftIDR}, subledgerDrift=${parity.inventorySubledgerDriftIDR}, TB variance=${parity.tbVariance}, #1040=${parity.tb1040} (ownedBatches=${parity.ownedBatchesVal}, allBatches=${parity.allBatchesVal}, sub-ledger WAC=${parity.invWac}), Print Preview OK`;
   });
 } finally {
   if (pendingHttpBodyReads.length > 0) {
