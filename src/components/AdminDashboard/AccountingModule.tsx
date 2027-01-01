@@ -897,7 +897,23 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               <button
                 type="button"
                 data-testid="accounting-print-btn"
-                onClick={() =>
+                onClick={async () => {
+                  let tbForPrint = serverTrialBalance;
+                  const expectedStoreId = selectedStore && selectedStore !== 'ALL' ? selectedStore : 'CONSOLIDATED';
+                  if (
+                    subTab === 'trial_balance' &&
+                    (!tbForPrint || (tbForPrint.storeId !== expectedStoreId && tbForPrint.storeId !== selectedStore))
+                  ) {
+                    try {
+                      const fresh = await apiClient.getTrialBalance({ storeId: selectedStore });
+                      if (fresh && Array.isArray(fresh.accounts)) {
+                        tbForPrint = fresh;
+                        setServerTrialBalance(fresh);
+                      }
+                    } catch {
+                      // fallback to existing state if request fails
+                    }
+                  }
                   triggerPrint({
                     type: 'accounting_statement',
                     format: 'a4',
@@ -914,8 +930,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     b2bCustomers,
                     giroRecords,
                     vendorBills,
-                  })
-                }
+                    serverTrialBalance: tbForPrint,
+                  });
+                }}
                 className="gm-btn-secondary inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs font-medium border cursor-pointer whitespace-nowrap shrink-0"
                 title={t('accountingHeader.printStatementTitle')}
               >
@@ -1798,19 +1815,19 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13px] font-sans tabular-nums border-collapse">
+            <table className="w-full text-left text-[12.5px] xl:text-[13px] font-sans tabular-nums border-collapse">
               <thead>
-                <tr className={`border-b text-[12px] font-semibold ${
+                <tr className={`border-b text-[11.5px] xl:text-[12px] font-semibold ${
                   isLight ? 'border-gray-200 bg-gray-50/70 text-gray-600' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
                 }`}>
-                  <th className="py-3 px-5">Line Description / Ref</th>
-                  <th className="py-3 px-4">Date</th>
-                  <th className="py-3 px-4 gm-col-tint-partner">Partner</th>
-                  <th className="py-3 px-3 text-center">Currency</th>
-                  <th className="py-3 px-4 text-right">Debit</th>
-                  <th className="py-3 px-4 text-right">Credit</th>
-                  <th className="py-3 px-5 text-right gm-col-tint-balance">Balance</th>
-                  <th className="py-3 px-4 text-right">Audit</th>
+                  <th className="py-3 px-3 xl:px-4">Line Description / Ref</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Date</th>
+                  <th className="py-3 px-2.5 xl:px-3 gm-col-tint-partner whitespace-nowrap">Partner</th>
+                  <th className="py-3 px-2 text-center whitespace-nowrap">Currency</th>
+                  <th className="py-3 px-2.5 xl:px-3 text-right whitespace-nowrap">Debit</th>
+                  <th className="py-3 px-2.5 xl:px-3 text-right whitespace-nowrap">Credit</th>
+                  <th className="py-3 px-2.5 xl:px-3.5 text-right gm-col-tint-balance whitespace-nowrap">Balance</th>
+                  <th className="py-3 px-2.5 xl:px-3 text-right whitespace-nowrap">Audit</th>
                 </tr>
               </thead>
               <tbody className={`divide-y ${isLight ? 'divide-gray-200/80' : 'divide-[#1A312A]/70'}`}>
@@ -1830,14 +1847,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                           onClick={() => toggleExpandedSet(setExpandedGlCodes, resolvedExpandedGlCodes, group.accountCode)}
                           className={`cursor-pointer transition-colors ${isLight ? 'hover:bg-gray-50/70' : 'hover:bg-[#0B1714]/50'}`}
                         >
-                          <td className="py-3 px-5">
+                          <td className="py-3 px-3 xl:px-4">
                             <span className="inline-flex items-center gap-2">
-                              <span className="text-gray-400 text-xs w-3 inline-block">{isExpanded ? '▾' : '▸'}</span>
+                              <span className="text-gray-400 text-xs w-3 inline-block shrink-0">{isExpanded ? '▾' : '▸'}</span>
                               <span className={isExpanded ? 'font-semibold text-gray-900 dark:text-slate-100' : 'font-normal text-gray-800 dark:text-slate-200'}>
                                 {group.accountCode} {group.accountName}
                               </span>
                               {isExpanded && (
-                                <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                                <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium border whitespace-nowrap ${
                                   isLight ? 'bg-gray-100 text-gray-600 border-gray-200' : 'bg-slate-800/80 text-slate-300 border-slate-700'
                                 }`}>
                                   Journal Items
@@ -1845,21 +1862,21 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                               )}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-gray-500 dark:text-slate-400">{group.category}</td>
-                          <td className="py-3 px-4 gm-col-tint-partner text-gray-500 dark:text-slate-400">
+                          <td className="py-3 px-2.5 xl:px-3 text-gray-500 dark:text-slate-400 whitespace-nowrap">{group.category}</td>
+                          <td className="py-3 px-2.5 xl:px-3 gm-col-tint-partner text-gray-500 dark:text-slate-400 whitespace-nowrap">
                             {group.entries.length} {group.entries.length === 1 ? 'item' : 'items'}
                           </td>
-                          <td className="py-3 px-3 text-center text-gray-500 dark:text-slate-400">{selectedCurrency}</td>
-                          <td className="py-3 px-4 text-right font-medium text-gray-900 dark:text-slate-100">
+                          <td className="py-3 px-2 text-center text-gray-500 dark:text-slate-400 whitespace-nowrap">{selectedCurrency}</td>
+                          <td className="py-3 px-2.5 xl:px-3 text-right font-medium text-gray-900 dark:text-slate-100 whitespace-nowrap">
                             {renderLedgerAmount(group.totalDebit)}
                           </td>
-                          <td className="py-3 px-4 text-right font-medium text-gray-900 dark:text-slate-100">
+                          <td className="py-3 px-2.5 xl:px-3 text-right font-medium text-gray-900 dark:text-slate-100 whitespace-nowrap">
                             {renderLedgerAmount(group.totalCredit)}
                           </td>
-                          <td className="py-3 px-5 text-right gm-col-tint-balance font-semibold text-gray-900 dark:text-slate-100">
+                          <td className="py-3 px-2.5 xl:px-3.5 text-right gm-col-tint-balance font-semibold text-gray-900 dark:text-slate-100 whitespace-nowrap">
                             {renderLedgerAmount(group.netBalance)}
                           </td>
-                          <td className="py-3 px-4 text-right text-[12px] text-gray-400">
+                          <td className="py-3 px-2.5 xl:px-3 text-right text-[12px] text-gray-400 whitespace-nowrap">
                             {isExpanded ? 'Hide' : 'View'}
                           </td>
                         </tr>
@@ -1884,12 +1901,12 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                                     : 'bg-[#0B1714]/20 hover:bg-[#0B1714]/50'
                                 }`}
                               >
-                                <td className="py-2.5 pl-8 pr-5">
-                                  <div className="flex items-center gap-2 flex-wrap">
+                                <td className="py-2.5 pl-5 pr-3 xl:pl-6 xl:pr-4">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
                                     <span className={`font-medium ${entry.isReversal ? 'text-purple-600 dark:text-purple-400' : 'text-[#0F4C3A] dark:text-emerald-400'}`}>
                                       {entry.id}
                                     </span>
-                                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-medium border ${
+                                    <span className={`px-1.5 py-0.5 rounded-md text-[10.5px] xl:text-[11px] font-medium border whitespace-nowrap ${
                                       entry.referenceType === 'REVERSING_ENTRY'
                                         ? 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30'
                                         : isLight
@@ -1899,34 +1916,34 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                                       {entry.referenceType}
                                     </span>
                                     {entry.isReversal && (
-                                      <span className="text-[11px] text-purple-600 dark:text-purple-400 font-medium">
+                                      <span className="text-[11px] text-purple-600 dark:text-purple-400 font-medium whitespace-nowrap">
                                         Reverses #{entry.reversesVoucherId}
                                       </span>
                                     )}
                                   </div>
-                                  <div className={`text-[12.5px] mt-0.5 max-w-md truncate ${isLight ? 'text-gray-600' : 'text-slate-300'}`}>
+                                  <div className={`text-[12px] xl:text-[12.5px] mt-0.5 max-w-[210px] xl:max-w-[280px] 2xl:max-w-[360px] truncate ${isLight ? 'text-gray-600' : 'text-slate-300'}`} title={entry.description}>
                                     {entry.description}
                                   </div>
                                 </td>
-                                <td className={`py-2.5 px-4 whitespace-nowrap ${isLight ? 'text-gray-600' : 'text-slate-400'}`}>
+                                <td className={`py-2.5 px-2.5 xl:px-3 whitespace-nowrap ${isLight ? 'text-gray-600' : 'text-slate-400'}`}>
                                   {entry.timestamp.split('T')[0]}
                                 </td>
-                                <td className={`py-2.5 px-4 gm-col-tint-partner ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                                <td className={`py-2.5 px-2.5 xl:px-3 gm-col-tint-partner max-w-[120px] xl:max-w-[160px] truncate ${isLight ? 'text-gray-700' : 'text-slate-300'}`} title={entry.partner}>
                                   {entry.partner}
                                 </td>
-                                <td className="py-2.5 px-3 text-center text-gray-500 dark:text-slate-400">
+                                <td className="py-2.5 px-2 text-center text-gray-500 dark:text-slate-400 whitespace-nowrap">
                                   {selectedCurrency}
                                 </td>
-                                <td className="py-2.5 px-4 text-right font-medium text-gray-900 dark:text-slate-100">
+                                <td className="py-2.5 px-2.5 xl:px-3 text-right font-medium text-gray-900 dark:text-slate-100 whitespace-nowrap">
                                   {renderLedgerAmount(entry.debit)}
                                 </td>
-                                <td className="py-2.5 px-4 text-right font-medium text-gray-900 dark:text-slate-100">
+                                <td className="py-2.5 px-2.5 xl:px-3 text-right font-medium text-gray-900 dark:text-slate-100 whitespace-nowrap">
                                   {renderLedgerAmount(entry.credit)}
                                 </td>
-                                <td className="py-2.5 px-5 text-right gm-col-tint-balance font-medium text-gray-900 dark:text-slate-100">
+                                <td className="py-2.5 px-2.5 xl:px-3.5 text-right gm-col-tint-balance font-medium text-gray-900 dark:text-slate-100 whitespace-nowrap">
                                   {renderLedgerAmount(entry.runningBalance)}
                                 </td>
-                                <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                                <td className="py-2.5 px-2.5 xl:px-3 text-right whitespace-nowrap">
                                   {entry.isReversed ? (
                                     <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                                       Reversed
@@ -1942,7 +1959,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                                         setReversalReason('');
                                         setReversingEntry(entry);
                                       }}
-                                      className={`px-2.5 py-1 text-[12px] font-medium rounded-lg border transition-all cursor-pointer ${
+                                      className={`px-2 py-1 text-[11px] xl:text-[12px] font-medium rounded-lg border transition-all cursor-pointer whitespace-nowrap ${
                                         isLight
                                           ? 'bg-white hover:bg-gray-100 border-gray-300 text-gray-700 shadow-2xs'
                                           : 'bg-[#0B1714]/90 hover:bg-[#132822] border-[#1A312A]/80 text-slate-200'
@@ -1961,13 +1978,13 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                             <tr className={`border-t border-b-[3px] border-double ${
                               isLight ? 'border-gray-300 text-gray-900' : 'border-slate-700 text-slate-100'
                             }`}>
-                              <td colSpan={4} className="py-2.5 pl-8 pr-5 font-semibold">
+                              <td colSpan={4} className="py-2.5 pl-5 pr-3 xl:pl-6 xl:pr-4 font-semibold">
                                 Total {group.accountCode} {group.accountName}
                               </td>
-                              <td className="py-2.5 px-4 text-right font-semibold">{renderLedgerAmount(group.totalDebit)}</td>
-                              <td className="py-2.5 px-4 text-right font-semibold">{renderLedgerAmount(group.totalCredit)}</td>
-                              <td className="py-2.5 px-5 text-right gm-col-tint-balance font-bold">{renderLedgerAmount(group.netBalance)}</td>
-                              <td className="py-2.5 px-4" />
+                              <td className="py-2.5 px-2.5 xl:px-3 text-right font-semibold whitespace-nowrap">{renderLedgerAmount(group.totalDebit)}</td>
+                              <td className="py-2.5 px-2.5 xl:px-3 text-right font-semibold whitespace-nowrap">{renderLedgerAmount(group.totalCredit)}</td>
+                              <td className="py-2.5 px-2.5 xl:px-3.5 text-right gm-col-tint-balance font-bold whitespace-nowrap">{renderLedgerAmount(group.netBalance)}</td>
+                              <td className="py-2.5 px-2.5 xl:px-3" />
                             </tr>
                           </>
                         )}

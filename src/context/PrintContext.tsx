@@ -22,6 +22,7 @@ import type {
   ShipmentQuotaTracking,
   SupportedCurrency,
   SuratJalanDocument,
+  TrialBalanceReport,
   VendorBill,
   VendorCreditNote,
   VendorRtvDebitNote,
@@ -163,6 +164,7 @@ export type PrintPayload =
       b2bCustomers: B2BCustomer[];
       giroRecords: GiroPaymentRecord[];
       vendorBills?: VendorBill[];
+      serverTrialBalance?: TrialBalanceReport | null;
     }
   | {
       type: 'quotation';
