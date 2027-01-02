@@ -103,6 +103,10 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
 
   const handleCreateBin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isReadOnly) {
+      onShowToast('Read-Only Mode', 'Pengaturan lokasi bin gudang dibatasi untuk peran ini.');
+      return;
+    }
     if (!newBinCode.trim()) {
       onShowToast('Validation Error', 'Bin Code is required.');
       return;
@@ -583,8 +587,9 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmittingBin}
-                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 flex items-center gap-1.5 transition-all"
+                  disabled={isReadOnly || isSubmittingBin}
+                  title={isReadOnly ? 'Read-Only Mode' : undefined}
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 transition-all"
                 >
                   {isSubmittingBin ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                   <span>Register Bin</span>

@@ -8111,6 +8111,19 @@ function evaluateSystemUserModulePermission(
       ? { allowed: true }
       : deny('procurement', 'create');
   }
+  if (urlPath === '/admin/suppliers' || urlPath.startsWith('/admin/suppliers/')) {
+    if (isRead) {
+      return mp.procurement.view === true ||
+        mp.inventory.view === true ||
+        mp.accounting.view === true ||
+        mp.settings.view === true
+        ? { allowed: true }
+        : deny('procurement', 'view');
+    }
+    return mp.procurement.create === true || mp.procurement.edit === true || mp.settings.edit === true
+      ? { allowed: true }
+      : deny('procurement', 'create');
+  }
   // 17. Waste & Shrinkage
   if (urlPath === '/admin/waste' || urlPath.startsWith('/admin/waste/') || urlPath.startsWith('/admin/shrinkage/')) {
     if (isRead) {
@@ -29943,6 +29956,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
   ]);
 
   app.post('/api/admin/warehouse/bins', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Pengaturan lokasi bin gudang hanya untuk Owner, Kepala Gudang, atau Kepala Cabang.',
+      });
+    }
     const body = (req.body || {}) as Partial<WarehouseBinLocation>;
     const storeId = typeof body.storeId === 'string' && body.storeId.trim() ? body.storeId.trim() : 'store-jkt-senopati';
     const storeName = typeof body.storeName === 'string' && body.storeName.trim() ? body.storeName.trim() : 'GroceMart Senopati Flagship';
@@ -30026,6 +30046,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.put('/api/admin/warehouse/routes/:id', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Pengubahan rute multi-step gudang hanya untuk Owner, Kepala Gudang, atau Kepala Cabang.',
+      });
+    }
     const { id } = req.params;
     const route = warehouseRoutes.find((r) => r.id === id);
     if (!route) return res.status(404).json({ error: 'Route not found.' });
@@ -39996,6 +40023,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
   app.put('/api/pos/devices/:branchId', (req: Request, res: Response) => {
     const actorRole = getEffectiveRequestRole(req);
+    const actorSysUser = resolveSystemUserForRequest(req);
     if (!canCallerModifyPosDevice(actorRole)) {
       return res.status(403).json({
         success: false,
@@ -40008,7 +40036,6 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (branchViolation) {
       return res.status(403).json({ success: false, code: 'RBAC_FORBIDDEN', error: branchViolation });
     }
-    const device = getOrCreatePosDeviceForBranch(branchId);
     const {
       registerId,
       deviceLabel,
@@ -40018,6 +40045,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
       printerPaperWidth,
       scannerMode,
     } = req.body || {};
+    const isOwnerOrSuperAdmin = Boolean(
+      isOwnerRoleCode(actorSysUser?.roleCode) ||
+        isOwnerRoleCode(actorRole) ||
+        String(actorRole || '').toLowerCase() === 'super_admin'
+    );
+    if (!isOwnerOrSuperAdmin && (qrisNmid !== undefined || qrisMerchantName !== undefined)) {
+      return res.status(403).json({
+        success: false,
+        code: 'QRIS_CONFIG_OWNER_ONLY',
+        error: 'Akses Ditolak: Hanya Owner / Super Admin yang dapat mengubah QRIS NMID atau Nama Merchant QRIS.',
+      });
+    }
+    const device = getOrCreatePosDeviceForBranch(branchId);
     if (registerId !== undefined && String(registerId).trim()) {
       const normalizedReg = String(registerId).trim().toUpperCase().slice(0, 32);
       device.registerId = normalizedReg;
@@ -42480,6 +42520,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/inventory/import-skus', (req: Request, res: Response) => {
+    if (isWarehouseStaffRoleForRequest(req)) {
+      return res.status(403).json({
+        success: false,
+        code: 'RBAC_FORBIDDEN',
+        error: 'Akses ditolak: Import Master SKU & Saldo Awal hanya untuk Owner atau Kepala Cabang.',
+      });
+    }
     const { rows, postOpeningBalanceGl = true } = (req.body || {}) as {
       rows?: SkuCsvImportRow[];
       postOpeningBalanceGl?: boolean;

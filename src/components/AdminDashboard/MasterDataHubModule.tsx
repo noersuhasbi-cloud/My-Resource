@@ -9,6 +9,7 @@ import type {
   ErpConfigurationSettings,
   InventoryBatch,
   InventoryItem,
+  ModulePermissionsMap,
   PosRegisterDevice,
   StaffShiftSession,
   StoreInventoryStock,
@@ -28,6 +29,7 @@ import {
 import { formatIDR } from '../../utils/formatters';
 import {
   canSessionViewValuation,
+  getDefaultModulePermissions,
   hasModuleAccess,
   isOwnerRoleCode,
   normalizeEnterpriseRole,
@@ -132,31 +134,85 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
   const [activeTab, setActiveTab] = useState<MasterDataTabId>('companies_branches');
   const [warehouseSubView, setWarehouseSubView] = useState<'racks' | 'routing'>('racks');
 
-  // Role & capability flags aligned cleanly with backend RBAC
+  // Role & capability flags aligned cleanly with backend RBAC & 19-module permissions
   const currentRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
   const roleCodeUpper = String(activeStaffSession?.roleCode || '').toUpperCase();
   const isSuperAdmin = currentRole === 'super_admin';
   const isCoo = currentRole === 'coo';
-  const isAdminRole = currentRole === 'admin';
   const isOwner =
-    !activeStaffSession || isSuperAdmin || isCoo || isOwnerRoleCode(activeStaffSession?.roleCode);
-  const canViewValuation = canSessionViewValuation(activeStaffSession);
-
-  const canReadSystemUsers =
     !activeStaffSession ||
-    ((isSuperAdmin || isCoo || isAdminRole) && hasModuleAccess(activeStaffSession, 'settings', 'view'));
+    isOwnerRoleCode(activeStaffSession?.roleCode) ||
+    (!activeStaffSession?.roleCode && (isSuperAdmin || isCoo));
+  const mp = useMemo<ModulePermissionsMap | undefined>(() => {
+    if (!activeStaffSession) return undefined;
+    if (activeStaffSession.modulePermissions) return activeStaffSession.modulePermissions;
+    if (activeStaffSession.roleCode) return getDefaultModulePermissions(activeStaffSession.roleCode);
+    return undefined;
+  }, [activeStaffSession]);
+  const canViewValuation = canSessionViewValuation(activeStaffSession);
+  const isWarehouseStaffOrAdmin =
+    roleCodeUpper === 'WAREHOUSE_STAFF' ||
+    roleCodeUpper === 'WAREHOUSE_ADMIN' ||
+    (currentRole === 'warehouse' && !canViewValuation);
+
+  const [serverCanModifyPosDevice, setServerCanModifyPosDevice] = useState<boolean | null>(null);
+  const canModifyPosDevice = serverCanModifyPosDevice ?? (isOwner || currentRole === 'store_manager');
+
+  // Strict per-tab view gates matching 19-module RBAC schema
+  const canViewCompaniesBranches =
+    isOwner || mp?.settings?.view === true || mp?.outlets?.view === true;
+  const canViewWarehousesRacks =
+    isOwner || mp?.inventory?.view === true || mp?.outlets?.view === true;
+  const canViewProductsSku =
+    isOwner || mp?.inventory?.view === true || mp?.procurement?.view === true;
+  const canViewSuppliers =
+    isOwner || mp?.procurement?.view === true || mp?.settings?.view === true;
+  const canViewB2BCustomers =
+    isOwner ||
+    mp?.crm?.view === true ||
+    (mp?.accounting?.view === true && mp?.accounting?.canAccessAR === true);
+  const canViewAccountingTax =
+    isOwner ||
+    (mp?.accounting?.view === true && mp?.accounting?.canAccessGLTax === true) ||
+    mp?.settings?.view === true;
+  const canViewUsersPos =
+    isOwner || mp?.settings?.view === true || (mp?.pos?.view === true && canModifyPosDevice);
+
+  // Strict per-entity mutation & API read gates aligned with server.ts
+  const canReadSystemUsers =
+    isOwner || hasModuleAccess(activeStaffSession, 'settings', 'view');
+  const canReadSuppliersApi =
+    canViewSuppliers || mp?.inventory?.view === true || mp?.accounting?.view === true;
+  const canReadB2BApi = canViewB2BCustomers;
+  const canReadPosDevicesApi =
+    isOwner || mp?.pos?.view === true || mp?.settings?.view === true || mp?.dashboard?.view === true;
   const canManageSuppliers =
-    !activeStaffSession || isOwner || isAdminRole || currentRole === 'purchasing';
+    isOwner || mp?.procurement?.create === true || mp?.procurement?.edit === true;
   const canCreateB2BCustomer =
-    !activeStaffSession || isOwner || isAdminRole || roleCodeUpper === 'FINANCE_MANAGER';
+    isOwner ||
+    roleCodeUpper === 'FINANCE_MANAGER' ||
+    roleCodeUpper === 'FINANCE_DIRECTOR' ||
+    roleCodeUpper === 'HEAD_ACCOUNTING';
   const canEditB2BCredit =
-    !activeStaffSession || isSuperAdmin || isAdminRole || roleCodeUpper === 'FINANCE_MANAGER';
+    isOwner ||
+    roleCodeUpper === 'FINANCE_MANAGER' ||
+    roleCodeUpper === 'FINANCE_DIRECTOR' ||
+    roleCodeUpper === 'HEAD_ACCOUNTING';
+  const canMutateCoa =
+    isOwner ||
+    (mp?.accounting?.view === true &&
+      mp?.accounting?.canAccessGLTax === true &&
+      (mp?.accounting?.create === true || mp?.accounting?.edit === true));
   const canMutateRacks =
-    !activeStaffSession || isOwner || currentRole === 'store_manager' || currentRole === 'warehouse';
+    isOwner ||
+    currentRole === 'store_manager' ||
+    (currentRole === 'warehouse' && !isWarehouseStaffOrAdmin);
   const canMutateCatalog =
-    !activeStaffSession || isOwner || currentRole === 'store_manager';
+    isOwner ||
+    (currentRole === 'store_manager' &&
+      (mp ? mp.inventory?.create === true || mp.inventory?.edit === true : true));
   const canReadInventoryMeta =
-    !activeStaffSession || isOwner || hasModuleAccess(activeStaffSession, 'inventory', 'view');
+    isOwner || hasModuleAccess(activeStaffSession, 'inventory', 'view');
 
   // Trigger bridge into embedded SettingsModule sub-screens
   const [settingsActionTrigger, setSettingsActionTrigger] = useState<{
@@ -238,9 +294,9 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
     setIsLoadingHub(true);
     try {
       const [supRes, b2bRes, posRes, sysUsersRes, entRes, binsRes, routesRes] = await Promise.all([
-        apiClient.getSuppliers().catch(() => null),
-        apiClient.getB2BCustomers().catch(() => [] as B2BCustomer[]),
-        apiClient.getPosRegisterDevices().catch(() => null),
+        canReadSuppliersApi ? apiClient.getSuppliers().catch(() => null) : Promise.resolve(null),
+        canReadB2BApi ? apiClient.getB2BCustomers().catch(() => [] as B2BCustomer[]) : Promise.resolve([] as B2BCustomer[]),
+        canReadPosDevicesApi ? apiClient.getPosRegisterDevices().catch(() => null) : Promise.resolve(null),
         canReadSystemUsers ? apiClient.getSystemUsers().catch(() => null) : Promise.resolve(null),
         apiClient.getEnterpriseSettings().catch(() => INITIAL_ENTERPRISE_SETTINGS),
         canReadInventoryMeta ? apiClient.getWarehouseBins().catch(() => INITIAL_WAREHOUSE_BINS) : Promise.resolve([]),
@@ -250,6 +306,13 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
       if (supRes?.suppliers) setSuppliers(supRes.suppliers);
       if (Array.isArray(b2bRes)) setB2bCustomers(b2bRes);
       if (posRes?.devices) setPosDevices(posRes.devices);
+      if (typeof posRes?.canModify === 'boolean') {
+        setServerCanModifyPosDevice(posRes.canModify);
+      } else if (typeof posRes?.canModifyDevice === 'boolean') {
+        setServerCanModifyPosDevice(posRes.canModifyDevice);
+      } else if (!canReadPosDevicesApi) {
+        setServerCanModifyPosDevice(false);
+      }
       if (sysUsersRes?.users) {
         setTotalUsersCount(sysUsersRes.users.length);
         setActiveUsersCount(
@@ -265,9 +328,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
   };
 
   useEffect(() => {
+    setServerCanModifyPosDevice(null);
     void loadHubData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [activeStaffSession?.roleCode, activeStaffSession?.userId]);
 
   const handleRefreshAll = () => {
     void loadHubData();
@@ -607,20 +671,53 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
   const activeB2BCount = b2bCustomers.filter((c) => c.status === 'ACTIVE').length;
   const configuredQrisDevicesCount = posDevices.filter((d) => Boolean(d.qrisNmid?.trim())).length;
 
-  const tabs: Array<{
+  const allTabs: Array<{
     id: MasterDataTabId;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     badge?: string | number;
+    visible: boolean;
   }> = [
-    { id: 'companies_branches', label: 'Perusahaan & Cabang', icon: Building2, badge: storeOutlets.length },
-    { id: 'warehouses_racks', label: 'Gudang & Rak', icon: Warehouse, badge: warehouseBinsState.length },
-    { id: 'products_sku', label: 'Produk & SKU', icon: Package, badge: inventory.length },
-    { id: 'suppliers', label: 'Supplier / Vendor', icon: Truck, badge: suppliers.length },
-    { id: 'b2b_customers', label: 'Pelanggan B2B', icon: Briefcase, badge: b2bCustomers.length },
-    { id: 'accounting_tax', label: 'Akuntansi & Pajak', icon: BookOpen, badge: chartOfAccounts.length },
-    { id: 'users_pos', label: 'User, RBAC & POS', icon: MonitorSmartphone, badge: posDevices.length },
+    { id: 'companies_branches', label: 'Perusahaan & Cabang', icon: Building2, badge: storeOutlets.length, visible: canViewCompaniesBranches },
+    { id: 'warehouses_racks', label: 'Gudang & Rak', icon: Warehouse, badge: warehouseBinsState.length, visible: canViewWarehousesRacks },
+    { id: 'products_sku', label: 'Produk & SKU', icon: Package, badge: inventory.length, visible: canViewProductsSku },
+    { id: 'suppliers', label: 'Supplier / Vendor', icon: Truck, badge: suppliers.length, visible: canViewSuppliers },
+    { id: 'b2b_customers', label: 'Pelanggan B2B', icon: Briefcase, badge: b2bCustomers.length, visible: canViewB2BCustomers },
+    { id: 'accounting_tax', label: 'Akuntansi & Pajak', icon: BookOpen, badge: chartOfAccounts.length, visible: canViewAccountingTax },
+    { id: 'users_pos', label: 'User, RBAC & POS', icon: MonitorSmartphone, badge: posDevices.length, visible: canViewUsersPos },
   ];
+  const tabs = allTabs.filter((t) => t.visible);
+  const firstVisibleTabId = tabs[0]?.id ?? null;
+  const resolvedActiveTab: MasterDataTabId | null = tabs.some((t) => t.id === activeTab)
+    ? activeTab
+    : firstVisibleTabId;
+
+  useEffect(() => {
+    if (firstVisibleTabId && !tabs.some((t) => t.id === activeTab)) {
+      setActiveTab(firstVisibleTabId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    firstVisibleTabId,
+    activeTab,
+    canViewCompaniesBranches,
+    canViewWarehousesRacks,
+    canViewProductsSku,
+    canViewSuppliers,
+    canViewB2BCustomers,
+    canViewAccountingTax,
+    canViewUsersPos,
+  ]);
+
+  const showUserReadinessCard = canViewUsersPos && (isOwner || mp?.settings?.view === true);
+  const visibleReadinessCardsCount = [
+    canViewCompaniesBranches,
+    canViewProductsSku,
+    canViewSuppliers,
+    canViewB2BCustomers,
+    showUserReadinessCard,
+    canViewUsersPos,
+  ].filter(Boolean).length;
 
   // Contextual header primary action button metadata per active tab
   const primaryActionMeta: {
@@ -630,12 +727,12 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
     onClick: () => void;
     secondaryLabel?: string;
     onSecondaryClick?: () => void;
-  } = (() => {
-    switch (activeTab) {
+  } | null = (() => {
+    switch (resolvedActiveTab) {
       case 'companies_branches':
         return {
           label: '+ Tambah Cabang',
-          disabled: !isSuperAdmin,
+          disabled: !isOwner,
           disabledTip: 'Khusus Owner / Super Admin',
           onClick: () => triggerExternalAction('outlet'),
           secondaryLabel: '+ Tambah Perusahaan',
@@ -661,30 +758,32 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
         return {
           label: '+ Tambah Supplier',
           disabled: !canManageSuppliers,
-          disabledTip: 'Khusus Owner / Admin / Purchasing',
+          disabledTip: 'Khusus Owner / Purchasing (Procurement Create/Edit)',
           onClick: openCreateSupplierModal,
         };
       case 'b2b_customers':
         return {
           label: '+ Tambah Pelanggan B2B',
           disabled: !canCreateB2BCustomer,
-          disabledTip: 'Khusus Owner / Admin / Finance Manager',
+          disabledTip: 'Khusus Owner / Finance Manager / Head Accounting',
           onClick: openCreateB2BModal,
         };
       case 'accounting_tax':
         return {
           label: '+ Tambah Akun COA',
-          disabled: isAdminRole,
-          disabledTip: 'Mode Read-Only (Khusus Owner / Finance / COO)',
+          disabled: !canMutateCoa,
+          disabledTip: 'Khusus Owner / Accounting & GL Tax (Create/Edit)',
           onClick: () => triggerExternalAction('coa'),
         };
       case 'users_pos':
         return {
           label: '+ Tambah User Baru',
-          disabled: !isSuperAdmin,
+          disabled: !isOwner,
           disabledTip: 'Khusus Owner / Super Admin',
           onClick: () => triggerExternalAction('user'),
         };
+      default:
+        return null;
     }
   })();
 
@@ -700,7 +799,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 Pusat Master Data Terpadu
               </span>
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                7 Domain Onboarding Toko &amp; Multi-Cabang
+                {tabs.length} dari 7 Domain Master Data Tersedia
               </span>
             </div>
             <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
@@ -726,7 +825,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
               <span>Muat Ulang</span>
             </button>
 
-            {primaryActionMeta.secondaryLabel && primaryActionMeta.onSecondaryClick && (
+            {primaryActionMeta?.secondaryLabel && primaryActionMeta.onSecondaryClick && (
               <button
                 type="button"
                 disabled={primaryActionMeta.disabled}
@@ -743,215 +842,238 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              data-testid="master-data-primary-action"
-              disabled={primaryActionMeta.disabled}
-              title={primaryActionMeta.disabled ? primaryActionMeta.disabledTip : undefined}
-              onClick={primaryActionMeta.onClick}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{primaryActionMeta.label.replace(/^\+\s*/, '')}</span>
-            </button>
+            {primaryActionMeta && (
+              <button
+                type="button"
+                data-testid="master-data-primary-action"
+                disabled={primaryActionMeta.disabled}
+                title={primaryActionMeta.disabled ? primaryActionMeta.disabledTip : undefined}
+                onClick={primaryActionMeta.onClick}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{primaryActionMeta.label.replace(/^\+\s*/, '')}</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Master Data Readiness Strip (6 Live Readiness Cards) */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
-          <button
-            type="button"
-            onClick={() => setActiveTab('companies_branches')}
-            className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
-              activeTab === 'companies_branches'
-                ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
-                : isLight
-                ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
-                : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
-            }`}
-          >
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              <span>Cabang / Toko</span>
-              <Store className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {storeOutlets.length}
-            </div>
-            <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
-              {activeBranchesCount} cabang aktif
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('products_sku')}
-            className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
-              activeTab === 'products_sku'
-                ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
-                : isLight
-                ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
-                : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
-            }`}
-          >
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              <span>Katalog SKU</span>
-              <Package className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {inventory.length}
-            </div>
-            <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-              {inventory.filter((i) => i.currentStock > 0).length} SKU ber-stok
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('suppliers')}
-            className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
-              activeTab === 'suppliers'
-                ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
-                : isLight
-                ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
-                : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
-            }`}
-          >
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              <span>Supplier / Vendor</span>
-              <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {suppliers.length}
-            </div>
-            <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
-              {activeSuppliersCount} vendor aktif
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('b2b_customers')}
-            className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
-              activeTab === 'b2b_customers'
-                ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
-                : isLight
-                ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
-                : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
-            }`}
-          >
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              <span>Pelanggan B2B</span>
-              <Briefcase className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {b2bCustomers.length}
-            </div>
-            <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
-              {activeB2BCount} akun aktif
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('users_pos')}
-            className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
-              activeTab === 'users_pos'
-                ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
-                : isLight
-                ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
-                : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
-            }`}
-          >
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              <span>User Aktif</span>
-              <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {activeUsersCount !== null ? activeUsersCount : '—'}
-            </div>
-            <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-              {totalUsersCount !== null ? `dari ${totalUsersCount} total akun` : 'Khusus Owner / Admin'}
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('users_pos')}
-            className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
-              activeTab === 'users_pos'
-                ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
-                : isLight
-                ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
-                : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
-            }`}
-          >
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              <span>POS &amp; QRIS NMID</span>
-              <MonitorSmartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-              {posDevices.length}
-            </div>
-            <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
-              {configuredQrisDevicesCount} QRIS NMID terpasang
-            </div>
-          </button>
-        </div>
-
-        {/* 7-Tab Horizontal Segmented Pill Bar */}
-        <div
-          role="tablist"
-          aria-label="Navigasi Master Data"
-          className={`p-1.5 rounded-2xl border flex items-center gap-1.5 overflow-x-auto no-scrollbar ${
-            isLight
-              ? 'bg-slate-100/90 border-slate-200'
-              : 'bg-[#06100D] border-[#1A312A]/80'
-          }`}
-        >
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
+        {/* Master Data Readiness Strip (Scoped by caller module permissions) */}
+        {visibleReadinessCardsCount > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+            {canViewCompaniesBranches && (
               <button
-                key={tab.id}
                 type="button"
-                role="tab"
-                aria-selected={isActive}
-                data-testid={`master-data-tab-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-emerald-700 text-white font-bold shadow-xs'
+                onClick={() => setActiveTab('companies_branches')}
+                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                  resolvedActiveTab === 'companies_branches'
+                    ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
                     : isLight
-                    ? 'text-slate-600 hover:bg-white hover:text-slate-900 font-medium'
-                    : 'text-slate-300 hover:bg-[#0F1F1B] hover:text-white font-medium'
+                    ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
+                    : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
-                {tab.badge !== undefined && (
-                  <span
-                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold tabular-nums ${
-                      isActive
-                        ? 'bg-white/20 text-white'
-                        : isLight
-                        ? 'bg-slate-200/80 text-slate-700'
-                        : 'bg-[#132822] text-slate-300'
-                    }`}
-                  >
-                    {tab.badge}
-                  </span>
-                )}
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>Cabang / Toko</span>
+                  <Store className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {storeOutlets.length}
+                </div>
+                <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
+                  {activeBranchesCount} cabang aktif
+                </div>
               </button>
-            );
-          })}
-        </div>
+            )}
+
+            {canViewProductsSku && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('products_sku')}
+                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                  resolvedActiveTab === 'products_sku'
+                    ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
+                    : isLight
+                    ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
+                    : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>Katalog SKU</span>
+                  <Package className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {inventory.length}
+                </div>
+                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                  {inventory.filter((i) => i.currentStock > 0).length} SKU ber-stok
+                </div>
+              </button>
+            )}
+
+            {canViewSuppliers && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('suppliers')}
+                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                  resolvedActiveTab === 'suppliers'
+                    ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
+                    : isLight
+                    ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
+                    : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>Supplier / Vendor</span>
+                  <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {suppliers.length}
+                </div>
+                <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
+                  {activeSuppliersCount} vendor aktif
+                </div>
+              </button>
+            )}
+
+            {canViewB2BCustomers && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('b2b_customers')}
+                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                  resolvedActiveTab === 'b2b_customers'
+                    ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
+                    : isLight
+                    ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
+                    : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>Pelanggan B2B</span>
+                  <Briefcase className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {b2bCustomers.length}
+                </div>
+                <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
+                  {activeB2BCount} akun aktif
+                </div>
+              </button>
+            )}
+
+            {showUserReadinessCard && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('users_pos')}
+                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                  resolvedActiveTab === 'users_pos'
+                    ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
+                    : isLight
+                    ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
+                    : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>User Aktif</span>
+                  <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {activeUsersCount !== null ? activeUsersCount : '—'}
+                </div>
+                <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                  {totalUsersCount !== null ? `dari ${totalUsersCount} total akun` : 'Khusus Owner / Admin'}
+                </div>
+              </button>
+            )}
+
+            {canViewUsersPos && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('users_pos')}
+                className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                  resolvedActiveTab === 'users_pos'
+                    ? 'bg-emerald-50/70 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-700/70'
+                    : isLight
+                    ? 'bg-slate-50/60 border-slate-200 hover:border-emerald-300 hover:bg-white'
+                    : 'bg-[#06100D]/70 border-[#1A312A]/80 hover:border-emerald-700/60'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  <span>POS &amp; QRIS NMID</span>
+                  <MonitorSmartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
+                  {posDevices.length}
+                </div>
+                <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
+                  {configuredQrisDevicesCount} QRIS NMID terpasang
+                </div>
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Permitted Domains Horizontal Segmented Pill Bar */}
+        {tabs.length > 0 ? (
+          <div
+            role="tablist"
+            aria-label="Navigasi Master Data"
+            className={`p-1.5 rounded-2xl border flex items-center gap-1.5 overflow-x-auto no-scrollbar ${
+              isLight
+                ? 'bg-slate-100/90 border-slate-200'
+                : 'bg-[#06100D] border-[#1A312A]/80'
+            }`}
+          >
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = resolvedActiveTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  data-testid={`master-data-tab-${tab.id}`}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-emerald-700 text-white font-bold shadow-xs'
+                      : isLight
+                      ? 'text-slate-600 hover:bg-white hover:text-slate-900 font-medium'
+                      : 'text-slate-300 hover:bg-[#0F1F1B] hover:text-white font-medium'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tab.label}</span>
+                  {tab.badge !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold tabular-nums ${
+                        isActive
+                          ? 'bg-white/20 text-white'
+                          : isLight
+                          ? 'bg-slate-200/80 text-slate-700'
+                          : 'bg-[#132822] text-slate-300'
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-200 text-xs flex items-center gap-2">
+            <Lock className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>Akun Anda tidak memiliki izin View pada domain Master Data mana pun. Hubungi Owner / Super Admin untuk penyesuaian hak akses.</span>
+          </div>
+        )}
       </div>
 
       {/* =================================================================== */}
       {/* TAB 1: PERUSAHAAN & CABANG */}
       {/* =================================================================== */}
-      {activeTab === 'companies_branches' && (
+      {resolvedActiveTab === 'companies_branches' && (
         <SettingsModule
           theme={theme}
           activeStaffSession={activeStaffSession}
@@ -973,7 +1095,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
       {/* =================================================================== */}
       {/* TAB 2: GUDANG & RAK */}
       {/* =================================================================== */}
-      {activeTab === 'warehouses_racks' && (
+      {resolvedActiveTab === 'warehouses_racks' && (
         <div className="space-y-4">
           <div className={`${cardSurface} px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
             <div>
@@ -1029,7 +1151,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
               bins={warehouseBinsState}
               routes={warehouseRoutesState}
               inventoryTiers={inventoryTiers}
-              isReadOnly={isAdminRole}
+              isReadOnly={!canMutateRacks}
               onUpdateSettings={handleUpdateEnterpriseSettings}
               onRefreshBins={handleRefreshBins}
               onRefreshRoutes={handleRefreshRoutes}
@@ -1042,7 +1164,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
       {/* =================================================================== */}
       {/* TAB 3: PRODUK & SKU */}
       {/* =================================================================== */}
-      {activeTab === 'products_sku' && (
+      {resolvedActiveTab === 'products_sku' && (
         <div className="space-y-5">
           {/* Katalog SKU Master Table */}
           <div className={`${cardSurface} p-5 sm:p-6 space-y-4`}>
@@ -1241,7 +1363,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
       {/* =================================================================== */}
       {/* TAB 4: SUPPLIER / VENDOR */}
       {/* =================================================================== */}
-      {activeTab === 'suppliers' && (
+      {resolvedActiveTab === 'suppliers' && (
         <div className={`${cardSurface} p-5 sm:p-6 space-y-4`} data-testid="master-suppliers-panel">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#1A312A]/80">
             <div>
@@ -1289,7 +1411,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
           {!canManageSuppliers && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-800/50 dark:text-amber-200 flex items-center gap-2 text-xs">
               <Lock className="w-4 h-4 shrink-0 text-amber-600" />
-              <span>Mode Lihat Saja: Penambahan &amp; perubahan data supplier hanya untuk Owner, Admin, atau Purchasing.</span>
+              <span>Mode Lihat Saja: Penambahan &amp; perubahan data supplier hanya untuk Owner atau Purchasing (Procurement Create/Edit).</span>
             </div>
           )}
 
@@ -1421,7 +1543,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
       {/* =================================================================== */}
       {/* TAB 5: PELANGGAN B2B WHOLESALE */}
       {/* =================================================================== */}
-      {activeTab === 'b2b_customers' && (
+      {resolvedActiveTab === 'b2b_customers' && (
         <div className={`${cardSurface} p-5 sm:p-6 space-y-4`} data-testid="master-b2b-panel">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-[#1A312A]/80">
             <div>
@@ -1654,7 +1776,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
       {/* =================================================================== */}
       {/* TAB 6: AKUNTANSI & PAJAK */}
       {/* =================================================================== */}
-      {activeTab === 'accounting_tax' && (
+      {resolvedActiveTab === 'accounting_tax' && (
         <div className="space-y-5">
           <SettingsModule
             theme={theme}
@@ -1672,7 +1794,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
           />
           <IndonesianTaxRulesPanel
             theme={theme}
-            canEdit={isSuperAdmin || isCoo}
+            canEdit={isOwner}
             enableB2BFeatures={enterpriseSettingsState.erpSettings?.enableB2BFeatures === true}
             onShowToast={onShowToast}
           />
@@ -1682,7 +1804,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
       {/* =================================================================== */}
       {/* TAB 7: USER, RBAC & POS */}
       {/* =================================================================== */}
-      {activeTab === 'users_pos' && (
+      {resolvedActiveTab === 'users_pos' && (
         <SettingsModule
           theme={theme}
           activeStaffSession={activeStaffSession}

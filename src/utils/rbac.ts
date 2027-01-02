@@ -64,26 +64,27 @@ export const MODULE_PERMISSION_META: Array<{
   label: string;
   category: string;
   description: string;
+  masterDataHint?: string;
 }> = [
   { key: 'dashboard', label: 'Executive Dashboard', category: 'Executive', description: 'Omzet KPIs, multi-branch sales summary & executive overview' },
   { key: 'pos', label: 'POS Cashier Station', category: 'Frontline', description: 'Checkout, Split Payment, Ojol, Scale Barcode, Z-Report & Paid-Out' },
   { key: 'storefront', label: 'Storefront View', category: 'Frontline', description: 'Switch from ERP back-office to Customer Storefront view' },
-  { key: 'crm', label: 'CRM & Loyalty 360', category: 'Commercial', description: 'Customer loyalty tiers, B2B credit limit & freshness claims' },
+  { key: 'crm', label: 'CRM & Loyalty 360', category: 'Commercial', description: 'Customer loyalty tiers, B2B credit limit & freshness claims', masterDataHint: 'incl. Direktori B2B' },
   { key: 'quotations', label: 'Quotations & Pro Forma B2B', category: 'Commercial', description: 'B2B wholesale quotations, pro forma & order conversion' },
-  { key: 'outlets', label: 'Store & Outlets', category: 'Operations', description: 'Store operating hours, emergency closure & outlet network status' },
-  { key: 'inventory', label: 'Multi-Warehouse & Stock', category: 'Warehouse', description: 'Stock Quants, Stocktake/Blind Opname, Bulk Import & Markdown' },
+  { key: 'outlets', label: 'Store & Outlets', category: 'Operations', description: 'Store operating hours, emergency closure & outlet network status', masterDataHint: 'incl. Cabang & Rak' },
+  { key: 'inventory', label: 'Multi-Warehouse & Stock', category: 'Warehouse', description: 'Stock Quants, Stocktake/Blind Opname, Bulk Import & Markdown', masterDataHint: 'incl. SKU & Rak' },
   { key: 'fefoBatches', label: 'FEFO & Expiry Batches', category: 'Warehouse', description: 'Lot/batch expiry ledger, FEFO allocation & near-expiry alerts' },
   { key: 'wasteShrinkage', label: 'Waste & Shrinkage', category: 'Warehouse', description: 'Spoilage write-off, natural shrinkage & waste approvals' },
   { key: 'fulfillment', label: 'Fulfillment & Catch Weight', category: 'Fulfillment', description: 'Order picking, packing, catch-weight reconciliation & substitutions' },
   { key: 'warehouseTransfers', label: 'Warehouse Transfers', category: 'Warehouse', description: 'Inter-warehouse stock transfer dispatch, double sign-off & loss' },
   { key: 'logistics', label: 'Logistics & Surat Jalan', category: 'Fulfillment', description: 'Fleet trips, Surat Jalan dispatch, crates & e-POD delivery' },
-  { key: 'procurement', label: 'Procurement PR/PO/GR', category: 'Supply Chain', description: 'Demand Forecast, PR/PO, FOC/SPSI, Rafaksi & Dock Goods Receipt' },
+  { key: 'procurement', label: 'Procurement PR/PO/GR', category: 'Supply Chain', description: 'Demand Forecast, PR/PO, FOC/SPSI, Rafaksi & Dock Goods Receipt', masterDataHint: 'incl. Master Supplier' },
   { key: 'qualityControl', label: 'Quality Control QC', category: 'Quality', description: 'GR Quality/Cold-Chain/Halal BPJPH inspection & Batch Recall' },
   { key: 'approvalMatrix', label: 'Approval Matrix', category: 'Governance', description: 'Multi-tier approval workflow routing & authorization queue' },
   { key: 'analytics', label: 'Grocery Analytics', category: 'Analytics', description: 'Margin intelligence, branch omzet analytics & KPI exports' },
-  { key: 'accounting', label: 'Accounting & Finance Suite', category: 'Finance', description: 'AR, AP, COA, General Ledger, Coretax e-Faktur, P&L & Period Lock' },
+  { key: 'accounting', label: 'Accounting & Finance Suite', category: 'Finance', description: 'AR, AP, COA, General Ledger, Coretax e-Faktur, P&L & Period Lock', masterDataHint: 'incl. COA & B2B' },
   { key: 'fraudRadar', label: 'Audit Trail & Fraud Radar', category: 'Governance', description: 'Anomaly alerts, margin overrides, shrinkage spikes & immutable audit' },
-  { key: 'settings', label: 'Enterprise Settings', category: 'System', description: 'SaaS Config, Branches, User Accounts, Backups & Gateway Config' },
+  { key: 'settings', label: 'Enterprise Settings', category: 'System', description: 'SaaS Config, Branches, User Accounts, Backups & Gateway Config', masterDataHint: 'incl. Cabang, User & QRIS' },
 ];
 
 const ALL_PERM = (): ModulePermissionSet => ({ view: true, create: true, edit: true, approve: true, export: true });
@@ -1032,7 +1033,12 @@ export function isModulePermissionTabAllowed(
     case 'overview':
       return mp.dashboard?.view === true;
     case 'master_data':
-      return mp.settings?.view === true || mp.outlets?.view === true || mp.accounting?.view === true;
+      return (
+        mp.settings?.view === true ||
+        mp.outlets?.view === true ||
+        mp.accounting?.view === true ||
+        mp.procurement?.view === true
+      );
     case 'pos':
       return mp.pos?.view === true;
     case 'crm':
