@@ -647,6 +647,18 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_logs_branch_created ON audit_logs(branch_id, created_at DESC);
 
+CREATE OR REPLACE FUNCTION enforce_immutable_audit_logs()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'audit_logs is strictly immutable (append-only). Update or delete operations are prohibited.';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_audit_logs_no_update_delete ON audit_logs;
+CREATE TRIGGER trg_audit_logs_no_update_delete
+BEFORE UPDATE OR DELETE ON audit_logs
+FOR EACH ROW EXECUTE FUNCTION enforce_immutable_audit_logs();
+
 CREATE TABLE IF NOT EXISTS sync_idempotency_log (
   client_mutation_id TEXT PRIMARY KEY,
   entity_type TEXT NOT NULL,

@@ -4,6 +4,7 @@ export interface AuthJwtPayload {
   sub: string;
   roleCode: string;
   branchId: string;
+  tokenVersion?: number;
   iat: number;
   exp: number;
   jti: string;
@@ -51,6 +52,7 @@ export function signAuthToken(params: {
   userId: string;
   roleCode: string;
   branchId?: string;
+  tokenVersion?: number;
   ttlSeconds: number;
   issuedAtMs?: number;
   jti?: string;
@@ -62,6 +64,10 @@ export function signAuthToken(params: {
     sub: String(params.userId),
     roleCode: String(params.roleCode),
     branchId: String(params.branchId || 'ALL'),
+    tokenVersion:
+      typeof params.tokenVersion === 'number' && Number.isFinite(params.tokenVersion)
+        ? Math.max(1, Math.floor(params.tokenVersion))
+        : 1,
     iat: nowSec,
     exp: nowSec + ttlSec,
     jti: params.jti || crypto.randomUUID(),

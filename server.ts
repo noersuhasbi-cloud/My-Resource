@@ -306,6 +306,7 @@ import {
   releaseSyncIdempotencyClaim,
   saveSyncIdempotencyLog,
   updateUserThemePreferenceInDb,
+  waitForActiveRuntimeMutations,
   withTransaction,
 } from './src/db/pool.ts';
 import {
@@ -970,6 +971,19 @@ function requireInventorySubModuleEnabled(flagKey: keyof InventorySubModulesFlag
   return true;
 }
 
+function resolveTrustProxySetting(): boolean | number | string {
+  const raw = typeof process.env.TRUST_PROXY === 'string' ? process.env.TRUST_PROXY.trim() : '';
+  if (!raw) return 1;
+  const low = raw.toLowerCase();
+  if (low === 'true') return true;
+  if (low === 'false') return false;
+  if (/^\d+$/.test(raw)) {
+    const hops = parseInt(raw, 10);
+    if (Number.isFinite(hops) && hops >= 0) return hops;
+  }
+  return raw;
+}
+
 function isAllowedCorsOrigin(origin: string): boolean {
   const cleanOrigin = origin.trim();
   if (!cleanOrigin) return false;
@@ -979,12 +993,21 @@ function isAllowedCorsOrigin(origin: string): boolean {
     .filter(Boolean);
   if (envOrigins.includes(cleanOrigin)) return true;
 
+  const isVercelEnv = Boolean(process.env.VERCEL);
+  const hasExplicitAllowedOrigins = envOrigins.length > 0;
+  if (hasExplicitAllowedOrigins && !isVercelEnv) {
+    return false;
+  }
+
   const vercelHost = String(process.env.VERCEL_URL || '').trim();
   const vercelProdHost = String(process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim();
   if (vercelHost && cleanOrigin === `https://${vercelHost}`) return true;
   if (vercelProdHost && cleanOrigin === `https://${vercelProdHost}`) return true;
 
-  if (/^https:\/\/(my-resource|grocematrix|grocemart)(-[a-z0-9-]+)*\.vercel\.app$/i.test(cleanOrigin)) {
+  if (
+    (isVercelEnv || (!hasExplicitAllowedOrigins && process.env.NODE_ENV !== 'production')) &&
+    /^https:\/\/(my-resource|grocematrix|grocemart)(-[a-z0-9-]+)*\.vercel\.app$/i.test(cleanOrigin)
+  ) {
     return true;
   }
   if (process.env.NODE_ENV !== 'production') {
@@ -6748,6 +6771,7 @@ function createInitialSystemUsers(): SystemUserAccount[] {
       hideFinancialCost: preset.hideFinancialCost === true || resolvedViewCost === false,
       defaultLandingTab: preset.defaultLandingTab,
       modulePermissions: getDefaultModulePermissions(s.roleCode),
+      tokenVersion: 1,
       updatedAt: nowIso,
       updatedBy: 'System Seed',
     };
@@ -6809,12 +6833,50 @@ const AUTHORIZED_SUPERVISOR_ROLES = new Set<string>([
   'FINANCE_MANAGER',
 ]);
 
-function verifyAuthorizedSupervisorPin(providedPin?: unknown): {
+const MAX_SUPERVISOR_PIN_FAILURES = 5;
+const SUPERVISOR_PIN_LOCKOUT_MS = 15 * 60 * 1000;
+const supervisorPinFailureTracker = new Map<
+  string,
+  { consecutiveFails: number; lockedUntilMs: number; lastFailedAtMs: number }
+>();
+
+function getSupervisorPinContext(req?: Request): { callerUserId: string; clientIp: string } {
+  const caller = req ? resolveSystemUserForRequest(req) : undefined;
+  const callerUserId = caller?.id || 'anonymous';
+  const clientIp = req ? getClientIpKey(req) : 'unknown';
+  return { callerUserId, clientIp };
+}
+
+function verifyAuthorizedSupervisorPin(
+  providedPin?: unknown,
+  context?: { callerUserId?: string; clientIp?: string }
+): {
   valid: boolean;
+  locked?: boolean;
+  retryAfterSeconds?: number;
+  lockedUntilIso?: string;
   supervisorId?: string;
   supervisorName?: string;
   supervisorRole?: string;
 } {
+  const callerId = String(context?.callerUserId || 'anonymous').trim() || 'anonymous';
+  const clientIp = String(context?.clientIp || 'unknown').trim() || 'unknown';
+  const lockKey = `supervisorPin:${callerId}:${clientIp}`;
+  const nowMs = Date.now();
+
+  const existingRec = supervisorPinFailureTracker.get(lockKey);
+  if (existingRec && existingRec.lockedUntilMs > nowMs) {
+    return {
+      valid: false,
+      locked: true,
+      retryAfterSeconds: Math.max(1, Math.ceil((existingRec.lockedUntilMs - nowMs) / 1000)),
+      lockedUntilIso: new Date(existingRec.lockedUntilMs).toISOString(),
+    };
+  }
+  if (existingRec && existingRec.lockedUntilMs > 0 && existingRec.lockedUntilMs <= nowMs) {
+    supervisorPinFailureTracker.delete(lockKey);
+  }
+
   const cleanPin = String(providedPin ?? '').trim();
   if (!cleanPin) return { valid: false };
   for (const u of systemUsers) {
@@ -6822,6 +6884,7 @@ function verifyAuthorizedSupervisorPin(providedPin?: unknown): {
     const storedPin = typeof u.supervisorPin === 'string' ? u.supervisorPin.trim() : '';
     if (!storedPin) continue;
     if (verifyPasswordScrypt(cleanPin, storedPin)) {
+      supervisorPinFailureTracker.delete(lockKey);
       return {
         valid: true,
         supervisorId: u.id,
@@ -6829,6 +6892,31 @@ function verifyAuthorizedSupervisorPin(providedPin?: unknown): {
         supervisorRole: u.roleCode,
       };
     }
+  }
+
+  const prev = supervisorPinFailureTracker.get(lockKey);
+  const nextFails =
+    (prev && nowMs - prev.lastFailedAtMs <= SUPERVISOR_PIN_LOCKOUT_MS ? prev.consecutiveFails : 0) + 1;
+  const lockedUntilMs = nextFails >= MAX_SUPERVISOR_PIN_FAILURES ? nowMs + SUPERVISOR_PIN_LOCKOUT_MS : 0;
+  supervisorPinFailureTracker.set(lockKey, {
+    consecutiveFails: nextFails,
+    lockedUntilMs,
+    lastFailedAtMs: nowMs,
+  });
+  if (supervisorPinFailureTracker.size > 5000) {
+    for (const [k, v] of supervisorPinFailureTracker.entries()) {
+      if (v.lockedUntilMs <= nowMs && nowMs - v.lastFailedAtMs > SUPERVISOR_PIN_LOCKOUT_MS) {
+        supervisorPinFailureTracker.delete(k);
+      }
+    }
+  }
+  if (lockedUntilMs > nowMs) {
+    return {
+      valid: false,
+      locked: true,
+      retryAfterSeconds: Math.max(1, Math.ceil((lockedUntilMs - nowMs) / 1000)),
+      lockedUntilIso: new Date(lockedUntilMs).toISOString(),
+    };
   }
   return { valid: false };
 }
@@ -6893,7 +6981,7 @@ function clearSessionCookie(req: Request, res: Response): void {
 let systemUsers: SystemUserAccount[] = ensureSystemUsersPasswordHashes(createInitialSystemUsers());
 const activeAuthTokens = new Map<
   string,
-  { userId: string; roleCode: DivisionRoleCode; issuedAtMs: number; expiresAtMs: number }
+  { userId: string; roleCode: DivisionRoleCode; tokenVersion?: number; issuedAtMs: number; expiresAtMs: number }
 >();
 const revokedAuthTokens = new Set<string>();
 
@@ -6925,8 +7013,8 @@ const authFailureTracker = new Map<
 const inFlightActionLocks = new Set<string>();
 
 function getClientIpKey(req: Request): string {
-  const fwd = typeof req.headers['x-forwarded-for'] === 'string' ? req.headers['x-forwarded-for'].split(',')[0].trim() : '';
-  return (fwd || req.ip || req.socket?.remoteAddress || '127.0.0.1').toLowerCase();
+  const resolved = req.ip || req.socket?.remoteAddress || 'unknown';
+  return String(resolved).trim().toLowerCase() || 'unknown';
 }
 
 function checkAuthRateLimit(keys: string[], nowMs: number = Date.now()): {
@@ -7458,6 +7546,7 @@ function validateSessionTokenAndHeaders(req: Request): {
     tokenEntry = {
       userId: jwtCheck.payload.sub,
       roleCode: jwtCheck.payload.roleCode as DivisionRoleCode,
+      tokenVersion: jwtCheck.payload.tokenVersion ?? 1,
       issuedAtMs: jwtCheck.payload.iat * 1000,
       expiresAtMs: jwtCheck.payload.exp * 1000,
     };
@@ -7501,6 +7590,16 @@ function validateSessionTokenAndHeaders(req: Request): {
       status: 401,
       code: 'SESSION_REVOKED_OR_EXPIRED',
       error: 'User role has changed since sign-in. Please re-authenticate.',
+    };
+  }
+  if ((tokenEntry.tokenVersion ?? 1) !== (user.tokenVersion ?? 1)) {
+    activeAuthTokens.delete(token);
+    revokedAuthTokens.add(token);
+    return {
+      ok: false,
+      status: 401,
+      code: 'SESSION_REVOKED_OR_EXPIRED',
+      error: 'Session has been invalidated due to credential or permission changes. Please sign in again.',
     };
   }
 
@@ -8809,6 +8908,10 @@ function appendAuditTrailLog(params: {
   referenceId: string;
   summary: string;
   timestamp?: string;
+  clientIp?: string;
+  before?: unknown;
+  after?: unknown;
+  metadata?: Record<string, unknown>;
 }): AuditTrailLogEntry {
   const verifiedUser = params.req ? resolveSystemUserForRequest(params.req) : undefined;
   const resolvedRole =
@@ -8822,13 +8925,19 @@ function appendAuditTrailLog(params: {
     (verifiedUser?.branchId && verifiedUser.branchId !== 'ALL'
       ? verifiedUser.branchId
       : 'CONSOLIDATED');
+  const resolvedClientIp = params.clientIp || (params.req ? getClientIpKey(params.req) : undefined);
 
   const seq = (auditTrailLogs.length + 1).toString().padStart(4, '0');
   const reqTraceId =
     params.req && typeof (params.req as any).requestId === 'string'
       ? String((params.req as any).requestId).trim()
       : '';
-  const entry: AuditTrailLogEntry & { requestId?: string } = {
+  const hasStructuredMeta =
+    Boolean(resolvedClientIp) ||
+    params.before !== undefined ||
+    params.after !== undefined ||
+    Boolean(params.metadata && Object.keys(params.metadata).length > 0);
+  const entry: AuditTrailLogEntry = {
     id: `AUD-LOG-2026-${seq}`,
     timestamp: params.timestamp || new Date().toISOString(),
     actorName: resolvedActor,
@@ -8838,6 +8947,22 @@ function appendAuditTrailLog(params: {
     action: params.action,
     referenceId: params.referenceId,
     summary: redactSensitiveText(params.summary),
+    ...(resolvedClientIp ? { clientIp: resolvedClientIp } : {}),
+    ...(params.before !== undefined ? { before: params.before } : {}),
+    ...(params.after !== undefined ? { after: params.after } : {}),
+    ...(hasStructuredMeta
+      ? {
+          metadata: {
+            timestamp: params.timestamp || new Date().toISOString(),
+            branchScope: resolvedBranch === 'ALL' ? 'CONSOLIDATED' : resolvedBranch,
+            actorRole: resolvedRole,
+            ...(resolvedClientIp ? { clientIp: resolvedClientIp } : {}),
+            ...(params.before !== undefined ? { before: params.before } : {}),
+            ...(params.after !== undefined ? { after: params.after } : {}),
+            ...(params.metadata || {}),
+          },
+        }
+      : {}),
     ...(reqTraceId ? { requestId: reqTraceId } : {}),
   };
   auditTrailLogs.unshift(entry);
@@ -10541,6 +10666,8 @@ function applyServerState(snap: any) {
   syncAssignmentsOntoProfiles();
   if (Array.isArray(snap.systemUsers) && snap.systemUsers.length > 0) {
     const seededList = createInitialSystemUsers();
+    const hasExistingActiveUsers = snap.systemUsers.some((u: any) => u && u.isActive !== false);
+    const isStrictProdSnapshot = process.env.NODE_ENV === 'production' && hasExistingActiveUsers;
     const mapped = snap.systemUsers.map((u: any) => {
       const rawId = String(u.id || `SYS-USR-${Date.now()}`);
       const cleanEmail = String(u.email || '').trim().toLowerCase();
@@ -10564,6 +10691,12 @@ function applyServerState(snap: any) {
       )
         .trim()
         .toLowerCase();
+      const resolvedRawPassword =
+        typeof u.password === 'string' && u.password.trim().length > 0
+          ? u.password
+          : isStrictProdSnapshot
+          ? crypto.randomBytes(32).toString('hex')
+          : String(seedMatch?.password || 'Groce@2026');
       return {
         id: rawId,
         fullName:
@@ -10572,7 +10705,7 @@ function applyServerState(snap: any) {
             : String(u.fullName || cleanEmail || 'ERP User'),
         username: derivedUsername,
         email: cleanEmail,
-        password: hashPasswordScrypt(String(u.password || seedMatch?.password || 'Groce@2026')),
+        password: hashPasswordScrypt(resolvedRawPassword),
         roleCode,
         divisionLabel,
         branchId: String(u.branchId || preset.defaultBranchId || 'ALL'),
@@ -10583,13 +10716,18 @@ function applyServerState(snap: any) {
         hideFinancialCost,
         defaultLandingTab: String(u.defaultLandingTab || preset.defaultLandingTab),
         modulePermissions: normalizeModulePermissionsInput(u.modulePermissions, roleCode),
+        tokenVersion:
+          typeof u.tokenVersion === 'number' && Number.isFinite(u.tokenVersion)
+            ? Math.max(1, Math.floor(u.tokenVersion))
+            : 1,
         updatedAt: u.updatedAt || new Date().toISOString(),
         updatedBy: u.updatedBy || 'Snapshot Restore',
       };
     });
-    // Ensure 15th Platform Owner account ('principal') is always populated in existing snapshots
+    // Ensure 15th Platform Owner account ('principal') is populated only in non-production or empty-user bootstrap
     const principalSeed = seededList.find((s) => s.username === 'principal');
     if (
+      !isStrictProdSnapshot &&
       principalSeed &&
       !mapped.some(
         (u: SystemUserAccount) =>
@@ -11585,7 +11723,18 @@ const app = express();
 let initServerPromise: Promise<express.Express> | null = null;
 
 async function initializeServerRoutes(): Promise<express.Express> {
-  app.set('trust proxy', 1);
+  app.set('trust proxy', resolveTrustProxySetting());
+  app.disable('x-powered-by');
+  app.use((req: Request, res: Response, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (isHttpsRequestContext(req)) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
 
   if (isDatabaseConfigured()) {
     await ensureSchemaAndSeed(buildErpSeedSource());
@@ -11685,6 +11834,16 @@ async function initializeServerRoutes(): Promise<express.Express> {
           error: 'POS checkout rate limit exceeded. Please retry shortly.',
         });
       }
+    } else if (method === 'POST' && (urlPath === '/pos/returns' || urlPath === '/admin/compliance/rma')) {
+      const rl = checkSlidingWindowRateLimit(`returns:${clientIp}:${urlPath}`, 20, 60_000);
+      if (!rl.allowed) {
+        res.setHeader('Retry-After', String(rl.retryAfterSeconds));
+        return res.status(429).json({
+          success: false,
+          code: 'RATE_LIMIT_EXCEEDED',
+          error: 'Too many return or RMA requests. Please retry shortly.',
+        });
+      }
     }
     next();
   });
@@ -11743,7 +11902,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
         return res.status(503).json({
           success: false,
           code: syncErr?.code || 'DB_FRESHNESS_SYNC_FAILED',
-          error: syncErr?.message || 'Database freshness synchronization failed; request rejected (fail-closed).',
+          error:
+            process.env.NODE_ENV !== 'production'
+              ? syncErr?.message || 'Database freshness synchronization failed; request rejected (fail-closed).'
+              : 'Database freshness synchronization failed; request rejected (fail-closed).',
         });
       }
     }
@@ -12450,7 +12612,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
                     code: isConflict ? 'CONCURRENT_STATE_CONFLICT' : 'DB_PERSISTENCE_FAILED',
                     error: isConflict
                       ? 'Konflik sinkronisasi concurrent antar-instance terdeteksi. Silakan muat ulang dan coba lagi.'
-                      : `Gagal menyimpan transaksi ke PostgreSQL: ${err instanceof Error ? err.message : 'Database write error'}`,
+                      : process.env.NODE_ENV !== 'production'
+                      ? `Gagal menyimpan transaksi ke PostgreSQL: ${err instanceof Error ? err.message : 'Database write error'}`
+                      : 'Gagal menyimpan transaksi ke PostgreSQL.',
                   });
                 }
               });
@@ -12487,7 +12651,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         status: 'degraded',
         dbMode,
         cloudSqlConfigured: true,
-        dbError,
+        ...(process.env.NODE_ENV !== 'production' ? { dbError } : {}),
         serverTimeUtc: new Date(nowMs).toISOString(),
         timestamp: nowMs,
       });
@@ -13943,6 +14107,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           id: `AUD-2026-${(auditTrail.length + 1).toString().padStart(4, '0')}`,
           qrisReference: tx.qrisReference,
           orderId,
+          storeId: resolvedStoreId,
           customerName,
           customerEmail,
           amount: tx.amount,
@@ -14021,7 +14186,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           orderId,
         });
       }
-      res.status(500).json({ success: false, error: err.message || 'Payment processing failed' });
+      res.status(500).json({
+        success: false,
+        error: process.env.NODE_ENV !== 'production' ? err?.message || 'Payment processing failed' : 'Payment processing failed',
+      });
     }
   });
 
@@ -17055,7 +17223,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
         message: `Substituted ${origSku} with ${replacement.productName} (${replacement.sku}). Reservation swapped & customer notified.`,
       });
     } catch (err: any) {
-      res.status(err?.statusCode || 500).json({ error: err?.message || 'Substitution failed.' });
+      const status = err?.statusCode || 500;
+      res.status(status).json({
+        error:
+          status >= 500 && process.env.NODE_ENV === 'production'
+            ? 'Substitution failed.'
+            : err?.message || 'Substitution failed.',
+      });
     }
   });
 
@@ -17943,9 +18117,13 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
       res.json(result);
     } catch (err: any) {
-      res.status(err?.statusCode || 500).json({
+      const status = err?.statusCode || 500;
+      res.status(status).json({
         success: false,
-        error: err?.message || 'Failed to cancel storefront order.',
+        error:
+          status >= 500 && process.env.NODE_ENV === 'production'
+            ? 'Failed to cancel storefront order.'
+            : err?.message || 'Failed to cancel storefront order.',
       });
     }
   };
@@ -21435,8 +21613,35 @@ async function initializeServerRoutes(): Promise<express.Express> {
     });
   });
 
-  app.get('/api/admin/accounting/audit-trail', (_req: Request, res: Response) => {
+  app.get('/api/admin/accounting/audit-trail', (req: Request, res: Response) => {
     syncAllBatchesExpiryStatus(Date.now());
+    const scope = resolveRequestBranchScope(req);
+    if (scope.isBranchScoped) {
+      if (scope.storeId === 'NONE') {
+        return res.status(401).json({
+          success: false,
+          code: 'UNAUTHENTICATED',
+          error: 'Authentication required for branch-scoped audit trail access.',
+        });
+      }
+      const filtered = auditTrail.filter((rec) => {
+        const directStore = rec.storeId;
+        if (directStore) return directStore === scope.storeId;
+        const posTx = posTransactionsHistory.find(
+          (t) => t.receiptNumber === rec.orderId || t.transactionId === rec.orderId || t.orderId === rec.orderId
+        );
+        if (posTx?.storeId) return posTx.storeId === scope.storeId;
+        const custOrd = customerOrders.find((o) => o.id === rec.orderId);
+        const ordStore = (custOrd as any)?.storeId || custOrd?.pickupStore?.id;
+        if (ordStore) return ordStore === scope.storeId;
+        if (Array.isArray(rec.journalEntryIds) && rec.journalEntryIds.length > 0) {
+          const glMatch = generalLedger.find((g) => rec.journalEntryIds.includes(g.id));
+          if (glMatch?.storeId) return glMatch.storeId === scope.storeId;
+        }
+        return false;
+      });
+      return res.json(filtered);
+    }
     res.json(auditTrail);
   });
 
@@ -22157,8 +22362,9 @@ async function initializeServerRoutes(): Promise<express.Express> {
       (typeof userId === 'string' && userId.trim()) ||
       '';
 
-    const ipKey = `ip:${getClientIpKey(req)}`;
-    const idKey = rawIdentifier ? `id:${rawIdentifier.toLowerCase()}` : '';
+    const clientIp = getClientIpKey(req);
+    const ipKey = `ip:${clientIp}`;
+    const idKey = rawIdentifier ? `id:${rawIdentifier.toLowerCase()}:${clientIp}` : '';
     const rateKeys = idKey ? [ipKey, idKey] : [ipKey];
 
     const rateCheck = checkAuthRateLimit(rateKeys, nowMs);
@@ -22252,16 +22458,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
 
       const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
+      const userTokenVersion = matchedSystemUser.tokenVersion ?? 1;
       const { token } = signAuthToken({
         userId: matchedSystemUser.id,
         roleCode: matchedSystemUser.roleCode,
         branchId: matchedSystemUser.branchId,
+        tokenVersion: userTokenVersion,
         ttlSeconds: ttlMinutes * 60,
         issuedAtMs: nowMs,
       });
       activeAuthTokens.set(token, {
         userId: matchedSystemUser.id,
         roleCode: matchedSystemUser.roleCode,
+        tokenVersion: userTokenVersion,
         issuedAtMs: nowMs,
         expiresAtMs: nowMs + ttlMinutes * 60 * 1000,
       });
@@ -22448,16 +22657,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const legacyTtlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
     const legacySystemUser = systemUsers.find((u) => u.id === target.userId);
     const legacyRoleCode = target.roleCode || legacySystemUser?.roleCode || 'POS_CASHIER';
+    const legacyTokenVersion = legacySystemUser?.tokenVersion ?? 1;
     const { token: legacyToken } = signAuthToken({
       userId: target.userId,
       roleCode: legacyRoleCode,
       branchId: target.assignedBranchId || target.storeId,
+      tokenVersion: legacyTokenVersion,
       ttlSeconds: legacyTtlMinutes * 60,
       issuedAtMs: nowMs,
     });
     activeAuthTokens.set(legacyToken, {
       userId: target.userId,
       roleCode: legacyRoleCode,
+      tokenVersion: legacyTokenVersion,
       issuedAtMs: nowMs,
       expiresAtMs: nowMs + legacyTtlMinutes * 60 * 1000,
     });
@@ -22586,16 +22798,19 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     // Issue a fresh stateless signed JWT bound to the switched target user
     const ttlMinutes = Math.max(5, trialGovernanceConfig.demoSessionTimeoutMinutes || 120);
+    const switchedTokenVersion = targetSysUser.tokenVersion ?? 1;
     const { token: nextToken } = signAuthToken({
       userId: targetSysUser.id,
       roleCode: targetSysUser.roleCode,
       branchId: targetSysUser.branchId,
+      tokenVersion: switchedTokenVersion,
       ttlSeconds: ttlMinutes * 60,
       issuedAtMs: nowMs,
     });
     activeAuthTokens.set(nextToken, {
       userId: targetSysUser.id,
       roleCode: targetSysUser.roleCode,
+      tokenVersion: switchedTokenVersion,
       issuedAtMs: nowMs,
       expiresAtMs: nowMs + ttlMinutes * 60 * 1000,
     });
@@ -23778,8 +23993,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
     let marginOverrideSupervisor: { supervisorId?: string; supervisorName?: string; supervisorRole?: string } | null = null;
     const verifiedSupPinCheck =
       supervisorPin !== undefined && supervisorPin !== null && String(supervisorPin).trim().length > 0
-        ? verifyAuthorizedSupervisorPin(supervisorPin)
+        ? verifyAuthorizedSupervisorPin(supervisorPin, getSupervisorPinContext(req))
         : null;
+
+    if (verifiedSupPinCheck?.locked) {
+      if (verifiedSupPinCheck.retryAfterSeconds) {
+        res.setHeader('Retry-After', String(verifiedSupPinCheck.retryAfterSeconds));
+      }
+      return res.status(429).json({
+        success: false,
+        code: 'SUPERVISOR_PIN_LOCKED',
+        retryAfterSeconds: verifiedSupPinCheck.retryAfterSeconds,
+        lockedUntilIso: verifiedSupPinCheck.lockedUntilIso,
+        error: 'Terlalu banyak percobaan PIN Supervisor gagal. Terkunci sementara selama 15 menit.',
+      });
+    }
 
     if (supervisorMarginOverride) {
       if (!verifiedSupPinCheck?.valid) {
@@ -24486,6 +24714,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
           ? `QRIS-POS-${posUid}`
           : undefined,
       orderId: receiptNumber,
+      storeId,
       customerName,
       customerEmail: customerPhone || 'cashier.counter@grocemart.co.id',
       amount: resolvedTotal,
@@ -26491,10 +26720,21 @@ async function initializeServerRoutes(): Promise<express.Express> {
     };
   };
 
-  app.get('/api/admin/settings/users', (_req: Request, res: Response) => {
+  app.get('/api/admin/settings/users', (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    if (scope.isBranchScoped && scope.storeId === 'NONE') {
+      return res.status(401).json({
+        success: false,
+        code: 'UNAUTHENTICATED',
+        error: 'Authentication required for branch-scoped user listing.',
+      });
+    }
+    const visibleUsers = scope.isBranchScoped
+      ? systemUsers.filter((u) => u.branchId === scope.storeId)
+      : systemUsers;
     res.json({
       success: true,
-      users: systemUsers.map(sanitizeSystemUserForClient),
+      users: visibleUsers.map(sanitizeSystemUserForClient),
       rolePresets: DIVISION_ROLE_CODES.map((code) => DIVISION_ROLE_PRESETS[code]),
       moduleMetadata: MODULE_PERMISSION_META,
       branchOptions: getDynamicBranchOptions(),
@@ -26848,6 +27088,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     }
 
     const changes: string[] = [];
+    let shouldRevokeTokens = false;
 
     if (fullName !== undefined) {
       const cleanName = String(fullName).trim();
@@ -26907,7 +27148,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         return res.status(400).json({ success: false, error: 'Password baru wajib minimal 6 karakter.' });
       }
       targetUser.password = hashPasswordScrypt(cleanPassword);
-      revokeAllTokensForUser(targetUser.id);
+      shouldRevokeTokens = true;
       changes.push('password=UPDATED');
     }
 
@@ -26925,6 +27166,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         targetUser.hideFinancialCost = preset.hideFinancialCost;
         targetUser.viewCost = !preset.hideFinancialCost;
       }
+      shouldRevokeTokens = true;
       changes.push(`role=${roleCode}`);
     }
 
@@ -26938,15 +27180,17 @@ async function initializeServerRoutes(): Promise<express.Express> {
       targetUser.isActive = Boolean(isActive);
       changes.push(`active=${targetUser.isActive}`);
       if (!targetUser.isActive) {
-        revokeAllTokensForUser(targetUser.id);
+        shouldRevokeTokens = true;
       }
     }
 
     if (validatedSupervisorPinAction.mode === 'CLEAR') {
       targetUser.supervisorPin = undefined;
+      shouldRevokeTokens = true;
       changes.push('supervisorPin=CLEARED');
     } else if (validatedSupervisorPinAction.mode === 'SET') {
       targetUser.supervisorPin = hashPasswordScrypt(validatedSupervisorPinAction.pin);
+      shouldRevokeTokens = true;
       changes.push('supervisorPin=UPDATED');
     }
 
@@ -26967,7 +27211,14 @@ async function initializeServerRoutes(): Promise<express.Express> {
 
     if (modulePermissions !== undefined) {
       targetUser.modulePermissions = normalizeModulePermissionsInput(modulePermissions, targetUser.roleCode);
+      shouldRevokeTokens = true;
       changes.push('modulePermissions=UPDATED');
+    }
+
+    if (shouldRevokeTokens) {
+      targetUser.tokenVersion = (targetUser.tokenVersion ?? 1) + 1;
+      revokeAllTokensForUser(targetUser.id);
+      changes.push(`tokenVersion=${targetUser.tokenVersion}`);
     }
 
     const actorName = getEffectiveOperatorName(req);
@@ -35035,6 +35286,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         auditTrail.unshift({
           id: `AUD-2026-${(auditTrail.length + 1).toString().padStart(4, '0')}`,
           orderId: tripId,
+          storeId: tripStoreId,
           customerName: `${driverName} (${vehiclePlate})`,
           customerEmail: driverContact || '-',
           amount: safeDriverAllowance,
@@ -35084,7 +35336,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
     } catch (err: any) {
       res.status(500).json({
         success: false,
-        error: err?.message || 'Failed to consolidate route trip.',
+        error:
+          process.env.NODE_ENV !== 'production'
+            ? err?.message || 'Failed to consolidate route trip.'
+            : 'Failed to consolidate route trip.',
       });
     }
   });
@@ -36083,6 +36338,26 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const acct = chartOfAccounts.find((a) => a.accountCode === code);
     if (!acct) return res.status(404).json({ error: 'COA account not found.' });
     const body = (req.body || {}) as Partial<ChartOfAccount>;
+    if (body.balance !== undefined) {
+      const requestedBalance = Number(body.balance);
+      if (!Number.isFinite(requestedBalance) || requestedBalance !== Number(acct.balance)) {
+        return res.status(403).json({
+          success: false,
+          code: 'COA_BALANCE_DIRECT_OVERWRITE_FORBIDDEN',
+          error:
+            'Perubahan saldo COA secara langsung tidak diizinkan. Gunakan Journal Entry seimbang (Debit = Kredit) untuk menyesuaikan saldo akun.',
+        });
+      }
+    }
+    const before = {
+      accountCode: acct.accountCode,
+      accountName: acct.accountName,
+      category: acct.category,
+      storeId: acct.storeId,
+      normalBalance: acct.normalBalance,
+      balance: acct.balance,
+      description: acct.description,
+    };
     if (typeof body.accountName === 'string' && body.accountName.trim()) {
       acct.accountName = body.accountName.trim();
     }
@@ -36101,12 +36376,29 @@ async function initializeServerRoutes(): Promise<express.Express> {
       }
       acct.normalBalance = body.normalBalance;
     }
-    if (typeof body.balance === 'number' && Number.isFinite(body.balance)) {
-      acct.balance = body.balance;
-    }
     if (typeof body.description === 'string') {
       acct.description = body.description.trim();
     }
+    const after = {
+      accountCode: acct.accountCode,
+      accountName: acct.accountName,
+      category: acct.category,
+      storeId: acct.storeId,
+      normalBalance: acct.normalBalance,
+      balance: acct.balance,
+      description: acct.description,
+    };
+    appendAuditTrailLog({
+      req,
+      branchScope: acct.storeId || 'CONSOLIDATED',
+      module: 'FINANCE',
+      action: 'COA_ACCOUNT_UPDATED',
+      referenceId: acct.accountCode,
+      summary: `Updated COA account [${acct.accountCode}] ${acct.accountName} (${acct.category}, ${acct.normalBalance}).`,
+      clientIp: getClientIpKey(req),
+      before,
+      after,
+    });
     scheduleStateSave();
     res.json({ success: true, account: acct, message: `Account ${code} updated.` });
   });
@@ -36132,7 +36424,28 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
+    const targetAcct = chartOfAccounts[idx];
+    const before = {
+      accountCode: targetAcct.accountCode,
+      accountName: targetAcct.accountName,
+      category: targetAcct.category,
+      storeId: targetAcct.storeId,
+      normalBalance: targetAcct.normalBalance,
+      balance: targetAcct.balance,
+      description: targetAcct.description,
+    };
     chartOfAccounts.splice(idx, 1);
+    appendAuditTrailLog({
+      req,
+      branchScope: targetAcct.storeId || 'CONSOLIDATED',
+      module: 'FINANCE',
+      action: 'COA_ACCOUNT_DELETED',
+      referenceId: code,
+      summary: `Deleted COA account [${targetAcct.accountCode}] ${targetAcct.accountName}.`,
+      clientIp: getClientIpKey(req),
+      before,
+      after: null,
+    });
     scheduleStateSave();
     res.json({ success: true, message: `Account ${code} deleted.` });
   });
@@ -36633,6 +36946,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
   });
 
   app.post('/api/admin/returns', async (req: Request, res: Response) => {
+    const callerUser = resolveSystemUserForRequest(req);
+    const callerRoleCode = String(callerUser?.roleCode || '').toUpperCase();
+    const isOwnerOrManagerCaller = Boolean(
+      callerUser &&
+        (isOwnerRoleCode(callerRoleCode) ||
+          callerRoleCode === 'STORE_MANAGER' ||
+          callerRoleCode === 'FINANCE_MANAGER')
+    );
+    if (!isOwnerOrManagerCaller) {
+      const supPinCheck = verifyAuthorizedSupervisorPin(req.body?.supervisorPin, getSupervisorPinContext(req));
+      if (supPinCheck.locked) {
+        if (supPinCheck.retryAfterSeconds) {
+          res.setHeader('Retry-After', String(supPinCheck.retryAfterSeconds));
+        }
+        return res.status(429).json({
+          success: false,
+          code: 'SUPERVISOR_PIN_LOCKED',
+          retryAfterSeconds: supPinCheck.retryAfterSeconds,
+          lockedUntilIso: supPinCheck.lockedUntilIso,
+          error: 'Terlalu banyak percobaan PIN Supervisor gagal. Terkunci sementara selama 15 menit.',
+        });
+      }
+      if (!supPinCheck.valid) {
+        return res.status(403).json({
+          success: false,
+          code: 'SUPERVISOR_PIN_REQUIRED',
+          requiresSupervisorPin: true,
+          error: 'Otorisasi PIN Supervisor (Store Manager / Owner) wajib diisi untuk memproses retur/refund.',
+        });
+      }
+    }
+
     const admRetIdempKey = extractRequestIdempotencyKey(req);
     const admRetPayloadHash = computeRequestPayloadHash(req);
     if (admRetIdempKey) {
@@ -38143,13 +38488,8 @@ async function initializeServerRoutes(): Promise<express.Express> {
     res.json({ posReceipts, b2cOrders: b2c, b2bOrders: b2b, costMasked: hideCost });
   });
 
-  function verifySupervisorPinForPosReturn(providedPin?: unknown): {
-    valid: boolean;
-    supervisorId?: string;
-    supervisorName?: string;
-    supervisorRole?: string;
-  } {
-    return verifyAuthorizedSupervisorPin(providedPin);
+  function verifySupervisorPinForPosReturn(providedPin?: unknown, req?: Request) {
+    return verifyAuthorizedSupervisorPin(providedPin, req ? getSupervisorPinContext(req) : undefined);
   }
 
   function executeCustomerRmaOrPosReturn(
@@ -38170,9 +38510,25 @@ async function initializeServerRoutes(): Promise<express.Express> {
       return res.status(400).json({ error: 'Receipt / sourceReferenceId and at least one return item are required.' });
     }
 
-    let supervisorApproval: { valid: boolean; supervisorName?: string; supervisorRole?: string } = { valid: true };
-    if (options.requireSupervisorPin) {
-      supervisorApproval = verifySupervisorPinForPosReturn(rawBody.supervisorPin);
+    const hasProvidedSupPin =
+      rawBody.supervisorPin !== undefined &&
+      rawBody.supervisorPin !== null &&
+      String(rawBody.supervisorPin).trim().length > 0;
+    let supervisorApproval: ReturnType<typeof verifyAuthorizedSupervisorPin> = { valid: true };
+    if (options.requireSupervisorPin || hasProvidedSupPin) {
+      supervisorApproval = verifySupervisorPinForPosReturn(rawBody.supervisorPin, req);
+      if (supervisorApproval.locked) {
+        if (supervisorApproval.retryAfterSeconds) {
+          res.setHeader('Retry-After', String(supervisorApproval.retryAfterSeconds));
+        }
+        return res.status(429).json({
+          success: false,
+          code: 'SUPERVISOR_PIN_LOCKED',
+          retryAfterSeconds: supervisorApproval.retryAfterSeconds,
+          lockedUntilIso: supervisorApproval.lockedUntilIso,
+          error: 'Terlalu banyak percobaan PIN Supervisor gagal. Terkunci sementara selama 15 menit.',
+        });
+      }
       if (!supervisorApproval.valid) {
         return res.status(403).json({
           success: false,
@@ -40058,6 +40414,12 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
     const device = getOrCreatePosDeviceForBranch(branchId);
+    const before = {
+      qrisNmid: device.qrisNmid ?? null,
+      qrisMerchantName: device.qrisMerchantName ?? null,
+      printerPaperWidth: device.printerPaperWidth ?? '80mm',
+      maxOpeningFloatIDR: device.maxOpeningFloatIDR ?? null,
+    };
     if (registerId !== undefined && String(registerId).trim()) {
       const normalizedReg = String(registerId).trim().toUpperCase().slice(0, 32);
       device.registerId = normalizedReg;
@@ -40111,6 +40473,23 @@ async function initializeServerRoutes(): Promise<express.Express> {
     if (!device.scannerMode) device.scannerMode = 'USB_HID';
     device.updatedAt = new Date().toISOString();
     device.updatedBy = getEffectiveOperatorName(req);
+    const after = {
+      qrisNmid: device.qrisNmid ?? null,
+      qrisMerchantName: device.qrisMerchantName ?? null,
+      printerPaperWidth: device.printerPaperWidth ?? '80mm',
+      maxOpeningFloatIDR: device.maxOpeningFloatIDR ?? null,
+    };
+    appendAuditTrailLog({
+      req,
+      branchScope: branchId,
+      module: 'POS',
+      action: 'POS_DEVICE_CONFIG_UPDATED',
+      referenceId: branchId,
+      summary: `Updated POS device & QRIS config for ${branchId} (qrisNmid=${after.qrisNmid || 'unset'}, merchant=${after.qrisMerchantName || 'unset'}, paper=${after.printerPaperWidth}, maxFloat=${after.maxOpeningFloatIDR ?? 'default'}).`,
+      clientIp: getClientIpKey(req),
+      before,
+      after,
+    });
     scheduleStateSave();
     res.json({ success: true, device });
   });
@@ -49410,22 +49789,38 @@ async function initializeServerRoutes(): Promise<express.Express> {
             : `No standing orders triggered (${skipped[0]?.reason || 'stock unavailable'}).`,
       });
     } catch (err: any) {
-      res.status(500).json({ error: err?.message || 'Failed to trigger standing orders.' });
+      res.status(500).json({
+        error:
+          process.env.NODE_ENV !== 'production'
+            ? err?.message || 'Failed to trigger standing orders.'
+            : 'Failed to trigger standing orders.',
+      });
     }
   });
 
   // -------------------------------------------------------------
   // 1-KLIK INSTANT CUSTOMER CLAIM & AUTO E-VOUCHER COMPENSATION
   // -------------------------------------------------------------
-  app.get('/api/admin/crm/claims', (_req: Request, res: Response) => {
-    const totalCompensationIDR = customerClaimsList.reduce(
+  app.get('/api/admin/crm/claims', (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    if (scope.isBranchScoped && scope.storeId === 'NONE') {
+      return res.status(401).json({
+        success: false,
+        code: 'UNAUTHENTICATED',
+        error: 'Authentication required for branch-scoped claims access.',
+      });
+    }
+    const scopedClaims = scope.isBranchScoped
+      ? customerClaimsList.filter((c) => c.storeId === scope.storeId)
+      : customerClaimsList;
+    const totalCompensationIDR = scopedClaims.reduce(
       (s, c) => s + roundIDR(c.compensationAmountIDR),
       0
     );
     res.json({
-      claims: customerClaimsList,
+      claims: scopedClaims,
       summary: {
-        totalClaims: customerClaimsList.length,
+        totalClaims: scopedClaims.length,
         totalCompensationIDR,
       },
     });
@@ -49613,22 +50008,47 @@ async function initializeServerRoutes(): Promise<express.Express> {
         message: `Claim ${claimId} logged & live e-Voucher ${voucherCode} (${formatCurrencyRp(compensationAmountIDR)}) activated + dispatched!`,
       });
     } catch (err: any) {
-      res.status(500).json({ error: err?.message || 'Failed to record customer claim.' });
+      res.status(500).json({
+        error:
+          process.env.NODE_ENV !== 'production'
+            ? err?.message || 'Failed to record customer claim.'
+            : 'Failed to record customer claim.',
+      });
     }
   });
 
   // -------------------------------------------------------------
   // PPH PASAL 22 (1.5%) & PPH PASAL 23 (2%) WITHHOLDING TAX LEDGER
   // -------------------------------------------------------------
-  app.get('/api/admin/accounting/pph-withholding', (_req: Request, res: Response) => {
-    const totalPph22IDR = pphWithholdingList
+  app.get('/api/admin/accounting/pph-withholding', (req: Request, res: Response) => {
+    const scope = resolveRequestBranchScope(req);
+    if (scope.isBranchScoped && scope.storeId === 'NONE') {
+      return res.status(401).json({
+        success: false,
+        code: 'UNAUTHENTICATED',
+        error: 'Authentication required for branch-scoped PPh withholding access.',
+      });
+    }
+    const scopedRecords = scope.isBranchScoped
+      ? pphWithholdingList.filter((r) => {
+          if (r.storeId) return r.storeId === scope.storeId;
+          if (Array.isArray(r.glEntryIds) && r.glEntryIds.length > 0) {
+            const gl = generalLedger.find((g) => r.glEntryIds.includes(g.id));
+            if (gl?.storeId) return gl.storeId === scope.storeId;
+          }
+          const ord = b2bOrdersList.find((o) => o.id === r.invoiceRef);
+          if ((ord as any)?.storeId) return (ord as any).storeId === scope.storeId;
+          return false;
+        })
+      : pphWithholdingList;
+    const totalPph22IDR = scopedRecords
       .filter((r) => r.pphType === 'PPH_22')
       .reduce((s, r) => s + r.withheldAmountIDR, 0);
-    const totalPph23IDR = pphWithholdingList
+    const totalPph23IDR = scopedRecords
       .filter((r) => r.pphType === 'PPH_23')
       .reduce((s, r) => s + r.withheldAmountIDR, 0);
     res.json({
-      records: pphWithholdingList,
+      records: scopedRecords,
       summary: {
         totalPph22IDR,
         totalPph23IDR,
@@ -49796,6 +50216,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     const newRec: PphWithholdingRecord = {
       id: recId,
       timestamp: nowIso,
+      storeId: resolvedPphStoreId,
       pphType,
       ratePercent,
       counterpartyName: cleanName,
@@ -51791,14 +52212,61 @@ async function initializeServerRoutes(): Promise<express.Express> {
       process.exit(1);
     });
 
-    httpServer.listen(PORT, '0.0.0.0', () => {
+    const listeningServer = httpServer.listen(PORT, '0.0.0.0', () => {
       console.log(`[GroceMart Backend] Server running on http://0.0.0.0:${PORT}`);
       console.log(`[GroceMart Backend] QRIS OpenAPI available at http://0.0.0.0:${PORT}/api/qris/openapi.json`);
     });
+
+    if (!shutdownHandlersRegistered) {
+      shutdownHandlersRegistered = true;
+      const handleGracefulShutdown = async (signal: string) => {
+        if (isShuttingDown) return;
+        isShuttingDown = true;
+        console.log(`[GroceMart Backend] Received ${signal}. Starting graceful shutdown...`);
+        try {
+          await Promise.race([
+            new Promise<void>((resolve) => {
+              listeningServer.close(() => resolve());
+              if (typeof listeningServer.closeIdleConnections === 'function') {
+                listeningServer.closeIdleConnections();
+              }
+            }),
+            new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+          ]);
+          await Promise.race([
+            waitForActiveRuntimeMutations(10_000),
+            new Promise<void>((resolve) => setTimeout(resolve, 10_000)),
+          ]);
+          await flushSnapshotAtomic(true).catch((err) => {
+            console.warn('[GroceMart Backend] Snapshot flush warning during shutdown:', err);
+          });
+          const pool = getPgPool();
+          if (pool) {
+            await pool.end().catch((err) => {
+              console.warn('[GroceMart Backend] PgPool close warning during shutdown:', err);
+            });
+          }
+        } catch (shutdownErr) {
+          console.error('[GroceMart Backend] Graceful shutdown error:', shutdownErr);
+        } finally {
+          process.exit(0);
+        }
+      };
+
+      process.on('SIGTERM', () => {
+        void handleGracefulShutdown('SIGTERM');
+      });
+      process.on('SIGINT', () => {
+        void handleGracefulShutdown('SIGINT');
+      });
+    }
   }
 
   return app;
 }
+
+let isShuttingDown = false;
+let shutdownHandlersRegistered = false;
 
 export function ensureAppInitialized(): Promise<express.Express> {
   if (!initServerPromise) {
