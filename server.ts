@@ -8078,6 +8078,7 @@ function evaluateSystemUserModulePermission(
     urlPath.startsWith('/admin/procurement/orders') ||
     urlPath.startsWith('/admin/procurement/purchase-orders') ||
     urlPath === '/admin/procurement/demand-forecast/create-pr' ||
+    (urlPath === '/admin/procurement/last-purchase-price' && isRead) ||
     urlPath === '/admin/replenishment/generate-po' ||
     urlPath.startsWith('/admin/procurement/debit-notes') ||
     urlPath.startsWith('/admin/vendor-credit-notes') ||
@@ -27529,10 +27530,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
         return res.status(400).json({
           success: false,
           code: 'INVALID_NPWP_NIK',
-          error: check.message || 'Format NPWP / NIK tidak valid (harus 15 atau 16 digit angka).',
+          error: check.error || 'Format NPWP / NIK tidak valid (harus 15 atau 16 digit angka).',
         });
       }
-      normalizedNpwp = check.normalized;
+      normalizedNpwp = check.cleanDigits;
     }
 
     const rawCreditLimit = body.creditLimit !== undefined ? Number(body.creditLimit) : 0;
@@ -27624,7 +27625,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     appendAuditTrailLog({
       req,
       branchScope: rawBranch,
-      module: 'B2B',
+      module: 'FINANCE',
       action: 'B2B_CUSTOMER_CREATED',
       referenceId: created.id,
       summary: `Onboarded B2B customer ${created.companyName} (${created.code}, branch=${rawBranch}, creditLimit=${creditLimit}).`,
@@ -47533,10 +47534,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
         return res.status(400).json({
           success: false,
           code: 'INVALID_NPWP_NIK',
-          error: check.message || 'Format NPWP / NIK tidak valid (harus 15 atau 16 digit angka).',
+          error: check.error || 'Format NPWP / NIK tidak valid (harus 15 atau 16 digit angka).',
         });
       }
-      normalizedTaxId = check.normalized;
+      normalizedTaxId = check.cleanDigits;
     }
 
     const rawTerms = String(body.defaultPaymentTerms ?? body.default_payment_terms ?? 'Net 30').trim();
@@ -47574,7 +47575,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     appendAuditTrailLog({
       req,
       branchScope: 'CONSOLIDATED',
-      module: 'PURCHASING',
+      module: 'PROCUREMENT',
       action: 'SUPPLIER_CREATED',
       referenceId: created.id,
       summary: `Created supplier master ${created.code} — ${created.name} (terms=${created.defaultPaymentTerms}, consignment=${created.isConsignment}).`,
@@ -47648,10 +47649,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
           return res.status(400).json({
             success: false,
             code: 'INVALID_NPWP_NIK',
-            error: check.message || 'Format NPWP / NIK tidak valid (harus 15 atau 16 digit angka).',
+            error: check.error || 'Format NPWP / NIK tidak valid (harus 15 atau 16 digit angka).',
           });
         }
-        nextTaxId = check.normalized;
+        nextTaxId = check.cleanDigits;
       }
     }
 
@@ -47688,7 +47689,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
     appendAuditTrailLog({
       req,
       branchScope: 'CONSOLIDATED',
-      module: 'PURCHASING',
+      module: 'PROCUREMENT',
       action: 'SUPPLIER_UPDATED',
       referenceId: supplier.id,
       summary: `Updated supplier master ${supplier.code} — ${supplier.name} (active=${supplier.isActive}, consignment=${supplier.isConsignment}).`,
@@ -51470,7 +51471,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
         error: 'Ukuran payload melebihi batas maksimum yang diizinkan.',
       });
     }
-    if (err instanceof SyntaxError && ((err as any).status === 400 || (err as any).statusCode === 400 || err?.type === 'entity.parse.failed')) {
+    if (err instanceof SyntaxError && ((err as any).status === 400 || (err as any).statusCode === 400 || (err as { type?: string }).type === 'entity.parse.failed')) {
       return res.status(400).json({
         success: false,
         code: 'INVALID_JSON_PAYLOAD',

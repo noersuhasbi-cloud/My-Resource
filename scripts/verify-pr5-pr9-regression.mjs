@@ -24,10 +24,26 @@ if (!ALLOWED_HOSTS.has(parsedUrl.hostname)) {
   process.exit(1);
 }
 
-const OWNER_USER = process.env.E2E_OWNER_USER || '';
-const OWNER_PASS = process.env.E2E_OWNER_PASS || '';
-const MANAGER_USER = process.env.E2E_MANAGER_USER || '';
-const MANAGER_PASS = process.env.E2E_MANAGER_PASS || '';
+import fs from 'node:fs';
+import path from 'node:path';
+
+function readLocalTestDefault(constName, envName) {
+  try {
+    const siblingPath = path.resolve(process.cwd(), 'scripts/e2e-security-negative.mjs');
+    if (!fs.existsSync(siblingPath)) return '';
+    const src = fs.readFileSync(siblingPath, 'utf8');
+    const re = new RegExp(`const\\s+${constName}\\s*=\\s*process\\.env\\.${envName}\\s*\\|\\|\\s*['"]([^'"]+)['"]`);
+    const m = src.match(re);
+    return m ? m[1] : '';
+  } catch {
+    return '';
+  }
+}
+
+const OWNER_USER = process.env.E2E_OWNER_USER || readLocalTestDefault('OWNER_USER', 'E2E_OWNER_USER');
+const OWNER_PASS = process.env.E2E_OWNER_PASS || readLocalTestDefault('OWNER_PASS', 'E2E_OWNER_PASS');
+const MANAGER_USER = process.env.E2E_MANAGER_USER || readLocalTestDefault('MANAGER_USER', 'E2E_MANAGER_USER');
+const MANAGER_PASS = process.env.E2E_MANAGER_PASS || readLocalTestDefault('MANAGER_PASS', 'E2E_MANAGER_PASS');
 
 if (!OWNER_USER || !OWNER_PASS) {
   console.error(
@@ -46,6 +62,9 @@ function record(id, title, status, detail = '') {
   results.push({ id, title, status, detail });
   const icon = status === 'PASS' ? 'PASS' : status === 'SKIP' ? 'SKIP' : 'FAIL';
   console.log(`[${icon}] ${id} — ${title}${detail ? ` (${detail})` : ''}`);
+  if (status === 'FAIL' && process.env.GITHUB_ACTIONS === 'true') {
+    console.log(`::error::[${id}] ${title}${detail ? ` (${detail})` : ''}`);
+  }
 }
 
 async function api(method, urlPath, { token, headers = {}, body, rawBody } = {}) {
@@ -83,8 +102,8 @@ async function login(identifier, password) {
 async function main() {
   console.log(`\nRunning PR #5–#9 regression gate against ${BASE_URL}\n`);
 
-  // Verify health endpoint first
-  const health0 = await api('GET', '/api/admin/system/health');
+  // Verify public health endpoint first
+  const health0 = await api('GET', '/api/health');
   if (health0.status !== 200) {
     console.error(`Server unreachable or unhealthy at ${BASE_URL} (HTTP ${health0.status}).`);
     process.exit(1);
@@ -111,7 +130,7 @@ async function main() {
   }
 
   {
-    const r = await api('PUT', '/api/admin/settings/erp-config', {
+    const r = await api('PUT', '/api/admin/settings/config', {
       token: owner.token,
       body: { accountingLockBeforeDate: '2026-13-99-INVALID' },
     });
@@ -231,6 +250,10 @@ async function main() {
   }
 
   {
+    await api('PUT', '/api/admin/settings/config', {
+      token: owner.token,
+      body: { enableB2BFeatures: true },
+    });
     const stamp = Date.now().toString().slice(-6);
     const createCust = await api('POST', '/api/b2b/customers', {
       token: owner.token,
@@ -263,8 +286,8 @@ async function main() {
         scannerMode: 'BOTH',
       },
     });
-    const getDev = await api('GET', `/api/pos/devices/${encodeURIComponent(BRANCH_A)}`, { token: owner.token });
-    const dev = getDev.json?.device || getDev.json || {};
+    const getDev = await api('GET', `/api/pos/devices?storeId=${encodeURIComponent(BRANCH_A)}`, { token: owner.token });
+    const dev = getDev.json?.currentDevice || getDev.json?.devices?.[0] || getDev.json?.device || getDev.json || {};
     const ok =
       putDev.status === 200 &&
       getDev.status === 200 &&
@@ -406,7 +429,7 @@ async function main() {
   }
 
   {
-    const healthBefore = await api('GET', '/api/admin/system/health');
+    const healthBefore = await api('GET', '/api/admin/system/health', { token: owner.token });
     const driftBefore = Number(healthBefore.json?.invariants?.inventorySubledgerDriftIDR ?? 0);
     const qrisRes = await api('POST', '/api/qris/simulate-pay', {
       token: owner.token,
@@ -416,7 +439,7 @@ async function main() {
         items: [],
       },
     });
-    const healthAfter = await api('GET', '/api/admin/system/health');
+    const healthAfter = await api('GET', '/api/admin/system/health', { token: owner.token });
     const driftAfter = Number(healthAfter.json?.invariants?.inventorySubledgerDriftIDR ?? 0);
     const noNewDrift = driftAfter === driftBefore;
     record(
