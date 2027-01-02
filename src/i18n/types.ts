@@ -243,6 +243,7 @@ export interface TranslationDictionary {
     pos: string;
     crm: string;
     operations: string;
+    masterData: string;
     inventory: string;
     fefo: string;
     waste: string;

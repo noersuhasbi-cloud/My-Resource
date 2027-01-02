@@ -245,6 +245,7 @@ export const enDictionary: TranslationDictionary = {
     pos: 'Cashier Terminal',
     crm: 'CRM & Loyalty',
     operations: 'Branch Schedule',
+    masterData: 'Master Data',
     inventory: 'Inventory & Opname',
     fefo: 'FEFO & Batches',
     waste: 'Waste & Shrinkage',

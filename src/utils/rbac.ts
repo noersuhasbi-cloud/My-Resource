@@ -858,6 +858,8 @@ export function mapLandingKeyToDashboardTab(landingKey?: string | null): AdminDa
       return 'audit';
     case 'settings':
       return 'settings';
+    case 'master_data':
+      return 'master_data';
     default:
       return 'overview';
   }
@@ -942,10 +944,11 @@ const ROLE_ALLOWED_TABS: Record<CanonicalEnterpriseRole, AdminDashboardTab[]> = 
   cashier: ['pos'],
   warehouse: ['inventory', 'fefo', 'picker', 'procurement', 'qc', 'logistics', 'transfers'],
   purchasing: ['procurement', 'qc', 'inventory'],
-  store_manager: ['overview', 'pos', 'crm', 'inventory', 'fefo', 'waste', 'picker', 'reports'],
-  admin: ['overview', 'crm', 'operations', 'inventory', 'procurement', 'logistics', 'reports', 'accounting', 'settings'],
+  store_manager: ['overview', 'master_data', 'pos', 'crm', 'inventory', 'fefo', 'waste', 'picker', 'reports'],
+  admin: ['overview', 'master_data', 'crm', 'operations', 'inventory', 'procurement', 'logistics', 'reports', 'accounting', 'settings'],
   coo: [
     'overview',
+    'master_data',
     'pos',
     'crm',
     'operations',
@@ -967,6 +970,7 @@ const ROLE_ALLOWED_TABS: Record<CanonicalEnterpriseRole, AdminDashboardTab[]> = 
   ],
   super_admin: [
     'overview',
+    'master_data',
     'pos',
     'crm',
     'operations',
@@ -1027,6 +1031,8 @@ export function isModulePermissionTabAllowed(
   switch (tab) {
     case 'overview':
       return mp.dashboard?.view === true;
+    case 'master_data':
+      return mp.settings?.view === true || mp.outlets?.view === true || mp.accounting?.view === true;
     case 'pos':
       return mp.pos?.view === true;
     case 'crm':

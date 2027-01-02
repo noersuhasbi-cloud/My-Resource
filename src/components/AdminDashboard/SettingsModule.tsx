@@ -185,7 +185,12 @@ interface SettingsModuleProps {
   inventoryTiers: StoreInventoryStock[];
   initialSubTab?: SettingsSubTab;
   settingsNavGroup?: SettingsNavGroupId;
-  standaloneMode?: 'transfer' | 'import_opname';
+  standaloneMode?: 'transfer' | 'import_opname' | 'master_data';
+  masterDataSection?: 'companies_branches' | 'coa' | 'users_pos';
+  externalActionTrigger?: {
+    action: 'company' | 'outlet' | 'coa' | 'user' | 'manual_sku';
+    nonce: number;
+  } | null;
   opnameSectionMode?: 'stock_opname' | 'stock_adjustment';
   onShowToast: (title: string, message: string) => void;
   onRefreshData?: () => void;
@@ -213,6 +218,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   initialSubTab,
   settingsNavGroup,
   standaloneMode,
+  masterDataSection,
+  externalActionTrigger,
   opnameSectionMode,
   onShowToast,
   onRefreshData,
@@ -251,10 +258,24 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const lockedBranchId = getSessionAssignedBranchId(activeStaffSession) || 'store-jkt-senopati';
   const safeZero = (n: number): number => (Object.is(n, -0) || n === 0 ? 0 : n);
 
+  const isMasterDataHub = standaloneMode === 'master_data';
+  const isMasterCompanies = isMasterDataHub && masterDataSection === 'companies_branches';
+  const isMasterCoa = isMasterDataHub && masterDataSection === 'coa';
+  const isMasterUsersPos = isMasterDataHub && masterDataSection === 'users_pos';
+
+  const resolvedStandaloneSubTab: SettingsSubTab | undefined =
+    standaloneMode === 'master_data'
+      ? masterDataSection === 'coa'
+        ? 'coa'
+        : masterDataSection === 'users_pos'
+        ? 'pos'
+        : 'branch_monitor'
+      : standaloneMode;
+
   // Active Sub-Tab
   const resolvedGroup: SettingsNavGroupId = settingsNavGroup || 'company_branches_tax';
   const [activeSubTab, setActiveSubTab] = useState<SettingsSubTab>(() => {
-    if (standaloneMode || initialSubTab) return standaloneMode || initialSubTab || 'enterprise';
+    if (resolvedStandaloneSubTab || initialSubTab) return resolvedStandaloneSubTab || initialSubTab || 'enterprise';
     if (resolvedGroup === 'company_branches_tax') {
       return canViewBranchMonitor ? 'branch_monitor' : 'enterprise';
     }
@@ -266,11 +287,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   });
 
   useEffect(() => {
-    const nextTab = standaloneMode || initialSubTab;
+    const nextTab = resolvedStandaloneSubTab || initialSubTab;
     if (nextTab && nextTab !== activeSubTab) {
       setActiveSubTab(nextTab);
     }
-  }, [standaloneMode, initialSubTab, activeSubTab]);
+  }, [resolvedStandaloneSubTab, initialSubTab, activeSubTab]);
 
   useEffect(() => {
     if (!standaloneMode && (activeSubTab === 'transfer' || activeSubTab === 'import_opname')) {
@@ -545,6 +566,10 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [isLoadingPosDevices, setIsLoadingPosDevices] = useState<boolean>(false);
   const [isSavingPosDevice, setIsSavingPosDevice] = useState<boolean>(false);
   const [posDeviceError, setPosDeviceError] = useState<string | null>(null);
+  const [branchSearch, setBranchSearch] = useState<string>('');
+  const [coaSearch, setCoaSearch] = useState<string>('');
+  const [coaCategoryFilter, setCoaCategoryFilter] = useState<string>('ALL');
+  const lastExternalNonceRef = useRef<number>(0);
 
   // 3. Stock Opname State
   const [opnameStoreId, setOpnameStoreId] = useState<string>(
@@ -760,6 +785,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       const canMonitor =
         !sess || hasModuleAccess(sess, 'settings', 'view') || hasModuleAccess(sess, 'dashboard', 'view');
       const canSysUsers = !sess || hasModuleAccess(sess, 'settings', 'view');
+      const canReadCompanies = canViewBranchMonitor || canMonitor;
 
       const [
         coaRes,
@@ -797,7 +823,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         canGoodsReceipts ? apiClient.getGoodsReceipts().catch(() => []) : Promise.resolve([]),
         canViewBranchMonitor && canMonitor ? apiClient.getBranchMonitor().catch(() => null) : Promise.resolve(null),
         canViewBranchMonitor && canSysUsers ? apiClient.getSystemUsers().catch(() => null) : Promise.resolve(null),
-        canViewBranchMonitor ? apiClient.getAdminCompanies().catch(() => null) : Promise.resolve(null),
+        canReadCompanies ? apiClient.getAdminCompanies().catch(() => null) : Promise.resolve(null),
         apiClient.getPosRegisterDevices().catch(() => null),
       ]);
 
@@ -873,12 +899,17 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   };
 
   const loadBranchMonitorData = async () => {
-    if (!canViewBranchMonitor) return;
+    const canMonitor =
+      !activeStaffSession ||
+      hasModuleAccess(activeStaffSession, 'settings', 'view') ||
+      hasModuleAccess(activeStaffSession, 'dashboard', 'view');
+    const canSysUsers = !activeStaffSession || hasModuleAccess(activeStaffSession, 'settings', 'view');
+    if (!canViewBranchMonitor && !canMonitor) return;
     setIsLoadingMonitor(true);
     try {
       const [monitorRes, sysUsersRes, companiesRes] = await Promise.all([
-        apiClient.getBranchMonitor().catch(() => null),
-        apiClient.getSystemUsers().catch(() => null),
+        canViewBranchMonitor && canMonitor ? apiClient.getBranchMonitor().catch(() => null) : Promise.resolve(null),
+        canViewBranchMonitor && canSysUsers ? apiClient.getSystemUsers().catch(() => null) : Promise.resolve(null),
         apiClient.getAdminCompanies().catch(() => null),
       ]);
       if (monitorRes) setBranchMonitorData(monitorRes);
@@ -1839,6 +1870,29 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       setIsSavingPosDevice(false);
     }
   };
+
+  useEffect(() => {
+    if (!externalActionTrigger || !externalActionTrigger.nonce) return;
+    if (externalActionTrigger.nonce === lastExternalNonceRef.current) return;
+    lastExternalNonceRef.current = externalActionTrigger.nonce;
+    if (externalActionTrigger.action === 'company' && isSuperAdmin) {
+      openCreateCompanyModal();
+    } else if (externalActionTrigger.action === 'outlet' && isSuperAdmin) {
+      openCreateOutletModal();
+    } else if (externalActionTrigger.action === 'coa') {
+      setCoaViewMode('directory');
+      openCreateAccountModal();
+    } else if (externalActionTrigger.action === 'user' && isSuperAdmin) {
+      setUserViewMode('detail');
+      openCreateSystemUserForm();
+    } else if (externalActionTrigger.action === 'manual_sku' && canBulkImportStock && canMutateStock) {
+      setOpnameSubTab('bulk_import');
+      setShowManualCloseConfirm(false);
+      setManualFormError(null);
+      setIsManualImportModalOpen(true);
+      setTimeout(() => manualSkuInputRef.current?.focus(), 80);
+    }
+  }, [externalActionTrigger]);
 
   const syncActiveDraftState = (draft: InventoryImportDraft | null) => {
     const safeDraft = draft && draft.status === 'DRAFT' ? draft : null;
@@ -3302,6 +3356,782 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       : null;
   const showEnterpriseSection = activeSubTab === 'enterprise' || activeEnterprisePolicyFilter !== null;
   const effectiveEnterpriseFilter = activeEnterprisePolicyFilter ?? enterpriseQuickFilter;
+
+  const userManagementSection = (
+    <div className={`${cardClass} p-5 sm:p-6 space-y-5`}>
+      {userViewMode === 'list' ? (
+        <>
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-[#1A312A]/80">
+            <div className="min-w-0 flex-1">
+              <h3 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                <Users className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
+                <span>Manajemen User &amp; Hak Akses ERP ({systemUsersList.length} Akun)</span>
+              </h3>
+              <p className={`text-xs mt-0.5 break-words ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                Database user terpusat untuk seluruh divisi operasional (termasuk Platform Owner &amp; Client Owner). Kelola username, email, reset password, PIN supervisor, outlet, dan matriks hak akses modul dalam satu formulir terstruktur.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <span className="font-mono text-[11px] font-bold px-2.5 py-1 rounded-xl bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-500/20">
+                Aktif: {userQuota ? userQuota.activeUsers : systemUsersList.filter((u) => u.isActive).length} /{' '}
+                {userQuota ? userQuota.maxAllowedUsers : erpConfigDraft.maxAllowedUsers ?? 25} Kuota User
+              </span>
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={openCreateSystemUserForm}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Tambah User Baru</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Search, Role Filter & Status Filter */}
+          <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={userSearchQuery}
+                onChange={(e) => setUserSearchQuery(e.target.value)}
+                placeholder="Cari nama lengkap, username, email, role, atau cabang..."
+                className={`w-full pl-9 pr-3 py-2 text-xs rounded-xl border ${inputClass}`}
+              />
+            </div>
+            <select
+              value={userDivisionFilter}
+              onChange={(e) => setUserDivisionFilter(e.target.value)}
+              className={`lg:w-64 px-3 py-2 text-xs rounded-xl border cursor-pointer ${inputClass}`}
+            >
+              <option value="ALL">Semua Divisi ({SELECTABLE_DIVISION_ROLE_CODES.length} Role)</option>
+              {DIVISION_ROLE_GROUPS.map((grp) => (
+                <optgroup key={grp.groupId} label={grp.label}>
+                  {grp.roles.map((code) => (
+                    <option key={code} value={code}>
+                      {DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <select
+              value={userStatusFilter}
+              onChange={(e) => setUserStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
+              className={`lg:w-44 px-3 py-2 text-xs rounded-xl border cursor-pointer ${inputClass}`}
+            >
+              <option value="ALL">Semua Status</option>
+              <option value="ACTIVE">Aktif Saja</option>
+              <option value="INACTIVE">Nonaktif Saja</option>
+            </select>
+          </div>
+
+          {/* Unified 15-User List Table */}
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#1A312A]/80">
+            <table className="w-full text-left text-xs min-w-[960px]">
+              <thead>
+                <tr
+                  className={`border-b text-[10px] font-bold uppercase tracking-wider ${
+                    isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
+                  }`}
+                >
+                  <th className="py-3 px-3.5">Nama Lengkap</th>
+                  <th className="py-3 px-3">Username</th>
+                  <th className="py-3 px-3">Email</th>
+                  <th className="py-3 px-3">Posisi / Role</th>
+                  <th className="py-3 px-3">Outlet / Cabang</th>
+                  <th className="py-3 px-3">Status Aktif</th>
+                  <th className="py-3 px-3.5 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
+                {(() => {
+                  const filteredUsers = systemUsersList.filter((u) => {
+                    if (userDivisionFilter !== 'ALL' && u.roleCode !== userDivisionFilter) return false;
+                    if (userStatusFilter === 'ACTIVE' && !u.isActive) return false;
+                    if (userStatusFilter === 'INACTIVE' && u.isActive) return false;
+                    const q = userSearchQuery.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      u.fullName.toLowerCase().includes(q) ||
+                      (u.username || '').toLowerCase().includes(q) ||
+                      u.email.toLowerCase().includes(q) ||
+                      u.id.toLowerCase().includes(q) ||
+                      u.divisionLabel.toLowerCase().includes(q) ||
+                      u.roleCode.toLowerCase().includes(q) ||
+                      (u.branchName || '').toLowerCase().includes(q)
+                    );
+                  });
+                  if (filteredUsers.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={7} className="py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                          {systemUsersList.length === 0
+                            ? 'Belum ada user sistem terdaftar. Klik "+ Tambah User Baru" untuk menambahkan operator.'
+                            : 'Tidak ada akun user yang sesuai dengan kata kunci atau filter saat ini.'}
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return filteredUsers.map((u) => {
+                    const activeModulesCount = MODULE_PERMISSION_META.filter(
+                      (m) => u.modulePermissions?.[m.key]?.view
+                    ).length;
+
+                    return (
+                      <tr
+                        key={u.id}
+                        onClick={() => isSuperAdmin && openEditSystemUserForm(u)}
+                        className={`${
+                          isSuperAdmin ? 'cursor-pointer' : ''
+                        } ${isLight ? 'hover:bg-slate-50/90' : 'hover:bg-[#0B1714]/60'}`}
+                      >
+                        <td className="py-3 px-3.5">
+                          <div className="font-bold text-slate-900 dark:text-slate-100">{u.fullName}</div>
+                          <div className="font-mono text-[10px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                            <span>{u.id}</span>
+                            {u.supervisorPin && (
+                              <span className="px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25">
+                                PIN: {u.supervisorPin}
+                              </span>
+                            )}
+                            <span className="text-[#0F4C3A] dark:text-emerald-400">
+                              • {activeModulesCount}/{MODULE_PERMISSION_META.length} modul
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">
+                          @{u.username || u.email.split('@')[0]}
+                        </td>
+                        <td className="py-3 px-3 font-mono text-xs text-slate-700 dark:text-slate-300">
+                          {u.email}
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border uppercase tracking-wider ${
+                              isOwnerRoleCode(u.roleCode)
+                                ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
+                                : u.roleCode.includes('WAREHOUSE') || u.roleCode === 'QC_INSPECTOR'
+                                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                                : u.roleCode.includes('PURCHASING')
+                                ? 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/25'
+                                : u.roleCode.includes('POS') || u.roleCode === 'STORE_MANAGER'
+                                ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25'
+                                : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25'
+                            }`}
+                          >
+                            {u.divisionLabel}
+                          </span>
+                          <div className="font-mono text-[10px] text-slate-400 mt-0.5">{u.roleCode}</div>
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-medium text-xs text-slate-700 dark:text-slate-300">
+                            {u.branchName || u.branchId}
+                          </div>
+                          <div className="font-mono text-[10px] text-slate-400">
+                            {u.viewCost === false || u.hideFinancialCost ? 'HPP Tersembunyi' : 'HPP Visible'}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                              u.isActive
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
+                            }`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${u.isActive ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                            {u.isActive ? 'Aktif' : 'Nonaktif'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            disabled={!isSuperAdmin}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditSystemUserForm(u);
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all ${
+                              isSuperAdmin
+                                ? 'bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer shadow-2xs'
+                                : 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-[#0F1F1B] text-slate-400'
+                            }`}
+                            title={isSuperAdmin ? 'Buka Detail & Atur Hak Akses User' : 'Owner / Super Admin Only'}
+                          >
+                            <Sliders className="w-3 h-3" />
+                            <span>Kelola User</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  });
+                })()}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : (
+        /* Master-Detail View: Structured ERP User Access Control Form */
+        <form onSubmit={handleSaveSystemUser} className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-[#1A312A]/80">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setUserViewMode('list');
+                  setEditingSystemUser(null);
+                  setUserFormError(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer shrink-0 ${
+                  isLight
+                    ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                    : 'bg-[#06100D] border-slate-700 text-slate-200 hover:bg-[#132822]'
+                }`}
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Kembali ke Daftar User</span>
+              </button>
+              <div className="min-w-0">
+                <h3 className={`text-sm font-bold truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
+                  {editingSystemUser
+                    ? `Kelola User — ${editingSystemUser.fullName}`
+                    : 'Tambah User ERP Baru'}
+                </h3>
+                <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
+                  {editingSystemUser
+                    ? `${editingSystemUser.id} • @${editingSystemUser.username || editingSystemUser.email.split('@')[0]}`
+                    : `Slot tersedia: ${userQuota ? userQuota.remainingSlots : Math.max(0, (erpConfigDraft.maxAllowedUsers ?? 25) - systemUsersList.filter((u) => u.isActive).length)} user`}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={isSavingSystemUser || !isSuperAdmin}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{isSavingSystemUser ? 'Menyimpan...' : 'Simpan User & Hak Akses'}</span>
+            </button>
+          </div>
+
+          {userFormError && (
+            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 flex items-start gap-2.5 text-xs text-rose-800 dark:text-rose-200">
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+              <span>{userFormError}</span>
+            </div>
+          )}
+
+          {/* Section A: Identitas & Kredensial Login */}
+          <div className={`${subCardClass} space-y-4`}>
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-[#1A312A]/80">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400 flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>Section A — Identitas &amp; Kredensial Login</span>
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Atur nama lengkap, username unik, email login, reset password, PIN otorisasi POS, outlet penugasan, dan status akun.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div>
+                <label className={labelClass}>Nama Lengkap *</label>
+                <input
+                  type="text"
+                  required
+                  value={userFormFullName}
+                  onChange={(e) => setUserFormFullName(e.target.value)}
+                  placeholder="e.g. Andi Pratama (Kasir POS)"
+                  className={`w-full ${inputClass} border`}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Username Login (Unik) *</label>
+                <input
+                  type="text"
+                  required
+                  value={userFormUsername}
+                  onChange={(e) => setUserFormUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''))}
+                  placeholder="e.g. kasir.pos"
+                  className={`w-full font-mono ${inputClass} border`}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Email Login (Unik) *</label>
+                <input
+                  type="email"
+                  required
+                  value={userFormEmail}
+                  onChange={(e) => setUserFormEmail(e.target.value)}
+                  placeholder="nama@grocematrix.id"
+                  className={`w-full font-mono ${inputClass} border`}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>
+                  {editingSystemUser ? 'Reset Password Baru (Opsional)' : 'Password Login Awal (Min. 6) *'}
+                </label>
+                <div className="relative">
+                  <input
+                    type={showUserFormPassword ? 'text' : 'password'}
+                    required={!editingSystemUser}
+                    minLength={editingSystemUser && !userFormPassword ? undefined : 6}
+                    value={userFormPassword}
+                    onChange={(e) => setUserFormPassword(e.target.value)}
+                    placeholder={editingSystemUser ? 'Kosongkan jika tidak diganti' : 'Min. 6 karakter'}
+                    className={`w-full pr-9 font-mono ${inputClass} border`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowUserFormPassword((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    aria-label={showUserFormPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showUserFormPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className={labelClass}>Supervisor PIN (Override POS)</label>
+                <input
+                  type="text"
+                  value={userFormSupervisorPin}
+                  onChange={(e) => setUserFormSupervisorPin(e.target.value)}
+                  placeholder="4-8 digit PIN"
+                  maxLength={8}
+                  className={`w-full font-mono ${inputClass} border`}
+                />
+              </div>
+
+              <div>
+                <label className={labelClass}>Outlet / Cabang Penugasan</label>
+                <select
+                  value={userFormBranchId}
+                  onChange={(e) => setUserFormBranchId(e.target.value)}
+                  className={`w-full cursor-pointer ${inputClass} border`}
+                >
+                  <option value="ALL">All Outlets (Consolidated)</option>
+                  {storeOutlets.map((st) => (
+                    <option key={st.storeId} value={st.storeId}>
+                      {st.storeName} ({st.city})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-6 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={userFormIsActive}
+                  onChange={(e) => setUserFormIsActive(e.target.checked)}
+                  className="w-4 h-4 rounded text-[#0F4C3A]"
+                />
+                <span>Status Akun Aktif (Diizinkan Login)</span>
+              </label>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={!userFormViewCost}
+                  onChange={(e) => setUserFormViewCost(!e.target.checked)}
+                  className="w-4 h-4 rounded text-[#0F4C3A]"
+                />
+                <span>Hide HPP / Cost (Sembunyikan Harga Modal &amp; Valuasi)</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Section B: Pengaturan Hak Akses Per Divisi */}
+          <div className={`${subCardClass} space-y-4`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/80 dark:border-[#1A312A]/80">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Section B — Pengaturan Hak Akses Per Divisi ({MODULE_PERMISSION_META.length} Modul)</span>
+                </h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Pilih preset role divisi untuk mengisi hak akses default otomatis, lalu sesuaikan checkbox View, Create, Edit, Approve, Export &amp; sub-hak keuangan di bawah.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleResetPermissionsToPreset}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer shrink-0 ${
+                  isLight
+                    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-700'
+                    : 'bg-[#06100D] hover:bg-[#132822] border-slate-700 text-slate-200'
+                }`}
+              >
+                Terapkan / Reset Preset Role
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+              <div>
+                <label className={labelClass}>Role / Jabatan Divisi</label>
+                <select
+                  value={userFormRoleCode}
+                  onChange={(e) => handleSelectUserRolePreset(e.target.value as DivisionRoleCode)}
+                  className={`w-full cursor-pointer ${inputClass} border`}
+                >
+                  {DIVISION_ROLE_GROUPS.map((grp) => (
+                    <optgroup key={grp.groupId} label={grp.label}>
+                      {grp.roles.map((code) => (
+                        <option key={code} value={code}>
+                          {DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+              <div className="p-3 rounded-xl border border-slate-200/80 dark:border-[#1A312A]/80 bg-white/60 dark:bg-[#0F1F1B]/60 text-xs">
+                <span className="font-bold block text-slate-800 dark:text-slate-200">
+                  {DIVISION_ROLE_PRESETS[userFormRoleCode]?.divisionLabel} ({userFormRoleCode})
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {DIVISION_ROLE_PRESETS[userFormRoleCode]?.description}
+                </span>
+              </div>
+            </div>
+
+            {/* Granular 19-Module Matrix */}
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#1A312A]/80">
+              <table className="w-full text-left text-xs min-w-[700px]">
+                <thead>
+                  <tr
+                    className={`border-b text-[10px] font-bold uppercase tracking-wider ${
+                      isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
+                    }`}
+                  >
+                    <th className="py-3 px-3.5">Modul ERP ({MODULE_PERMISSION_META.length} Modul)</th>
+                    <th className="py-3 px-3 text-center">View</th>
+                    <th className="py-3 px-3 text-center">Create</th>
+                    <th className="py-3 px-3 text-center">Edit</th>
+                    <th className="py-3 px-3 text-center">Approve</th>
+                    <th className="py-3 px-3 text-center">Export</th>
+                  </tr>
+                </thead>
+                <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
+                  {MODULE_PERMISSION_META.map((mod) => {
+                    const p = userFormPermissions[mod.key] || {
+                      view: false,
+                      create: false,
+                      edit: false,
+                      approve: false,
+                      export: false,
+                    };
+                    return (
+                      <React.Fragment key={mod.key}>
+                        <tr className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}>
+                          <td className="py-2.5 px-3.5">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-slate-900 dark:text-slate-100">{mod.label}</span>
+                              <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#0F1F1B] text-slate-500 dark:text-slate-400 font-semibold">
+                                {mod.category}
+                              </span>
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">{mod.description}</div>
+                          </td>
+                          {(['view', 'create', 'edit', 'approve', 'export'] as ModulePermissionAction[]).map((act) => (
+                            <td key={act} className="py-2.5 px-3 text-center">
+                              <input
+                                type="checkbox"
+                                checked={p[act] === true}
+                                onChange={() => handleToggleUserFormPermissionCell(mod.key, act)}
+                                className="w-4 h-4 rounded text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer"
+                                aria-label={`${mod.label} ${act}`}
+                              />
+                            </td>
+                          ))}
+                        </tr>
+                        {mod.key === 'accounting' && (
+                          <tr className={isLight ? 'bg-emerald-50/40' : 'bg-emerald-950/15'}>
+                            <td colSpan={6} className="py-2 px-4">
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
+                                <span className="font-bold text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                                  Granular Finance Sub-Flags:
+                                </span>
+                                {ACCOUNTING_SUB_FLAGS.map((sf) => (
+                                  <label
+                                    key={sf.key}
+                                    title={sf.description}
+                                    className="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-700 dark:text-slate-300"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={p[sf.key] === true}
+                                      onChange={() => handleToggleUserFormAccountingSubFlag(sf.key)}
+                                      className="w-3.5 h-3.5 rounded text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer"
+                                    />
+                                    <span className="font-semibold">{sf.label}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Form Footer Actions */}
+          <div className="pt-3 border-t border-slate-200 dark:border-[#1A312A] flex flex-wrap items-center justify-between gap-3">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Seluruh perubahan kredensial &amp; hak akses langsung aktif di middleware RBAC dan tercatat ke Immutable Audit Trail.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setUserViewMode('list');
+                  setEditingSystemUser(null);
+                  setUserFormError(null);
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                  isLight
+                    ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                    : 'bg-[#06100D] border-slate-700 text-slate-300 hover:bg-[#132822]'
+                }`}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingSystemUser || !isSuperAdmin}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{isSavingSystemUser ? 'Menyimpan...' : 'Simpan User & Hak Akses'}</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+
+  const posDeviceQrisCard = (
+    <div className={`${cardClass} p-5 sm:p-6 space-y-5`} data-testid="pos-device-qris-card">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-[#1A312A]/80">
+        <div>
+          <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
+            <Printer className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+            Perangkat POS, Printer &amp; QRIS Cabang
+          </h2>
+          <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+            Atur Register ID, NMID QRIS statis/dinamis, nama merchant struk, lebar kertas printer thermal (58mm/80mm), scanner barcode, dan batas modal laci per cabang.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            data-testid="pos-device-branch-select"
+            disabled={isBranchScoped}
+            value={selectedDeviceBranchId}
+            onChange={(e) => setSelectedDeviceBranchId(e.target.value)}
+            className={`${inputClass} min-w-[210px] disabled:opacity-60`}
+          >
+            {(storeOutlets.length > 0
+              ? storeOutlets.map((o) => ({ id: o.storeId, name: o.storeName }))
+              : posDevices.map((d) => ({ id: d.branchId, name: d.storeName }))
+            ).map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name} ({b.id})
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => void loadPosRegisterDevices()}
+            disabled={isLoadingPosDevices}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
+              isLight
+                ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
+            }`}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPosDevices ? 'animate-spin' : ''}`} />
+            <span>Muat Ulang</span>
+          </button>
+        </div>
+      </div>
+
+      {posDeviceError && (
+        <div
+          role="alert"
+          className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+            isLight ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-rose-950/40 border-rose-800/50 text-rose-200'
+          }`}
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+          <span>{posDeviceError}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSavePosDevice} className="space-y-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className={subCardClass}>
+            <div className="flex items-center gap-2 mb-2 text-emerald-700 dark:text-emerald-400 font-bold text-xs">
+              <Sliders className="w-4 h-4" />
+              <span>Identitas Register Kasir</span>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className={labelClass}>Register ID / Terminal ID</label>
+                <input
+                  type="text"
+                  data-testid="pos-device-register-id"
+                  disabled={!canModifyPosDevice}
+                  value={posDeviceDraft.registerId}
+                  onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, registerId: e.target.value.toUpperCase() })}
+                  placeholder="e.g. REG-01"
+                  className={`w-full font-mono uppercase ${inputClass} disabled:opacity-60`}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Label Perangkat / Lane</label>
+                <input
+                  type="text"
+                  disabled={!canModifyPosDevice}
+                  value={posDeviceDraft.deviceLabel}
+                  onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, deviceLabel: e.target.value })}
+                  placeholder="e.g. Senopati Lane 01"
+                  className={`w-full ${inputClass} disabled:opacity-60`}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className={subCardClass}>
+            <div className="flex items-center gap-2 mb-2 text-indigo-700 dark:text-indigo-400 font-bold text-xs">
+              <QrCode className="w-4 h-4" />
+              <span>Merchant QRIS Cabang</span>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className={labelClass}>QRIS NMID (15+ karakter)</label>
+                <input
+                  type="text"
+                  data-testid="pos-device-qris-nmid"
+                  disabled={!canModifyPosDevice}
+                  value={posDeviceDraft.qrisNmid}
+                  onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisNmid: e.target.value })}
+                  placeholder="e.g. ID1020039281744"
+                  className={`w-full font-mono ${inputClass} disabled:opacity-60`}
+                />
+              </div>
+              <div>
+                <label className={labelClass}>Nama Merchant QRIS</label>
+                <input
+                  type="text"
+                  data-testid="pos-device-qris-merchant"
+                  disabled={!canModifyPosDevice}
+                  value={posDeviceDraft.qrisMerchantName}
+                  onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisMerchantName: e.target.value })}
+                  placeholder="Sesuai nama toko / PT cabang"
+                  className={`w-full ${inputClass} disabled:opacity-60`}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className={subCardClass}>
+            <div className="flex items-center gap-2 mb-2 text-amber-700 dark:text-amber-400 font-bold text-xs">
+              <Printer className="w-4 h-4" />
+              <span>Printer Thermal, Scanner &amp; Laci</span>
+            </div>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className={labelClass}>Kertas Thermal</label>
+                  <select
+                    data-testid="pos-device-printer-width"
+                    disabled={!canModifyPosDevice}
+                    value={posDeviceDraft.printerPaperWidth}
+                    onChange={(e) =>
+                      setPosDeviceDraft({
+                        ...posDeviceDraft,
+                        printerPaperWidth: e.target.value === '58mm' ? '58mm' : '80mm',
+                      })
+                    }
+                    className={`w-full ${inputClass} disabled:opacity-60`}
+                  >
+                    <option value="58mm">58mm (Ringkas)</option>
+                    <option value="80mm">80mm (Standar Kasir)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Mode Scanner</label>
+                  <select
+                    data-testid="pos-device-scanner-mode"
+                    disabled={!canModifyPosDevice}
+                    value={posDeviceDraft.scannerMode}
+                    onChange={(e) =>
+                      setPosDeviceDraft({
+                        ...posDeviceDraft,
+                        scannerMode: e.target.value as 'USB_HID' | 'CAMERA' | 'BOTH',
+                      })
+                    }
+                    className={`w-full ${inputClass} disabled:opacity-60`}
+                  >
+                    <option value="USB_HID">USB HID</option>
+                    <option value="CAMERA">Kamera Web</option>
+                    <option value="BOTH">USB + Kamera</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className={labelClass}>Maks. Modal Awal Laci (IDR)</label>
+                <CurrencyIdrInput
+                  min={100000}
+                  max={50000000}
+                  disabled={!canModifyPosDevice}
+                  value={posDeviceDraft.maxOpeningFloatIDR}
+                  onChange={(val) => setPosDeviceDraft({ ...posDeviceDraft, maxOpeningFloatIDR: val })}
+                  className={`w-full ${inputClass} disabled:opacity-60`}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-[#1A312A]/80 flex-wrap">
+          <p className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+            Aktif di cabang <span className="font-mono font-semibold">{selectedDeviceBranchId}</span> · Printer{' '}
+            <span className="font-mono font-semibold">{posDeviceDraft.printerPaperWidth}</span> · Scanner{' '}
+            <span className="font-mono font-semibold">{posDeviceDraft.scannerMode}</span>
+          </p>
+          <button
+            type="submit"
+            data-testid="pos-device-save-btn"
+            disabled={isSavingPosDevice || !canModifyPosDevice}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+          >
+            {isSavingPosDevice ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            <span>
+              {canModifyPosDevice ? 'Simpan Perangkat POS & QRIS Cabang' : 'Read-Only (Owner / Kepala Cabang)'}
+            </span>
+          </button>
+        </div>
+      </form>
+    </div>
+  );
 
   return (
     <div className={standaloneMode === 'transfer' ? 'space-y-3' : 'space-y-3.5'}>
@@ -4838,9 +5668,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       {/* ========================================================================= */}
       {/* 0B. MULTI-BRANCH MONITOR (CABANG, OMZET & BARANG DATANG) + OPERATOR ASSIGNMENTS */}
       {/* ========================================================================= */}
-      {activeSubTab === 'branch_monitor' && canViewBranchMonitor && (
+      {activeSubTab === 'branch_monitor' && (canViewBranchMonitor || isMasterCompanies) && (
         <div className="space-y-4 animate-fadeIn">
           {/* Header & Refresh Bar */}
+          {!isMasterCompanies && (
           <div className={`${cardClass} p-4`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-[#1A312A]/80">
               <div>
@@ -4940,6 +5771,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
             </div>
           </div>
+          )}
 
           {/* 0. Master Company Profiles (Multi-Company Hierarchy & Branding) */}
           <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
@@ -5083,8 +5915,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 );
               })}
               {companiesList.length === 0 && (
-                <div className="col-span-full py-6 text-center text-xs text-slate-400">
-                  Memuat daftar perusahaan master...
+                <div className="col-span-full py-8 px-4 rounded-xl border border-dashed border-slate-200 dark:border-[#1A312A] text-center text-xs text-slate-400">
+                  {isLoadingMonitor
+                    ? 'Memuat daftar perusahaan master...'
+                    : 'Belum ada entitas perusahaan terdaftar. Klik "+ Tambah Perusahaan" untuk melengkapi profil badan usaha toko.'}
                 </div>
               )}
             </div>
@@ -5092,7 +5926,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
           {/* 1. Branch Directory & Live Omzet Table */}
           <div className={`${cardClass} p-5 sm:p-6 space-y-4`}>
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 flex-wrap">
               <div>
                 <h3 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
@@ -5104,9 +5938,35 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     : 'Live revenue breakdown per outlet across retail POS and online express channels'}
                 </p>
               </div>
-              <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                {branchMonitorData?.totals.totalOrders ?? 0} total settled orders
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={branchSearch}
+                    onChange={(e) => setBranchSearch(e.target.value)}
+                    placeholder="Cari kode/nama cabang atau kota..."
+                    className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border w-56 sm:w-64 ${inputClass}`}
+                  />
+                </div>
+                {isMasterCompanies && isSuperAdmin && (
+                  <button
+                    type="button"
+                    disabled={
+                      (branchMonitorData?.quota?.activeOutlets ?? storeOutlets.filter((s) => s.isActive !== false).length) >=
+                      (branchMonitorData?.quota?.maxAllowedOutlets ?? erpConfigDraft.maxAllowedOutlets ?? 10)
+                    }
+                    onClick={openCreateOutletModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ Tambah Outlet</span>
+                  </button>
+                )}
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  {branchMonitorData?.totals.totalOrders ?? 0} total settled orders
+                </span>
+              </div>
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-[#1A312A]/80">
@@ -5126,118 +5986,195 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
-                  {(branchMonitorData?.branches || []).map((branch) => (
-                    <tr key={branch.storeId} className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}>
-                      <td className="py-3 px-3.5">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300">
-                            {branch.branchCode}
-                          </span>
-                          <span className="font-bold">{branch.storeName}</span>
-                        </div>
-                        <div className={`text-[11px] mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                          {branch.district}, {branch.city}
-                          {branch.targetDailyOmzetIDR ? ` · Target ${formatIDR(branch.targetDailyOmzetIDR)}/hari` : ''}
-                        </div>
-                        {(branch.parentCompanyName || branch.branchPartnerName) && (
-                          <div className="text-[10px] mt-0.5 text-[#0F4C3A] dark:text-emerald-400 font-medium">
-                            {branch.parentCompanyName || 'Induk Perusahaan'}
-                            {branch.branchPartnerName ? ` · Partner: ${branch.branchPartnerName}` : ''}
+                  {(() => {
+                    const baseBranches: BranchMonitorHubSummary[] =
+                      branchMonitorData?.branches && branchMonitorData.branches.length > 0
+                        ? branchMonitorData.branches
+                        : storeOutlets.map((st) => {
+                            const ot = st.outletType || 'FLAGSHIP_STORE';
+                            const hubType: BranchMonitorHubSummary['hubType'] =
+                              ot === 'DARK_STORE'
+                                ? 'Dark Store'
+                                : ot === 'CENTRAL_HUB'
+                                ? 'Central CDC'
+                                : ot === 'EXPRESS_MART'
+                                ? 'Express Mart'
+                                : 'Retail Flagship';
+                            return {
+                              storeId: st.storeId,
+                              branchCode: st.branchCode || st.storeId.replace(/^store-/i, '').toUpperCase().slice(0, 12),
+                              storeName: st.storeName || st.name || st.storeId,
+                              city: st.city,
+                              district: st.district || st.city,
+                              hubType,
+                              outletType: ot,
+                              address: st.address,
+                              phone: st.phone || st.contactPhone,
+                              receiptHeaderNote: st.receiptHeaderNote,
+                              targetDailyOmzetIDR: st.targetDailyOmzetIDR,
+                              isActive: st.isActive,
+                              openTime: st.openTime,
+                              closeTime: st.closeTime,
+                              timezone: st.timezone,
+                              status:
+                                st.isActive === false
+                                  ? 'Inactive'
+                                  : st.isHolidayMode
+                                  ? 'Holiday Mode'
+                                  : st.isEmergencyClosed
+                                  ? 'Emergency Closed'
+                                  : 'Open',
+                              isEmergencyClosed: Boolean(st.isEmergencyClosed),
+                              orderCount: 0,
+                              liveOmzetIDR: 0,
+                              posOmzetIDR: 0,
+                              b2cOmzetIDR: 0,
+                              b2bOmzetIDR: 0,
+                              stockValuationIDR: 0,
+                              totalStockUnits: 0,
+                              incomingPoCount: 0,
+                              inTransitTransferCount: 0,
+                              parentCompanyId: st.parentCompanyId,
+                              parentCompanyName:
+                                st.parentCompanyName ||
+                                companiesList.find((c) => c.id === st.parentCompanyId)?.companyName,
+                              branchPartnerName: st.branchPartnerName,
+                            };
+                          });
+                    const q = branchSearch.trim().toLowerCase();
+                    const filteredBranches = q
+                      ? baseBranches.filter(
+                          (b) =>
+                            b.storeName.toLowerCase().includes(q) ||
+                            b.branchCode.toLowerCase().includes(q) ||
+                            b.city.toLowerCase().includes(q) ||
+                            b.district.toLowerCase().includes(q) ||
+                            (b.parentCompanyName || '').toLowerCase().includes(q) ||
+                            (b.branchPartnerName || '').toLowerCase().includes(q)
+                        )
+                      : baseBranches;
+
+                    if (filteredBranches.length === 0) {
+                      return (
+                        <tr>
+                          <td colSpan={isSuperAdmin ? 8 : 7} className="py-10 text-center text-xs text-slate-400">
+                            {isLoadingMonitor
+                              ? 'Loading multi-branch metrics...'
+                              : baseBranches.length === 0
+                              ? 'Belum ada cabang / outlet terdaftar. Klik "+ Tambah Outlet" untuk membuat cabang pertama.'
+                              : 'Tidak ada cabang yang sesuai dengan filter pencarian.'}
+                          </td>
+                        </tr>
+                      );
+                    }
+
+                    return filteredBranches.map((branch) => (
+                      <tr key={branch.storeId} className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}>
+                        <td className="py-3 px-3.5">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#0B1714]/90 text-slate-700 dark:text-slate-300">
+                              {branch.branchCode}
+                            </span>
+                            <span className="font-bold">{branch.storeName}</span>
                           </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3">
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">
-                          {branch.hubType}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                            branch.status === 'Open'
-                              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
-                              : branch.status === 'Holiday Mode'
-                              ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
-                              : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
-                          }`}
-                        >
-                          {branch.status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-center font-mono font-bold tabular-nums">
-                        {branch.orderCount}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums">
-                        <div className="font-bold text-[#0F4C3A] dark:text-emerald-400">
-                          {formatIDR(branch.liveOmzetIDR)}
-                        </div>
-                        <div className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                          {erpConfigDraft.enableB2BFeatures === true
-                            ? `POS ${formatIDR(branch.posOmzetIDR)} · B2C ${formatIDR(branch.b2cOmzetIDR)} · B2B ${formatIDR(branch.b2bOmzetIDR)}`
-                            : `POS ${formatIDR(branch.posOmzetIDR)} · Retail ${formatIDR(branch.b2cOmzetIDR)}`}
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums">
-                        <div className="font-bold">{formatIDR(branch.stockValuationIDR)}</div>
-                        <div className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                          {branch.totalStockUnits.toLocaleString('id-ID')} units
-                        </div>
-                      </td>
-                      <td className="py-3 px-3 text-center font-mono text-[11px]">
-                        <span className="text-amber-600 dark:text-amber-400 font-bold">{branch.incomingPoCount} PO</span>
-                        <span className="mx-1 text-slate-400">·</span>
-                        <span className="text-sky-600 dark:text-sky-400 font-bold">{branch.inTransitTransferCount} Trf</span>
-                      </td>
-                      {isSuperAdmin && (
-                        <td className="py-3 px-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5 justify-end">
-                            <button
-                              type="button"
-                              onClick={() => openEditOutletModal(branch)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
-                                isLight
-                                  ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                                  : 'bg-[#06100D] border-slate-700 text-slate-200 hover:bg-[#132822]'
-                              }`}
-                            >
-                              <Edit3 className="w-3 h-3" />
-                              <span>Edit Profil Outlet</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openDeleteOutletModal(branch)}
-                              title={isEn ? 'Delete or Archive Branch' : 'Hapus atau Arsipkan Cabang'}
-                              aria-label={isEn ? `Delete or Archive ${branch.storeName}` : `Hapus atau Arsipkan ${branch.storeName}`}
-                              className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-all cursor-pointer ${
-                                isLight
-                                  ? 'bg-white border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
-                                  : 'bg-[#06100D] border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10'
-                              }`}
-                            >
-                              {branch.isActive === false ? (
-                                <Trash2 className="w-3.5 h-3.5" />
-                              ) : (
-                                <Archive className="w-3.5 h-3.5" />
-                              )}
-                            </button>
+                          <div className={`text-[11px] mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                            {branch.district}, {branch.city}
+                            {branch.targetDailyOmzetIDR ? ` · Target ${formatIDR(branch.targetDailyOmzetIDR)}/hari` : ''}
+                          </div>
+                          {(branch.parentCompanyName || branch.branchPartnerName) && (
+                            <div className="text-[10px] mt-0.5 text-[#0F4C3A] dark:text-emerald-400 font-medium">
+                              {branch.parentCompanyName || 'Induk Perusahaan'}
+                              {branch.branchPartnerName ? ` · Partner: ${branch.branchPartnerName}` : ''}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">
+                            {branch.hubType}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              branch.status === 'Open'
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25'
+                                : branch.status === 'Holiday Mode'
+                                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                                : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
+                            }`}
+                          >
+                            {branch.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center font-mono font-bold tabular-nums">
+                          {branch.orderCount}
+                        </td>
+                        <td className="py-3 px-3 text-right font-mono tabular-nums">
+                          <div className="font-bold text-[#0F4C3A] dark:text-emerald-400">
+                            {formatIDR(branch.liveOmzetIDR)}
+                          </div>
+                          <div className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                            {erpConfigDraft.enableB2BFeatures === true
+                              ? `POS ${formatIDR(branch.posOmzetIDR)} · B2C ${formatIDR(branch.b2cOmzetIDR)} · B2B ${formatIDR(branch.b2bOmzetIDR)}`
+                              : `POS ${formatIDR(branch.posOmzetIDR)} · Retail ${formatIDR(branch.b2cOmzetIDR)}`}
                           </div>
                         </td>
-                      )}
-                    </tr>
-                  ))}
-                  {(!branchMonitorData || branchMonitorData.branches.length === 0) && (
-                    <tr>
-                      <td colSpan={7} className="py-8 text-center text-xs text-slate-400">
-                        {isLoadingMonitor ? 'Loading multi-branch metrics...' : 'No branch telemetry available.'}
-                      </td>
-                    </tr>
-                  )}
+                        <td className="py-3 px-3 text-right font-mono tabular-nums">
+                          <div className="font-bold">{formatIDR(branch.stockValuationIDR)}</div>
+                          <div className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                            {branch.totalStockUnits.toLocaleString('id-ID')} units
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-center font-mono text-[11px]">
+                          <span className="text-amber-600 dark:text-amber-400 font-bold">{branch.incomingPoCount} PO</span>
+                          <span className="mx-1 text-slate-400">·</span>
+                          <span className="text-sky-600 dark:text-sky-400 font-bold">{branch.inTransitTransferCount} Trf</span>
+                        </td>
+                        {isSuperAdmin && (
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5 justify-end">
+                              <button
+                                type="button"
+                                onClick={() => openEditOutletModal(branch)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                                  isLight
+                                    ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                                    : 'bg-[#06100D] border-slate-700 text-slate-200 hover:bg-[#132822]'
+                                }`}
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>Edit Profil Outlet</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openDeleteOutletModal(branch)}
+                                title={isEn ? 'Delete or Archive Branch' : 'Hapus atau Arsipkan Cabang'}
+                                aria-label={isEn ? `Delete or Archive ${branch.storeName}` : `Hapus atau Arsipkan ${branch.storeName}`}
+                                className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-all cursor-pointer ${
+                                  isLight
+                                    ? 'bg-white border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
+                                    : 'bg-[#06100D] border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40 hover:bg-rose-500/10'
+                                }`}
+                              >
+                                {branch.isActive === false ? (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Archive className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ));
+                  })()}
                 </tbody>
               </table>
             </div>
           </div>
 
           {/* 2. Incoming Goods & In-Transit Deliveries (Barang Datang) */}
+          {!isMasterCompanies && canViewBranchMonitor && (
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             {/* Open Purchase Orders */}
             <div className={`${cardClass} p-5 space-y-4`}>
@@ -5362,8 +6299,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
             </div>
           </div>
+          )}
 
           {/* 3. Unified 15-User Database & Master-Detail ERP User Access Control Form */}
+          {!isMasterCompanies && (
           <div className={`${cardClass} p-5 sm:p-6 space-y-5`}>
             {userViewMode === 'list' ? (
               <>
@@ -5919,6 +6858,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </form>
             )}
           </div>
+          )}
 
           {/* Modal 3: Create / Edit Outlet Profile (Super Admin) */}
           {isOutletModalOpen &&
@@ -6746,15 +7686,39 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* DIRECTORY VIEW: Manual COA Management */}
             {coaViewMode === 'directory' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">
                       Master Chart of Accounts ({chartOfAccounts.length} Total Accounts)
                     </span>
+                    <span className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                      · PSAK 101 Compliant
+                    </span>
                   </div>
-                  <span className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                    Indonesian GAAP (PSAK 101) Compliant
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={coaSearch}
+                        onChange={(e) => setCoaSearch(e.target.value)}
+                        placeholder="Cari kode / nama akun COA..."
+                        className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border w-56 ${inputClass}`}
+                      />
+                    </div>
+                    <select
+                      value={coaCategoryFilter}
+                      onChange={(e) => setCoaCategoryFilter(e.target.value)}
+                      className={`px-3 py-1.5 text-xs rounded-xl border cursor-pointer ${inputClass}`}
+                    >
+                      <option value="ALL">Semua Kategori</option>
+                      <option value="Asset">Asset</option>
+                      <option value="Liability">Liability</option>
+                      <option value="Equity">Equity</option>
+                      <option value="Revenue">Revenue</option>
+                      <option value="Expense">Expense</option>
+                    </select>
+                  </div>
                 </div>
 
                 {coaActionError && (
@@ -6797,7 +7761,29 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
-                      {chartOfAccounts.map((acc) => (
+                      {(() => {
+                        const q = coaSearch.trim().toLowerCase();
+                        const filteredAccounts = chartOfAccounts.filter((acc) => {
+                          if (coaCategoryFilter !== 'ALL' && acc.category !== coaCategoryFilter) return false;
+                          if (!q) return true;
+                          return (
+                            acc.accountCode.toLowerCase().includes(q) ||
+                            acc.accountName.toLowerCase().includes(q) ||
+                            (acc.description || '').toLowerCase().includes(q)
+                          );
+                        });
+                        if (filteredAccounts.length === 0) {
+                          return (
+                            <tr>
+                              <td colSpan={7} className="py-10 text-center text-xs text-slate-400">
+                                {chartOfAccounts.length === 0
+                                  ? 'Belum ada akun COA terdaftar. Klik "+ Create Account" untuk menambahkan kode akun pertama.'
+                                  : 'Tidak ada akun COA yang sesuai dengan pencarian atau kategori terpilih.'}
+                              </td>
+                            </tr>
+                          );
+                        }
+                        return filteredAccounts.map((acc) => (
                         <tr
                           key={acc.accountCode}
                           className={`transition-colors ${
@@ -6897,7 +7883,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        ));
+                      })()}
                     </tbody>
                   </table>
                 </div>
@@ -7331,17 +8318,43 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
       {/* ========================================================================= */}
       {activeSubTab === 'pos' && (
         <div className="space-y-6 animate-fadeIn">
-          {isReadOnlyPolicyRole && (
-            <div className={`p-3.5 rounded-xl border flex items-center gap-2.5 text-xs ${
-              isLight ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-amber-950/30 border-amber-800/40 text-amber-200'
-            }`}>
-              <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>
-                <strong>Read-Only Governance Mode (Admin):</strong> POS checkout &amp; rounding policy changes require COO or Super Admin clearance.
-              </span>
-            </div>
+          {isMasterUsersPos && (
+            <>
+              {canViewBranchMonitor ? (
+                userManagementSection
+              ) : (
+                <div
+                  className={`${cardClass} p-5 flex items-start gap-3 text-xs ${
+                    isLight ? 'text-slate-600' : 'text-slate-300'
+                  }`}
+                >
+                  <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-slate-900 dark:text-slate-100">
+                      Manajemen User &amp; Matriks RBAC Khusus Owner / Admin
+                    </p>
+                    <p className="text-[11px] mt-0.5">
+                      Pembuatan user, reset password, Supervisor PIN, dan 19-modul RBAC dikelola oleh Owner / Super Admin / COO. Anda tetap dapat mengatur Perangkat POS, Printer Thermal, dan QRIS cabang di bawah ini.
+                    </p>
+                  </div>
+                </div>
+              )}
+              {posDeviceQrisCard}
+            </>
           )}
-          <div className={`${cardClass} p-5 sm:p-6 space-y-6`}>
+          {!isMasterUsersPos && (
+            <>
+              {isReadOnlyPolicyRole && (
+                <div className={`p-3.5 rounded-xl border flex items-center gap-2.5 text-xs ${
+                  isLight ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-amber-950/30 border-amber-800/40 text-amber-200'
+                }`}>
+                  <Lock className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    <strong>Read-Only Governance Mode (Admin):</strong> POS checkout &amp; rounding policy changes require COO or Super Admin clearance.
+                  </span>
+                </div>
+              )}
+              <div className={`${cardClass} p-5 sm:p-6 space-y-6`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-[#1A312A]/80">
               <div>
                 <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
@@ -7544,211 +8557,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               />
             </div>
           </div>
-
-          {/* Perangkat POS, Printer & QRIS Cabang */}
-          <div className={`${cardClass} p-5 sm:p-6 space-y-5`} data-testid="pos-device-qris-card">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-[#1A312A]/80">
-              <div>
-                <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
-                  <Printer className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                  Perangkat POS, Printer &amp; QRIS Cabang
-                </h2>
-                <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Atur Register ID, NMID QRIS statis/dinamis, nama merchant struk, lebar kertas printer thermal (58mm/80mm), scanner barcode, dan batas modal laci per cabang.
-                </p>
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <select
-                  data-testid="pos-device-branch-select"
-                  disabled={isBranchScoped}
-                  value={selectedDeviceBranchId}
-                  onChange={(e) => setSelectedDeviceBranchId(e.target.value)}
-                  className={`${inputClass} min-w-[210px] disabled:opacity-60`}
-                >
-                  {(storeOutlets.length > 0
-                    ? storeOutlets.map((o) => ({ id: o.storeId, name: o.storeName }))
-                    : posDevices.map((d) => ({ id: d.branchId, name: d.storeName }))
-                  ).map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name} ({b.id})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => void loadPosRegisterDevices()}
-                  disabled={isLoadingPosDevices}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
-                    isLight
-                      ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-                      : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
-                  }`}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPosDevices ? 'animate-spin' : ''}`} />
-                  <span>Muat Ulang</span>
-                </button>
-              </div>
-            </div>
-
-            {posDeviceError && (
-              <div
-                role="alert"
-                className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
-                  isLight ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-rose-950/40 border-rose-800/50 text-rose-200'
-                }`}
-              >
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
-                <span>{posDeviceError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSavePosDevice} className="space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className={subCardClass}>
-                  <div className="flex items-center gap-2 mb-2 text-emerald-700 dark:text-emerald-400 font-bold text-xs">
-                    <Sliders className="w-4 h-4" />
-                    <span>Identitas Register Kasir</span>
-                  </div>
-                  <div className="space-y-3">
-                    <div>
-                      <label className={labelClass}>Register ID / Terminal ID</label>
-                      <input
-                        type="text"
-                        data-testid="pos-device-register-id"
-                        disabled={!canModifyPosDevice}
-                        value={posDeviceDraft.registerId}
-                        onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, registerId: e.target.value.toUpperCase() })}
-                        placeholder="e.g. REG-01"
-                        className={`w-full font-mono uppercase ${inputClass} disabled:opacity-60`}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClass}>Label Perangkat / Lane</label>
-                      <input
-                        type="text"
-                        disabled={!canModifyPosDevice}
-                        value={posDeviceDraft.deviceLabel}
-                        onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, deviceLabel: e.target.value })}
-                        placeholder="e.g. Senopati Lane 01"
-                        className={`w-full ${inputClass} disabled:opacity-60`}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className={subCardClass}>
-                  <div className="flex items-center gap-2 mb-2 text-indigo-700 dark:text-indigo-400 font-bold text-xs">
-                    <QrCode className="w-4 h-4" />
-                    <span>Merchant QRIS Cabang</span>
-                  </div>
-                  <div className="space-y-3">
-                    <div>
-                      <label className={labelClass}>QRIS NMID (15+ karakter)</label>
-                      <input
-                        type="text"
-                        data-testid="pos-device-qris-nmid"
-                        disabled={!canModifyPosDevice}
-                        value={posDeviceDraft.qrisNmid}
-                        onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisNmid: e.target.value })}
-                        placeholder="e.g. ID1020039281744"
-                        className={`w-full font-mono ${inputClass} disabled:opacity-60`}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelClass}>Nama Merchant QRIS</label>
-                      <input
-                        type="text"
-                        data-testid="pos-device-qris-merchant"
-                        disabled={!canModifyPosDevice}
-                        value={posDeviceDraft.qrisMerchantName}
-                        onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisMerchantName: e.target.value })}
-                        placeholder="Sesuai nama toko / PT cabang"
-                        className={`w-full ${inputClass} disabled:opacity-60`}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className={subCardClass}>
-                  <div className="flex items-center gap-2 mb-2 text-amber-700 dark:text-amber-400 font-bold text-xs">
-                    <Printer className="w-4 h-4" />
-                    <span>Printer Thermal, Scanner &amp; Laci</span>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className={labelClass}>Kertas Thermal</label>
-                        <select
-                          data-testid="pos-device-printer-width"
-                          disabled={!canModifyPosDevice}
-                          value={posDeviceDraft.printerPaperWidth}
-                          onChange={(e) =>
-                            setPosDeviceDraft({
-                              ...posDeviceDraft,
-                              printerPaperWidth: e.target.value === '58mm' ? '58mm' : '80mm',
-                            })
-                          }
-                          className={`w-full ${inputClass} disabled:opacity-60`}
-                        >
-                          <option value="80mm">80mm (Standar)</option>
-                          <option value="58mm">58mm (Mini/Bluetooth)</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className={labelClass}>Mode Scanner</label>
-                        <select
-                          data-testid="pos-device-scanner-mode"
-                          disabled={!canModifyPosDevice}
-                          value={posDeviceDraft.scannerMode}
-                          onChange={(e) =>
-                            setPosDeviceDraft({
-                              ...posDeviceDraft,
-                              scannerMode: e.target.value as 'USB_HID' | 'CAMERA' | 'BOTH',
-                            })
-                          }
-                          className={`w-full ${inputClass} disabled:opacity-60`}
-                        >
-                          <option value="USB_HID">USB HID</option>
-                          <option value="CAMERA">Kamera Web</option>
-                          <option value="BOTH">USB + Kamera</option>
-                        </select>
-                      </div>
-                    </div>
-                    <div>
-                      <label className={labelClass}>Maks. Modal Awal Laci (IDR)</label>
-                      <CurrencyIdrInput
-                        min={100000}
-                        max={50000000}
-                        disabled={!canModifyPosDevice}
-                        value={posDeviceDraft.maxOpeningFloatIDR}
-                        onChange={(val) => setPosDeviceDraft({ ...posDeviceDraft, maxOpeningFloatIDR: val })}
-                        className={`w-full ${inputClass} disabled:opacity-60`}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-[#1A312A]/80 flex-wrap">
-                <p className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Aktif di cabang <span className="font-mono font-semibold">{selectedDeviceBranchId}</span> · Printer{' '}
-                  <span className="font-mono font-semibold">{posDeviceDraft.printerPaperWidth}</span> · Scanner{' '}
-                  <span className="font-mono font-semibold">{posDeviceDraft.scannerMode}</span>
-                </p>
-                <button
-                  type="submit"
-                  data-testid="pos-device-save-btn"
-                  disabled={isSavingPosDevice || !canModifyPosDevice}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
-                >
-                  {isSavingPosDevice ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  <span>
-                    {canModifyPosDevice ? 'Simpan Perangkat POS & QRIS Cabang' : 'Read-Only (Owner / Kepala Cabang)'}
-                  </span>
-                </button>
-              </div>
-            </form>
-          </div>
+          {posDeviceQrisCard}
+            </>
+          )}
         </div>
       )}
 
