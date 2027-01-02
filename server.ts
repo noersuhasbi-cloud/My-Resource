@@ -8078,6 +8078,7 @@ function evaluateSystemUserModulePermission(
     urlPath.startsWith('/admin/procurement/orders') ||
     urlPath.startsWith('/admin/procurement/purchase-orders') ||
     urlPath === '/admin/procurement/demand-forecast/create-pr' ||
+    (urlPath === '/admin/procurement/last-purchase-price' && isRead) ||
     urlPath === '/admin/replenishment/generate-po' ||
     urlPath.startsWith('/admin/procurement/debit-notes') ||
     urlPath.startsWith('/admin/vendor-credit-notes') ||
