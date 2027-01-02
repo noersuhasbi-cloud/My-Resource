@@ -350,6 +350,23 @@ button:not(:disabled):active {
   transform: scale(0.985);
 }
 
+/* Smooth GPU-accelerated refresh/recalculate icon rotation */
+@keyframes gmRefreshSpin {
+  0% {
+    transform: rotate(0deg) translateZ(0);
+  }
+  100% {
+    transform: rotate(360deg) translateZ(0);
+  }
+}
+
+.gm-spin-smooth {
+  animation: gmRefreshSpin 600ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+  transform-origin: center;
+  backface-visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-in.fade-in.zoom-in-95,
   .animate-fadeIn,
@@ -358,8 +375,14 @@ button:not(:disabled):active {
   .gm-backdrop-fade,
   .gm-modal-pop,
   .gm-drawer-right,
-  .gm-toast-enter {
+  .gm-toast-enter,
+  .gm-spin-smooth {
     animation: none !important;
+  }
+
+  .gm-spin-smooth {
+    will-change: auto !important;
+    transform: none !important;
   }
 
   .gm-sidebar-aside,
