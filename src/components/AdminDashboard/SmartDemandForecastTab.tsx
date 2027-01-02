@@ -58,9 +58,36 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [forecast, setForecast] = useState<DemandForecastResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [isSpinning, setIsSpinning] = useState<boolean>(false);
   const [selectedSkus, setSelectedSkus] = useState<string[]>([]);
   const [isSubmittingPr, setIsSubmittingPr] = useState<boolean>(false);
   const [submittingRowSku, setSubmittingRowSku] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isLoading) {
+      setIsSpinning(true);
+      return;
+    }
+    if (!isSpinning) return;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setIsSpinning(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setIsSpinning(false);
+    }, 680);
+    return () => window.clearTimeout(timer);
+  }, [isLoading, isSpinning]);
+
+  const handleSpinIteration = useCallback(() => {
+    if (!isLoading) {
+      setIsSpinning(false);
+    }
+  }, [isLoading]);
 
   const loadForecast = useCallback(async () => {
     setIsLoading(true);
@@ -211,15 +238,15 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
 
   return (
     <div
-      className={`rounded-2xl border transition-all overflow-hidden ${
+      className={`rounded-xl border transition-all duration-200 ease-out overflow-hidden ${
         isLight
-          ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-          : 'bg-[#0B1714] border-[#1A312A]/80'
+          ? 'bg-white border-slate-200/80! shadow-xs'
+          : 'bg-[#0B1714] border-white/10'
       }`}
     >
       {/* Header & Simulation Controls */}
-      <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
-        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+      <div className={`p-3.5 sm:p-4 border-b ${isLight ? 'border-slate-200/80 bg-gray-50/50' : 'border-white/10 bg-[#06100D]'}`}>
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 mb-1 flex-wrap">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
@@ -232,7 +259,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                 </span>
               )}
             </div>
-            <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
+            <h3 className={`text-sm sm:text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
               Smart Demand Forecasting &amp; Stockout Prevention
             </h3>
             <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-300'}`}>
@@ -246,13 +273,16 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               type="button"
               onClick={loadForecast}
               disabled={isLoading}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+              className={`flex items-center gap-1.5 py-1.5 px-3 rounded-xl text-xs font-semibold border transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer ${
                 isLight
-                  ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50 shadow-2xs'
-                  : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
+                  ? 'bg-white border-slate-200/80! text-gray-700 hover:bg-gray-50 shadow-2xs'
+                  : 'bg-[#0B1714]/90 border-white/10 text-slate-200 hover:bg-[#132822]'
               }`}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw
+                onAnimationIteration={handleSpinIteration}
+                className={`w-3.5 h-3.5 ${isSpinning ? 'gm-spin-smooth' : ''}`}
+              />
               <span>Recalculate</span>
             </button>
 
@@ -261,7 +291,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                 type="button"
                 onClick={handleBulkGeneratePR}
                 disabled={isSubmittingPr || isLoading}
-                className="px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer transition-all"
+                className="py-1.5 px-3 bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-sm cursor-pointer transition-all duration-200 ease-out active:scale-[0.98]"
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                 <span>
@@ -277,7 +307,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
         </div>
 
         {/* Forecast Horizon & Seasonality Profile Selectors */}
-        <div className="mt-4 flex flex-col lg:flex-row lg:items-center gap-3">
+        <div className="mt-3 flex flex-col lg:flex-row lg:items-center gap-2.5">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className={`text-[11px] font-bold uppercase tracking-wider mr-1 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
               Horizon:
@@ -287,12 +317,12 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                 key={opt.value}
                 type="button"
                 onClick={() => setHorizonDays(opt.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                className={`py-1.5 px-3 rounded-lg text-xs font-bold border transition-colors duration-200 ease-out cursor-pointer ${
                   horizonDays === opt.value
                     ? 'bg-[#0F4C3A] text-white border-[#0F4C3A] shadow-2xs'
                     : isLight
-                    ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
-                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
+                    ? 'bg-white border-slate-200/80! text-gray-700 hover:bg-gray-100'
+                    : 'bg-[#0B1714]/90 border-white/10 text-slate-300 hover:bg-[#132822]'
                 }`}
               >
                 {opt.label}
@@ -309,12 +339,12 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                 key={opt.value}
                 type="button"
                 onClick={() => setSeasonalityProfile(opt.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                className={`py-1.5 px-3 rounded-lg text-xs font-bold border transition-colors duration-200 ease-out cursor-pointer ${
                   seasonalityProfile === opt.value
                     ? 'bg-indigo-600 text-white border-indigo-600 shadow-2xs'
                     : isLight
-                    ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
-                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
+                    ? 'bg-white border-slate-200/80! text-gray-700 hover:bg-gray-100'
+                    : 'bg-[#0B1714]/90 border-white/10 text-slate-300 hover:bg-[#132822]'
                 }`}
               >
                 {opt.label}
@@ -325,13 +355,13 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
 
         {/* Summary KPI Strip */}
         {forecast?.summary && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-4">
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
+          <div className={`grid grid-cols-2 lg:grid-cols-4 gap-2.5 mt-3 transition-opacity duration-200 ${isLoading ? 'opacity-75' : 'opacity-100'}`}>
+            <div className={`px-3 py-2.5 rounded-xl border transition-all duration-200 ease-out hover:shadow-xs ${isLight ? 'bg-white border-slate-200/80! hover:border-slate-300/90!' : 'bg-[#0B1714] border-white/10 hover:border-white/20'}`}>
               <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400 flex items-center justify-between">
                 <span>Stockout Imminent (≤ 2d)</span>
                 <Flame className="w-3.5 h-3.5" />
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-0.5">
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-rose-600 dark:text-rose-400 mt-0.5">
                 {forecast.summary.stockoutImminentCount} SKUs
               </div>
               <div className={`text-[10px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
@@ -339,12 +369,12 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
+            <div className={`px-3 py-2.5 rounded-xl border transition-all duration-200 ease-out hover:shadow-xs ${isLight ? 'bg-white border-slate-200/80! hover:border-slate-300/90!' : 'bg-[#0B1714] border-white/10 hover:border-white/20'}`}>
               <div className="text-[11px] font-medium text-amber-600 dark:text-amber-400 flex items-center justify-between">
                 <span>Reorder Soon (3–5d)</span>
                 <CalendarClock className="w-3.5 h-3.5" />
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums text-amber-600 dark:text-amber-300 mt-0.5">
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-amber-600 dark:text-amber-300 mt-0.5">
                 {forecast.summary.reorderSoonCount} SKUs
               </div>
               <div className={`text-[10px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
@@ -352,12 +382,12 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
+            <div className={`px-3 py-2.5 rounded-xl border transition-all duration-200 ease-out hover:shadow-xs ${isLight ? 'bg-white border-slate-200/80! hover:border-slate-300/90!' : 'bg-[#0B1714] border-white/10 hover:border-white/20'}`}>
               <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center justify-between">
                 <span>Healthy Coverage (&gt; 5d)</span>
                 <CheckCircle2 className="w-3.5 h-3.5" />
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
                 {forecast.summary.healthyCount} SKUs
               </div>
               <div className={`text-[10px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
@@ -365,11 +395,11 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               </div>
             </div>
 
-            <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
+            <div className={`px-3 py-2.5 rounded-xl border transition-all duration-200 ease-out hover:shadow-xs ${isLight ? 'bg-white border-slate-200/80! hover:border-slate-300/90!' : 'bg-[#0B1714] border-white/10 hover:border-white/20'}`}>
               <div className={`text-[11px] font-medium ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
                 Suggested PO/PR Capital
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400 mt-0.5">
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400 mt-0.5">
                 {formatIDR(forecast.summary.totalRecommendedOrderValueIDR)}
               </div>
               <div className={`text-[10px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
@@ -380,7 +410,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
         )}
 
         {/* Filter & Search Toolbar */}
-        <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             {(
               [
@@ -394,7 +424,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                 key={f.id}
                 type="button"
                 onClick={() => setUrgencyFilter(f.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                className={`py-1.5 px-3 rounded-lg text-[11px] font-bold border transition-colors duration-200 ease-out cursor-pointer ${
                   urgencyFilter === f.id
                     ? 'gm-pill-active'
                     : 'gm-btn-secondary'
@@ -413,7 +443,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search SKU, product, vendor..."
               className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none focus:ring-1 focus:ring-[#0F4C3A] ${
-                isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500'
+                isLight ? 'bg-white border-slate-200/80 text-gray-900' : 'bg-[#06100D] border-white/10 text-slate-100 placeholder:text-slate-500'
               }`}
             />
           </div>
@@ -421,15 +451,15 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
       </div>
 
       {/* Forecast Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[960px] text-left text-xs">
+      <div className={`overflow-x-auto transition-opacity duration-200 ${isLoading && forecast ? 'opacity-75' : 'opacity-100'}`}>
+        <table className="gm-compact-table w-full min-w-[960px] text-left text-xs">
           <thead>
             <tr
               className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
+                isLight ? 'border-slate-200/80 bg-gray-50/70 text-gray-500' : 'border-white/10 bg-[#06100D] text-slate-400'
               }`}
             >
-              <th className="py-3 px-4 w-8">
+              <th className="py-2 px-4 w-8">
                 <input
                   type="checkbox"
                   checked={selectableReorderSkus.length > 0 && selectedSkus.length === selectableReorderSkus.length}
@@ -438,26 +468,26 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                   title="Select all SKUs needing reorder"
                 />
               </th>
-              <th className="py-3 px-3">SKU &amp; Product</th>
-              <th className="py-3 px-3 text-right">Available / In-Flight</th>
-              <th className="py-3 px-3 text-right">Adj. Daily Sales</th>
-              <th className="py-3 px-3 text-center">Days of Supply &amp; Stockout</th>
-              <th className="py-3 px-3 text-right">Recommended Qty</th>
-              <th className="py-3 px-3">Preferred SRM Vendor</th>
-              <th className="py-3 px-3">Urgency Status</th>
-              <th className="py-3 px-4 text-right">Action</th>
+              <th className="py-2 px-3">SKU &amp; Product</th>
+              <th className="py-2 px-3 text-right">Available / In-Flight</th>
+              <th className="py-2 px-3 text-right">Adj. Daily Sales</th>
+              <th className="py-2 px-3 text-center">Days of Supply &amp; Stockout</th>
+              <th className="py-2 px-3 text-right">Recommended Qty</th>
+              <th className="py-2 px-3">Preferred SRM Vendor</th>
+              <th className="py-2 px-3">Urgency Status</th>
+              <th className="py-2 px-4 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
+          <tbody className={`divide-y ${isLight ? 'divide-slate-200/80' : 'divide-white/10'}`}>
             {isLoading && !forecast ? (
               <tr>
-                <td colSpan={9} className={`py-10 text-center text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                <td colSpan={9} className={`py-8 text-center text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
                   Computing SKU sales velocity &amp; lead-time projections...
                 </td>
               </tr>
             ) : filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={9} className={`py-10 text-center text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                <td colSpan={9} className={`py-8 text-center text-xs ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
                   No SKUs match the active forecast filters.
                 </td>
               </tr>
@@ -477,7 +507,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                         : 'hover:bg-[#0B1714]/60'
                     }`}
                   >
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-4">
                       <input
                         type="checkbox"
                         disabled={item.recommendedReorderQty <= 0}
@@ -486,7 +516,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                         className="rounded border-gray-300 text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer disabled:opacity-30"
                       />
                     </td>
-                    <td className="py-3 px-3">
+                    <td className="py-2.5 px-3">
                       <div className={`font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                         {item.productName}
                       </div>
@@ -496,7 +526,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                         <span className="uppercase">{item.category.replace('_', ' ')}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                       <span className={`font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                         {item.availableStock}
                       </span>
@@ -506,7 +536,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                         </span>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                       <span className={`font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
                         {item.adjustedDailySales.toFixed(1)}/d
                       </span>
@@ -514,7 +544,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                         Base {item.baseDailySales.toFixed(1)}/d
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-center font-mono tabular-nums">
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums">
                       <span
                         className={`font-extrabold ${
                           item.daysOfSupply <= 2
@@ -530,7 +560,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                         {item.projectedStockoutDate ? `Out ~${item.projectedStockoutDate}` : 'No stockout'}
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                       {item.recommendedReorderQty > 0 ? (
                         <>
                           <span className="font-extrabold text-[#0F4C3A] dark:text-emerald-400">
@@ -544,7 +574,7 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                         <span className="text-[11px] text-slate-400">—</span>
                       )}
                     </td>
-                    <td className="py-3 px-3">
+                    <td className="py-2.5 px-3">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className={`font-semibold truncate max-w-[175px] ${isLight ? 'text-gray-800' : 'text-slate-200'}`}>
                           {item.recommendedSupplierName}
@@ -566,19 +596,19 @@ export const SmartDemandForecastTab: React.FC<SmartDemandForecastTabProps> = ({
                         Lead {item.leadTimeDays}d + Safety {item.safetyStockDays}d
                       </span>
                     </td>
-                    <td className="py-3 px-3">{getUrgencyBadge(item)}</td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-2.5 px-3">{getUrgencyBadge(item)}</td>
+                    <td className="py-2.5 px-4 text-right">
                       {canGeneratePR ? (
                         <button
                           type="button"
                           disabled={submittingRowSku === item.sku}
                           onClick={() => handleCreateSinglePR(item)}
-                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                          className={`py-1.5 px-3 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-colors duration-200 ease-out cursor-pointer whitespace-nowrap ${
                             item.recommendedReorderQty > 0
                               ? 'bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-2xs'
                               : isLight
                               ? 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                              : 'bg-[#0B1714]/90 border border-[#1A312A]/80 hover:bg-[#132822] text-slate-200'
+                              : 'bg-[#0B1714]/90 border border-white/10 hover:bg-[#132822] text-slate-200'
                           }`}
                         >
                           <PlusCircle className="w-3.5 h-3.5" />

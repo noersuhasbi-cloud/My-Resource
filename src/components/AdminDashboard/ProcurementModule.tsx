@@ -523,6 +523,31 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   // Auto-Replenishment & Min-Max Stock Planning State
   const [replenishmentPlan, setReplenishmentPlan] = useState<AutoReplenishmentConsolidatedPlan | null>(null);
   const [isLoadingPlan, setIsLoadingPlan] = useState<boolean>(false);
+  const [isPlanSpinning, setIsPlanSpinning] = useState<boolean>(false);
+  useEffect(() => {
+    if (isLoadingPlan) {
+      setIsPlanSpinning(true);
+      return;
+    }
+    if (!isPlanSpinning) return;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setIsPlanSpinning(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setIsPlanSpinning(false);
+    }, 680);
+    return () => window.clearTimeout(timer);
+  }, [isLoadingPlan, isPlanSpinning]);
+  const handlePlanSpinIteration = React.useCallback(() => {
+    if (!isLoadingPlan) {
+      setIsPlanSpinning(false);
+    }
+  }, [isLoadingPlan]);
   const [isGeneratingDraftPOs, setIsGeneratingDraftPOs] = useState<boolean>(false);
   const [urgencyFilter, setUrgencyFilter] = useState<'ALL' | 'CRITICAL_OUT_OF_STOCK' | 'BELOW_SAFETY_STOCK' | 'HEALTHY_STOCK' | 'OVERSTOCKED'>('ALL');
   const [selectedReplenishmentSkus, setSelectedReplenishmentSkus] = useState<string[]>([]);
@@ -1435,12 +1460,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           COMPACT 2-STRIP ODOO WORKSPACE HEADER (ROLE-AWARE: WAREHOUSE GR MODE vs FULL PROCUREMENT)
          ===================================================================== */}
       <div
-        className={`rounded-xl border transition-colors ${
-          isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]/80'
+        className={`rounded-xl border transition-colors duration-200 ease-out ${
+          isLight ? 'bg-white border-slate-200/80! shadow-2xs' : 'bg-[#0B1714] border-white/10'
         }`}
       >
         {/* Strip 1: Single-Row Underline Tabs + Contextual Primary CTA (Zero Horizontal Scrollbar, No Duplicate Sync) */}
-        <div className="px-3 sm:px-4 pt-2 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-[#1A312A]/80">
+        <div className="px-3 sm:px-4 pt-2 flex items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/10">
           {isWarehouseRole ? (
             <div className="flex items-center gap-1.5 min-w-0">
               <div className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 border-[#0F4C3A] text-[#0F4C3A] dark:border-emerald-400 dark:text-emerald-300 whitespace-nowrap">
@@ -1731,12 +1756,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
         {/* Strip 2: Role-Aware Compact Interactive KPI Strip */}
         {isWarehouseRole ? (
-          <div className="px-3 sm:px-4 py-2 grid grid-cols-2 lg:grid-cols-4 gap-2" data-testid="wh-gr-kpi-strip">
+          <div className="px-3 sm:px-4 py-2 grid grid-cols-2 lg:grid-cols-4 gap-2.5" data-testid="wh-gr-kpi-strip">
             <button
               type="button"
               onClick={() => setIsPoPickerOpen(true)}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80'
+              className={`text-left px-3 py-2 rounded-xl border border-l-[3px] border-l-[#0F4C3A] transition-all duration-200 ease-out hover:shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-white/10'
               }`}
             >
               <div className="min-w-0">
@@ -1753,14 +1778,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <button
               type="button"
               onClick={() => setGrShipmentFilter((prev) => (prev === 'partial' ? 'ALL' : 'partial'))}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              className={`text-left px-3 py-2 rounded-xl border border-l-[3px] transition-all duration-200 ease-out hover:shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 ${
                 grShipmentFilter === 'partial'
                   ? isLight
                     ? 'bg-amber-50 border-amber-300 border-l-amber-600'
                     : 'bg-amber-950/40 border-amber-800 border-l-amber-500'
                   : isLight
                   ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80 border-l-amber-500'
-                  : 'bg-[#0F1F1B]/60 hover:bg-amber-950/20 border-[#1A312A]/80 border-l-amber-500'
+                  : 'bg-[#0F1F1B]/60 hover:bg-amber-950/20 border-white/10 border-l-amber-500'
               }`}
             >
               <div className="min-w-0">
@@ -1777,8 +1802,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <button
               type="button"
               onClick={() => setGrShipmentFilter('ALL')}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-emerald-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80'
+              className={`text-left px-3 py-2 rounded-xl border border-l-[3px] border-l-emerald-500 transition-all duration-200 ease-out hover:shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-white/10'
               }`}
             >
               <div className="min-w-0">
@@ -1795,14 +1820,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <button
               type="button"
               onClick={() => setGrShipmentFilter((prev) => (prev === 'cold' ? 'ALL' : 'cold'))}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] transition-all cursor-pointer flex items-center justify-between gap-2 ${
+              className={`text-left px-3 py-2 rounded-xl border border-l-[3px] transition-all duration-200 ease-out hover:shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 ${
                 grShipmentFilter === 'cold'
                   ? isLight
                     ? 'bg-sky-50 border-sky-300 border-l-sky-600'
                     : 'bg-sky-950/40 border-sky-800 border-l-sky-500'
                   : isLight
                   ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80 border-l-sky-500'
-                  : 'bg-[#0F1F1B]/60 hover:bg-sky-950/20 border-[#1A312A]/80 border-l-sky-500'
+                  : 'bg-[#0F1F1B]/60 hover:bg-sky-950/20 border-white/10 border-l-sky-500'
               }`}
             >
               <div className="min-w-0">
@@ -1817,12 +1842,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             </button>
           </div>
         ) : (
-          <div className="px-3 sm:px-4 py-2 grid grid-cols-2 lg:grid-cols-4 gap-2" data-testid="proc-commercial-kpi-strip">
+          <div className="px-3 sm:px-4 py-2 grid grid-cols-2 lg:grid-cols-4 gap-2.5" data-testid="proc-commercial-kpi-strip">
             <button
               type="button"
               onClick={() => setActiveTab('pr')}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-amber-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-amber-950/20 border-[#1A312A]/80'
+              className={`text-left px-3 py-2 rounded-xl border border-l-[3px] border-l-amber-500 transition-all duration-200 ease-out hover:shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-amber-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-amber-950/20 border-white/10'
               }`}
             >
               <div className="min-w-0">
@@ -1840,8 +1865,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
               type="button"
               data-testid="proc-kpi-po-value"
               onClick={() => setActiveTab('po')}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-[#0F4C3A] transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80'
+              className={`text-left px-3 py-2 rounded-xl border border-l-[3px] border-l-[#0F4C3A] transition-all duration-200 ease-out hover:shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-white/10'
               }`}
             >
               <div className="min-w-0">
@@ -1861,8 +1886,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 setActiveTab('po');
                 setPoFilter('Partially Received');
               }}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-sky-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-sky-950/20 border-[#1A312A]/80'
+              className={`text-left px-3 py-2 rounded-xl border border-l-[3px] border-l-sky-500 transition-all duration-200 ease-out hover:shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-sky-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-sky-950/20 border-white/10'
               }`}
             >
               <div className="min-w-0">
@@ -1879,8 +1904,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('gr')}
-              className={`text-left px-3 py-2 rounded-lg border border-l-[3px] border-l-emerald-500 transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-[#1A312A]/80'
+              className={`text-left px-3 py-2 rounded-xl border border-l-[3px] border-l-emerald-500 transition-all duration-200 ease-out hover:shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-between gap-2 ${
+                isLight ? 'bg-slate-50/60 hover:bg-emerald-50/40 border-slate-200/80' : 'bg-[#0F1F1B]/60 hover:bg-emerald-950/20 border-white/10'
               }`}
             >
               <div className="min-w-0">
@@ -1901,14 +1926,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       {/* SECTION 0: PREDICTIVE AUTO-REPLENISHMENT & MIN-MAX PLANNING */}
       {!isWarehouseRole && activeTab === 'auto_replenishment' && (
         <div
-          className={`rounded-xl border transition-all overflow-hidden ${
+          className={`rounded-xl border transition-all duration-200 ease-out overflow-hidden ${
             isLight
-              ? 'bg-white border-gray-200/90 shadow-2xs'
-              : 'bg-[#0B1714] border-[#1A312A]/80'
+              ? 'bg-white border-slate-200/80! shadow-2xs'
+              : 'bg-[#0B1714] border-white/10'
           }`}
         >
           {/* Header */}
-          <div className={`px-4 py-3 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
+          <div className={`px-3.5 sm:px-4 py-3 border-b ${isLight ? 'border-slate-200/80 bg-gray-50/50' : 'border-white/10 bg-[#06100D]'}`}>
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
@@ -1926,19 +1951,22 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   type="button"
                   onClick={loadReplenishmentPlan}
                   disabled={isLoadingPlan}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                    isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
+                  className={`flex items-center gap-1.5 py-1.5 px-3 rounded-xl text-xs font-semibold border transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer ${
+                    isLight ? 'bg-white border-slate-200/80! text-gray-700 hover:bg-gray-100' : 'bg-[#0B1714]/90 border-white/10 text-slate-200 hover:bg-[#132822]'
                   }`}
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPlan ? 'animate-spin' : ''}`} />
+                  <RefreshCw
+                    onAnimationIteration={handlePlanSpinIteration}
+                    className={`w-3.5 h-3.5 ${isPlanSpinning ? 'gm-spin-smooth' : ''}`}
+                  />
                   <span>Recalculate Stock</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleSelectAllReorder}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                    isLight ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
+                  className={`flex items-center gap-1.5 py-1.5 px-3 rounded-xl text-xs font-semibold border transition-colors duration-200 ease-out cursor-pointer ${
+                    isLight ? 'bg-white border-slate-200/80! text-gray-700 hover:bg-gray-100' : 'bg-[#0B1714]/90 border-white/10 text-slate-200 hover:bg-[#132822]'
                   }`}
                 >
                   <Check className="w-3.5 h-3.5" />
@@ -1952,10 +1980,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     type="button"
                     onClick={handleGenerateAutoPOs}
                     disabled={isGeneratingDraftPOs || (replenishmentPlan?.skusNeedingRestockCount === 0 && selectedReplenishmentSkus.length === 0)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white transition-all cursor-pointer shadow-sm ${
+                    className={`flex items-center gap-1.5 py-1.5 px-3 rounded-xl text-xs font-bold text-white transition-all duration-200 ease-out active:scale-[0.98] cursor-pointer shadow-sm ${
                       isGeneratingDraftPOs || (replenishmentPlan?.skusNeedingRestockCount === 0 && selectedReplenishmentSkus.length === 0)
                         ? 'bg-zinc-400 cursor-not-allowed opacity-60'
-                        : 'bg-gradient-to-r from-emerald-700 to-[#0F4C3A] hover:brightness-110 active:scale-98'
+                        : 'bg-gradient-to-r from-emerald-700 to-[#0F4C3A] hover:brightness-110'
                     }`}
                   >
                     <Zap className="w-3.5 h-3.5 text-amber-300" />
@@ -1967,48 +1995,48 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
             {/* KPI Summary Cards */}
             {replenishmentPlan && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 pt-4 border-t border-gray-200 dark:border-[#1A312A]/80">
-                <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
+              <div className={`grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 pt-3 border-t border-slate-200/80 dark:border-white/10 transition-opacity duration-200 ${isLoadingPlan ? 'opacity-75' : 'opacity-100'}`}>
+                <div className={`px-3 py-2.5 rounded-xl border transition-all duration-200 ease-out hover:shadow-xs ${isLight ? 'bg-white border-slate-200/80!' : 'bg-[#0B1714] border-white/10'}`}>
                   <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">Evaluated Catalog SKUs</div>
-                  <div className={`text-lg font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} mt-0.5`}>
+                  <div className={`text-base sm:text-lg font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} mt-0.5`}>
                     {replenishmentPlan.totalSkusEvaluated} Items
                   </div>
                   <div className="text-[10px] text-slate-400">Inventory tiers active</div>
                 </div>
 
-                <div className={`p-3 rounded-xl border ${
+                <div className={`px-3 py-2.5 rounded-xl border transition-all duration-200 ease-out hover:shadow-xs ${
                   replenishmentPlan.skusNeedingRestockCount > 0
                     ? 'bg-rose-500/10 border-rose-500/30'
-                    : isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'
+                    : isLight ? 'bg-white border-slate-200/80!' : 'bg-[#0B1714] border-white/10'
                 }`}>
                   <div className="text-[11px] font-medium text-rose-600 dark:text-rose-400 flex items-center justify-between">
                     <span>Reorder Triggered</span>
                     <AlertTriangle className="w-3 h-3" />
                   </div>
-                  <div className="text-lg font-bold text-rose-600 dark:text-rose-300 mt-0.5">
+                  <div className="text-base sm:text-lg font-bold text-rose-600 dark:text-rose-300 mt-0.5">
                     {replenishmentPlan.skusNeedingRestockCount} SKUs
                   </div>
                   <div className="text-[10px] text-rose-500">Stock ≤ Reorder Point</div>
                 </div>
 
-                <div className={`p-3 rounded-xl border ${
+                <div className={`px-3 py-2.5 rounded-xl border transition-all duration-200 ease-out hover:shadow-xs ${
                   replenishmentPlan.criticalSkusCount > 0
                     ? 'bg-amber-500/10 border-amber-500/30'
-                    : isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'
+                    : isLight ? 'bg-white border-slate-200/80!' : 'bg-[#0B1714] border-white/10'
                 }`}>
                   <div className="text-[11px] font-medium text-amber-600 dark:text-amber-400 flex items-center justify-between">
                     <span>Critical Out of Stock</span>
                     <ShieldAlert className="w-3 h-3" />
                   </div>
-                  <div className="text-lg font-bold text-amber-600 dark:text-amber-300 mt-0.5">
+                  <div className="text-base sm:text-lg font-bold text-amber-600 dark:text-amber-300 mt-0.5">
                     {replenishmentPlan.criticalSkusCount} SKUs
                   </div>
                   <div className="text-[10px] text-amber-500">Available stock = 0</div>
                 </div>
 
-                <div className={`p-3 rounded-xl border ${isLight ? 'bg-white border-gray-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'}`}>
+                <div className={`px-3 py-2.5 rounded-xl border transition-all duration-200 ease-out hover:shadow-xs ${isLight ? 'bg-white border-slate-200/80!' : 'bg-[#0B1714] border-white/10'}`}>
                   <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Total Suggested Restock</div>
-                  <div className={`text-lg font-bold text-[#0F4C3A] dark:text-emerald-400 font-mono mt-0.5`}>
+                  <div className={`text-base sm:text-lg font-bold text-[#0F4C3A] dark:text-emerald-400 font-mono mt-0.5`}>
                     {formatIDR(replenishmentPlan.totalSuggestedCostIDR)}
                   </div>
                   <div className="text-[10px] text-slate-400">{replenishmentPlan.bySupplier.length} Supplier batches</div>
@@ -2018,7 +2046,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
             {/* Supplier Consolidation Previews */}
             {replenishmentPlan && replenishmentPlan.bySupplier.length > 0 && (
-              <div className="mt-3 pt-3 border-t border-gray-200/60 dark:border-[#1A312A]/80">
+              <div className="mt-3 pt-3 border-t border-slate-200/80 dark:border-white/10">
                 <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider block mb-2">
                   Draft PO Vendor Grouping Preview ({replenishmentPlan.bySupplier.length} Vendors):
                 </span>
@@ -2028,8 +2056,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     return (
                       <div
                         key={sup.suggestedPoId || `${sup.supplierId}-${sup.supplierName}`}
-                        className={`p-2.5 rounded-lg border text-xs flex items-center justify-between gap-2 ${
-                          isLight ? 'bg-white/80 border-gray-200' : 'bg-[#0B1714] border-[#1A312A]/80'
+                        className={`p-2.5 rounded-xl border text-xs flex items-center justify-between gap-2 transition-all duration-200 ease-out ${
+                          isLight ? 'bg-white/80 border-slate-200/80!' : 'bg-[#0B1714] border-white/10'
                         }`}
                       >
                         <div className="min-w-0">
@@ -2064,7 +2092,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             )}
 
             {/* Filter bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4 pt-3 border-t border-gray-200 dark:border-[#1A312A]/80">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 mt-3 pt-3 border-t border-slate-200/80 dark:border-white/10">
               <div className="flex items-center gap-1.5 flex-wrap">
                 {(
                   [
@@ -2079,7 +2107,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     key={u.id}
                     type="button"
                     onClick={() => setUrgencyFilter(u.id)}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                    className={`py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors duration-200 ease-out cursor-pointer ${
                       urgencyFilter === u.id
                         ? 'bg-[#0F4C3A] text-white shadow-xs'
                         : isLight
@@ -2101,8 +2129,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className={`w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border focus:outline-none ${
                     isLight
-                      ? 'bg-white border-gray-200 text-gray-900 focus:border-[#0F4C3A]'
-                      : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
+                      ? 'bg-white border-slate-200/80 text-gray-900 focus:border-[#0F4C3A]'
+                      : 'bg-[#06100D] border-white/10 text-slate-100 placeholder:text-slate-500 focus:border-emerald-500'
                   }`}
                 />
               </div>
@@ -2110,24 +2138,24 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           </div>
 
           {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-xs">
+          <div className={`overflow-x-auto transition-opacity duration-200 ${isLoadingPlan && replenishmentPlan ? 'opacity-75' : 'opacity-100'}`}>
+            <table className="gm-compact-table w-full min-w-[850px] text-left text-xs">
               <thead>
                 <tr className={`border-b text-[10px] uppercase font-semibold tracking-wider ${
-                  isLight ? 'border-gray-200 bg-gray-50/70 text-gray-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
+                  isLight ? 'border-slate-200/80 bg-gray-50/70 text-gray-500' : 'border-white/10 bg-[#06100D] text-slate-400'
                 }`}>
-                  <th className="py-3 px-3 text-center w-10">Select</th>
+                  <th className="py-2 px-3 text-center w-10">Select</th>
                   <th className="py-2 px-3">SKU &amp; Product Details</th>
-                  <th className="py-3 px-3">Category / Zone</th>
-                  <th className="py-3 px-3 text-center">Available / Safety</th>
-                  <th className="py-3 px-3 text-center">Velocity &amp; Lead</th>
-                  <th className="py-3 px-3 text-center">Reorder Point</th>
-                  <th className="py-3 px-3 text-center">Suggested PO Qty</th>
+                  <th className="py-2 px-3">Category / Zone</th>
+                  <th className="py-2 px-3 text-center">Available / Safety</th>
+                  <th className="py-2 px-3 text-center">Velocity &amp; Lead</th>
+                  <th className="py-2 px-3 text-center">Reorder Point</th>
+                  <th className="py-2 px-3 text-center">Suggested PO Qty</th>
                   <th className="py-2 px-3">Est. Restock Cost</th>
-                  <th className="py-3 px-3 text-center">Urgency</th>
+                  <th className="py-2 px-3 text-center">Urgency</th>
                 </tr>
               </thead>
-              <tbody className={`divide-y ${isLight ? 'divide-gray-200' : 'divide-[#1A312A]/80'}`}>
+              <tbody className={`divide-y ${isLight ? 'divide-slate-200/80' : 'divide-white/10'}`}>
                 {filteredReplenishmentItems.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-12 text-center text-slate-400">
@@ -2265,8 +2293,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           if (urgentItems.length === 0) return null;
           return (
             <div
-              className={`rounded-2xl border p-4 space-y-3 ${
-                isLight ? 'bg-amber-50/50 border-amber-200' : 'bg-amber-950/15 border-amber-800/40'
+              className={`rounded-xl border p-3.5 space-y-2.5 transition-all duration-200 ease-out ${
+                isLight ? 'bg-amber-50/50 border-amber-200/80' : 'bg-amber-950/15 border-amber-800/40'
               }`}
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -2296,7 +2324,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                           'ALL'
                         )
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-[11px] font-bold transition-all disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-[11px] font-bold transition-colors duration-200 ease-out disabled:opacity-50 cursor-pointer"
                     >
                       <Zap className="w-3.5 h-3.5 text-amber-300" />
                       {isCreatingQuickPR === 'ALL' ? 'Generating...' : `Generate All ${urgentItems.length} Draft PRs`}
@@ -2305,8 +2333,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowReorderWidget((v) => !v)}
-                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer ${
-                      isLight ? 'bg-white border-amber-200 text-gray-700' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
+                    className={`py-1.5 px-3 rounded-xl text-[11px] font-semibold border transition-colors duration-200 ease-out cursor-pointer ${
+                      isLight ? 'bg-white border-amber-200/80 text-gray-700' : 'bg-[#0B1714]/90 border-white/10 text-slate-200 hover:bg-[#132822]'
                     }`}
                   >
                     {showReorderWidget ? 'Collapse' : 'Show'}
@@ -2319,8 +2347,8 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   {urgentItems.map((item) => (
                     <div
                       key={item.sku}
-                      className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
-                        isLight ? 'bg-white border-amber-200/80' : 'bg-[#0B1714] border-[#1A312A]/80'
+                      className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition-all duration-200 ease-out ${
+                        isLight ? 'bg-white border-amber-200/80' : 'bg-[#0B1714] border-white/10'
                       }`}
                     >
                       <div className="min-w-0">
@@ -2359,7 +2387,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               item.sku
                             )
                           }
-                          className="px-2.5 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-[10px] font-bold whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+                          className="py-1.5 px-3 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-[10px] font-bold whitespace-nowrap shrink-0 transition-colors duration-200 ease-out disabled:opacity-50 cursor-pointer"
                         >
                           {isCreatingQuickPR === item.sku ? 'Creating...' : 'Create Draft PR'}
                         </button>
@@ -2372,16 +2400,16 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           );
         })()}
       <div
-        className={`rounded-2xl border transition-all overflow-hidden ${
+        className={`rounded-xl border transition-all duration-200 ease-out overflow-hidden ${
           isLight
-            ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-            : 'bg-[#0B1714] border-[#1A312A]/80'
+            ? 'bg-white border-slate-200/80! shadow-2xs'
+            : 'bg-[#0B1714] border-white/10'
         }`}
       >
-        <div className={`p-5 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
+        <div className={`p-3.5 sm:p-4 border-b ${isLight ? 'border-slate-200/80 bg-gray-50/50' : 'border-white/10 bg-[#06100D]'}`}>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
-              <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
+              <h3 className={`text-sm sm:text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
                 <Clock className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
                 Purchase Requests (PR) Restock Triggers
               </h3>
@@ -2396,7 +2424,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   <button
                     key={status}
                     onClick={() => setPrFilter(status)}
-                    className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all capitalize ${
+                    className={`py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors duration-200 ease-out capitalize cursor-pointer ${
                       prFilter === status
                         ? 'bg-[#0F4C3A] text-white shadow-xs'
                         : isLight
@@ -2603,13 +2631,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       {/* SECTION 2: PURCHASE ORDERS WITH PARTIAL SHIPMENT SUPPORT */}
       {!isWarehouseRole && activeTab === 'po' && (
       <div
-        className={`rounded-2xl border transition-all overflow-hidden ${
+        className={`rounded-xl border transition-all duration-200 ease-out overflow-hidden ${
           isLight
-            ? 'bg-white border-gray-200/90 shadow-[0_4px_12px_rgba(0,0,0,0.03)]'
-            : 'bg-[#0B1714] border-[#1A312A]/80'
+            ? 'bg-white border-slate-200/80! shadow-2xs'
+            : 'bg-[#0B1714] border-white/10'
         }`}
       >
-        <div className={`px-4 py-3 border-b ${isLight ? 'border-gray-200 bg-gray-50/50' : 'border-[#1A312A]/80 bg-[#06100D]'}`}>
+        <div className={`px-3.5 sm:px-4 py-3 border-b ${isLight ? 'border-slate-200/80 bg-gray-50/50' : 'border-white/10 bg-[#06100D]'}`}>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <h3 className={`text-sm font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
               <FileCheck2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
@@ -2621,7 +2649,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <button
                   key={status}
                   onClick={() => setPoFilter(status)}
-                  className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  className={`py-1.5 px-3 text-xs font-semibold rounded-lg transition-colors duration-200 ease-out cursor-pointer ${
                     poFilter === status
                       ? 'bg-[#0F4C3A] text-white shadow-xs'
                       : isLight
@@ -3031,10 +3059,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         <div className="space-y-2.5">
           {/* Sticky Unified Control Panel */}
           <div
-            className={`sticky top-[54px] z-20 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
+            className={`sticky top-[54px] z-20 px-3 py-2 rounded-xl border transition-colors duration-200 ease-out flex flex-wrap items-center justify-between gap-2 ${
               isLight
-                ? 'bg-white/95 border-slate-200/90 backdrop-blur-md shadow-2xs'
-                : 'bg-[#0B1714]/95 border-[#1A312A]/80 backdrop-blur-md'
+                ? 'bg-white/95 border-slate-200/80 backdrop-blur-md shadow-2xs'
+                : 'bg-[#0B1714]/95 border-white/10 backdrop-blur-md'
             }`}
           >
             <div className="flex items-center gap-1.5 flex-1 min-w-[240px] flex-wrap">
@@ -3197,15 +3225,15 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
           {/* Zero-Horizontal-Scroll Goods Receipts Table */}
           <div
-            className={`rounded-xl border overflow-hidden ${
-              isLight ? 'bg-white border-slate-200/90 shadow-2xs' : 'bg-[#0B1714] border-[#1A312A]/80'
+            className={`rounded-xl border transition-all duration-200 ease-out overflow-hidden ${
+              isLight ? 'bg-white border-slate-200/80! shadow-2xs' : 'bg-[#0B1714] border-white/10'
             }`}
           >
             <table className="w-full table-fixed text-left text-xs border-collapse" data-testid="proc-gr-table">
               <thead>
                 <tr
                   className={`border-b text-[11px] uppercase font-semibold tracking-wider ${
-                    isLight ? 'border-slate-200 bg-slate-50 text-slate-500' : 'border-[#1A312A]/80 bg-[#06100D] text-slate-400'
+                    isLight ? 'border-slate-200/80 bg-slate-50 text-slate-500' : 'border-white/10 bg-[#06100D] text-slate-400'
                   }`}
                 >
                   <th className="py-2.5 px-3 w-[13%]">{tp.colGrNumber}</th>

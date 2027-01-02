@@ -564,6 +564,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Loading & refresh
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isHeaderSpinning, setIsHeaderSpinning] = useState<boolean>(true);
+  useEffect(() => {
+    if (isLoading) {
+      setIsHeaderSpinning(true);
+      return;
+    }
+    if (!isHeaderSpinning) return;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setIsHeaderSpinning(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setIsHeaderSpinning(false);
+    }, 680);
+    return () => window.clearTimeout(timer);
+  }, [isLoading, isHeaderSpinning]);
+  const handleHeaderSpinIteration = useCallback(() => {
+    if (!isLoading) {
+      setIsHeaderSpinning(false);
+    }
+  }, [isLoading]);
   const [notifications, setNotifications] = useState<EnterpriseNotification[]>([]);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState<number>(0);
 
@@ -1159,6 +1184,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     'gm-input border focus:outline-none';
   const modalClass =
     'gm-surface-card gm-theme-card border shadow-2xl rounded-2xl';
+  const overviewCardClass =
+    'gm-theme-card border border-slate-200/80! dark:border-white/10! shadow-sm rounded-xl transition-all duration-200 ease-out';
+  const overviewKpiCardClass =
+    `${overviewCardClass} hover:border-slate-300/90! dark:hover:border-white/20! hover:shadow-md px-3.5 py-3 flex flex-col justify-between`;
+  const overviewSubCardClass =
+    'gm-theme-subcard border border-slate-200/80! dark:border-white/10! rounded-xl shadow-2xs transition-all duration-200 ease-out hover:border-slate-300/90! dark:hover:border-white/20!';
 
   const currentModuleTitle = (() => {
     const s = dict.sidebar;
@@ -1540,11 +1571,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={() => refreshAllData()}
                 disabled={isLoading}
                 data-testid="header-refresh-btn"
-                className="gm-shell-control inline-flex items-center justify-center h-8 w-8 text-xs font-medium rounded-lg border transition-all disabled:opacity-50 cursor-pointer shrink-0"
+                className="gm-shell-control inline-flex items-center justify-center h-8 w-8 text-xs font-medium rounded-lg border transition-all duration-200 ease-out active:scale-[0.98] disabled:opacity-50 cursor-pointer shrink-0"
                 title={t('header.refreshTitle')}
                 aria-label={t('common.refresh')}
               >
-                <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  onAnimationIteration={handleHeaderSpinIteration}
+                  className={`w-3.5 h-3.5 shrink-0 ${isHeaderSpinning ? 'gm-spin-smooth' : ''}`}
+                />
               </button>
 
               {/* Lock / Sign Out Button — compact h-8 strictly inside viewport down to 1200px */}
@@ -1805,9 +1839,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               : storeOutlets.filter((o) => o.storeId === selectedGlobalStore);
 
             return (
-              <div className="space-y-6" data-testid="overview-backoffice-mode">
+              <div
+                className={`space-y-3.5 transition-opacity duration-200 ${isLoading && omzetData ? 'opacity-75' : 'opacity-100'}`}
+                data-testid="overview-backoffice-mode"
+              >
                 {/* Subtle Back-Office Mode Banner */}
-                <div className={`${cardClass} p-4 flex flex-wrap items-center justify-between gap-3 border-emerald-500/25 dark:border-emerald-500/20`}>
+                <div className={`${overviewCardClass} p-3.5 flex flex-wrap items-center justify-between gap-3`}>
                   <div className="space-y-0.5 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0F4C3A] dark:bg-emerald-600 text-white whitespace-nowrap">
@@ -1826,7 +1863,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveTab('fefo')}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#0F4C3A]/25 dark:border-emerald-500/30 text-[#0F4C3A] dark:text-emerald-300 hover:bg-emerald-500/10 cursor-pointer whitespace-nowrap"
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#0F4C3A]/25 dark:border-emerald-500/30 text-[#0F4C3A] dark:text-emerald-300 hover:bg-emerald-500/10 transition-colors duration-200 ease-out cursor-pointer whitespace-nowrap"
                       >
                         {dict.overview.viewFefo}
                       </button>
@@ -1835,7 +1872,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <button
                         type="button"
                         onClick={() => setActiveTab('procurement')}
-                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white cursor-pointer whitespace-nowrap"
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white transition-colors duration-200 ease-out cursor-pointer whitespace-nowrap"
                       >
                         {dict.overview.viewPurchasing}
                       </button>
@@ -1844,20 +1881,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
 
                 {/* Back-Office Operational KPI Strip */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  <div className={`${cardClass} p-5`}>
-                    <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className={overviewKpiCardClass}>
+                    <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
                       <span>{dict.overview.stockHealth}</span>
-                      <span className="p-1.5 bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-400 rounded-lg">
-                        <Package className="w-4 h-4" />
+                      <span className="p-1.5 bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-400 rounded-lg shrink-0">
+                        <Package className="w-3.5 h-3.5" />
                       </span>
                     </div>
-                    <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                    <div className={`mt-1.5 text-lg xl:text-xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
                       {canViewValuation
                         ? formatIDR(inventoryMetrics.totalValuationWAC)
                         : `${inventoryMetrics.totalStockCount.toLocaleString('id-ID')} ${dict.common.units}`}
                     </div>
-                    <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
+                    <div className={`mt-1 flex items-center gap-2 text-[11px] leading-tight ${textMuted}`}>
                       <span>{inventoryMetrics.totalStockCount.toLocaleString('id-ID')} {dict.common.units}</span>
                       <span>•</span>
                       <span className={inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-emerald-600 font-semibold'}>
@@ -1866,60 +1903,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
 
-                  <div className={`${cardClass} p-5`}>
-                    <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+                  <div className={overviewKpiCardClass}>
+                    <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
                       <span className="inline-flex items-center gap-1.5">
                         {dict.overview.expiringLotsLabel}
                         <InfoTooltip text={dict.overview.expiringLotsTip} />
                       </span>
-                      <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg">
-                        <AlertTriangle className="w-4 h-4" />
+                      <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg shrink-0">
+                        <AlertTriangle className="w-3.5 h-3.5" />
                       </span>
                     </div>
-                    <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                    <div className={`mt-1.5 text-lg xl:text-xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
                       {expiring7dBatches.length.toLocaleString('id-ID')}
                     </div>
-                    <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
+                    <div className={`mt-1 flex items-center gap-2 text-[11px] leading-tight ${textMuted}`}>
                       <span className={critical2dCount > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-emerald-600 font-semibold'}>
                         {critical2dCount} {dict.overview.criticalExpiringUnit}
                       </span>
                     </div>
                   </div>
 
-                  <div className={`${cardClass} p-5`}>
-                    <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+                  <div className={overviewKpiCardClass}>
+                    <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
                       <span className="inline-flex items-center gap-1.5">
                         {dict.overview.openPosLabel}
                         <InfoTooltip text={dict.overview.openPosTip} />
                       </span>
-                      <span className="p-1.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 rounded-lg">
-                        <TrendingUp className="w-4 h-4" />
+                      <span className="p-1.5 bg-sky-500/10 text-sky-600 dark:text-sky-400 rounded-lg shrink-0">
+                        <TrendingUp className="w-3.5 h-3.5" />
                       </span>
                     </div>
-                    <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                    <div className={`mt-1.5 text-lg xl:text-xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
                       {openPoCount.toLocaleString('id-ID')}
                     </div>
-                    <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
+                    <div className={`mt-1 flex items-center gap-2 text-[11px] leading-tight ${textMuted}`}>
                       <span>{scopedGrs.length} {dict.overview.pendingGrUnit}</span>
                     </div>
                   </div>
 
-                  <div className={`${cardClass} p-5`}>
-                    <div className={`flex items-center justify-between ${textMuted} text-xs font-medium`}>
+                  <div className={overviewKpiCardClass}>
+                    <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
                       <span className="inline-flex items-center gap-1.5">
                         {dict.overview.shrinkageRiskLabel}
                         <InfoTooltip text={dict.overview.shrinkageRiskTip} />
                       </span>
-                      <span className="p-1.5 bg-rose-500/10 text-rose-600 dark:text-rose-400 rounded-lg">
-                        <AlertTriangle className="w-4 h-4" />
+                      <span className="p-1.5 bg-rose-500/10 text-rose-600 dark:text-rose-400 rounded-lg shrink-0">
+                        <AlertTriangle className="w-3.5 h-3.5" />
                       </span>
                     </div>
-                    <div className={`mt-3 text-2xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
+                    <div className={`mt-1.5 text-lg xl:text-xl font-bold ${textTitle} tracking-tight font-mono tabular-nums`}>
                       {canViewValuation
                         ? formatIDR(pendingWasteLossIDR)
                         : `${pendingWasteList.length.toLocaleString('id-ID')}`}
                     </div>
-                    <div className={`mt-2 flex items-center gap-2 text-xs ${textMuted}`}>
+                    <div className={`mt-1 flex items-center gap-2 text-[11px] leading-tight ${textMuted}`}>
                       <span className={pendingWasteList.length > 0 ? 'text-amber-600 dark:text-amber-400 font-semibold' : 'text-emerald-600 font-semibold'}>
                         {pendingWasteList.length} {dict.overview.pendingWasteUnit}
                       </span>
@@ -1928,29 +1965,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
 
                 {/* Branch Status & Recent Goods Receipts */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className={`${cardClass} p-5`}>
-                    <div className="flex items-center justify-between mb-4">
-                      <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.backOfficeOperationsTitle}</h2>
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 whitespace-nowrap">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
+                  <div className={`${overviewCardClass} hover:border-slate-300/90! dark:hover:border-white/20! hover:shadow-md p-3.5 sm:p-4`}>
+                    <div className="flex items-center justify-between mb-2.5">
+                      <h2 className={`text-sm font-bold ${textTitle}`}>{dict.overview.backOfficeOperationsTitle}</h2>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 whitespace-nowrap">
                         {visibleOutlets.filter((o) => !o.isEmergencyClosed).length} / {visibleOutlets.length} {dict.overview.openBranchesUnit}
                       </span>
                     </div>
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
+                      <table className="gm-compact-table w-full text-left text-xs">
                         <thead>
-                          <tr className={tableHeaderClass}>
-                            <th className="py-2 px-3">{dict.overview.colBranch}</th>
-                            <th className="py-2 px-3">{dict.overview.colCity}</th>
-                            <th className="py-2 px-3 text-right">{dict.overview.colStatus}</th>
+                          <tr className={`${tableHeaderClass} border-slate-200/80! dark:border-white/10!`}>
+                            <th className="py-1.5 px-2.5">{dict.overview.colBranch}</th>
+                            <th className="py-1.5 px-2.5">{dict.overview.colCity}</th>
+                            <th className="py-1.5 px-2.5 text-right">{dict.overview.colStatus}</th>
                           </tr>
                         </thead>
-                        <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-[#1A312A]/80'}`}>
+                        <tbody className="divide-y divide-slate-200/80 dark:divide-white/10">
                           {visibleOutlets.map((outlet) => (
-                            <tr key={outlet.storeId}>
-                              <td className={`py-2.5 px-3 font-semibold ${textTitle}`}>{outlet.storeName}</td>
-                              <td className={`py-2.5 px-3 ${textMuted}`}>{outlet.city}</td>
-                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                            <tr key={outlet.storeId} className={`transition-colors ${isLight ? 'hover:bg-[var(--theme-surface)]/70' : 'hover:bg-white/[0.03]'}`}>
+                              <td className={`py-2 px-2.5 font-semibold ${textTitle}`}>{outlet.storeName}</td>
+                              <td className={`py-2 px-2.5 ${textMuted}`}>{outlet.city}</td>
+                              <td className="py-2 px-2.5 text-right whitespace-nowrap">
                                 <span
                                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
                                     outlet.isEmergencyClosed
@@ -1969,9 +2006,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
 
-                  <div className={`${cardClass} p-5`}>
-                    <div className="flex items-center justify-between mb-4">
-                      <h2 className={`text-base font-bold ${textTitle}`}>{dict.overview.recentGrTitle}</h2>
+                  <div className={`${overviewCardClass} hover:border-slate-300/90! dark:hover:border-white/20! hover:shadow-md p-3.5 sm:p-4`}>
+                    <div className="flex items-center justify-between mb-2.5">
+                      <h2 className={`text-sm font-bold ${textTitle}`}>{dict.overview.recentGrTitle}</h2>
                       <button
                         type="button"
                         onClick={() => setActiveTab('inventory')}
@@ -1982,15 +2019,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </button>
                     </div>
                     {scopedGrs.length === 0 ? (
-                      <div className={`py-8 text-center text-xs ${textMuted}`}>
+                      <div className={`py-4 text-center text-xs ${textMuted}`}>
                         {dict.overview.noPendingGr}
                       </div>
                     ) : (
-                      <div className="space-y-2.5">
+                      <div className="space-y-2">
                         {scopedGrs.slice(0, 5).map((gr) => (
                           <div
                             key={gr.id}
-                            className={`${subCardClass} p-3 flex items-center justify-between gap-3 text-xs`}
+                            className={`${overviewSubCardClass} p-2.5 flex items-center justify-between gap-3 text-xs`}
                           >
                             <div className="min-w-0">
                               <div className={`font-mono font-bold ${textTitle} truncate`}>{gr.id}</div>
@@ -2012,10 +2049,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           }
 
           return (
-          <div className="space-y-4">
+          <div className={`space-y-3.5 transition-opacity duration-200 ${isLoading && omzetData ? 'opacity-75' : 'opacity-100'}`}>
             {/* Compact Enterprise KPI Stat Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className={`${cardClass} p-3.5 xl:p-4 flex flex-col justify-between`}>
+              <div className={overviewKpiCardClass}>
                 <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
                   <span className="inline-flex items-center gap-1 min-w-0 truncate">
                     {dict.overview.grossRevenueMtd}
@@ -2025,10 +2062,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <TrendingUp className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <div className={`mt-2 text-xl xl:text-2xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
+                <div className={`mt-1.5 text-lg xl:text-xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
                   {formatIDR(liveOmzetMTD)}
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight">
+                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight">
                   <span className="inline-flex items-center text-[#16A34A] dark:text-emerald-400 font-semibold font-mono tabular-nums whitespace-nowrap">
                     <ArrowUpRight className="w-3 h-3 shrink-0" />
                     {formatIDR(liveDailyTurnover)}{dict.ticker.perDay}
@@ -2039,17 +2076,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              <div className={`${cardClass} p-3.5 xl:p-4 flex flex-col justify-between`}>
+              <div className={overviewKpiCardClass}>
                 <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
                   <span className="truncate">{dict.overview.totalPaidTx}</span>
                   <span className="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg shrink-0">
                     <Package className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <div className={`mt-2 text-xl xl:text-2xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
+                <div className={`mt-1.5 text-lg xl:text-xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
                   {liveOrders.toLocaleString('id-ID')}
                 </div>
-                <div className={`mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight ${textMuted}`}>
+                <div className={`mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight ${textMuted}`}>
                   <span className="whitespace-nowrap">{dict.overview.avgReceipt}</span>
                   <span className={`font-semibold font-mono tabular-nums whitespace-nowrap ${textTitle}`}>
                     {formatIDR(liveAvgBasket)}
@@ -2057,17 +2094,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              <div className={`${cardClass} p-3.5 xl:p-4 flex flex-col justify-between`}>
+              <div className={overviewKpiCardClass}>
                 <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
                   <span className="truncate">{dict.overview.qrisSuccess}</span>
                   <span className="p-1.5 bg-purple-500/10 text-purple-600 dark:text-purple-400 rounded-lg shrink-0">
                     <QrCode className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <div className={`mt-2 text-xl xl:text-2xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
+                <div className={`mt-1.5 text-lg xl:text-xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
                   {liveQrisRate}%
                 </div>
-                <div className={`mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight ${textMuted}`}>
+                <div className={`mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight ${textMuted}`}>
                   <span className="text-purple-600 dark:text-purple-400 font-medium font-mono tabular-nums whitespace-nowrap">
                     {liveQrisPaid}/{liveQrisAttempts} {dict.overview.settled}
                   </span>
@@ -2075,19 +2112,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              <div className={`${cardClass} p-3.5 xl:p-4 flex flex-col justify-between`}>
+              <div className={overviewKpiCardClass}>
                 <div className={`flex items-center justify-between gap-2 ${textMuted} text-[11.5px] font-medium`}>
                   <span className="truncate">{dict.overview.stockHealth}</span>
                   <span className="p-1.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-lg shrink-0">
                     <AlertTriangle className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <div className={`mt-2 text-xl xl:text-2xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
+                <div className={`mt-1.5 text-lg xl:text-xl font-semibold ${textTitle} tracking-tight font-mono tabular-nums whitespace-nowrap`}>
                   {canViewValuation
                     ? formatIDR(inventoryMetrics.totalValuationWAC)
                     : `${inventoryMetrics.totalStockCount.toLocaleString('id-ID')} ${dict.common.units}`}
                 </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight">
+                <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight">
                   <span className={`font-semibold whitespace-nowrap ${inventoryMetrics.lowStockCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
                     {inventoryMetrics.lowStockCount} {dict.overview.lowStockCount}
                   </span>
@@ -2130,9 +2167,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {/* Revenue by Branch & Sales by Category — Balanced Compact Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
-              <div className={`lg:col-span-2 ${cardClass} p-4 flex flex-col`}>
-                <div className="flex items-center justify-between mb-3">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 items-start">
+              <div className={`lg:col-span-2 ${overviewCardClass} hover:border-slate-300/90! dark:hover:border-white/20! hover:shadow-md p-3.5 sm:p-4 flex flex-col`}>
+                <div className="flex items-center justify-between mb-2.5">
                   <div className="flex items-center gap-1.5">
                     <h2 className={`text-sm font-bold ${textTitle}`}>{dict.overview.revenueByBranch}</h2>
                     <InfoTooltip text={dict.overview.revenueByBranchTip} />
@@ -2142,30 +2179,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </span>
                 </div>
 
-                <div className="overflow-x-auto flex-1">
-                  <table className="w-full text-left text-xs">
+                <div className="overflow-x-auto">
+                  <table className="gm-compact-table w-full text-left text-xs">
                     <thead>
-                      <tr className={tableHeaderClass}>
-                        <th className="py-2 px-3">{dict.overview.colBranch}</th>
-                        <th className="py-2 px-3">{dict.overview.colCity}</th>
-                        <th className="py-2 px-3 text-right">{dict.overview.colTransactions}</th>
-                        <th className="py-2 px-3 text-right">{dict.overview.colRevenueIdr}</th>
-                        <th className="py-2 px-3">{dict.overview.colShare}</th>
-                        <th className="py-2 px-3 text-right">{dict.overview.colStatus}</th>
+                      <tr className={`${tableHeaderClass} border-slate-200/80! dark:border-white/10!`}>
+                        <th className="py-1.5 px-2.5">{dict.overview.colBranch}</th>
+                        <th className="py-1.5 px-2.5">{dict.overview.colCity}</th>
+                        <th className="py-1.5 px-2.5 text-right">{dict.overview.colTransactions}</th>
+                        <th className="py-1.5 px-2.5 text-right">{dict.overview.colRevenueIdr}</th>
+                        <th className="py-1.5 px-2.5">{dict.overview.colShare}</th>
+                        <th className="py-1.5 px-2.5 text-right">{dict.overview.colStatus}</th>
                       </tr>
                     </thead>
-                    <tbody className={`divide-y ${isLight ? 'divide-[var(--theme-border)]' : 'divide-[#1A312A]/80'}`}>
+                    <tbody className="divide-y divide-slate-200/80 dark:divide-white/10">
                       {scopedBreakdown.map((store) => (
                         <tr key={store.storeId} className={`transition-colors ${isLight ? 'hover:bg-[var(--theme-surface)]/70' : 'hover:bg-white/[0.03]'}`}>
-                          <td className={`py-2.5 px-3 font-semibold ${textTitle} whitespace-nowrap`}>
+                          <td className={`py-2 px-2.5 font-semibold ${textTitle} whitespace-nowrap`}>
                             {store.storeName}
                           </td>
-                          <td className={`py-2.5 px-3 ${isLight ? 'text-slate-600' : 'text-slate-300'} whitespace-nowrap`}>{store.city}</td>
-                          <td className={`py-2.5 px-3 text-right font-mono tabular-nums ${isLight ? 'text-[#0F172A]' : 'text-slate-200'}`}>{store.orderCount}</td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#0F172A] dark:text-slate-100 whitespace-nowrap">
+                          <td className={`py-2 px-2.5 ${isLight ? 'text-slate-600' : 'text-slate-300'} whitespace-nowrap`}>{store.city}</td>
+                          <td className={`py-2 px-2.5 text-right font-mono tabular-nums ${isLight ? 'text-[#0F172A]' : 'text-slate-200'}`}>{store.orderCount}</td>
+                          <td className="py-2 px-2.5 text-right font-mono tabular-nums font-semibold text-[#0F172A] dark:text-slate-100 whitespace-nowrap">
                             {formatIDR(store.omzet)}
                           </td>
-                          <td className="py-2.5 px-3">
+                          <td className="py-2 px-2.5">
                             <div className="flex items-center gap-2">
                               <div className={`w-14 ${isLight ? 'bg-slate-200/80' : 'bg-slate-800/80'} h-1.5 rounded-full overflow-hidden shrink-0`}>
                                 <div
@@ -2181,7 +2218,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </span>
                             </div>
                           </td>
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                          <td className="py-2 px-2.5 text-right whitespace-nowrap">
                             {store.status === 'Closed' ? (
                               <span
                                 data-status-badge="danger"
@@ -2208,13 +2245,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               {/* Sales by Category */}
-              <div className={`${cardClass} p-4 flex flex-col`}>
-                <div className="flex items-center gap-1.5 mb-3">
+              <div className={`${overviewCardClass} hover:border-slate-300/90! dark:hover:border-white/20! hover:shadow-md p-3.5 sm:p-4 flex flex-col`}>
+                <div className="flex items-center gap-1.5 mb-2.5">
                   <h2 className={`text-sm font-bold ${textTitle}`}>{dict.overview.salesByCategory}</h2>
                   <InfoTooltip text={dict.overview.salesByCategoryTip} />
                 </div>
 
-                <div className="space-y-2.5 flex-1 flex flex-col justify-between">
+                <div className="space-y-2.5">
                   {(omzetData?.categoryBreakdown || []).map((cat, idx) => (
                     <div key={cat.category} className="space-y-1">
                       <div className="flex justify-between items-baseline text-xs gap-2">
@@ -2241,8 +2278,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {/* Top Selling Products */}
-            <div className={`${cardClass} p-4`}>
-              <div className="flex items-center justify-between mb-3">
+            <div className={`${overviewCardClass} hover:border-slate-300/90! dark:hover:border-white/20! hover:shadow-md p-3.5 sm:p-4`}>
+              <div className="flex items-center justify-between mb-2.5">
                 <div className="flex items-center gap-1.5">
                   <h2 className={`text-sm font-bold ${textTitle}`}>{dict.overview.topProducts}</h2>
                   <InfoTooltip text={dict.overview.topProductsTip} />
@@ -2258,7 +2295,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-2.5">
                 {(omzetData?.topSkus || []).map((sku) => (
-                  <div key={sku.sku} className={`${subCardClass} p-3 space-y-1`}>
+                  <div key={sku.sku} className={`${overviewSubCardClass} p-2.5 space-y-0.5`}>
                     <span className={`text-[10px] font-mono ${textMuted}`}>{sku.sku}</span>
                     <h3 className={`text-xs font-bold ${textTitle} line-clamp-1`}>{sku.productName}</h3>
                     <p className={`text-[11px] ${textMuted} tabular-nums`}>{sku.unitsSold} {dict.overview.sold}</p>
