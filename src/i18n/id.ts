@@ -245,6 +245,7 @@ export const idDictionary: TranslationDictionary = {
     pos: 'Terminal Kasir',
     crm: 'Pelanggan & CRM',
     operations: 'Jadwal Cabang',
+    masterData: 'Master Data',
     inventory: 'Inventaris & Opname',
     fefo: 'Batch & FEFO',
     waste: 'Susut & Waste',

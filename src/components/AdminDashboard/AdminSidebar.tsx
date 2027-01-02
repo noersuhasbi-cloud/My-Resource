@@ -64,10 +64,12 @@ import {
   Search,
   PackageCheck,
   Mail,
+  Layers,
 } from 'lucide-react';
 
 export type AdminDashboardTab =
   | 'overview'
+  | 'master_data'
   | 'pos'
   | 'crm'
   | 'operations'
@@ -796,10 +798,32 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
+  const canViewMasterData = allow('master_data');
+  const masterDataNavItem = useMemo<NavMenuItem>(
+    () => ({
+      id: 'master_data',
+      label: s.masterData,
+      tab: 'master_data',
+      searchKeywords:
+        'master data perusahaan cabang outlet gudang rak produk sku supplier vendor pelanggan b2b coa akuntansi pajak user rbac pos qris printer',
+      icon: Layers,
+      iconColorClass: 'gm-sidebar-icon',
+      allowed: canViewMasterData,
+    }),
+    [s.masterData, canViewMasterData]
+  );
+
   // Quick Search results strictly filtered from already RBAC + Feature-Flag authorized visibleGroups
   const searchResults = useMemo(() => {
     if (!normalizedQuery) return [];
     const results: Array<{ groupLabel: string; groupId: AccordionGroupId; item: NavMenuItem }> = [];
+    if (
+      masterDataNavItem.allowed &&
+      (masterDataNavItem.label.toLowerCase().includes(normalizedQuery) ||
+        (masterDataNavItem.searchKeywords || '').toLowerCase().includes(normalizedQuery))
+    ) {
+      results.push({ groupLabel: s.groupSystemSettings, groupId: 'system', item: masterDataNavItem });
+    }
     for (const group of visibleGroups) {
       const groupMatch = group.label.toLowerCase().includes(normalizedQuery);
       for (const item of group.items) {
@@ -812,7 +836,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       }
     }
     return results;
-  }, [normalizedQuery, visibleGroups]);
+  }, [normalizedQuery, visibleGroups, masterDataNavItem, s.groupSystemSettings]);
 
   const isItemActive = (item: NavMenuItem): boolean => {
     if (item.accountingSubTab) {
@@ -1077,44 +1101,85 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
             if (compact) {
               return (
-                <div key={group.id} className="relative flex justify-center">
-                  <button
-                    type="button"
-                    data-testid={`sidebar-rail-group-${group.id}`}
-                    data-active={hasActiveChild ? 'true' : 'false'}
-                    onClick={() => handleGroupHeaderClick(group, true)}
-                    onMouseEnter={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setRailTooltip({ label: group.label, top: rect.top + rect.height / 2 });
-                    }}
-                    onMouseLeave={() => setRailTooltip(null)}
-                    aria-label={group.label}
-                    title={group.label}
-                    className="gm-sidebar-rail-btn relative w-10 h-10 rounded-lg flex items-center justify-center transition-all cursor-pointer"
-                  >
-                    <GroupIcon className="gm-sidebar-icon w-4 h-4" />
-                    {totalGroupBadges > 0 && (
-                      <span
-                        className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold font-mono tabular-nums flex items-center justify-center ring-2 ring-[var(--theme-sidebar-bg-solid)] ${
-                          emergencyClosedCount > 0 && group.items.some((i) => i.id === 'operations')
-                            ? 'gm-sidebar-badge-danger'
-                            : 'gm-sidebar-badge-warning'
-                        }`}
+                <React.Fragment key={group.id}>
+                  {group.id === 'system' && masterDataNavItem.allowed && (
+                    <div className="relative flex justify-center">
+                      <button
+                        type="button"
+                        data-testid="sidebar-nav-item-master_data"
+                        data-active={activeTab === 'master_data' ? 'true' : 'false'}
+                        onClick={() => handleSelectItem(masterDataNavItem)}
+                        onMouseEnter={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setRailTooltip({ label: masterDataNavItem.label, top: rect.top + rect.height / 2 });
+                        }}
+                        onMouseLeave={() => setRailTooltip(null)}
+                        aria-label={masterDataNavItem.label}
+                        title={masterDataNavItem.label}
+                        className="gm-sidebar-rail-btn relative w-10 h-10 rounded-lg flex items-center justify-center transition-all cursor-pointer"
                       >
-                        {totalGroupBadges}
-                      </span>
-                    )}
-                  </button>
-                </div>
+                        <Layers className="gm-sidebar-icon w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                  <div className="relative flex justify-center">
+                    <button
+                      type="button"
+                      data-testid={`sidebar-rail-group-${group.id}`}
+                      data-active={hasActiveChild ? 'true' : 'false'}
+                      onClick={() => handleGroupHeaderClick(group, true)}
+                      onMouseEnter={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setRailTooltip({ label: group.label, top: rect.top + rect.height / 2 });
+                      }}
+                      onMouseLeave={() => setRailTooltip(null)}
+                      aria-label={group.label}
+                      title={group.label}
+                      className="gm-sidebar-rail-btn relative w-10 h-10 rounded-lg flex items-center justify-center transition-all cursor-pointer"
+                    >
+                      <GroupIcon className="gm-sidebar-icon w-4 h-4" />
+                      {totalGroupBadges > 0 && (
+                        <span
+                          className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold font-mono tabular-nums flex items-center justify-center ring-2 ring-[var(--theme-sidebar-bg-solid)] ${
+                            emergencyClosedCount > 0 && group.items.some((i) => i.id === 'operations')
+                              ? 'gm-sidebar-badge-danger'
+                              : 'gm-sidebar-badge-warning'
+                          }`}
+                        >
+                          {totalGroupBadges}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                </React.Fragment>
               );
             }
 
             return (
-              <div
-                key={group.id}
-                data-testid={`sidebar-accordion-group-${group.id}`}
-                className="rounded-lg"
-              >
+              <React.Fragment key={group.id}>
+                {group.id === 'system' && masterDataNavItem.allowed && (
+                  <button
+                    type="button"
+                    data-testid="sidebar-nav-item-master_data"
+                    data-active={activeTab === 'master_data' ? 'true' : 'false'}
+                    onClick={() => handleSelectItem(masterDataNavItem)}
+                    className={`gm-sidebar-group-btn gm-sidebar-item-btn w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                      activeTab === 'master_data' ? 'font-bold' : 'font-semibold'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Layers className="gm-sidebar-icon w-4 h-4 flex-shrink-0" />
+                      <span className="whitespace-nowrap text-left">{masterDataNavItem.label}</span>
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+                      Hub
+                    </span>
+                  </button>
+                )}
+                <div
+                  data-testid={`sidebar-accordion-group-${group.id}`}
+                  className="rounded-lg"
+                >
                 {/* Accordion Parent Header */}
                 <button
                   type="button"
@@ -1208,6 +1273,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   </div>
                 )}
               </div>
+              </React.Fragment>
             );
           })
         )}

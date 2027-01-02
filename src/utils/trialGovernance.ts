@@ -717,6 +717,8 @@ export function mapDashboardTabToGovernanceModule(tab: string): ModulePermission
     case 'settings':
     case 'rbac':
       return 'settings';
+    case 'master_data':
+      return null;
     case 'audit':
       return 'fraudRadar';
     default:

@@ -116,6 +116,7 @@ import { LogisticsDocsModal } from './LogisticsDocsModal';
 import { ApprovalMatrixModule } from './ApprovalMatrixModule';
 import { GroceryReportsModule } from './GroceryReportsModule';
 import { SettingsModule } from './SettingsModule';
+import { MasterDataHubModule } from './MasterDataHubModule';
 import { SystemSettingsModule } from './SystemSettingsModule';
 import { TrialGovernancePanel } from './TrialGovernancePanel';
 import { AuditTrailKpiTab } from './AuditTrailKpiTab';
@@ -387,6 +388,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (typeof window === 'undefined' || !activeStaffSession) return;
       const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '');
       const routeMap: Record<string, AdminDashboardTab> = {
+        '/master-data': 'master_data',
         '/settings': 'system_settings',
         '/system-settings': 'system_settings',
         '/crm': 'crm',
@@ -476,6 +478,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         'approvals',
         'reports',
         'audit',
+        'master_data',
         'settings',
         'system_settings',
       ];
@@ -1197,6 +1200,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         if (settingsNavGroup === 'communication_gateway') return s.settingsEmailWhatsApp;
         return s.settingsCompanyBranchesTax;
       }
+      case 'master_data':
+        return dict.sidebar.masterData;
       case 'system_settings':
         return s.systemSettings;
       case 'accounting':
@@ -1683,7 +1688,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           className={`flex-1 w-full min-w-0 overflow-x-hidden max-w-[1600px] mx-auto ${
             ['inventory', 'fefo', 'waste', 'procurement', 'picker', 'logistics', 'transfers'].includes(activeTab)
               ? 'px-3.5 sm:px-5 lg:px-6 py-2.5'
-              : ['overview', 'settings', 'system_settings', 'audit', 'rbac'].includes(activeTab)
+              : ['overview', 'master_data', 'settings', 'system_settings', 'audit', 'rbac'].includes(activeTab)
               ? 'px-3.5 sm:px-5 lg:px-6 py-3'
               : 'px-3.5 sm:px-5 lg:px-6 py-3.5'
           }`}
@@ -3719,6 +3724,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 ? () => setActiveTab('quotations')
                 : undefined
             }
+            onTrialGovernanceUpdated={handleTrialGovernanceUpdated}
+            onErpSettingsUpdated={(nextErp) => {
+              setEnterpriseSettings((prev) =>
+                prev
+                  ? { ...prev, erpSettings: nextErp }
+                  : prev
+              );
+              onErpSettingsUpdated?.(nextErp);
+            }}
+          />
+        )}
+
+        {activeTab === 'master_data' && (
+          <MasterDataHubModule
+            theme={theme}
+            activeStaffSession={activeStaffSession}
+            storeOutlets={storeOutlets}
+            warehouseZones={warehouseZones}
+            inventory={inventory}
+            inventoryTiers={inventoryTiers}
+            batches={inventoryBatches}
+            chartOfAccounts={chartOfAccounts}
+            selectedOutletFilter={selectedOutletFilter === 'CONSOLIDATED' ? 'ALL' : selectedOutletFilter}
+            activeModules={activeModulesFlags}
+            onShowToast={onShowToast}
+            onRefreshData={handleRefreshData}
             onTrialGovernanceUpdated={handleTrialGovernanceUpdated}
             onErpSettingsUpdated={(nextErp) => {
               setEnterpriseSettings((prev) =>
