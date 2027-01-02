@@ -85,7 +85,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
   onRefreshData,
   onShowToast,
 }) => {
-  const { language } = useTranslation();
+  const { language, dict } = useTranslation();
   const isId = language === 'id';
   const isLight = theme === 'light';
   const canonicalRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
@@ -611,7 +611,7 @@ export const ApprovalMatrixModule: React.FC<ApprovalMatrixModuleProps> = ({
                             <optgroup key={grp.id} label={isId ? grp.labelId : grp.labelEn}>
                               {grp.roles.map((rc) => (
                                 <option key={rc} value={rc}>
-                                  {DIVISION_ROLE_PRESETS[rc].divisionLabel}
+                                  {dict.rbacMeta.presets[rc]?.divisionLabel || DIVISION_ROLE_PRESETS[rc].divisionLabel}
                                 </option>
                               ))}
                             </optgroup>

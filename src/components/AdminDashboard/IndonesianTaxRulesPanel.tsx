@@ -39,8 +39,8 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
     } catch (err: any) {
       if (!isCancelled?.()) {
         onShowToast(
-          'Tax Rules Unavailable',
-          err?.message || 'Unable to load SKU tax rules right now. Please try again.'
+          ec.taxToastUnavailableTitle,
+          err?.message || ec.taxToastUnavailableDesc
         );
       }
     }
@@ -77,9 +77,9 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
         b2bTaxExclusive: rule.b2bTaxExclusive,
       });
       setRules(res.rules);
-      onShowToast('Tax Classification Saved', res.message);
+      onShowToast(ec.taxToastSavedTitle, res.message);
     } catch (err: any) {
-      onShowToast('Update Error', err.message || 'Failed to update SKU tax rule');
+      onShowToast(ec.taxToastUpdateErrTitle, err.message || ec.taxToastUpdateErrDesc);
     }
   };
 
@@ -88,7 +88,7 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
       const res = await apiClient.validateNpwpOrNik(npwpTestInput);
       setNpwpResult(res);
     } catch (err: any) {
-      onShowToast('Validation Error', err?.message || 'Failed to validate NPWP / NIK');
+      onShowToast(ec.taxToastValidationErrTitle, err?.message || ec.taxToastValidationErrDesc);
     }
   };
 
@@ -226,9 +226,9 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
                       isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
                   >
-                    <option value="BKP_STANDARD">BKP Standar (PPN 11% / 12%)</option>
-                    <option value="BKP_DIBEBASKAN">BKP Dibebaskan PPN (Sembako 0%)</option>
-                    <option value="NON_BKP_PB1">Non-BKP / Pajak Daerah (PB1 10%)</option>
+                    <option value="BKP_STANDARD">{ec.taxOptionStandard}</option>
+                    <option value="BKP_DIBEBASKAN">{ec.taxOptionExempt}</option>
+                    <option value="NON_BKP_PB1">{ec.taxOptionNonTax}</option>
                   </select>
                 </td>
                 <td className="py-2.5 px-3 text-center font-mono font-bold">
@@ -263,14 +263,14 @@ export const IndonesianTaxRulesPanel: React.FC<IndonesianTaxRulesPanelProps> = (
                         : 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/30'
                     }`}
                   >
-                    {rule.b2cTaxInclusive ? 'Tax-Inclusive' : 'Tax-Exclusive'}
+                    {rule.b2cTaxInclusive ? ec.taxModeInclusive : ec.taxModeExclusive}
                   </button>
                 </td>
                 {enableB2BFeatures && (
                   <td className="py-2.5 px-3 text-center whitespace-nowrap">
                     <span className="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-500/10 text-slate-600 dark:text-slate-300 border border-slate-500/20">
                       <ShieldCheck className="w-3 h-3" />
-                      Tax-Exclusive (Faktur)
+                      {ec.taxModeExclusiveFaktur}
                     </span>
                   </td>
                 )}

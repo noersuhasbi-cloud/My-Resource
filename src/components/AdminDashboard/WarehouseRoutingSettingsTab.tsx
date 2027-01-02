@@ -7,6 +7,7 @@ import type {
   StoreInventoryStock,
 } from '../../types/index.ts';
 import { apiClient } from '../../services/apiClient';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   Boxes,
   Layers,
@@ -48,6 +49,8 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
   onRefreshRoutes,
   onShowToast,
 }) => {
+  const { dict } = useTranslation();
+  const wr = dict.warehouseRouting;
   const isLight = theme === 'light';
 
   // Config state
@@ -92,10 +95,10 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
     setIsSavingConfig(true);
     try {
       await onUpdateSettings({ warehouseRouting: config });
-      onShowToast('Settings Saved', 'Warehouse routing & storage locations rules updated.');
+      onShowToast(wr.toastSettingsSavedTitle, wr.toastSettingsSavedDesc);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Error', msg);
+      onShowToast(dict.common.error, msg);
     } finally {
       setIsSavingConfig(false);
     }
@@ -104,11 +107,11 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
   const handleCreateBin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isReadOnly) {
-      onShowToast('Read-Only Mode', 'Pengaturan lokasi bin gudang dibatasi untuk peran ini.');
+      onShowToast(wr.readOnlyTitle, wr.readOnlyDesc);
       return;
     }
     if (!newBinCode.trim()) {
-      onShowToast('Validation Error', 'Bin Code is required.');
+      onShowToast(wr.toastValidationTitle, wr.toastBinRequiredDesc);
       return;
     }
     setIsSubmittingBin(true);
@@ -126,7 +129,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
         storeName: matchedTier?.storeName || 'GroceMart Senopati Flagship',
       });
       if (res.success) {
-        onShowToast('Location Registered', res.message);
+        onShowToast(wr.toastBinRegisteredTitle, res.message);
         setIsAddBinModalOpen(false);
         setNewBinCode('');
         setNewSku('');
@@ -134,7 +137,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Error', msg);
+      onShowToast(dict.common.error, msg);
     } finally {
       setIsSubmittingBin(false);
     }
@@ -144,22 +147,31 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
     const nextActive = !(rt.active !== false);
     try {
       await apiClient.updateWarehouseRoute(rt.id, { active: nextActive });
-      onShowToast('Route Updated', `${rt.name} is now ${nextActive ? 'ACTIVE' : 'PAUSED'}.`);
+      onShowToast(
+        wr.toastRouteUpdatedTitle,
+        `${rt.name} ${wr.toastRouteStatusMid} ${nextActive ? wr.toastRouteActive : wr.toastRoutePaused}.`
+      );
       onRefreshRoutes?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Error', msg);
+      onShowToast(dict.common.error, msg);
     }
   };
 
   const handleUpdateBinStatus = async (bin: WarehouseBinLocation, status: WarehouseBinLocation['status']) => {
+    const localizedStatus =
+      status === 'AVAILABLE'
+        ? wr.statusAvailable
+        : status === 'OCCUPIED'
+        ? wr.statusOccupied
+        : wr.statusMaintenance;
     try {
       await apiClient.updateWarehouseBin(bin.id, { status });
-      onShowToast('Bin Status Updated', `${bin.binCode} marked as ${status}.`);
+      onShowToast(wr.toastBinStatusTitle, `${bin.binCode} ${wr.toastBinStatusMid} ${localizedStatus}.`);
       onRefreshBins();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Error', msg);
+      onShowToast(dict.common.error, msg);
     }
   };
 
@@ -190,17 +202,17 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-md gm-theme-pill border uppercase tracking-wider">
-                  Logistics &amp; Routing
+                  {wr.headerBadge}
                 </span>
                 <span className="text-xs text-gray-500 dark:text-slate-400 font-medium">
-                  Multi-Step Fulfillment
+                  {wr.headerSubBadge}
                 </span>
               </div>
               <h2 className="text-base sm:text-lg font-bold mt-1 text-gray-900 dark:text-slate-100">
-                Warehouse Advanced Routing &amp; Storage Locations
+                {wr.title}
               </h2>
               <p className="text-xs mt-0.5 max-w-2xl text-gray-500 dark:text-slate-300 leading-relaxed">
-                Configure multi-step warehouse logistics routes (Pick &rarr; Catch-Weight Pack &rarr; Ship) and manage granular bin/rack product storage allocations without disrupting existing store inventories.
+                {wr.subtitle}
               </p>
             </div>
           </div>
@@ -212,7 +224,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
               className="gm-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               <Plus className="w-4 h-4 gm-icon-accent shrink-0" />
-              <span>Add Storage Bin</span>
+              <span>{wr.addBinBtn}</span>
             </button>
             <button
               onClick={handleSaveSettings}
@@ -220,7 +232,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
               className="gm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 border text-xs font-semibold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               {isSavingConfig ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-              <span>{isReadOnly ? 'Read-Only' : 'Save Rules'}</span>
+              <span>{isReadOnly ? wr.readOnlyBtn : wr.saveRulesBtn}</span>
             </button>
           </div>
         </div>
@@ -235,10 +247,10 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
             </div>
             <div>
               <h3 className="text-sm font-bold text-gray-900 dark:text-slate-100">
-                Multi-Step Warehouse Routes Definition
+                {wr.routesTitle}
               </h3>
               <p className="text-[11px] text-gray-500 dark:text-slate-300">
-                Controls whether stock moves directly from dock to shelf, or follows mandatory Quality Hold &amp; Catch-Weight packaging stages.
+                {wr.routesSubtitle}
               </p>
             </div>
           </div>
@@ -288,7 +300,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                       : 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30 hover:bg-slate-500/25'
                   }`}
                 >
-                  {isActive ? `Active · ${rt.steps.length} Steps` : 'Paused'}
+                  {isActive ? `${rt.steps.length} ${wr.routeActiveStepsSuffix}` : wr.routePaused}
                 </button>
               </div>
 
@@ -324,10 +336,10 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
           <div>
             <h3 className="text-sm font-bold flex items-center gap-2 text-gray-900 dark:text-slate-100">
               <MapPin className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Granular Storage Bins &amp; Shelf Allocations ({filteredBins.length} Bins)</span>
+              <span>{wr.binsTitlePrefix} ({filteredBins.length} {wr.binsUnit})</span>
             </h3>
             <p className="text-xs mt-0.5 text-gray-500 dark:text-slate-300">
-              Bin locations mapped to cold chutes, ambient shelves, and QA quarantine docks.
+              {wr.binsSubtitle}
             </p>
           </div>
 
@@ -336,7 +348,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
               <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-gray-400 dark:text-slate-400" />
               <input
                 type="text"
-                placeholder="Search Bin or SKU..."
+                placeholder={wr.searchPlaceholder}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={`pl-8.5 py-1.5 text-xs rounded-xl ${inputClass}`}
@@ -348,10 +360,10 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
               onChange={(e) => setZoneFilter(e.target.value)}
               className={`py-1.5 px-3 text-xs rounded-xl ${inputClass} w-auto`}
             >
-              <option value="ALL" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">All Warehouse Zones</option>
-              <option value="WH-JKT-SEN-COLD" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Chilled Cold Room</option>
-              <option value="WH-JKT-SEN-DRY" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Ambient Dry Shelf</option>
-              <option value="WH-JKT-SEN-MEZZ" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Mezzanine &amp; Packaging</option>
+              <option value="ALL" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.allZones}</option>
+              <option value="WH-JKT-SEN-COLD" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.zoneCold}</option>
+              <option value="WH-JKT-SEN-DRY" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.zoneDry}</option>
+              <option value="WH-JKT-SEN-MEZZ" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.zoneMezz}</option>
             </select>
 
             <select
@@ -359,34 +371,44 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
               onChange={(e) => setStatusFilter(e.target.value)}
               className={`py-1.5 px-3 text-xs rounded-xl ${inputClass} w-auto`}
             >
-              <option value="ALL" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">All Statuses</option>
-              <option value="AVAILABLE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Available</option>
-              <option value="OCCUPIED" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Occupied</option>
-              <option value="MAINTENANCE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Maintenance</option>
+              <option value="ALL" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.allStatuses}</option>
+              <option value="AVAILABLE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.statusAvailable}</option>
+              <option value="OCCUPIED" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.statusOccupied}</option>
+              <option value="MAINTENANCE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.statusMaintenance}</option>
             </select>
           </div>
         </div>
 
         {filteredBins.length === 0 ? (
           <div className="py-12 text-center text-xs text-gray-500 dark:text-slate-400">
-            No bin locations match your filter. Click &quot;Add Storage Bin&quot; to configure a new rack location.
+            {wr.emptyBins}
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-gray-100 dark:border-[#1A312A]/80">
             <table className="w-full text-left text-xs">
               <thead className="bg-gray-50/70 dark:bg-[#06100D] border-b border-gray-200 dark:border-[#1A312A]/80 text-gray-600 dark:text-slate-400 uppercase text-[10px] font-bold">
                 <tr>
-                  <th className="py-3 px-3.5">Bin Code</th>
-                  <th className="py-3 px-3.5">Zone &amp; Storage Type</th>
-                  <th className="py-3 px-3.5">Rack &amp; Shelf Location</th>
-                  <th className="py-3 px-3.5">Assigned Product &amp; SKU</th>
-                  <th className="py-3 px-3.5">Capacity &amp; Occupancy</th>
-                  <th className="py-3 px-3.5">Status</th>
+                  <th className="py-3 px-3.5">{wr.colBinCode}</th>
+                  <th className="py-3 px-3.5">{wr.colZoneType}</th>
+                  <th className="py-3 px-3.5">{wr.colRackShelf}</th>
+                  <th className="py-3 px-3.5">{wr.colAssignedSku}</th>
+                  <th className="py-3 px-3.5">{wr.colCapacity}</th>
+                  <th className="py-3 px-3.5">{wr.colStatus}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80 font-medium">
                 {filteredBins.map((bin) => {
                   const pct = bin.capacityUnits > 0 ? Math.round((bin.occupancyUnits / bin.capacityUnits) * 100) : 0;
+                  const typeLabel =
+                    bin.type === 'COLD_CHUTE'
+                      ? wr.typeColdChute
+                      : bin.type === 'AMBIENT_SHELF'
+                      ? wr.typeAmbientShelf
+                      : bin.type === 'RECEIVING_DOCK'
+                      ? wr.typeReceivingDock
+                      : bin.type === 'SECURE_CAGE'
+                      ? wr.typeSecureCage
+                      : String(bin.type).replace(/_/g, ' ');
                   return (
                     <tr key={bin.id} className="hover:bg-gray-50/60 dark:hover:bg-[#0B1714]/60 transition-colors">
                       <td className="py-3.5 px-3.5 whitespace-nowrap">
@@ -396,7 +418,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                       </td>
                       <td className="py-3.5 px-3.5">
                         <div className="font-semibold text-gray-900 dark:text-slate-100">{bin.zoneId}</div>
-                        <div className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">{bin.type.replace(/_/g, ' ')}</div>
+                        <div className="text-[10px] text-gray-500 dark:text-slate-400 mt-0.5">{typeLabel}</div>
                       </td>
                       <td className="py-3.5 px-3.5">
                         <div className="font-semibold text-gray-900 dark:text-slate-100">{bin.rack}</div>
@@ -409,7 +431,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                             <div className="text-[11px] text-gray-600 dark:text-slate-300 truncate max-w-xs">{bin.productName}</div>
                           </div>
                         ) : (
-                          <span className="text-gray-400 dark:text-slate-400 italic text-[11px]">Unassigned (Empty Bin)</span>
+                          <span className="text-gray-400 dark:text-slate-400 italic text-[11px]">{wr.unassignedEmpty}</span>
                         )}
                       </td>
                       <td className="py-3.5 px-3.5">
@@ -441,9 +463,9 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                               : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/20'
                           }`}
                         >
-                          <option value="AVAILABLE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">AVAILABLE</option>
-                          <option value="OCCUPIED" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">OCCUPIED</option>
-                          <option value="MAINTENANCE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">MAINTENANCE</option>
+                          <option value="AVAILABLE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.statusAvailable}</option>
+                          <option value="OCCUPIED" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.statusOccupied}</option>
+                          <option value="MAINTENANCE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.statusMaintenance}</option>
                         </select>
                       </td>
                     </tr>
@@ -473,8 +495,8 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                   <Plus className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-gray-900 dark:text-slate-100">Add Warehouse Storage Location</h3>
-                  <p className="text-xs text-gray-500 dark:text-slate-300">Assign racks, shelves, and cold chute capacities</p>
+                  <h3 className="text-base font-bold text-gray-900 dark:text-slate-100">{wr.modalTitle}</h3>
+                  <p className="text-xs text-gray-500 dark:text-slate-300">{wr.modalSubtitle}</p>
                 </div>
               </div>
               <button
@@ -487,7 +509,7 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
 
             <form onSubmit={handleCreateBin} className="space-y-3.5">
               <div>
-                <label className={labelClass}>Bin Code * (e.g. COLD-C-01)</label>
+                <label className={labelClass}>{wr.modalBinCodeLabel}</label>
                 <input
                   type="text"
                   required
@@ -500,58 +522,58 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
 
               <div className="grid grid-cols-2 gap-3.5">
                 <div>
-                  <label className={labelClass}>Warehouse Zone</label>
+                  <label className={labelClass}>{wr.modalZoneLabel}</label>
                   <select
                     value={newZoneId}
                     onChange={(e) => setNewZoneId(e.target.value)}
                     className={inputClass}
                   >
-                    <option value="WH-JKT-SEN-COLD" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Chilled Cold Room</option>
-                    <option value="WH-JKT-SEN-DRY" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Ambient Dry Room</option>
-                    <option value="WH-JKT-SEN-MEZZ" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Mezzanine &amp; Packaging</option>
+                    <option value="WH-JKT-SEN-COLD" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.zoneCold}</option>
+                    <option value="WH-JKT-SEN-DRY" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.modalZoneDryOpt}</option>
+                    <option value="WH-JKT-SEN-MEZZ" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.zoneMezz}</option>
                   </select>
                 </div>
                 <div>
-                  <label className={labelClass}>Storage Type</label>
+                  <label className={labelClass}>{wr.modalTypeLabel}</label>
                   <select
                     value={newBinType}
                     onChange={(e) => setNewBinType(e.target.value as any)}
                     className={inputClass}
                   >
-                    <option value="COLD_CHUTE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Cold Chute</option>
-                    <option value="AMBIENT_SHELF" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Ambient Shelf</option>
-                    <option value="RECEIVING_DOCK" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">QA Staging Dock</option>
-                    <option value="SECURE_CAGE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">Secure Cage</option>
+                    <option value="COLD_CHUTE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.typeColdChute}</option>
+                    <option value="AMBIENT_SHELF" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.typeAmbientShelf}</option>
+                    <option value="RECEIVING_DOCK" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.typeReceivingDock}</option>
+                    <option value="SECURE_CAGE" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.typeSecureCage}</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3.5">
                 <div>
-                  <label className={labelClass}>Rack Name</label>
+                  <label className={labelClass}>{wr.modalRackLabel}</label>
                   <input
                     type="text"
                     value={newRack}
                     onChange={(e) => setNewRack(e.target.value)}
                     className={inputClass}
-                    placeholder="Rack A"
+                    placeholder={wr.modalRackPlaceholder}
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Shelf Tier</label>
+                  <label className={labelClass}>{wr.modalShelfLabel}</label>
                   <input
                     type="text"
                     value={newShelf}
                     onChange={(e) => setNewShelf(e.target.value)}
                     className={inputClass}
-                    placeholder="Tier 1"
+                    placeholder={wr.modalShelfPlaceholder}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3.5">
                 <div>
-                  <label className={labelClass}>Capacity (Units)</label>
+                  <label className={labelClass}>{wr.modalCapLabel}</label>
                   <input
                     type="number"
                     min="1"
@@ -561,13 +583,13 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Initial SKU (Optional)</label>
+                  <label className={labelClass}>{wr.modalInitSkuLabel}</label>
                   <select
                     value={newSku}
                     onChange={(e) => setNewSku(e.target.value)}
                     className={`font-mono ${inputClass}`}
                   >
-                    <option value="" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">-- None (Empty) --</option>
+                    <option value="" className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">{wr.modalInitSkuNone}</option>
                     {Array.from(new Map(inventoryTiers.map((t) => [t.sku, t])).values()).map((t) => (
                       <option key={t.sku} value={t.sku} className="bg-white dark:bg-[#0B1714] text-gray-900 dark:text-slate-100">
                         {t.sku} ({t.productName.slice(0, 24)})
@@ -583,16 +605,16 @@ export const WarehouseRoutingSettingsTab: React.FC<WarehouseRoutingSettingsTabPr
                   onClick={() => setIsAddBinModalOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-slate-300 dark:hover:bg-[#0B1714]/90 transition-all"
                 >
-                  Cancel
+                  {wr.modalCancelBtn}
                 </button>
                 <button
                   type="submit"
                   disabled={isReadOnly || isSubmittingBin}
-                  title={isReadOnly ? 'Read-Only Mode' : undefined}
+                  title={isReadOnly ? wr.readOnlyTitle : undefined}
                   className="px-5 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 transition-all"
                 >
                   {isSubmittingBin ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  <span>Register Bin</span>
+                  <span>{wr.modalSubmitBtn}</span>
                 </button>
               </div>
             </form>

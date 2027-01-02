@@ -50,42 +50,266 @@ export const MODULE_PERMISSION_KEYS: ModulePermissionKey[] = [
 export const ACCOUNTING_SUB_FLAGS: Array<{
   key: AccountingSubFlagKey;
   label: string;
+  labelId: string;
   description: string;
+  descriptionId: string;
 }> = [
-  { key: 'canAccessAR', label: 'AR & Giro Masuk', description: 'B2B AR Aging, Giro Clearing, Safe Drop & Kasbon Kanvas' },
-  { key: 'canAccessAP', label: 'AP & Vendor Bills', description: '3-Way Match, Vendor Bills, Input VAT & PPh 22/23' },
-  { key: 'canAccessGLTax', label: 'GL, COA & Coretax', description: 'General Ledger, COA, P&L, Balance Sheet & e-Faktur CSV' },
-  { key: 'canApprovePayments', label: 'Approve Payment Release', description: 'Approve AP payment release, Giro Keluar & Settlement' },
-  { key: 'canLockPeriod', label: 'Accounting Period Lock', description: 'Lock/unlock accounting cut-off period & GL reversal' },
+  {
+    key: 'canAccessAR',
+    label: 'AR & Incoming Giro',
+    labelId: 'Piutang & Giro Masuk',
+    description: 'B2B AR Aging, Giro Clearing, Safe Drop & Salesman Cash Advances',
+    descriptionId: 'Umur Piutang B2B, Kliring Giro, Safe Drop & Kasbon Kanvas',
+  },
+  {
+    key: 'canAccessAP',
+    label: 'AP & Vendor Bills',
+    labelId: 'Hutang & Tagihan Pemasok',
+    description: '3-Way Match, Vendor Bills, Input VAT & PPh 22/23',
+    descriptionId: 'Pencocokan 3-Arah, Tagihan Pemasok, PPN Masukan & PPh 22/23',
+  },
+  {
+    key: 'canAccessGLTax',
+    label: 'GL, COA & Coretax',
+    labelId: 'Buku Besar, COA & Coretax',
+    description: 'General Ledger, COA, P&L, Balance Sheet & e-Faktur CSV',
+    descriptionId: 'Buku Besar, Bagan Akun COA, Laba Rugi, Neraca & e-Faktur CSV',
+  },
+  {
+    key: 'canApprovePayments',
+    label: 'Approve Payment Release',
+    labelId: 'Setujui Rilis Pembayaran',
+    description: 'Approve AP payment release, Outgoing Giro & Settlement',
+    descriptionId: 'Setujui pembayaran hutang AP, Giro Keluar & Settlement',
+  },
+  {
+    key: 'canLockPeriod',
+    label: 'Accounting Period Lock',
+    labelId: 'Kunci Periode Akuntansi',
+    description: 'Lock/unlock accounting cut-off period & GL reversal',
+    descriptionId: 'Kunci/buka periode tutup buku akuntansi & jurnal pembalik GL',
+  },
 ];
 
 export const MODULE_PERMISSION_META: Array<{
   key: ModulePermissionKey;
   label: string;
+  labelId: string;
   category: string;
+  categoryId: string;
   description: string;
+  descriptionId: string;
   masterDataHint?: string;
+  masterDataHintId?: string;
 }> = [
-  { key: 'dashboard', label: 'Executive Dashboard', category: 'Executive', description: 'Omzet KPIs, multi-branch sales summary & executive overview' },
-  { key: 'pos', label: 'POS Cashier Station', category: 'Frontline', description: 'Checkout, Split Payment, Ojol, Scale Barcode, Z-Report & Paid-Out' },
-  { key: 'storefront', label: 'Storefront View', category: 'Frontline', description: 'Switch from ERP back-office to Customer Storefront view' },
-  { key: 'crm', label: 'CRM & Loyalty 360', category: 'Commercial', description: 'Customer loyalty tiers, B2B credit limit & freshness claims', masterDataHint: 'incl. Direktori B2B' },
-  { key: 'quotations', label: 'Quotations & Pro Forma B2B', category: 'Commercial', description: 'B2B wholesale quotations, pro forma & order conversion' },
-  { key: 'outlets', label: 'Store & Outlets', category: 'Operations', description: 'Store operating hours, emergency closure & outlet network status', masterDataHint: 'incl. Cabang & Rak' },
-  { key: 'inventory', label: 'Multi-Warehouse & Stock', category: 'Warehouse', description: 'Stock Quants, Stocktake/Blind Opname, Bulk Import & Markdown', masterDataHint: 'incl. SKU & Rak' },
-  { key: 'fefoBatches', label: 'FEFO & Expiry Batches', category: 'Warehouse', description: 'Lot/batch expiry ledger, FEFO allocation & near-expiry alerts' },
-  { key: 'wasteShrinkage', label: 'Waste & Shrinkage', category: 'Warehouse', description: 'Spoilage write-off, natural shrinkage & waste approvals' },
-  { key: 'fulfillment', label: 'Fulfillment & Catch Weight', category: 'Fulfillment', description: 'Order picking, packing, catch-weight reconciliation & substitutions' },
-  { key: 'warehouseTransfers', label: 'Warehouse Transfers', category: 'Warehouse', description: 'Inter-warehouse stock transfer dispatch, double sign-off & loss' },
-  { key: 'logistics', label: 'Logistics & Surat Jalan', category: 'Fulfillment', description: 'Fleet trips, Surat Jalan dispatch, crates & e-POD delivery' },
-  { key: 'procurement', label: 'Procurement PR/PO/GR', category: 'Supply Chain', description: 'Demand Forecast, PR/PO, FOC/SPSI, Rafaksi & Dock Goods Receipt', masterDataHint: 'incl. Master Supplier' },
-  { key: 'qualityControl', label: 'Quality Control QC', category: 'Quality', description: 'GR Quality/Cold-Chain/Halal BPJPH inspection & Batch Recall' },
-  { key: 'approvalMatrix', label: 'Approval Matrix', category: 'Governance', description: 'Multi-tier approval workflow routing & authorization queue' },
-  { key: 'analytics', label: 'Grocery Analytics', category: 'Analytics', description: 'Margin intelligence, branch omzet analytics & KPI exports' },
-  { key: 'accounting', label: 'Accounting & Finance Suite', category: 'Finance', description: 'AR, AP, COA, General Ledger, Coretax e-Faktur, P&L & Period Lock', masterDataHint: 'incl. COA & B2B' },
-  { key: 'fraudRadar', label: 'Audit Trail & Fraud Radar', category: 'Governance', description: 'Anomaly alerts, margin overrides, shrinkage spikes & immutable audit' },
-  { key: 'settings', label: 'Enterprise Settings', category: 'System', description: 'SaaS Config, Branches, User Accounts, Backups & Gateway Config', masterDataHint: 'incl. Cabang, User & QRIS' },
+  {
+    key: 'dashboard',
+    label: 'Executive Dashboard',
+    labelId: 'Dasbor Eksekutif',
+    category: 'Executive',
+    categoryId: 'Eksekutif',
+    description: 'Omzet KPIs, multi-branch sales summary & executive overview',
+    descriptionId: 'KPI omzet, ringkasan penjualan multi-cabang & pantauan eksekutif',
+  },
+  {
+    key: 'pos',
+    label: 'POS Cashier Station',
+    labelId: 'Stasiun Kasir POS',
+    category: 'Frontline',
+    categoryId: 'Kasir & Toko',
+    description: 'Checkout, Split Payment, Ojol, Scale Barcode, Z-Report & Paid-Out',
+    descriptionId: 'Checkout, Split Payment, Ojol, Barcode Timbangan, Z-Report & Kas Keluar',
+  },
+  {
+    key: 'storefront',
+    label: 'Storefront View',
+    labelId: 'Tampilan Toko Online',
+    category: 'Frontline',
+    categoryId: 'Kasir & Toko',
+    description: 'Switch from ERP back-office to Customer Storefront view',
+    descriptionId: 'Beralih dari ERP back-office ke tampilan etalase pelanggan',
+  },
+  {
+    key: 'crm',
+    label: 'CRM & Loyalty 360',
+    labelId: 'CRM & Loyalitas 360',
+    category: 'Commercial',
+    categoryId: 'Komersial',
+    description: 'Customer loyalty tiers, B2B credit limit & freshness claims',
+    descriptionId: 'Tingkatan loyalitas member, plafon kredit B2B & klaim kesegaran',
+    masterDataHint: 'incl. B2B Directory',
+    masterDataHintId: 'termasuk Direktori B2B',
+  },
+  {
+    key: 'quotations',
+    label: 'Quotations & Pro Forma B2B',
+    labelId: 'Penawaran & Pro Forma B2B',
+    category: 'Commercial',
+    categoryId: 'Komersial',
+    description: 'B2B wholesale quotations, pro forma & order conversion',
+    descriptionId: 'Penawaran grosir B2B, faktur pro forma & konversi pesanan',
+  },
+  {
+    key: 'outlets',
+    label: 'Store & Outlets',
+    labelId: 'Toko & Cabang',
+    category: 'Operations',
+    categoryId: 'Operasional',
+    description: 'Store operating hours, emergency closure & outlet network status',
+    descriptionId: 'Jam operasional toko, penutupan darurat & status jaringan cabang',
+    masterDataHint: 'incl. Branches & Racks',
+    masterDataHintId: 'termasuk Cabang & Rak',
+  },
+  {
+    key: 'inventory',
+    label: 'Multi-Warehouse & Stock',
+    labelId: 'Multi-Gudang & Stok',
+    category: 'Warehouse',
+    categoryId: 'Gudang',
+    description: 'Stock Quants, Stocktake/Blind Opname, Bulk Import & Markdown',
+    descriptionId: 'Kuantitas stok, Stock Opname/Blind Count, Impor Massal & Markdown',
+    masterDataHint: 'incl. SKU & Racks',
+    masterDataHintId: 'termasuk SKU & Rak',
+  },
+  {
+    key: 'fefoBatches',
+    label: 'FEFO & Expiry Batches',
+    labelId: 'Batch FEFO & Kedaluwarsa',
+    category: 'Warehouse',
+    categoryId: 'Gudang',
+    description: 'Lot/batch expiry ledger, FEFO allocation & near-expiry alerts',
+    descriptionId: 'Buku besar batch/lot kedaluwarsa, alokasi FEFO & peringatan H-7',
+  },
+  {
+    key: 'wasteShrinkage',
+    label: 'Waste & Shrinkage',
+    labelId: 'Susut & Waste',
+    category: 'Warehouse',
+    categoryId: 'Gudang',
+    description: 'Spoilage write-off, natural shrinkage & waste approvals',
+    descriptionId: 'Penghapusan barang rusak, susut alami & persetujuan waste',
+  },
+  {
+    key: 'fulfillment',
+    label: 'Fulfillment & Catch Weight',
+    labelId: 'Picking & Timbang Berat',
+    category: 'Fulfillment',
+    categoryId: 'Penyiapan & Kirim',
+    description: 'Order picking, packing, catch-weight reconciliation & substitutions',
+    descriptionId: 'Picking pesanan, pengemasan, rekonsiliasi timbangan & substitusi',
+  },
+  {
+    key: 'warehouseTransfers',
+    label: 'Warehouse Transfers',
+    labelId: 'Transfer Antar-Gudang',
+    category: 'Warehouse',
+    categoryId: 'Gudang',
+    description: 'Inter-warehouse stock transfer dispatch, double sign-off & loss',
+    descriptionId: 'Pengiriman transfer stok antar-gudang, serah-terima ganda & selisih',
+  },
+  {
+    key: 'logistics',
+    label: 'Logistics & Delivery Order',
+    labelId: 'Logistik & Surat Jalan',
+    category: 'Fulfillment',
+    categoryId: 'Penyiapan & Kirim',
+    description: 'Fleet trips, dispatch notes, crates & e-POD delivery',
+    descriptionId: 'Perjalanan armada, penerbitan Surat Jalan, krat & bukti kirim e-POD',
+  },
+  {
+    key: 'procurement',
+    label: 'Procurement PR/PO/GR',
+    labelId: 'Pengadaan PR/PO/GR',
+    category: 'Supply Chain',
+    categoryId: 'Rantai Pasok',
+    description: 'Demand Forecast, PR/PO, FOC/SPSI, Rafaksi & Dock Goods Receipt',
+    descriptionId: 'Proyeksi permintaan, PR/PO, FOC/SPSI, Rafaksi & Penerimaan Gudang',
+    masterDataHint: 'incl. Supplier Master',
+    masterDataHintId: 'termasuk Master Pemasok',
+  },
+  {
+    key: 'qualityControl',
+    label: 'Quality Control QC',
+    labelId: 'Kontrol Kualitas (QC)',
+    category: 'Quality',
+    categoryId: 'Kualitas & Halal',
+    description: 'GR Quality/Cold-Chain/Halal BPJPH inspection & Batch Recall',
+    descriptionId: 'Inspeksi kualitas GR/Cold-Chain/Halal BPJPH & penarikan batch',
+  },
+  {
+    key: 'approvalMatrix',
+    label: 'Approval Matrix',
+    labelId: 'Matriks Persetujuan',
+    category: 'Governance',
+    categoryId: 'Tata Kelola',
+    description: 'Multi-tier approval workflow routing & authorization queue',
+    descriptionId: 'Alur otorisasi persetujuan berjenjang & antrean persetujuan',
+  },
+  {
+    key: 'analytics',
+    label: 'Grocery Analytics',
+    labelId: 'Analitik Grosir & Ritel',
+    category: 'Analytics',
+    categoryId: 'Analitik',
+    description: 'Margin intelligence, branch omzet analytics & KPI exports',
+    descriptionId: 'Inteligensi margin produk, analitik omzet cabang & ekspor KPI',
+  },
+  {
+    key: 'accounting',
+    label: 'Accounting & Finance Suite',
+    labelId: 'Akuntansi & Keuangan',
+    category: 'Finance',
+    categoryId: 'Keuangan',
+    description: 'AR, AP, COA, General Ledger, Coretax e-Faktur, P&L & Period Lock',
+    descriptionId: 'Piutang, Hutang, COA, Buku Besar, Coretax e-Faktur, Laba Rugi & Kunci Periode',
+    masterDataHint: 'incl. COA & B2B',
+    masterDataHintId: 'termasuk COA & B2B',
+  },
+  {
+    key: 'fraudRadar',
+    label: 'Audit Trail & Fraud Radar',
+    labelId: 'Jejak Audit & Radar Fraud',
+    category: 'Governance',
+    categoryId: 'Tata Kelola',
+    description: 'Anomaly alerts, margin overrides, shrinkage spikes & immutable audit',
+    descriptionId: 'Peringatan anomali, override margin, lonjakan susut & log audit permanen',
+  },
+  {
+    key: 'settings',
+    label: 'Enterprise Settings',
+    labelId: 'Pengaturan Perusahaan',
+    category: 'System',
+    categoryId: 'Sistem',
+    description: 'SaaS Config, Branches, User Accounts, Backups & Gateway Config',
+    descriptionId: 'Konfigurasi SaaS, Cabang, Akun User, Cadangan Data & Gateway',
+    masterDataHint: 'incl. Branches, Users & QRIS',
+    masterDataHintId: 'termasuk Cabang, User & QRIS',
+  },
 ];
+
+export function getLocalizedModulePermissionMeta(lang: 'id' | 'en') {
+  const isId = lang === 'id';
+  return MODULE_PERMISSION_META.map((mod) => ({
+    ...mod,
+    label: isId ? mod.labelId : mod.label,
+    category: isId ? mod.categoryId : mod.category,
+    description: isId ? mod.descriptionId : mod.description,
+    masterDataHint: mod.masterDataHint
+      ? isId
+        ? mod.masterDataHintId || mod.masterDataHint
+        : mod.masterDataHint
+      : undefined,
+  }));
+}
+
+export function getLocalizedAccountingSubFlags(lang: 'id' | 'en') {
+  const isId = lang === 'id';
+  return ACCOUNTING_SUB_FLAGS.map((sf) => ({
+    ...sf,
+    label: isId ? sf.labelId : sf.label,
+    description: isId ? sf.descriptionId : sf.description,
+  }));
+}
 
 const ALL_PERM = (): ModulePermissionSet => ({ view: true, create: true, edit: true, approve: true, export: true });
 const ALL_ACCOUNTING_PERM = (): ModulePermissionSet => ({
@@ -790,15 +1014,22 @@ export const SELECTABLE_DIVISION_ROLE_CODES: DivisionRoleCode[] = [
 export const DIVISION_ROLE_GROUPS: Array<{
   groupId: string;
   label: string;
+  labelId: string;
   roles: DivisionRoleCode[];
 }> = [
-  { groupId: 'owner', label: 'Owner & Platform Governance', roles: ['PLATFORM_OWNER', 'CLIENT_OWNER'] },
-  { groupId: 'inventory', label: 'Inventory & Warehouse', roles: ['WAREHOUSE_STAFF', 'WAREHOUSE_ADMIN', 'WAREHOUSE_HEAD'] },
-  { groupId: 'purchasing', label: 'Purchasing & Procurement', roles: ['PURCHASING_STAFF', 'PURCHASING_HEAD'] },
-  { groupId: 'pos', label: 'Point of Sale & Store Ops', roles: ['POS_CASHIER', 'STORE_MANAGER'] },
-  { groupId: 'accounting', label: 'Accounting & Finance', roles: ['AR_STAFF', 'AP_STAFF', 'ACCOUNTING_TAX', 'FINANCE_MANAGER', 'HEAD_ACCOUNTING'] },
-  { groupId: 'qc', label: 'Quality Control & Halal', roles: ['QC_INSPECTOR'] },
+  { groupId: 'owner', label: 'Owner & Platform Governance', labelId: 'Owner & Tata Kelola Platform', roles: ['PLATFORM_OWNER', 'CLIENT_OWNER'] },
+  { groupId: 'inventory', label: 'Inventory & Warehouse', labelId: 'Inventaris & Gudang', roles: ['WAREHOUSE_STAFF', 'WAREHOUSE_ADMIN', 'WAREHOUSE_HEAD'] },
+  { groupId: 'purchasing', label: 'Purchasing & Procurement', labelId: 'Pembelian & Pengadaan', roles: ['PURCHASING_STAFF', 'PURCHASING_HEAD'] },
+  { groupId: 'pos', label: 'Point of Sale & Store Ops', labelId: 'Kasir POS & Operasional Toko', roles: ['POS_CASHIER', 'STORE_MANAGER'] },
+  { groupId: 'accounting', label: 'Accounting & Finance', labelId: 'Akuntansi & Keuangan', roles: ['AR_STAFF', 'AP_STAFF', 'ACCOUNTING_TAX', 'FINANCE_MANAGER', 'HEAD_ACCOUNTING'] },
+  { groupId: 'qc', label: 'Quality Control & Halal', labelId: 'Kontrol Kualitas & Halal', roles: ['QC_INSPECTOR'] },
 ];
+
+export function getRoleGroupDisplayLabel(groupId: string, lang: 'id' | 'en'): string {
+  const found = DIVISION_ROLE_GROUPS.find((g) => g.groupId === groupId);
+  if (!found) return groupId;
+  return lang === 'id' ? found.labelId : found.label;
+}
 
 export function getDefaultModulePermissions(roleCode: DivisionRoleCode): ModulePermissionsMap {
   const preset = DIVISION_ROLE_PRESETS[roleCode] || DIVISION_ROLE_PRESETS.POS_CASHIER;

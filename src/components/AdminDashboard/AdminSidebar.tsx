@@ -804,13 +804,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       id: 'master_data',
       label: s.masterData,
       tab: 'master_data',
-      searchKeywords:
-        'master data perusahaan cabang outlet gudang rak produk sku supplier vendor pelanggan b2b coa akuntansi pajak user rbac pos qris printer',
+      searchKeywords: s.masterDataSearchKeywords,
       icon: Layers,
       iconColorClass: 'gm-sidebar-icon',
       allowed: canViewMasterData,
     }),
-    [s.masterData, canViewMasterData]
+    [s.masterData, s.masterDataSearchKeywords, canViewMasterData]
   );
 
   // Quick Search results strictly filtered from already RBAC + Feature-Flag authorized visibleGroups
@@ -1172,7 +1171,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                       <span className="whitespace-nowrap text-left">{masterDataNavItem.label}</span>
                     </span>
                     <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
-                      Hub
+                      {s.masterDataHubBadge}
                     </span>
                   </button>
                 )}
