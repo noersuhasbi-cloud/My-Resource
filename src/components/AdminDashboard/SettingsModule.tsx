@@ -78,6 +78,7 @@ import {
   ACCOUNTING_SUB_FLAGS,
   getDefaultModulePermissions,
   isOwnerRoleCode,
+  isSuperAdminSession,
   hasModuleAccess,
 } from '../../utils/rbac';
 import { useTranslation } from '../../i18n/I18nContext';
@@ -253,6 +254,15 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const canMutateStock = isSuperAdmin || isCoo || currentRole === 'warehouse' || currentRole === 'store_manager';
   const canBulkImportStock = !isWarehouseStaff && (isSuperAdmin || isCoo || currentRole === 'store_manager');
   const isReadOnlyPolicyRole = isAdminRole;
+  const mp =
+    activeStaffSession?.modulePermissions ??
+    (activeStaffSession?.roleCode ? getDefaultModulePermissions(activeStaffSession.roleCode) : undefined);
+  const isOwnerRole = !activeStaffSession || isSuperAdminSession(activeStaffSession);
+  const canMutateCoa =
+    isOwnerRole ||
+    (mp?.accounting?.view === true &&
+      mp?.accounting?.canAccessGLTax === true &&
+      (mp?.accounting?.create === true || mp?.accounting?.edit === true));
   const isBranchScoped = isSessionBranchScoped(activeStaffSession);
   const isOpnameStoreLocked = isBranchScoped || isWarehouseStaff || currentRole === 'store_manager';
   const lockedBranchId = getSessionAssignedBranchId(activeStaffSession) || 'store-jkt-senopati';
@@ -563,6 +573,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     maxOpeningFloatIDR: 10000000,
   });
   const [canModifyPosDevice, setCanModifyPosDevice] = useState<boolean>(true);
+  const canModifyPosQris = canModifyPosDevice && isOwnerRole;
   const [isLoadingPosDevices, setIsLoadingPosDevices] = useState<boolean>(false);
   const [isSavingPosDevice, setIsSavingPosDevice] = useState<boolean>(false);
   const [posDeviceError, setPosDeviceError] = useState<string | null>(null);
@@ -1840,16 +1851,31 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     setIsSavingPosDevice(true);
     setPosDeviceError(null);
     try {
-      const res = await apiClient.updatePosRegisterDevice(selectedDeviceBranchId, {
+      const payload: {
+        registerId?: string;
+        terminalId?: string;
+        deviceLabel?: string;
+        maxOpeningFloatIDR?: number;
+        qrisNmid?: string;
+        qrisMerchantName?: string;
+        printerPaperWidth?: '58mm' | '80mm';
+        scannerMode?: 'USB_HID' | 'CAMERA' | 'BOTH';
+      } = {
         registerId: posDeviceDraft.registerId.trim() || undefined,
         terminalId: posDeviceDraft.registerId.trim() || undefined,
         deviceLabel: posDeviceDraft.deviceLabel.trim() || undefined,
-        qrisNmid: posDeviceDraft.qrisNmid.trim(),
-        qrisMerchantName: posDeviceDraft.qrisMerchantName.trim(),
         printerPaperWidth: posDeviceDraft.printerPaperWidth,
         scannerMode: posDeviceDraft.scannerMode,
-        maxOpeningFloatIDR: Math.max(100000, Math.min(50000000, Math.round(Number(posDeviceDraft.maxOpeningFloatIDR) || 10000000))),
-      });
+        maxOpeningFloatIDR: Math.max(
+          100000,
+          Math.min(50000000, Math.round(Number(posDeviceDraft.maxOpeningFloatIDR) || 10000000))
+        ),
+      };
+      if (canModifyPosQris) {
+        payload.qrisNmid = posDeviceDraft.qrisNmid.trim();
+        payload.qrisMerchantName = posDeviceDraft.qrisMerchantName.trim();
+      }
+      const res = await apiClient.updatePosRegisterDevice(selectedDeviceBranchId, payload);
       if (res?.device) {
         setPosDevices((prev) => {
           const exists = prev.some((d) => d.branchId === res.device.branchId);
@@ -1879,7 +1905,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       openCreateCompanyModal();
     } else if (externalActionTrigger.action === 'outlet' && isSuperAdmin) {
       openCreateOutletModal();
-    } else if (externalActionTrigger.action === 'coa') {
+    } else if (externalActionTrigger.action === 'coa' && canMutateCoa) {
       setCoaViewMode('directory');
       openCreateAccountModal();
     } else if (externalActionTrigger.action === 'user' && isSuperAdmin) {
@@ -3837,11 +3863,16 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       <React.Fragment key={mod.key}>
                         <tr className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}>
                           <td className="py-2.5 px-3.5">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-slate-900 dark:text-slate-100">{mod.label}</span>
                               <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#0F1F1B] text-slate-500 dark:text-slate-400 font-semibold">
                                 {mod.category}
                               </span>
+                              {mod.masterDataHint && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50 font-semibold">
+                                  Master Data: {mod.masterDataHint}
+                                </span>
+                              )}
                             </div>
                             <div className="text-[10px] text-slate-500 dark:text-slate-400">{mod.description}</div>
                           </td>
@@ -4019,9 +4050,20 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           </div>
 
           <div className={subCardClass}>
-            <div className="flex items-center gap-2 mb-2 text-indigo-700 dark:text-indigo-400 font-bold text-xs">
-              <QrCode className="w-4 h-4" />
-              <span>Merchant QRIS Cabang</span>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400 font-bold text-xs">
+                <QrCode className="w-4 h-4" />
+                <span>Merchant QRIS Cabang</span>
+              </div>
+              {!isOwnerRole && (
+                <span
+                  data-testid="pos-qris-owner-only-badge"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50"
+                >
+                  <Lock className="w-2.5 h-2.5" />
+                  Owner Only
+                </span>
+              )}
             </div>
             <div className="space-y-3">
               <div>
@@ -4029,11 +4071,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <input
                   type="text"
                   data-testid="pos-device-qris-nmid"
-                  disabled={!canModifyPosDevice}
+                  disabled={!canModifyPosQris}
+                  title={!canModifyPosQris ? 'Khusus Owner / Super Admin' : undefined}
                   value={posDeviceDraft.qrisNmid}
                   onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisNmid: e.target.value })}
                   placeholder="e.g. ID1020039281744"
-                  className={`w-full font-mono ${inputClass} disabled:opacity-60`}
+                  className={`w-full font-mono ${inputClass} disabled:opacity-60 disabled:cursor-not-allowed`}
                 />
               </div>
               <div>
@@ -4041,11 +4084,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <input
                   type="text"
                   data-testid="pos-device-qris-merchant"
-                  disabled={!canModifyPosDevice}
+                  disabled={!canModifyPosQris}
+                  title={!canModifyPosQris ? 'Khusus Owner / Super Admin' : undefined}
                   value={posDeviceDraft.qrisMerchantName}
                   onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisMerchantName: e.target.value })}
                   placeholder="Sesuai nama toko / PT cabang"
-                  className={`w-full ${inputClass} disabled:opacity-60`}
+                  className={`w-full ${inputClass} disabled:opacity-60 disabled:cursor-not-allowed`}
                 />
               </div>
             </div>
@@ -6770,11 +6814,16 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             <React.Fragment key={mod.key}>
                               <tr className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}>
                                 <td className="py-2.5 px-3.5">
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
                                     <span className="font-bold text-slate-900 dark:text-slate-100">{mod.label}</span>
                                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#0F1F1B] text-slate-500 dark:text-slate-400 font-semibold">
                                       {mod.category}
                                     </span>
+                                    {mod.masterDataHint && (
+                                      <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50 font-semibold">
+                                        Master Data: {mod.masterDataHint}
+                                      </span>
+                                    )}
                                   </div>
                                   <div className="text-[10px] text-slate-500 dark:text-slate-400">{mod.description}</div>
                                 </td>
@@ -7665,7 +7714,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 {coaViewMode === 'directory' ? (
                   <button
                     onClick={openCreateAccountModal}
-                    className="gm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border shadow-xs cursor-pointer"
+                    disabled={!canMutateCoa}
+                    title={!canMutateCoa ? 'Khusus Owner / Accounting & GL Tax (Create/Edit)' : undefined}
+                    className="gm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border shadow-xs disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Create Account</span>
@@ -7824,7 +7875,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 onClick={() => openEditAccountModal(acc)}
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
+                                disabled={!canMutateCoa}
+                                title={!canMutateCoa ? 'Khusus Owner / Accounting & GL Tax (Create/Edit)' : undefined}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                                   isLight
                                     ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
                                     : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
@@ -7838,7 +7891,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   <button
                                     type="button"
                                     data-testid={`coa-confirm-delete-${acc.accountCode}`}
-                                    disabled={deletingCoaCode === acc.accountCode}
+                                    disabled={!isOwnerRole || deletingCoaCode === acc.accountCode}
                                     onClick={() => handleDeleteCoaAccount(acc.accountCode)}
                                     className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50 cursor-pointer"
                                   >
@@ -7864,9 +7917,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               ) : (
                                 <button
                                   type="button"
-                                  title={`Hapus akun COA ${acc.accountCode}`}
+                                  title={!isOwnerRole ? 'Hapus COA khusus Owner / Super Admin' : `Hapus akun COA ${acc.accountCode}`}
                                   data-testid={`coa-delete-btn-${acc.accountCode}`}
-                                  disabled={isReadOnlyPolicyRole || deletingCoaCode === acc.accountCode}
+                                  disabled={!isOwnerRole || deletingCoaCode === acc.accountCode}
                                   onClick={() => {
                                     setCoaActionError(null);
                                     setConfirmDeleteCoaCode(acc.accountCode);
