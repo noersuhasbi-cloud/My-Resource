@@ -1290,6 +1290,7 @@ export interface TransactionAuditRecord {
   id: string;
   qrisReference?: string;
   orderId: string;
+  storeId?: string;
   customerName: string;
   customerEmail: string;
   amount: number;
@@ -1504,6 +1505,7 @@ export interface SystemUserAccount {
   defaultLandingTab: string;
   themePreference?: ErpThemeId;
   modulePermissions: ModulePermissionsMap;
+  tokenVersion?: number;
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -4251,6 +4253,11 @@ export interface AuditTrailLogEntry {
   action: string;
   referenceId: string;
   summary: string;
+  clientIp?: string;
+  before?: unknown;
+  after?: unknown;
+  metadata?: Record<string, unknown>;
+  requestId?: string;
 }
 
 export interface OperatorKpiSummary {
@@ -4409,6 +4416,7 @@ export type PphWithholdingType = 'PPH_22' | 'PPH_23';
 export interface PphWithholdingRecord {
   id: string;
   timestamp: string;
+  storeId?: string;
   pphType: PphWithholdingType;
   ratePercent: number;
   counterpartyName: string;
