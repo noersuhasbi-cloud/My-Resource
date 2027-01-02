@@ -119,7 +119,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
         setAssignRackCode(list[0].rackBinCode);
       }
     } catch (err: any) {
-      onShowToast('Rack Load Failed', err?.message || 'Unable to load warehouse racks.');
+      onShowToast(inv.rackToastLoadFailTitle, err?.message || inv.rackToastLoadFailDesc);
     } finally {
       setIsLoading(false);
     }
@@ -170,10 +170,10 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
       setRackBinCode('');
       setRackHalalZone('HALAL_DEDICATED');
       setRackNotes('');
-      onShowToast('Rack Configuration Saved', res.message);
+      onShowToast(inv.rackToastSavedTitle, res.message);
       await onRefreshAll();
     } catch (err: any) {
-      onShowToast('Rack Save Failed', err?.message || 'Unable to save rack configuration.');
+      onShowToast(inv.rackToastSaveFailTitle, err?.message || inv.rackToastSaveFailDesc);
     } finally {
       setIsSavingRack(false);
     }
@@ -191,10 +191,10 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
         rotationStrategy: assignStrategy,
         batchId: assignBatchId || undefined,
       });
-      onShowToast('Rack & Rotation Updated', res.message);
+      onShowToast(inv.rackToastAssignSuccessTitle, res.message);
       await Promise.all([loadRacks(outletId), onRefreshAll()]);
     } catch (err: any) {
-      onShowToast('Assignment Failed', err?.message || 'Unable to assign SKU/batch to rack.');
+      onShowToast(inv.rackToastAssignFailTitle, err?.message || inv.rackToastAssignFailDesc);
     } finally {
       setIsAssigning(false);
     }
@@ -371,7 +371,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
           <div className="flex items-center justify-between">
             <h4 className={`text-xs sm:text-sm font-bold ${textTitle} flex items-center gap-1.5`}>
               <Plus className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-              {editingRackId ? 'Edit Rack / Bin Topology' : 'Create / Update Rack & Bin'}
+              {editingRackId ? inv.rackFormEditTitle : inv.rackFormCreateTitle}
             </h4>
             {editingRackId && (
               <button
@@ -383,25 +383,25 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                 }}
                 className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
               >
-                Clear Edit
+                {inv.rackClearEditBtn}
               </button>
             )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Rack / Bin Code</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackCodeLabel}</label>
               <input
                 type="text"
                 required
                 value={rackBinCode}
                 onChange={(e) => setRackBinCode(e.target.value)}
-                placeholder="e.g. SEN-CHL-R01-B02"
+                placeholder={inv.rackCodePlaceholder}
                 className={`${inputClass} font-mono uppercase`}
               />
             </div>
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Storage Zone</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackZoneLabel}</label>
               <select
                 value={storageZone}
                 onChange={(e) => setStorageZone(e.target.value as WarehouseRackStorageZone)}
@@ -409,13 +409,13 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
               >
                 {STORAGE_ZONES.map((z) => (
                   <option key={z} value={z}>
-                    {z}
+                    {formatZoneLabel(z)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Default Rotation Policy</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackPolicyLabel}</label>
               <select
                 value={rotationPolicy}
                 onChange={(e) => setRotationPolicy(e.target.value as RackRotationPolicy)}
@@ -426,7 +426,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
               </select>
             </div>
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Max Capacity (Units)</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackMaxCapLabel}</label>
               <input
                 type="number"
                 min={1}
@@ -440,7 +440,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Halal Segregation Zone (UU JPH)</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackHalalLabel}</label>
               <select
                 value={rackHalalZone}
                 onChange={(e) => setRackHalalZone(e.target.value as RackHalalZone)}
@@ -452,12 +452,12 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
               </select>
             </div>
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Handling / Zone Notes</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackNotesLabel}</label>
               <input
                 type="text"
                 value={rackNotes}
                 onChange={(e) => setRackNotes(e.target.value)}
-                placeholder="e.g. HACCP cold-chain aisle 2, shelf height 1.8m"
+                placeholder={inv.rackNotesPlaceholder}
                 className={inputClass}
               />
             </div>
@@ -470,7 +470,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-950 dark:hover:bg-emerald-900 dark:text-emerald-400 dark:border dark:border-emerald-700/70 text-white transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50"
             >
               <CheckCircle2 className="w-3.5 h-3.5" />
-              {isSavingRack ? 'Saving...' : editingRackId ? 'Update Rack/Bin' : 'Save Rack/Bin'}
+              {isSavingRack ? inv.rackSavingBtn : editingRackId ? inv.rackUpdateBtn : inv.rackSaveBtn}
             </button>
           </div>
         </form>
@@ -478,15 +478,15 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
         <form onSubmit={handleAssignSku} className={`${cardClass} p-4 sm:p-5 space-y-3`}>
           <h4 className={`text-xs sm:text-sm font-bold ${textTitle} flex items-center gap-1.5`}>
             <ArrowRightLeft className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-            SKU-to-Rack Assignment &amp; Live FEFO/FIFO Override
+            {inv.rackAssignTitle}
           </h4>
           <p className={`text-[11px] ${textMuted}`}>
-            Immediately updates lot rack location and POS / B2B deduction order (<code className="font-mono">deductBatchesByStrategy</code>) for this outlet.
+            {inv.strategyToggleHint}
           </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Target SKU</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackTargetSkuLabel}</label>
               <select
                 value={assignSku}
                 onChange={(e) => {
@@ -504,23 +504,23 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
             </div>
 
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Specific Batch (Optional)</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackSpecificBatchLabel}</label>
               <select
                 value={assignBatchId}
                 onChange={(e) => setAssignBatchId(e.target.value)}
                 className={inputClass}
               >
-                <option value="">All active batches for SKU at outlet</option>
+                <option value="">{inv.rackAllBatchesOption}</option>
                 {outletBatches.map((b) => (
                   <option key={b.batchId} value={b.batchId}>
-                    {b.lotNumber} ({b.currentStock} u · Exp {b.expiryDate.split('T')[0]})
+                    {b.lotNumber} ({b.currentStock} {inv.retUnitsWord} · {inv.rackInspectorExpiry} {b.expiryDate.split('T')[0]})
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>Target Rack / Bin Code</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackTargetCodeLabel}</label>
               <select
                 value={assignRackCode}
                 onChange={(e) => setAssignRackCode(e.target.value)}
@@ -535,7 +535,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
             </div>
 
             <div>
-              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>SKU Rotation Strategy</label>
+              <label className={`block text-[11px] font-semibold mb-1 ${textMuted}`}>{inv.rackSkuStrategyLabel}</label>
               <div className="grid grid-cols-2 gap-2">
                 {(['FEFO', 'FIFO'] as RemovalStrategyType[]).map((mode) => (
                   <button
@@ -562,7 +562,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#164E29] hover:bg-[#0F4C3A] dark:bg-emerald-950/80 dark:hover:bg-emerald-900 dark:text-emerald-400 dark:border dark:border-emerald-800/50 text-white transition-all duration-200 ease-out hover:scale-[1.01] active:scale-[0.99] cursor-pointer disabled:opacity-50"
             >
               <Layers className="w-3.5 h-3.5" />
-              {isAssigning ? 'Assigning...' : 'Assign SKU & Apply Strategy'}
+              {isAssigning ? inv.rackAssigningBtn : inv.rackAssignBtn}
             </button>
           </div>
         </form>
@@ -700,7 +700,7 @@ export const WarehouseRackSetupPanel: React.FC<WarehouseRackSetupPanelProps> = (
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-[#1A312A]/80 dark:bg-[#06100D] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#0B1714]/90 transition-all cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" />
-                          Edit
+                          {inv.rackEditBtn}
                         </button>
                       </td>
                     )}

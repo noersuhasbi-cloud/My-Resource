@@ -27,6 +27,7 @@ import {
   INITIAL_WAREHOUSE_ROUTES,
 } from '../../data/inventoryData';
 import { formatIDR } from '../../utils/formatters';
+import { useTranslation } from '../../i18n/I18nContext';
 import {
   canSessionViewValuation,
   getDefaultModulePermissions,
@@ -96,24 +97,6 @@ const SUPPLIER_PAYMENT_TERMS: SupplierMasterRecord['defaultPaymentTerms'][] = [
   'Advance Payment',
 ];
 
-const B2B_PAYMENT_TERM_OPTIONS: Array<{
-  id: 'cash' | 'net7' | 'net14' | 'net30' | 'giro' | 'transfer_proof';
-  label: string;
-}> = [
-  { id: 'cash', label: 'Tunai / COD' },
-  { id: 'net7', label: 'NET 7 Hari' },
-  { id: 'net14', label: 'NET 14 Hari' },
-  { id: 'net30', label: 'NET 30 Hari' },
-  { id: 'giro', label: 'Bilyet Giro' },
-  { id: 'transfer_proof', label: 'Transfer Bank' },
-];
-
-const B2B_TIER_LABELS: Record<B2BCustomerTier, string> = {
-  warung_retailer: 'Warung / Toko Eceran',
-  agen_grosir: 'Agen Grosir',
-  horeca: 'HORECA (Hotel/Resto/Kafe)',
-};
-
 export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
   theme,
   activeStaffSession,
@@ -130,6 +113,24 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
   onTrialGovernanceUpdated,
   onErpSettingsUpdated,
 }) => {
+  const { dict } = useTranslation();
+  const m = dict.masterDataHub;
+  const b2bPaymentTermOptions: Array<{
+    id: 'cash' | 'net7' | 'net14' | 'net30' | 'giro' | 'transfer_proof';
+    label: string;
+  }> = [
+    { id: 'cash', label: m.b2bTermCash },
+    { id: 'net7', label: m.b2bTermNet7 },
+    { id: 'net14', label: m.b2bTermNet14 },
+    { id: 'net30', label: m.b2bTermNet30 },
+    { id: 'giro', label: m.b2bTermGiro },
+    { id: 'transfer_proof', label: m.b2bTermTransfer },
+  ];
+  const b2bTierLabels: Record<B2BCustomerTier, string> = {
+    warung_retailer: m.b2bSegWarung,
+    agen_grosir: m.b2bSegGrosir,
+    horeca: m.b2bSegHorecaFull,
+  };
   const isLight = theme === 'light';
   const [activeTab, setActiveTab] = useState<MasterDataTabId>('companies_branches');
   const [warehouseSubView, setWarehouseSubView] = useState<'racks' | 'routing'>('racks');
@@ -346,10 +347,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
         if (res.settings.erpSettings) {
           onErpSettingsUpdated?.(res.settings.erpSettings);
         }
-        onShowToast('Pengaturan Gudang Tersimpan', 'Konfigurasi routing gudang berhasil diperbarui.');
+        onShowToast(m.whSavedTitle, m.whSavedDesc);
       }
     } catch (err: unknown) {
-      onShowToast('Gagal Menyimpan', err instanceof Error ? err.message : 'Gagal memperbarui pengaturan.');
+      onShowToast(m.saveFailedTitle, err instanceof Error ? err.message : m.saveFailedDesc);
     }
   };
 
@@ -400,7 +401,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
     e.preventDefault();
     if (!canManageSuppliers) return;
     if (!supName.trim()) {
-      setSupError('Nama supplier wajib diisi.');
+      setSupError(m.supFormErrRequired);
       return;
     }
     setIsSavingSupplier(true);
@@ -418,7 +419,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
           isConsignment: supIsConsignment,
           isActive: supIsActive,
         });
-        onShowToast('Supplier Diperbarui', `${supName.trim()} berhasil diperbarui.`);
+        onShowToast(m.supToastUpdatedTitle, `${supName.trim()} ${m.supToastUpdatedSuffix}`);
       } else {
         await apiClient.createSupplier({
           code: supCode.trim().toUpperCase() || undefined,
@@ -431,14 +432,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
           isConsignment: supIsConsignment,
           isActive: supIsActive,
         });
-        onShowToast('Supplier Ditambahkan', `${supName.trim()} telah terdaftar di Master Supplier.`);
+        onShowToast(m.supToastAddedTitle, `${supName.trim()} ${m.supToastAddedSuffix}`);
       }
       setIsSupplierModalOpen(false);
       setEditingSupplier(null);
       await loadHubData();
       onRefreshData();
     } catch (err: unknown) {
-      setSupError(err instanceof Error ? err.message : 'Gagal menyimpan data supplier.');
+      setSupError(err instanceof Error ? err.message : m.supFormErrSave);
     } finally {
       setIsSavingSupplier(false);
     }
@@ -449,12 +450,12 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
     try {
       await apiClient.updateSupplier(sup.id, { isActive: sup.isActive === false });
       onShowToast(
-        sup.isActive === false ? 'Supplier Diaktifkan' : 'Supplier Dinonaktifkan',
-        `${sup.name} kini ${sup.isActive === false ? 'Aktif' : 'Nonaktif'}.`
+        sup.isActive === false ? m.supToastActivatedTitle : m.supToastDeactivatedTitle,
+        `${sup.name} ${m.supToastStatusMid} ${sup.isActive === false ? m.supStatusActive : m.supStatusInactive}.`
       );
       await loadHubData();
     } catch (err: unknown) {
-      onShowToast('Gagal Mengubah Status', err instanceof Error ? err.message : 'Operasi gagal.');
+      onShowToast(m.supToastStatusFailTitle, err instanceof Error ? err.message : m.supToastFailFallback);
     }
   };
 
@@ -514,7 +515,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
   const handleSaveB2BCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!b2bCompanyName.trim()) {
-      setB2bError('Nama perusahaan / toko B2B wajib diisi.');
+      setB2bError(m.b2bErrCompanyRequired);
       return;
     }
     setIsSavingB2B(true);
@@ -522,13 +523,13 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
     try {
       if (editingB2BCustomer) {
         if (!canEditB2BCredit) {
-          throw new Error('Perubahan plafon kredit & status B2B hanya untuk Owner / Finance Manager.');
+          throw new Error(m.b2bErrEditPermission);
         }
         await apiClient.updateB2BCustomer(editingB2BCustomer.id, {
           name: b2bName.trim() || b2bCompanyName.trim(),
           companyName: b2bCompanyName.trim(),
           tier: b2bTier,
-          tierLabel: B2B_TIER_LABELS[b2bTier],
+          tierLabel: b2bTierLabels[b2bTier],
           branchId: b2bBranchId !== 'ALL' ? b2bBranchId : undefined,
           contactPerson: b2bContactPerson.trim(),
           phone: b2bPhone.trim(),
@@ -537,13 +538,13 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
           address: b2bAddress.trim(),
           creditLimit: Math.max(0, Math.round(Number(b2bCreditLimit) || 0)),
           status: b2bStatus,
-          lockReason: b2bStatus === 'CREDIT_LOCKED' ? b2bLockReason.trim() || 'Dibekukan via Master Data Hub' : '',
+          lockReason: b2bStatus === 'CREDIT_LOCKED' ? b2bLockReason.trim() || m.b2bDefaultLockReason : '',
           paymentTermsAllowed: b2bTermsAllowed,
         });
-        onShowToast('Pelanggan B2B Diperbarui', `${b2bCompanyName.trim()} berhasil diperbarui.`);
+        onShowToast(m.b2bToastUpdatedTitle, `${b2bCompanyName.trim()} ${m.b2bToastUpdatedSuffix}`);
       } else {
         if (!canCreateB2BCustomer) {
-          throw new Error('Penambahan pelanggan B2B hanya diizinkan untuk Owner / Admin / Finance Manager.');
+          throw new Error(m.b2bErrCreatePermission);
         }
         await apiClient.createB2BCustomer({
           code: b2bCode.trim().toUpperCase() || undefined,
@@ -560,8 +561,8 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
           paymentTermsAllowed: b2bTermsAllowed,
         });
         onShowToast(
-          'Pelanggan B2B Ditambahkan',
-          `${b2bCompanyName.trim()} terdaftar di direktori wholesale.`
+          m.b2bToastAddedTitle,
+          `${b2bCompanyName.trim()} ${m.b2bToastAddedSuffix}`
         );
       }
       setIsB2BModalOpen(false);
@@ -569,7 +570,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
       await loadHubData();
       onRefreshData();
     } catch (err: unknown) {
-      setB2bError(err instanceof Error ? err.message : 'Gagal menyimpan pelanggan B2B.');
+      setB2bError(err instanceof Error ? err.message : m.b2bErrSave);
     } finally {
       setIsSavingB2B(false);
     }
@@ -582,15 +583,15 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
     try {
       await apiClient.updateB2BCustomer(cust.id, {
         status: nextStatus,
-        lockReason: nextStatus === 'CREDIT_LOCKED' ? 'Kredit dibekukan via Master Data Hub' : '',
+        lockReason: nextStatus === 'CREDIT_LOCKED' ? m.b2bDefaultLockReason : '',
       });
       onShowToast(
-        nextStatus === 'ACTIVE' ? 'Kredit B2B Diaktifkan' : 'Kredit B2B Dibekukan',
-        `${cust.companyName} kini berstatus ${nextStatus === 'ACTIVE' ? 'Aktif' : 'Kredit Dibekukan'}.`
+        nextStatus === 'ACTIVE' ? m.b2bToastFreezeActiveTitle : m.b2bToastFreezeLockedTitle,
+        `${cust.companyName} ${m.b2bToastStatusMid} ${nextStatus === 'ACTIVE' ? m.b2bStatusActive : m.b2bStatusCreditLocked}.`
       );
       await loadHubData();
     } catch (err: unknown) {
-      onShowToast('Gagal Mengubah Status', err instanceof Error ? err.message : 'Operasi gagal.');
+      onShowToast(m.supToastStatusFailTitle, err instanceof Error ? err.message : m.supToastFailFallback);
     } finally {
       setTogglingB2BId(null);
     }
@@ -678,13 +679,13 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
     badge?: string | number;
     visible: boolean;
   }> = [
-    { id: 'companies_branches', label: 'Perusahaan & Cabang', icon: Building2, badge: storeOutlets.length, visible: canViewCompaniesBranches },
-    { id: 'warehouses_racks', label: 'Gudang & Rak', icon: Warehouse, badge: warehouseBinsState.length, visible: canViewWarehousesRacks },
-    { id: 'products_sku', label: 'Produk & SKU', icon: Package, badge: inventory.length, visible: canViewProductsSku },
-    { id: 'suppliers', label: 'Supplier / Vendor', icon: Truck, badge: suppliers.length, visible: canViewSuppliers },
-    { id: 'b2b_customers', label: 'Pelanggan B2B', icon: Briefcase, badge: b2bCustomers.length, visible: canViewB2BCustomers },
-    { id: 'accounting_tax', label: 'Akuntansi & Pajak', icon: BookOpen, badge: chartOfAccounts.length, visible: canViewAccountingTax },
-    { id: 'users_pos', label: 'User, RBAC & POS', icon: MonitorSmartphone, badge: posDevices.length, visible: canViewUsersPos },
+    { id: 'companies_branches', label: m.tabCompaniesBranches, icon: Building2, badge: storeOutlets.length, visible: canViewCompaniesBranches },
+    { id: 'warehouses_racks', label: m.tabWarehousesRacks, icon: Warehouse, badge: warehouseBinsState.length, visible: canViewWarehousesRacks },
+    { id: 'products_sku', label: m.tabProductsSku, icon: Package, badge: inventory.length, visible: canViewProductsSku },
+    { id: 'suppliers', label: m.tabSuppliers, icon: Truck, badge: suppliers.length, visible: canViewSuppliers },
+    { id: 'b2b_customers', label: m.tabB2bCustomers, icon: Briefcase, badge: b2bCustomers.length, visible: canViewB2BCustomers },
+    { id: 'accounting_tax', label: m.tabAccountingTax, icon: BookOpen, badge: chartOfAccounts.length, visible: canViewAccountingTax },
+    { id: 'users_pos', label: m.tabUsersPos, icon: MonitorSmartphone, badge: posDevices.length, visible: canViewUsersPos },
   ];
   const tabs = allTabs.filter((t) => t.visible);
   const firstVisibleTabId = tabs[0]?.id ?? null;
@@ -731,24 +732,24 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
     switch (resolvedActiveTab) {
       case 'companies_branches':
         return {
-          label: '+ Tambah Cabang',
+          label: m.actionAddBranch,
           disabled: !isOwner,
-          disabledTip: 'Khusus Owner / Super Admin',
+          disabledTip: m.tipOwnerOnly,
           onClick: () => triggerExternalAction('outlet'),
-          secondaryLabel: '+ Tambah Perusahaan',
+          secondaryLabel: m.actionAddCompany,
           onSecondaryClick: () => triggerExternalAction('company'),
         };
       case 'warehouses_racks':
         return {
-          label: warehouseSubView === 'racks' ? 'Atur Routing & Bin' : 'Kelola Denah & Rak',
+          label: warehouseSubView === 'racks' ? m.actionManageRouting : m.actionManageRackLayout,
           disabled: false,
           onClick: () => setWarehouseSubView((v) => (v === 'racks' ? 'routing' : 'racks')),
         };
       case 'products_sku':
         return {
-          label: '+ Tambah SKU Manual',
+          label: m.actionAddSkuManual,
           disabled: !canMutateCatalog,
-          disabledTip: 'Memerlukan hak akses Katalog / Manager',
+          disabledTip: m.tipCatalogRequired,
           onClick: () => {
             triggerExternalAction('manual_sku');
             skuImportSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -756,30 +757,30 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
         };
       case 'suppliers':
         return {
-          label: '+ Tambah Supplier',
+          label: m.actionAddSupplier,
           disabled: !canManageSuppliers,
-          disabledTip: 'Khusus Owner / Purchasing (Procurement Create/Edit)',
+          disabledTip: m.tipSupplierRequired,
           onClick: openCreateSupplierModal,
         };
       case 'b2b_customers':
         return {
-          label: '+ Tambah Pelanggan B2B',
+          label: m.actionAddB2b,
           disabled: !canCreateB2BCustomer,
-          disabledTip: 'Khusus Owner / Finance Manager / Head Accounting',
+          disabledTip: m.tipB2bRequired,
           onClick: openCreateB2BModal,
         };
       case 'accounting_tax':
         return {
-          label: '+ Tambah Akun COA',
+          label: m.actionAddCoa,
           disabled: !canMutateCoa,
-          disabledTip: 'Khusus Owner / Accounting & GL Tax (Create/Edit)',
+          disabledTip: m.tipCoaRequired,
           onClick: () => triggerExternalAction('coa'),
         };
       case 'users_pos':
         return {
-          label: '+ Tambah User Baru',
+          label: m.actionAddUser,
           disabled: !isOwner,
-          disabledTip: 'Khusus Owner / Super Admin',
+          disabledTip: m.tipOwnerOnly,
           onClick: () => triggerExternalAction('user'),
         };
       default:
@@ -796,17 +797,17 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
             <div className="flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60">
                 <Layers className="w-3 h-3" />
-                Pusat Master Data Terpadu
+                {m.badge}
               </span>
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {tabs.length} dari 7 Domain Master Data Tersedia
+                {tabs.length} {m.domainsAvailableSuffix}
               </span>
             </div>
             <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Master Data Hub
+              {m.title}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl">
-              Kelola profil perusahaan, cabang/outlet, rak gudang, katalog SKU, supplier, pelanggan wholesale B2B, COA &amp; pajak Indonesia, serta hak akses kasir dan perangkat POS dalam satu kendali terpusat.
+              {m.subtitle}
             </p>
           </div>
 
@@ -822,7 +823,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoadingHub ? 'animate-spin' : ''}`} />
-              <span>Muat Ulang</span>
+              <span>{m.refreshBtn}</span>
             </button>
 
             {primaryActionMeta?.secondaryLabel && primaryActionMeta.onSecondaryClick && (
@@ -874,14 +875,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <span>Cabang / Toko</span>
+                  <span>{m.cardBranches}</span>
                   <Store className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {storeOutlets.length}
                 </div>
                 <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
-                  {activeBranchesCount} cabang aktif
+                  {activeBranchesCount} {m.subActiveBranches}
                 </div>
               </button>
             )}
@@ -899,14 +900,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <span>Katalog SKU</span>
+                  <span>{m.cardSku}</span>
                   <Package className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {inventory.length}
                 </div>
                 <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-                  {inventory.filter((i) => i.currentStock > 0).length} SKU ber-stok
+                  {inventory.filter((i) => i.currentStock > 0).length} {m.subStockedSkus}
                 </div>
               </button>
             )}
@@ -924,14 +925,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <span>Supplier / Vendor</span>
+                  <span>{m.cardSuppliers}</span>
                   <Truck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {suppliers.length}
                 </div>
                 <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
-                  {activeSuppliersCount} vendor aktif
+                  {activeSuppliersCount} {m.subActiveVendors}
                 </div>
               </button>
             )}
@@ -949,14 +950,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <span>Pelanggan B2B</span>
+                  <span>{m.cardB2b}</span>
                   <Briefcase className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {b2bCustomers.length}
                 </div>
                 <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
-                  {activeB2BCount} akun aktif
+                  {activeB2BCount} {m.subActiveAccounts}
                 </div>
               </button>
             )}
@@ -974,14 +975,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <span>User Aktif</span>
+                  <span>{m.cardActiveUsers}</span>
                   <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {activeUsersCount !== null ? activeUsersCount : '—'}
                 </div>
                 <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-                  {totalUsersCount !== null ? `dari ${totalUsersCount} total akun` : 'Khusus Owner / Admin'}
+                  {totalUsersCount !== null ? `${m.subOfPrefix} ${totalUsersCount} ${m.subTotalAccountsSuffix}` : m.subOwnerAdminOnly}
                 </div>
               </button>
             )}
@@ -999,14 +1000,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  <span>POS &amp; QRIS NMID</span>
+                  <span>{m.cardPosQris}</span>
                   <MonitorSmartphone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                 </div>
                 <div className="mt-1.5 text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {posDevices.length}
                 </div>
                 <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-400 mt-0.5">
-                  {configuredQrisDevicesCount} QRIS NMID terpasang
+                  {configuredQrisDevicesCount} {m.subQrisInstalled}
                 </div>
               </button>
             )}
@@ -1017,7 +1018,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
         {tabs.length > 0 ? (
           <div
             role="tablist"
-            aria-label="Navigasi Master Data"
+            aria-label={m.navAria}
             className={`p-1.5 rounded-2xl border flex items-center gap-1.5 overflow-x-auto no-scrollbar ${
               isLight
                 ? 'bg-slate-100/90 border-slate-200'
@@ -1065,7 +1066,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
         ) : (
           <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-200 text-xs flex items-center gap-2">
             <Lock className="w-4 h-4 shrink-0 text-amber-600" />
-            <span>Akun Anda tidak memiliki izin View pada domain Master Data mana pun. Hubungi Owner / Super Admin untuk penyesuaian hak akses.</span>
+            <span>{m.noViewPermission}</span>
           </div>
         )}
       </div>
@@ -1100,10 +1101,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
           <div className={`${cardSurface} px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Setup Gudang, Zona Penyimpanan &amp; Struktur Rak (FEFO)
+                {m.whTitle}
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Konfigurasi rak fisik per cabang/zona suhu serta aturan routing put-away &amp; bin lokasi.
+                {m.whSubtitle}
               </p>
             </div>
             <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 shrink-0">
@@ -1116,7 +1117,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                 }`}
               >
-                Denah &amp; Rak Cabang
+                {m.whSubRackLayout}
               </button>
               <button
                 type="button"
@@ -1127,7 +1128,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                 }`}
               >
-                Routing &amp; Lokasi Bin ({warehouseBinsState.length})
+                {m.whSubRoutingBins} ({warehouseBinsState.length})
               </button>
             </div>
           </div>
@@ -1172,10 +1173,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
               <div>
                 <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Package className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Direktori Katalog Produk &amp; SKU ({inventory.length} SKU)</span>
+                  <span>{m.skuTitle} ({inventory.length} {m.skuUnit})</span>
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Daftar produk aktif toko, harga jual, kategori pajak, konversi UOM, dan zona simpan. Tambahkan SKU baru secara manual atau impor massal CSV/XLSX di panel bawah.
+                  {m.skuSubtitle}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1185,7 +1186,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                     type="text"
                     value={skuSearch}
                     onChange={(e) => setSkuSearch(e.target.value)}
-                    placeholder="Cari SKU, nama produk, atau barcode..."
+                    placeholder={m.skuSearchPlaceholder}
                     className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border w-60 ${inputSurface}`}
                   />
                 </div>
@@ -1194,7 +1195,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                   onChange={(e) => setSkuCategoryFilter(e.target.value)}
                   className={`px-3 py-1.5 text-xs rounded-xl border cursor-pointer ${inputSurface}`}
                 >
-                  <option value="ALL">Semua Kategori ({uniqueCategories.length})</option>
+                  <option value="ALL">{m.skuAllCategoriesPrefix} ({uniqueCategories.length})</option>
                   {uniqueCategories.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
@@ -1206,10 +1207,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                   onChange={(e) => setSkuChannelFilter(e.target.value as 'ALL' | 'B2C' | 'B2B' | 'BOTH')}
                   className={`px-3 py-1.5 text-xs rounded-xl border cursor-pointer ${inputSurface}`}
                 >
-                  <option value="ALL">Semua Kanal</option>
-                  <option value="BOTH">B2C + B2B</option>
-                  <option value="B2C">Retail (B2C)</option>
-                  <option value="B2B">Wholesale (B2B)</option>
+                  <option value="ALL">{m.skuAllChannels}</option>
+                  <option value="BOTH">{m.skuChannelBoth}</option>
+                  <option value="B2C">{m.skuChannelB2c}</option>
+                  <option value="B2B">{m.skuChannelB2b}</option>
                 </select>
               </div>
             </div>
@@ -1224,13 +1225,13 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                         : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                     }`}
                   >
-                    <th className="py-3 px-3.5">SKU &amp; Barcode</th>
-                    <th className="py-3 px-3">Nama Produk &amp; UOM</th>
-                    <th className="py-3 px-3">Kategori &amp; Zona</th>
-                    <th className="py-3 px-3 text-center">Kanal</th>
-                    <th className="py-3 px-3 text-right">Harga Jual{canViewValuation ? ' / HPP' : ''}</th>
-                    <th className="py-3 px-3 text-right">Stok Total</th>
-                    <th className="py-3 px-3.5 text-center">Status</th>
+                    <th className="py-3 px-3.5">{m.skuColSkuBarcode}</th>
+                    <th className="py-3 px-3">{m.skuColNameUom}</th>
+                    <th className="py-3 px-3">{m.skuColCatZone}</th>
+                    <th className="py-3 px-3 text-center">{m.skuColChannel}</th>
+                    <th className="py-3 px-3 text-right">{m.skuColSellPrice}{canViewValuation ? m.skuColCostSuffix : ''}</th>
+                    <th className="py-3 px-3 text-right">{m.skuColTotalStock}</th>
+                    <th className="py-3 px-3.5 text-center">{m.skuColStatus}</th>
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
@@ -1240,14 +1241,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                         {inventory.length === 0 ? (
                           <div className="space-y-2">
                             <p className="font-semibold text-slate-700 dark:text-slate-200">
-                              Katalog produk masih kosong.
+                              {m.skuEmptyTitle}
                             </p>
                             <p>
-                              Klik tombol &quot;Tambah SKU Manual&quot; atau unggah file CSV/XLSX pada form di bawah untuk mendaftarkan produk pertama.
+                              {m.skuEmptyHint}
                             </p>
                           </div>
                         ) : (
-                          'Tidak ada SKU yang cocok dengan filter pencarian saat ini.'
+                          m.skuNoFilterMatch
                         )}
                       </td>
                     </tr>
@@ -1273,7 +1274,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                               {item.productName}
                             </div>
                             <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5">
-                              <span>Unit dasar: {item.unit}</span>
+                              <span>{m.skuBaseUnitPrefix} {item.unit}</span>
                               {item.uomConversion && (
                                 <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 font-semibold">
                                   1 {item.uomConversion.wholesaleUnitLabel} = {item.uomConversion.unitsPerCarton} {item.unit}
@@ -1298,7 +1299,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                             </div>
                             {canViewValuation && (
                               <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                                HPP {formatIDR(item.wacUnitCost ?? item.unitCost ?? 0)}
+                                {m.skuCostPrefix} {formatIDR(item.wacUnitCost ?? item.unitCost ?? 0)}
                               </div>
                             )}
                           </td>
@@ -1313,7 +1314,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                                   : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700'
                               }`}
                             >
-                              {hasStock ? 'Aktif' : 'Stok Kosong'}
+                              {hasStock ? m.skuStatusActive : m.skuStatusOut}
                             </span>
                           </td>
                         </tr>
@@ -1327,14 +1328,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
             {filteredSkus.length > 20 && (
               <div className="flex items-center justify-between pt-1 text-xs text-slate-500 dark:text-slate-400">
                 <span>
-                  Menampilkan {showAllSkus ? filteredSkus.length : 20} dari {filteredSkus.length} SKU
+                  {m.skuShowingPrefix} {showAllSkus ? filteredSkus.length : 20} {m.skuShowingMid} {filteredSkus.length} {m.skuUnit}
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowAllSkus((v) => !v)}
                   className="font-semibold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                 >
-                  {showAllSkus ? 'Ringkas menjadi 20 baris' : `Tampilkan semua (${filteredSkus.length} SKU)`}
+                  {showAllSkus ? m.skuShowLess : `${m.skuShowAllPrefix} (${filteredSkus.length} ${m.skuUnit})`}
                 </button>
               </div>
             )}
@@ -1369,10 +1370,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Truck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Master Supplier / Vendor ({suppliers.length} Vendor)</span>
+                <span>{m.supTitle} ({suppliers.length} {m.supUnit})</span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Daftar pemasok barang dagang, termin pembayaran default (COD/Net), NPWP/NIK, dan status konsinyasi yang langsung terhubung ke Purchase Order.
+                {m.supSubtitle}
               </p>
             </div>
 
@@ -1383,7 +1384,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                   type="text"
                   value={supplierSearch}
                   onChange={(e) => setSupplierSearch(e.target.value)}
-                  placeholder="Cari kode, nama vendor, NPWP, telepon..."
+                  placeholder={m.supSearchPlaceholder}
                   className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border w-60 ${inputSurface}`}
                 />
               </div>
@@ -1392,18 +1393,18 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 onChange={(e) => setSupplierStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
                 className={`px-3 py-1.5 text-xs rounded-xl border cursor-pointer ${inputSurface}`}
               >
-                <option value="ALL">Semua Status</option>
-                <option value="ACTIVE">Aktif</option>
-                <option value="INACTIVE">Nonaktif</option>
+                <option value="ALL">{m.supAllStatus}</option>
+                <option value="ACTIVE">{m.supStatusActive}</option>
+                <option value="INACTIVE">{m.supStatusInactive}</option>
               </select>
               <select
                 value={supplierTypeFilter}
                 onChange={(e) => setSupplierTypeFilter(e.target.value as 'ALL' | 'REGULAR' | 'CONSIGNMENT')}
                 className={`px-3 py-1.5 text-xs rounded-xl border cursor-pointer ${inputSurface}`}
               >
-                <option value="ALL">Semua Tipe</option>
-                <option value="REGULAR">Pembelian Putus (Reguler)</option>
-                <option value="CONSIGNMENT">Konsinyasi</option>
+                <option value="ALL">{m.supAllTypes}</option>
+                <option value="REGULAR">{m.supTypeRegular}</option>
+                <option value="CONSIGNMENT">{m.supTypeConsignment}</option>
               </select>
             </div>
           </div>
@@ -1411,7 +1412,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
           {!canManageSuppliers && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 dark:bg-amber-950/30 dark:border-amber-800/50 dark:text-amber-200 flex items-center gap-2 text-xs">
               <Lock className="w-4 h-4 shrink-0 text-amber-600" />
-              <span>Mode Lihat Saja: Penambahan &amp; perubahan data supplier hanya untuk Owner atau Purchasing (Procurement Create/Edit).</span>
+              <span>{m.supReadOnlyBanner}</span>
             </div>
           )}
 
@@ -1425,12 +1426,12 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                       : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                   }`}
                 >
-                  <th className="py-3 px-3.5">Kode</th>
-                  <th className="py-3 px-3">Nama Supplier &amp; NPWP/NIK</th>
-                  <th className="py-3 px-3">Kontak &amp; Alamat</th>
-                  <th className="py-3 px-3 text-center">Termin &amp; Tipe</th>
-                  <th className="py-3 px-3 text-center">Status</th>
-                  <th className="py-3 px-3.5 text-right">Aksi</th>
+                  <th className="py-3 px-3.5">{m.supColCode}</th>
+                  <th className="py-3 px-3">{m.supColNameNpwp}</th>
+                  <th className="py-3 px-3">{m.supColContactAddress}</th>
+                  <th className="py-3 px-3 text-center">{m.supColTermsType}</th>
+                  <th className="py-3 px-3 text-center">{m.supColStatus}</th>
+                  <th className="py-3 px-3.5 text-right">{m.supColActions}</th>
                 </tr>
               </thead>
               <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
@@ -1440,7 +1441,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                       {suppliers.length === 0 ? (
                         <div className="space-y-3">
                           <p className="font-semibold text-slate-700 dark:text-slate-200">
-                            Belum ada Supplier / Vendor terdaftar.
+                            {m.supEmptyTitle}
                           </p>
                           {canManageSuppliers && (
                             <button
@@ -1449,12 +1450,12 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              <span>Tambah Supplier Pertama</span>
+                              <span>{m.supAddFirstBtn}</span>
                             </button>
                           )}
                         </div>
                       ) : (
-                        'Tidak ada supplier yang sesuai dengan filter pencarian saat ini.'
+                        m.supNoFilterMatch
                       )}
                     </td>
                   </tr>
@@ -1470,7 +1471,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                       <td className="py-3 px-3">
                         <div className="font-bold text-slate-900 dark:text-slate-100">{sup.name}</div>
                         <div className="font-mono text-[10px] text-slate-400 mt-0.5">
-                          {sup.npwpNik ? `NPWP/NIK: ${sup.npwpNik}` : 'NPWP/NIK belum diisi'}
+                          {sup.npwpNik ? `NPWP/NIK: ${sup.npwpNik}` : m.supNpwpMissing}
                         </div>
                       </td>
                       <td className="py-3 px-3">
@@ -1478,7 +1479,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                           {sup.phone || '-'} {sup.email ? `· ${sup.email}` : ''}
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-xs">
-                          {sup.address || 'Alamat belum dilengkapi'}
+                          {sup.address || m.supAddressMissing}
                         </div>
                       </td>
                       <td className="py-3 px-3 text-center whitespace-nowrap">
@@ -1487,7 +1488,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                         </span>
                         {sup.isConsignment && (
                           <span className="ml-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50">
-                            Konsinyasi
+                            {m.supBadgeConsignment}
                           </span>
                         )}
                       </td>
@@ -1499,7 +1500,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                               : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60'
                           }`}
                         >
-                          {sup.isActive !== false ? 'Aktif' : 'Nonaktif'}
+                          {sup.isActive !== false ? m.supStatusActive : m.supStatusInactive}
                         </span>
                       </td>
                       <td className="py-3 px-3.5 text-right whitespace-nowrap">
@@ -1515,7 +1516,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                             }`}
                           >
                             <Edit3 className="w-3 h-3" />
-                            <span>Edit</span>
+                            <span>{m.supBtnEdit}</span>
                           </button>
                           <button
                             type="button"
@@ -1527,7 +1528,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                                 : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800/50 dark:text-emerald-300 dark:hover:bg-emerald-950/40'
                             }`}
                           >
-                            {sup.isActive !== false ? 'Nonaktifkan' : 'Aktifkan'}
+                            {sup.isActive !== false ? m.supBtnDeactivate : m.supBtnActivate}
                           </button>
                         </div>
                       </td>
@@ -1549,10 +1550,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
             <div>
               <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <Briefcase className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                <span>Direktori Pelanggan Wholesale B2B ({b2bCustomers.length} Akun)</span>
+                <span>{m.b2bTitle} ({b2bCustomers.length} {m.b2bUnit})</span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Kelola pelanggan toko eceran, agen grosir, dan HORECA beserta plafon kredit (Credit Limit), termin pembayaran, dan status pembekuan piutang.
+                {m.b2bSubtitle}
               </p>
             </div>
 
@@ -1563,7 +1564,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                   type="text"
                   value={b2bSearch}
                   onChange={(e) => setB2bSearch(e.target.value)}
-                  placeholder="Cari nama toko/PT, PIC, NPWP, telepon..."
+                  placeholder={m.b2bSearchPlaceholder}
                   className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border w-60 ${inputSurface}`}
                 />
               </div>
@@ -1572,20 +1573,20 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 onChange={(e) => setB2bTierFilter(e.target.value)}
                 className={`px-3 py-1.5 text-xs rounded-xl border cursor-pointer ${inputSurface}`}
               >
-                <option value="ALL">Semua Segmen</option>
-                <option value="warung_retailer">Warung / Toko Eceran</option>
-                <option value="agen_grosir">Agen Grosir</option>
-                <option value="horeca">HORECA</option>
+                <option value="ALL">{m.b2bAllSegments}</option>
+                <option value="warung_retailer">{m.b2bSegWarung}</option>
+                <option value="agen_grosir">{m.b2bSegGrosir}</option>
+                <option value="horeca">{m.b2bSegHoreca}</option>
               </select>
               <select
                 value={b2bStatusFilter}
                 onChange={(e) => setB2bStatusFilter(e.target.value)}
                 className={`px-3 py-1.5 text-xs rounded-xl border cursor-pointer ${inputSurface}`}
               >
-                <option value="ALL">Semua Status</option>
-                <option value="ACTIVE">Aktif</option>
-                <option value="CREDIT_LOCKED">Kredit Dibekukan</option>
-                <option value="SUSPENDED">Ditangguhkan</option>
+                <option value="ALL">{m.b2bAllStatus}</option>
+                <option value="ACTIVE">{m.b2bStatusActive}</option>
+                <option value="CREDIT_LOCKED">{m.b2bStatusCreditLocked}</option>
+                <option value="SUSPENDED">{m.b2bStatusSuspended}</option>
               </select>
             </div>
           </div>
@@ -1595,8 +1596,8 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
               <ShieldCheck className="w-4 h-4 shrink-0 text-amber-600" />
               <span>
                 {!canCreateB2BCustomer
-                  ? 'Mode Lihat Saja: Penambahan & tata kelola kredit B2B khusus Owner / Finance Manager.'
-                  : 'Pembuatan pelanggan B2B aktif. Perubahan plafon kredit & pembekuan status khusus Owner / Finance Manager.'}
+                  ? m.b2bReadOnlyBanner
+                  : m.b2bCreateOnlyBanner}
               </span>
             </div>
           )}
@@ -1611,12 +1612,12 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                       : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                   }`}
                 >
-                  <th className="py-3 px-3.5">Perusahaan &amp; Kode</th>
-                  <th className="py-3 px-3">Segmen &amp; PIC</th>
-                  <th className="py-3 px-3 text-right">Plafon &amp; Piutang (AR)</th>
-                  <th className="py-3 px-3 text-center">Termin Diizinkan</th>
-                  <th className="py-3 px-3 text-center">Status Kredit</th>
-                  <th className="py-3 px-3.5 text-right">Aksi</th>
+                  <th className="py-3 px-3.5">{m.b2bColCompanyCode}</th>
+                  <th className="py-3 px-3">{m.b2bColSegmentPic}</th>
+                  <th className="py-3 px-3 text-right">{m.b2bColLimitAr}</th>
+                  <th className="py-3 px-3 text-center">{m.b2bColTermsAllowed}</th>
+                  <th className="py-3 px-3 text-center">{m.b2bColCreditStatus}</th>
+                  <th className="py-3 px-3.5 text-right">{m.b2bColActions}</th>
                 </tr>
               </thead>
               <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
@@ -1626,7 +1627,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                       {b2bCustomers.length === 0 ? (
                         <div className="space-y-3">
                           <p className="font-semibold text-slate-700 dark:text-slate-200">
-                            Belum ada pelanggan B2B wholesale terdaftar.
+                            {m.b2bEmptyTitle}
                           </p>
                           {canCreateB2BCustomer && (
                             <button
@@ -1635,12 +1636,12 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              <span>Tambah Pelanggan B2B Pertama</span>
+                              <span>{m.b2bAddFirstBtn}</span>
                             </button>
                           )}
                         </div>
                       ) : (
-                        'Tidak ada pelanggan B2B yang sesuai dengan filter pencarian.'
+                        m.b2bNoFilterMatch
                       )}
                     </td>
                   </tr>
@@ -1668,12 +1669,12 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                           </div>
                           <div className="text-[10px] text-slate-400 mt-0.5 truncate max-w-xs">
                             {cust.npwp || cust.nik ? `NPWP/NIK: ${cust.npwp || cust.nik} · ` : ''}
-                            {cust.address || 'Alamat belum dilengkapi'}
+                            {cust.address || m.b2bAddressMissing}
                           </div>
                         </td>
                         <td className="py-3 px-3">
                           <div className="font-semibold text-slate-800 dark:text-slate-200">
-                            {cust.tierLabel || B2B_TIER_LABELS[cust.tier] || cust.tier}
+                            {b2bTierLabels[cust.tier] || cust.tierLabel || cust.tier}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
                             {cust.contactPerson || '-'} {cust.phone ? `· ${cust.phone}` : ''}
@@ -1681,10 +1682,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                         </td>
                         <td className="py-3 px-3 text-right font-mono tabular-nums">
                           <div className="font-bold text-slate-900 dark:text-slate-100">
-                            Limit {formatIDR(limit)}
+                            {m.b2bLimitPrefix} {formatIDR(limit)}
                           </div>
                           <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                            Terpakai {formatIDR(ar)} · Sisa {formatIDR(cust.availableCredit ?? Math.max(0, limit - ar))}
+                            {m.b2bUsedPrefix} {formatIDR(ar)} · {m.b2bRemainingPrefix} {formatIDR(cust.availableCredit ?? Math.max(0, limit - ar))}
                           </div>
                           <div className="w-full h-1.5 rounded-full bg-slate-100 dark:bg-[#06100D] overflow-hidden mt-1">
                             <div
@@ -1721,7 +1722,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                                 : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700'
                             }`}
                           >
-                            {isActive ? 'Aktif' : cust.status === 'CREDIT_LOCKED' ? 'Kredit Dibekukan' : 'Nonaktif'}
+                            {isActive ? m.b2bStatusActive : cust.status === 'CREDIT_LOCKED' ? m.b2bStatusCreditLocked : m.b2bStatusInactive}
                           </span>
                         </td>
                         <td className="py-3 px-3.5 text-right whitespace-nowrap">
@@ -1737,7 +1738,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                               }`}
                             >
                               <Edit3 className="w-3 h-3" />
-                              <span>Plafon</span>
+                              <span>{m.b2bBtnLimit}</span>
                             </button>
                             <button
                               type="button"
@@ -1752,12 +1753,12 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                               {isActive ? (
                                 <>
                                   <XCircle className="w-3 h-3" />
-                                  <span>Bekukan</span>
+                                  <span>{m.b2bBtnFreeze}</span>
                                 </>
                               ) : (
                                 <>
                                   <CheckCircle2 className="w-3 h-3" />
-                                  <span>Aktifkan</span>
+                                  <span>{m.b2bBtnActivate}</span>
                                 </>
                               )}
                             </button>
@@ -1837,10 +1838,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 <div>
                   <h3 className="text-sm font-bold flex items-center gap-2">
                     <Truck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span>{editingSupplier ? `Edit Supplier — ${editingSupplier.name}` : 'Tambah Supplier Baru'}</span>
+                    <span>{editingSupplier ? `${m.supModalEditPrefix} — ${editingSupplier.name}` : m.supModalAddTitle}</span>
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Lengkapi data vendor untuk kebutuhan Purchase Order &amp; pelunasan hutang usaha.
+                    {m.supModalSubtitle}
                   </p>
                 </div>
                 <button
@@ -1861,23 +1862,23 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
-                    <label className={labelClass}>Kode Supplier</label>
+                    <label className={labelClass}>{m.supFieldCode}</label>
                     <input
                       type="text"
                       value={supCode}
                       onChange={(e) => setSupCode(e.target.value.toUpperCase())}
-                      placeholder="Auto (mis. SUP-001)"
+                      placeholder={m.supFieldCodePlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border font-mono uppercase ${inputSurface}`}
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className={labelClass}>Nama Supplier / Perusahaan *</label>
+                    <label className={labelClass}>{m.supFieldName}</label>
                     <input
                       type="text"
                       required
                       value={supName}
                       onChange={(e) => setSupName(e.target.value)}
-                      placeholder="e.g. PT Agro Segar Nusantara"
+                      placeholder={m.supFieldNamePlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border ${inputSurface}`}
                     />
                   </div>
@@ -1885,32 +1886,32 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
-                    <label className={labelClass}>No. NPWP / NIK</label>
+                    <label className={labelClass}>{m.supFieldNpwp}</label>
                     <input
                       type="text"
                       value={supNpwpNik}
                       onChange={(e) => setSupNpwpNik(e.target.value)}
-                      placeholder="15-16 digit NPWP/NIK"
+                      placeholder={m.supFieldNpwpPlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border font-mono ${inputSurface}`}
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>No. Telepon / WA</label>
+                    <label className={labelClass}>{m.supFieldPhone}</label>
                     <input
                       type="text"
                       value={supPhone}
                       onChange={(e) => setSupPhone(e.target.value)}
-                      placeholder="08xx / +62 21..."
+                      placeholder={m.supFieldPhonePlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border font-mono ${inputSurface}`}
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Email</label>
+                    <label className={labelClass}>{m.supFieldEmail}</label>
                     <input
                       type="email"
                       value={supEmail}
                       onChange={(e) => setSupEmail(e.target.value)}
-                      placeholder="order@vendor.co.id"
+                      placeholder={m.supFieldEmailPlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border ${inputSurface}`}
                     />
                   </div>
@@ -1918,7 +1919,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className={labelClass}>Default Payment Terms</label>
+                    <label className={labelClass}>{m.supFieldTerms}</label>
                     <select
                       value={supPaymentTerms}
                       onChange={(e) =>
@@ -1941,7 +1942,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                         onChange={(e) => setSupIsConsignment(e.target.checked)}
                         className="w-4 h-4 rounded text-emerald-600"
                       />
-                      <span>Vendor Konsinyasi (Bayar sesuai terjual)</span>
+                      <span>{m.supCheckConsignment}</span>
                     </label>
                     <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
                       <input
@@ -1950,18 +1951,18 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                         onChange={(e) => setSupIsActive(e.target.checked)}
                         className="w-4 h-4 rounded text-emerald-600"
                       />
-                      <span>Status Supplier Aktif</span>
+                      <span>{m.supCheckActive}</span>
                     </label>
                   </div>
                 </div>
 
                 <div>
-                  <label className={labelClass}>Alamat Lengkap</label>
+                  <label className={labelClass}>{m.supFieldAddress}</label>
                   <textarea
                     rows={2}
                     value={supAddress}
                     onChange={(e) => setSupAddress(e.target.value)}
-                    placeholder="Jalan, Kecamatan, Kota, Provinsi"
+                    placeholder={m.supFieldAddressPlaceholder}
                     className={`w-full px-3 py-2 text-xs rounded-xl border ${inputSurface}`}
                   />
                 </div>
@@ -1976,14 +1977,14 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                         : 'bg-[#06100D] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
                     }`}
                   >
-                    Batal
+                    {dict.common.cancel}
                   </button>
                   <button
                     type="submit"
                     disabled={isSavingSupplier}
                     className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs disabled:opacity-50 cursor-pointer"
                   >
-                    {isSavingSupplier ? 'Menyimpan...' : editingSupplier ? 'Simpan Perubahan' : 'Simpan Supplier'}
+                    {isSavingSupplier ? dict.common.saving : editingSupplier ? m.supBtnSaveEdit : m.supBtnSaveNew}
                   </button>
                 </div>
               </form>
@@ -2010,12 +2011,12 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                     <Briefcase className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                     <span>
                       {editingB2BCustomer
-                        ? `Kelola Pelanggan B2B — ${editingB2BCustomer.companyName}`
-                        : 'Tambah Pelanggan Wholesale B2B'}
+                        ? `${m.b2bModalEditPrefix} — ${editingB2BCustomer.companyName}`
+                        : m.b2bModalAddTitle}
                     </span>
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Atur identitas badan usaha/toko grosir, plafon kredit, dan termin pembayaran diizinkan.
+                    {m.b2bModalSubtitle}
                   </p>
                 </div>
                 <button
@@ -2036,24 +2037,24 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
-                    <label className={labelClass}>Kode Pelanggan</label>
+                    <label className={labelClass}>{m.b2bFieldCode}</label>
                     <input
                       type="text"
                       disabled={Boolean(editingB2BCustomer)}
                       value={b2bCode}
                       onChange={(e) => setB2bCode(e.target.value.toUpperCase())}
-                      placeholder="Auto (B2B-xxx)"
+                      placeholder={m.b2bFieldCodePlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border font-mono uppercase disabled:opacity-60 ${inputSurface}`}
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className={labelClass}>Nama Perusahaan / Toko B2B *</label>
+                    <label className={labelClass}>{m.b2bFieldCompany}</label>
                     <input
                       type="text"
                       required
                       value={b2bCompanyName}
                       onChange={(e) => setB2bCompanyName(e.target.value)}
-                      placeholder="e.g. Toko Sembako Berkah Jaya"
+                      placeholder={m.b2bFieldCompanyPlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border ${inputSurface}`}
                     />
                   </div>
@@ -2061,25 +2062,25 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
-                    <label className={labelClass}>Segmen / Tier</label>
+                    <label className={labelClass}>{m.b2bFieldTier}</label>
                     <select
                       value={b2bTier}
                       onChange={(e) => setB2bTier(e.target.value as B2BCustomerTier)}
                       className={`w-full px-3 py-2 text-xs rounded-xl border cursor-pointer ${inputSurface}`}
                     >
-                      <option value="warung_retailer">Warung / Toko Eceran</option>
-                      <option value="agen_grosir">Agen Grosir</option>
-                      <option value="horeca">HORECA</option>
+                      <option value="warung_retailer">{m.b2bSegWarung}</option>
+                      <option value="agen_grosir">{m.b2bSegGrosir}</option>
+                      <option value="horeca">{m.b2bSegHoreca}</option>
                     </select>
                   </div>
                   <div>
-                    <label className={labelClass}>Cakupan Cabang</label>
+                    <label className={labelClass}>{m.b2bFieldBranch}</label>
                     <select
                       value={b2bBranchId}
                       onChange={(e) => setB2bBranchId(e.target.value)}
                       className={`w-full px-3 py-2 text-xs rounded-xl border cursor-pointer ${inputSurface}`}
                     >
-                      <option value="ALL">Semua Cabang</option>
+                      <option value="ALL">{m.b2bAllBranchesOption}</option>
                       {storeOutlets.map((o) => (
                         <option key={o.storeId} value={o.storeId}>
                           {o.storeName}
@@ -2088,7 +2089,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className={labelClass}>Plafon Kredit (IDR)</label>
+                    <label className={labelClass}>{m.b2bFieldLimit}</label>
                     <CurrencyIdrInput
                       min={0}
                       max={1000000000}
@@ -2101,32 +2102,32 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                   <div>
-                    <label className={labelClass}>Nama PIC / Kontak</label>
+                    <label className={labelClass}>{m.b2bFieldPic}</label>
                     <input
                       type="text"
                       value={b2bContactPerson}
                       onChange={(e) => setB2bContactPerson(e.target.value)}
-                      placeholder="e.g. Bapak Hendra"
+                      placeholder={m.b2bFieldPicPlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border ${inputSurface}`}
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>No. Telepon / WA</label>
+                    <label className={labelClass}>{m.b2bFieldPhone}</label>
                     <input
                       type="text"
                       value={b2bPhone}
                       onChange={(e) => setB2bPhone(e.target.value)}
-                      placeholder="0812..."
+                      placeholder={m.b2bFieldPhonePlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border font-mono ${inputSurface}`}
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>NPWP / NIK</label>
+                    <label className={labelClass}>{m.b2bFieldNpwp}</label>
                     <input
                       type="text"
                       value={b2bNpwp}
                       onChange={(e) => setB2bNpwp(e.target.value)}
-                      placeholder="15-16 digit NPWP/NIK"
+                      placeholder={m.b2bFieldNpwpPlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border font-mono ${inputSurface}`}
                     />
                   </div>
@@ -2134,42 +2135,42 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className={labelClass}>Email Tagihan</label>
+                    <label className={labelClass}>{m.b2bFieldEmail}</label>
                     <input
                       type="email"
                       value={b2bEmail}
                       onChange={(e) => setB2bEmail(e.target.value)}
-                      placeholder="finance@mitra.co.id"
+                      placeholder={m.b2bFieldEmailPlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border ${inputSurface}`}
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Nama Singkat / Alias Struk</label>
+                    <label className={labelClass}>{m.b2bFieldAlias}</label>
                     <input
                       type="text"
                       value={b2bName}
                       onChange={(e) => setB2bName(e.target.value)}
-                      placeholder="Opsional (otomatis ikut nama perusahaan)"
+                      placeholder={m.b2bFieldAliasPlaceholder}
                       className={`w-full px-3 py-2 text-xs rounded-xl border ${inputSurface}`}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className={labelClass}>Alamat Pengiriman &amp; Penagihan</label>
+                  <label className={labelClass}>{m.b2bFieldAddress}</label>
                   <textarea
                     rows={2}
                     value={b2bAddress}
                     onChange={(e) => setB2bAddress(e.target.value)}
-                    placeholder="Alamat lengkap gudang atau toko pelanggan"
+                    placeholder={m.b2bFieldAddressPlaceholder}
                     className={`w-full px-3 py-2 text-xs rounded-xl border ${inputSurface}`}
                   />
                 </div>
 
                 <div>
-                  <label className={labelClass}>Termin Pembayaran Diizinkan</label>
+                  <label className={labelClass}>{m.b2bFieldTermsAllowed}</label>
                   <div className="flex flex-wrap gap-2">
-                    {B2B_PAYMENT_TERM_OPTIONS.map((opt) => {
+                    {b2bPaymentTermOptions.map((opt) => {
                       const selected = b2bTermsAllowed.includes(opt.id);
                       return (
                         <button
@@ -2194,7 +2195,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                 {editingB2BCustomer && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2 border-t border-slate-100 dark:border-[#1A312A]">
                     <div>
-                      <label className={labelClass}>Status Kredit Pelanggan</label>
+                      <label className={labelClass}>{m.b2bFieldCreditStatus}</label>
                       <select
                         value={b2bStatus}
                         onChange={(e) =>
@@ -2202,19 +2203,19 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                         }
                         className={`w-full px-3 py-2 text-xs rounded-xl border cursor-pointer ${inputSurface}`}
                       >
-                        <option value="ACTIVE">Aktif</option>
-                        <option value="CREDIT_LOCKED">Kredit Dibekukan</option>
-                        <option value="SUSPENDED">Ditangguhkan</option>
+                        <option value="ACTIVE">{m.b2bStatusActive}</option>
+                        <option value="CREDIT_LOCKED">{m.b2bStatusCreditLocked}</option>
+                        <option value="SUSPENDED">{m.b2bStatusSuspended}</option>
                       </select>
                     </div>
                     {b2bStatus === 'CREDIT_LOCKED' && (
                       <div>
-                        <label className={labelClass}>Alasan Pembekuan</label>
+                        <label className={labelClass}>{m.b2bFieldLockReason}</label>
                         <input
                           type="text"
                           value={b2bLockReason}
                           onChange={(e) => setB2bLockReason(e.target.value)}
-                          placeholder="e.g. Melebihi tempo faktur"
+                          placeholder={m.b2bFieldLockReasonPlaceholder}
                           className={`w-full px-3 py-2 text-xs rounded-xl border ${inputSurface}`}
                         />
                       </div>
@@ -2232,7 +2233,7 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                         : 'bg-[#06100D] border-[#1A312A] text-slate-300 hover:bg-[#132822]'
                     }`}
                   >
-                    Batal
+                    {dict.common.cancel}
                   </button>
                   <button
                     type="submit"
@@ -2240,10 +2241,10 @@ export const MasterDataHubModule: React.FC<MasterDataHubModuleProps> = ({
                     className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs disabled:opacity-50 cursor-pointer"
                   >
                     {isSavingB2B
-                      ? 'Menyimpan...'
+                      ? dict.common.saving
                       : editingB2BCustomer
-                      ? 'Simpan Perubahan B2B'
-                      : 'Simpan Pelanggan B2B'}
+                      ? m.b2bBtnSaveEdit
+                      : m.b2bBtnSaveNew}
                   </button>
                 </div>
               </form>

@@ -131,7 +131,8 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 }) => {
   const isLight = theme === 'light';
   const { triggerPrint } = usePrint();
-  const { t } = useTranslation();
+  const { t, dict } = useTranslation();
+  const b2bDict = dict.accountingB2b;
   const canonicalRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
   const canManageAccountingAndGiro = ['admin', 'coo', 'super_admin'].includes(canonicalRole);
   const canSetOpeningBalances =
@@ -392,7 +393,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   const handleCreateB2bCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!b2bCompanyName.trim()) {
-      setB2bFormError('Nama perusahaan / pelanggan B2B wajib diisi.');
+      setB2bFormError(b2bDict.errCompanyRequired);
       return;
     }
     setIsSubmittingB2b(true);
@@ -423,12 +424,15 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
         paymentTermsAllowed,
         branchId: b2bBranchId || 'ALL',
       });
-      onShowToast('Pelanggan B2B Ditambahkan', res.message || `Akun B2B ${b2bCompanyName.trim()} berhasil dibuat.`);
+      onShowToast(
+        b2bDict.toastAddedTitle,
+        res.message || `${b2bDict.toastAddedPrefix} ${b2bCompanyName.trim()} ${b2bDict.toastAddedSuffix}`
+      );
       setIsCreateB2bOpen(false);
       await loadB2bAccountingData();
       await Promise.resolve(onRefreshData());
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Gagal membuat pelanggan B2B';
+      const msg = err instanceof Error ? err.message : b2bDict.errCreateFailed;
       setB2bFormError(msg);
     } finally {
       setIsSubmittingB2b(false);
@@ -2314,15 +2318,15 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               <div>
                 <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-gray-900 dark:text-slate-100 flex items-center gap-2">
                   <CreditCard className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Wholesale Accounts Receivable Aging Matrix &amp; Plafond</span>
+                  <span>{b2bDict.title}</span>
                 </h3>
                 <p className="text-[13px] text-gray-500 dark:text-slate-400">
-                  B2B customer credit limit monitoring, AR aging buckets, and auto-freeze enforcement
+                  {b2bDict.subtitle}
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[12px] tabular-nums font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-[#0B1714]/90 text-gray-700 dark:text-slate-300 border border-transparent dark:border-[#1A312A]/80">
-                  {b2bCustomers.length} Wholesale Accounts
+                  {b2bCustomers.length} {b2bDict.accountsUnit}
                 </span>
                 {canManageAccountingAndGiro && (
                   <button
@@ -2332,7 +2336,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-[12px] font-semibold shadow-xs transition-all cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Tambah Pelanggan B2B</span>
+                    <span>{b2bDict.btnAddCustomer}</span>
                   </button>
                 )}
               </div>
@@ -2342,14 +2346,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               <table className="w-full text-left text-[13px] tabular-nums">
                 <thead className="bg-gray-50 dark:bg-[#06100D] text-[12px] font-semibold text-gray-600 dark:text-slate-400 border-b border-gray-200 dark:border-[#1A312A]/80">
                   <tr>
-                    <th className="py-3 px-4">Customer &amp; Tier</th>
-                    <th className="py-3 px-4 text-right">Credit Plafond</th>
-                    <th className="py-3 px-4 text-right gm-col-tint-balance">Total AR Due</th>
-                    <th className="py-3 px-4 text-right">Current (0–30d)</th>
-                    <th className="py-3 px-4 text-right">31–60 Days</th>
-                    <th className="py-3 px-4 text-right">&gt; 60 Days</th>
-                    <th className="py-3 px-4">Facility Status</th>
-                    <th className="py-3 px-4 text-right">Controller Action</th>
+                    <th className="py-3 px-4">{b2bDict.colCustomerTier}</th>
+                    <th className="py-3 px-4 text-right">{b2bDict.colCreditPlafond}</th>
+                    <th className="py-3 px-4 text-right gm-col-tint-balance">{b2bDict.colTotalArDue}</th>
+                    <th className="py-3 px-4 text-right">{b2bDict.colCurrent030}</th>
+                    <th className="py-3 px-4 text-right">{b2bDict.col3160}</th>
+                    <th className="py-3 px-4 text-right">{b2bDict.colOver60}</th>
+                    <th className="py-3 px-4">{b2bDict.colFacilityStatus}</th>
+                    <th className="py-3 px-4 text-right">{b2bDict.colControllerAction}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 dark:divide-[#1A312A]/80 font-normal">
@@ -2413,12 +2417,12 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                             <span>{cust.name} ({cust.tierLabel})</span>
                             {overdueCount > 0 && (
                               <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 text-[9px] font-bold">
-                                {overdueCount} OVERDUE
+                                {overdueCount} {b2bDict.badgeOverdue}
                               </span>
                             )}
                             {dueSoonCount > 0 && (
                               <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 text-[9px] font-bold">
-                                {dueSoonCount} H-3
+                                {dueSoonCount} {b2bDict.badgeDueSoon}
                               </span>
                             )}
                           </div>
@@ -2442,12 +2446,12 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                           {isLocked ? (
                             <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/25">
                               <ShieldAlert className="w-3 h-3" />
-                              <span>CREDIT LOCKED</span>
+                              <span>{b2bDict.statusCreditLocked}</span>
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/25">
                               <CheckCircle2 className="w-3 h-3" />
-                              <span>GOOD STANDING</span>
+                              <span>{b2bDict.statusGoodStanding}</span>
                             </span>
                           )}
                         </td>
@@ -2462,10 +2466,10 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                                   : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:bg-rose-500/10 dark:text-rose-300 dark:border-rose-500/25 dark:hover:bg-rose-500/20'
                               }`}
                             >
-                              {isLocked ? 'Restore Facility' : 'Freeze Credit'}
+                              {isLocked ? b2bDict.btnRestoreFacility : b2bDict.btnFreezeCredit}
                             </button>
                           ) : (
-                            <span className="text-[11px] text-gray-400 font-mono">Controller Only</span>
+                            <span className="text-[11px] text-gray-400 font-mono">{b2bDict.controllerOnly}</span>
                           )}
                         </td>
                       </tr>
@@ -2482,14 +2486,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
               <div>
                 <h3 className="text-[16px] font-semibold tracking-[-0.01em] text-gray-900 dark:text-slate-100 flex items-center gap-2">
                   <Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Bilyet Giro (PDC) Clearing &amp; Dishonor / Bounce Management</span>
+                  <span>{b2bDict.giroTitle}</span>
                 </h3>
                 <p className="text-[13px] text-gray-500 dark:text-slate-400">
-                  Warkat giro masuk, eksekusi kliring bank (COA #1020), atau proses tolak kliring dengan denda administratif
+                  {b2bDict.giroSubtitle}
                 </p>
               </div>
               <span className="text-[12px] tabular-nums font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-[#0B1714]/90 text-gray-700 dark:text-slate-300 border border-transparent dark:border-[#1A312A]/80">
-                {giroRecords.length} Giro Registers
+                {giroRecords.length} {b2bDict.giroRegistersUnit}
               </span>
             </div>
 
@@ -3673,9 +3677,9 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 <div className="flex items-center gap-2">
                   <Building2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                   <div>
-                    <h3 className="text-sm font-bold">Tambah Pelanggan B2B / Wholesale</h3>
+                    <h3 className="text-sm font-bold">{b2bDict.modalTitle}</h3>
                     <p className="text-[11px] text-gray-500 dark:text-slate-400">
-                      Daftarkan akun grosir, plafon kredit (AR), termin pembayaran, dan cakupan cabang.
+                      {b2bDict.modalSubtitle}
                     </p>
                   </div>
                 </div>
@@ -3698,26 +3702,26 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block font-semibold mb-1">Nama Perusahaan / Pelanggan *</label>
+                    <label className="block font-semibold mb-1">{b2bDict.fieldCompany}</label>
                     <input
                       type="text"
                       required
                       data-testid="b2b-company-name-input"
                       value={b2bCompanyName}
                       onChange={(e) => setB2bCompanyName(e.target.value)}
-                      placeholder="e.g. PT Kuliner Nusantara / Warung Maju"
+                      placeholder={b2bDict.fieldCompanyPlaceholder}
                       className={`w-full px-3 py-2 rounded-xl border ${
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">Kode Pelanggan</label>
+                    <label className="block font-semibold mb-1">{b2bDict.fieldCode}</label>
                     <input
                       type="text"
                       value={b2bCode}
                       onChange={(e) => setB2bCode(e.target.value)}
-                      placeholder="Opsional (Auto)"
+                      placeholder={b2bDict.fieldCodePlaceholder}
                       className={`w-full px-3 py-2 rounded-xl border font-mono uppercase ${
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
@@ -3727,19 +3731,19 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold mb-1">PIC / Contact Person</label>
+                    <label className="block font-semibold mb-1">{b2bDict.fieldPic}</label>
                     <input
                       type="text"
                       value={b2bContactPerson}
                       onChange={(e) => setB2bContactPerson(e.target.value)}
-                      placeholder="Nama penanggung jawab"
+                      placeholder={b2bDict.fieldPicPlaceholder}
                       className={`w-full px-3 py-2 rounded-xl border ${
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">Telepon / WhatsApp</label>
+                    <label className="block font-semibold mb-1">{b2bDict.fieldPhone}</label>
                     <input
                       type="text"
                       data-testid="b2b-phone-input"
@@ -3755,25 +3759,25 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block font-semibold mb-1">Email</label>
+                    <label className="block font-semibold mb-1">{b2bDict.fieldEmail}</label>
                     <input
                       type="email"
                       value={b2bEmail}
                       onChange={(e) => setB2bEmail(e.target.value)}
-                      placeholder="finance@pelanggan.co.id"
+                      placeholder={b2bDict.fieldEmailPlaceholder}
                       className={`w-full px-3 py-2 rounded-xl border ${
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">NPWP / NIK (15–16 digit)</label>
+                    <label className="block font-semibold mb-1">{b2bDict.fieldNpwp}</label>
                     <input
                       type="text"
                       data-testid="b2b-npwp-input"
                       value={b2bNpwp}
                       onChange={(e) => setB2bNpwp(e.target.value)}
-                      placeholder="01.234.567.8-901.000 / 16 digit NIK"
+                      placeholder={b2bDict.fieldNpwpPlaceholder}
                       className={`w-full px-3 py-2 rounded-xl border font-mono ${
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
@@ -3783,7 +3787,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block font-semibold mb-1">Tier Pelanggan</label>
+                    <label className="block font-semibold mb-1">{b2bDict.fieldTier}</label>
                     <select
                       value={b2bTier}
                       onChange={(e) => setB2bTier(e.target.value as 'warung_retailer' | 'agen_grosir' | 'horeca')}
@@ -3791,13 +3795,13 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     >
-                      <option value="warung_retailer">Warung / Retailer</option>
-                      <option value="agen_grosir">Agen Grosir</option>
-                      <option value="horeca">HORECA / Resto</option>
+                      <option value="warung_retailer">{b2bDict.tierWarung}</option>
+                      <option value="agen_grosir">{b2bDict.tierGrosir}</option>
+                      <option value="horeca">{b2bDict.tierHoreca}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">Termin Pembayaran (Hari)</label>
+                    <label className="block font-semibold mb-1">{b2bDict.fieldTermsDays}</label>
                     <select
                       data-testid="b2b-terms-select"
                       value={b2bPaymentTermsDays}
@@ -3806,14 +3810,14 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     >
-                      <option value={0}>0 Hari (COD / Cash)</option>
-                      <option value={7}>7 Hari (Net 7)</option>
-                      <option value={14}>14 Hari (Net 14)</option>
-                      <option value={30}>30 Hari (Net 30 + Giro)</option>
+                      <option value={0}>{b2bDict.termOptCod}</option>
+                      <option value={7}>{b2bDict.termOpt7}</option>
+                      <option value={14}>{b2bDict.termOpt14}</option>
+                      <option value={30}>{b2bDict.termOpt30}</option>
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold mb-1">Cakupan Cabang</label>
+                    <label className="block font-semibold mb-1">{b2bDict.fieldBranchScope}</label>
                     <select
                       data-testid="b2b-branch-select"
                       value={b2bBranchId}
@@ -3822,7 +3826,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                         isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                       }`}
                     >
-                      <option value="ALL">Semua Cabang (ALL)</option>
+                      <option value="ALL">{b2bDict.allBranchesOption}</option>
                       {b2bOutletOptions.map((opt) => (
                         <option key={opt.id} value={opt.id}>
                           {opt.label}
@@ -3833,7 +3837,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1">Plafon Kredit / Credit Limit (IDR)</label>
+                  <label className="block font-semibold mb-1">{b2bDict.fieldLimitIdr}</label>
                   <CurrencyIdrInput
                     min={0}
                     value={b2bCreditLimit}
@@ -3843,17 +3847,17 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     }`}
                   />
                   <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">
-                    Plafon aktif: {formatIDR(b2bCreditLimit)}
+                    {b2bDict.activeLimitPrefix} {formatIDR(b2bCreditLimit)}
                   </p>
                 </div>
 
                 <div>
-                  <label className="block font-semibold mb-1">Alamat Pengiriman / Penagihan</label>
+                  <label className="block font-semibold mb-1">{b2bDict.fieldAddress}</label>
                   <input
                     type="text"
                     value={b2bAddress}
                     onChange={(e) => setB2bAddress(e.target.value)}
-                    placeholder="Alamat lengkap pelanggan B2B (opsional)"
+                    placeholder={b2bDict.fieldAddressPlaceholder}
                     className={`w-full px-3 py-2 rounded-xl border ${
                       isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
                     }`}
@@ -3868,7 +3872,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                       isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300'
                     }`}
                   >
-                    Batal
+                    {b2bDict.btnCancel}
                   </button>
                   <button
                     type="submit"
@@ -3876,7 +3880,7 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     disabled={isSubmittingB2b}
                     className="px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 text-white font-bold cursor-pointer"
                   >
-                    {isSubmittingB2b ? 'Menyimpan...' : 'Simpan Pelanggan B2B'}
+                    {isSubmittingB2b ? b2bDict.btnSaving : b2bDict.btnSaveCustomer}
                   </button>
                 </div>
               </form>

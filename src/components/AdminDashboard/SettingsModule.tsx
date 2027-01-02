@@ -239,6 +239,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const isAccountingActive = activeModules ? activeModules.akuntansiCoa !== false : true;
   const tt = dict.transfers;
   const inv = dict.inventory;
+  const ms = dict.masterSettings;
+  const rm = dict.rbacMeta;
   const isLight = theme === 'light';
   const currentRole = normalizeEnterpriseRole(activeStaffSession?.userRole);
   const canViewValuation = canSessionViewValuation(activeStaffSession);
@@ -1057,37 +1059,37 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     const trimmedEmail = userFormEmail.trim().toLowerCase();
 
     if (!trimmedName) {
-      setUserFormError('Nama lengkap wajib diisi.');
+      setUserFormError(ms.toastUserErrName);
       return;
     }
     if (!/^[a-z0-9._-]{3,40}$/.test(trimmedUsername)) {
-      setUserFormError('Username harus 3–40 karakter (huruf kecil a-z, angka, titik, underscore, atau strip).');
+      setUserFormError(ms.toastUserErrUsername);
       return;
     }
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
-      setUserFormError('Format email tidak valid.');
+      setUserFormError(ms.toastUserErrEmail);
       return;
     }
     const duplicateUsername = systemUsersList.find(
       (u) => u.id !== editingSystemUser?.id && (u.username || '').toLowerCase() === trimmedUsername
     );
     if (duplicateUsername) {
-      setUserFormError(`Username "${trimmedUsername}" sudah digunakan oleh ${duplicateUsername.fullName}.`);
+      setUserFormError(ms.toastUserErrDupUsername);
       return;
     }
     const duplicateEmail = systemUsersList.find(
       (u) => u.id !== editingSystemUser?.id && u.email.toLowerCase() === trimmedEmail
     );
     if (duplicateEmail) {
-      setUserFormError(`Email "${trimmedEmail}" sudah digunakan oleh ${duplicateEmail.fullName}.`);
+      setUserFormError(ms.toastUserErrDupEmail);
       return;
     }
     if (!editingSystemUser && userFormPassword.length < 6) {
-      setUserFormError('Password minimal 6 karakter untuk akun user baru.');
+      setUserFormError(ms.toastUserErrPassNew);
       return;
     }
     if (editingSystemUser && userFormPassword.length > 0 && userFormPassword.length < 6) {
-      setUserFormError('Password baru minimal 6 karakter.');
+      setUserFormError(ms.toastUserErrPassEdit);
       return;
     }
 
@@ -1125,7 +1127,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             }
           })
           .catch(() => {});
-        onShowToast('Akun User Diperbarui', res.message);
+        onShowToast(ms.toastUserUpdatedTitle, res.message);
       } else {
         const res = await apiClient.createSystemUser({
           fullName: trimmedName,
@@ -1155,7 +1157,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             }
           })
           .catch(() => {});
-        onShowToast('Akun User Ditambahkan', res.message);
+        onShowToast(ms.toastUserAddedTitle, res.message);
       }
       setUserViewMode('list');
       setEditingSystemUser(null);
@@ -1163,7 +1165,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setUserFormError(msg);
-      onShowToast('Gagal Menyimpan User', msg);
+      onShowToast(ms.toastUserSaveFailTitle, msg);
     } finally {
       setIsSavingSystemUser(false);
     }
@@ -1220,11 +1222,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     if (!file) return;
     const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'];
     if (!allowedTypes.includes(file.type)) {
-      onShowToast('Format Logo Ditolak', 'Gunakan file PNG, JPG, WEBP, atau GIF (maksimal 2MB).');
+      onShowToast(ms.toastLogoTypeTitle, ms.toastLogoTypeDesc);
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      onShowToast('Ukuran Logo Terlalu Besar', 'Maksimal ukuran file logo adalah 2MB.');
+      onShowToast(ms.toastLogoSizeTitle, ms.toastLogoSizeDesc);
       return;
     }
     const reader = new FileReader();
@@ -1233,7 +1235,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       if (isSafeLogoUrl(result)) {
         setCompFormLogoUrl(result);
       } else {
-        onShowToast('Logo Tidak Valid', 'File gambar gagal divalidasi.');
+        onShowToast(ms.toastLogoInvalidTitle, ms.toastLogoInvalidDesc);
       }
     };
     reader.readAsDataURL(file);
@@ -1243,11 +1245,11 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     e.preventDefault();
     if (!isSuperAdmin) return;
     if (!compFormName.trim()) {
-      onShowToast('Nama Perusahaan Wajib', 'Isi nama perusahaan terlebih dahulu.');
+      onShowToast(ms.toastCompNameReqTitle, ms.toastCompNameReqDesc);
       return;
     }
     if (compFormLogoUrl.trim() && !isSafeLogoUrl(compFormLogoUrl.trim())) {
-      onShowToast('Logo URL Tidak Aman', 'Logo harus berupa https://, http://, /path, atau gambar PNG/JPG/WEBP/GIF.');
+      onShowToast(ms.toastLogoUrlUnsafeTitle, ms.toastLogoUrlUnsafeDesc);
       return;
     }
     setIsSavingCompany(true);
@@ -1287,7 +1289,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         );
       }
       onShowToast(
-        editingCompany ? 'Perusahaan Diperbarui' : 'Perusahaan Ditambahkan',
+        editingCompany ? ms.toastCompUpdatedTitle : ms.toastCompAddedTitle,
         res.message
       );
       setIsCompanyModalOpen(false);
@@ -1296,7 +1298,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       onRefreshData?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Gagal Menyimpan Perusahaan', msg);
+      onShowToast(ms.toastCompSaveFailTitle, msg);
     } finally {
       setIsSavingCompany(false);
     }
@@ -1315,7 +1317,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     setOutletFormAddress('');
     setOutletFormPhone('+62 21 5550199');
     setOutletFormTargetOmzetIDR(35000000);
-    setOutletFormReceiptNote('Terima kasih telah berbelanja di GroceMart Indonesia!');
+    setOutletFormReceiptNote(ms.outletDefaultReceiptNote);
     setOutletFormOpenTime('07:00');
     setOutletFormCloseTime('22:00');
     setOutletFormTimezone('WIB');
@@ -1356,7 +1358,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     setOutletFormReceiptNote(
       branch.receiptHeaderNote ??
         matchedSched?.receiptHeaderNote ??
-        'Terima kasih telah berbelanja di GroceMart Indonesia!'
+        ms.outletDefaultReceiptNote
     );
     setOutletFormOpenTime(branch.openTime || matchedSched?.openTime || '07:00');
     setOutletFormCloseTime(branch.closeTime || matchedSched?.closeTime || '22:00');
@@ -1392,7 +1394,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         });
         if (res.branchOptions?.length) setBranchAssignmentOptions(res.branchOptions);
         if (res.companies?.length) setCompaniesList(res.companies);
-        onShowToast('Profil Outlet Diperbarui', res.message);
+        onShowToast(ms.toastOutletUpdatedTitle, res.message);
       } else {
         const res = await apiClient.createAdminOutlet({
           parentCompanyId: outletFormParentCompanyId || undefined,
@@ -1413,7 +1415,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         });
         if (res.branchOptions?.length) setBranchAssignmentOptions(res.branchOptions);
         if (res.companies?.length) setCompaniesList(res.companies);
-        onShowToast('Outlet Baru Ditambahkan', res.message);
+        onShowToast(ms.toastOutletAddedTitle, res.message);
       }
       setIsOutletModalOpen(false);
       setEditingOutletProfile(null);
@@ -1421,7 +1423,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       onRefreshData?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Gagal Menyimpan Outlet', msg);
+      onShowToast(ms.toastOutletSaveFailTitle, msg);
     } finally {
       setIsSavingOutletProfile(false);
     }
@@ -1502,12 +1504,12 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     setConfirmingArrivalId(`${type}:${id}`);
     try {
       const res = await apiClient.confirmBranchArrival({ type, id });
-      onShowToast('Arrival Confirmed', res.message);
+      onShowToast(ms.toastArrivalOkTitle, res.message);
       await loadBranchMonitorData();
       onRefreshData?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Confirm Arrival Failed', msg);
+      onShowToast(ms.toastArrivalFailTitle, msg);
     } finally {
       setConfirmingArrivalId(null);
     }
@@ -1679,10 +1681,10 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       const res = await apiClient.updateCoaMapping(coaConfig);
       if (res.success) {
         setCoaConfig(res.config);
-        onShowToast('COA Mapping Saved', 'Dynamic General Ledger accounts mapped for POS and Inventory.');
+        onShowToast(ms.toastCoaMapSavedTitle, ms.toastCoaMapSavedDesc);
       }
     } catch (err: any) {
-      onShowToast('Save Error', err.message || 'Failed to save COA mapping');
+      onShowToast(ms.toastCoaMapFailTitle, err.message || ms.toastCoaMapFailDesc);
     } finally {
       setIsSavingCoa(false);
     }
@@ -1692,7 +1694,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const handleSaveCoaAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCoaCode.trim() || !newCoaName.trim()) {
-      onShowToast('Validation Error', 'Account Code and Name are required.');
+      onShowToast(ms.toastCoaValErrTitle, ms.toastCoaValErrDesc);
       return;
     }
     setIsSavingAccount(true);
@@ -1706,7 +1708,12 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           balance: newCoaBalance,
         });
         if (res.success) {
-          onShowToast('Account Updated', `Account [${res.account.accountCode}] ${res.account.accountName} updated.`);
+          onShowToast(
+            ms.toastCoaAccUpdatedTitle,
+            isEn
+              ? `Account [${res.account.accountCode}] ${res.account.accountName} updated.`
+              : `Akun [${res.account.accountCode}] ${res.account.accountName} diperbarui.`
+          );
           setEditingCoa(null);
           setIsAddingCoa(false);
           if (onRefreshData) onRefreshData();
@@ -1722,7 +1729,12 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           description: newCoaDesc,
         });
         if (res.success) {
-          onShowToast('Account Created', `Created COA account [${res.account.accountCode}] ${res.account.accountName}.`);
+          onShowToast(
+            ms.toastCoaAccCreatedTitle,
+            isEn
+              ? `Created COA account [${res.account.accountCode}] ${res.account.accountName}.`
+              : `Akun COA [${res.account.accountCode}] ${res.account.accountName} berhasil dibuat.`
+          );
           setIsAddingCoa(false);
           setNewCoaCode('');
           setNewCoaName('');
@@ -1733,7 +1745,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      onShowToast('Error', msg);
+      onShowToast(ms.toastErrTitle, msg);
     } finally {
       setIsSavingAccount(false);
     }
@@ -1768,10 +1780,15 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       const res = await apiClient.updatePosConfig(posConfig);
       if (res.success) {
         setPosConfig(res.config);
-        onShowToast('POS Rules Saved', 'Rounding, tax, discount limits & float updated for all registers.');
+        onShowToast(
+          isEn ? 'POS Rules Saved' : 'Aturan POS Tersimpan',
+          isEn
+            ? 'Rounding, tax, discount limits & float updated for all registers.'
+            : 'Pembulatan, pajak, batas diskon & modal laci diperbarui untuk semua kasir.'
+        );
       }
     } catch (err: any) {
-      onShowToast('Save Error', err.message || 'Failed to save POS configuration');
+      onShowToast(ms.toastSaveErrTitle, err.message || (isEn ? 'Failed to save POS configuration' : 'Gagal menyimpan konfigurasi POS'));
     } finally {
       setIsSavingPos(false);
     }
@@ -1783,13 +1800,16 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     try {
       const res = await apiClient.deleteCoaAccount(accountCode);
       setConfirmDeleteCoaCode(null);
-      onShowToast('Account Deleted', res.message || `Akun COA ${accountCode} berhasil dihapus.`);
+      onShowToast(
+        ms.toastCoaAccDelTitle,
+        res.message || (isEn ? `COA account ${accountCode} deleted.` : `Akun COA ${accountCode} berhasil dihapus.`)
+      );
       if (onRefreshData) onRefreshData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setCoaActionError(msg);
       setConfirmDeleteCoaCode(null);
-      onShowToast('Cannot Delete COA Account', msg);
+      onShowToast(ms.toastCoaAccDelFailTitle, msg);
     } finally {
       setDeletingCoaCode(null);
     }
@@ -1885,13 +1905,13 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         });
       }
       onShowToast(
-        'Perangkat POS & QRIS Tersimpan',
-        res?.message || `Konfigurasi perangkat cabang ${selectedDeviceBranchId} diperbarui.`
+        ms.toastPosDevSavedTitle,
+        res?.message || `${ms.toastPosDevSavedDescPrefix} ${selectedDeviceBranchId}.`
       );
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Gagal menyimpan perangkat POS cabang';
+      const msg = err instanceof Error ? err.message : ms.toastPosDevFailDesc;
       setPosDeviceError(msg);
-      onShowToast('Save Error', msg);
+      onShowToast(ms.toastSaveErrTitle, msg);
     } finally {
       setIsSavingPosDevice(false);
     }
@@ -3391,16 +3411,16 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             <div className="min-w-0 flex-1">
               <h3 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                 <Users className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                <span>Manajemen User &amp; Hak Akses ERP ({systemUsersList.length} Akun)</span>
+                <span>{ms.usrTitle} ({systemUsersList.length} {ms.usrAccountsUnit})</span>
               </h3>
               <p className={`text-xs mt-0.5 break-words ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                Database user terpusat untuk seluruh divisi operasional (termasuk Platform Owner &amp; Client Owner). Kelola username, email, reset password, PIN supervisor, outlet, dan matriks hak akses modul dalam satu formulir terstruktur.
+                {ms.usrSubtitle}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <span className="font-mono text-[11px] font-bold px-2.5 py-1 rounded-xl bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-500/20">
-                Aktif: {userQuota ? userQuota.activeUsers : systemUsersList.filter((u) => u.isActive).length} /{' '}
-                {userQuota ? userQuota.maxAllowedUsers : erpConfigDraft.maxAllowedUsers ?? 25} Kuota User
+                {ms.usrQuotaActive} {userQuota ? userQuota.activeUsers : systemUsersList.filter((u) => u.isActive).length} /{' '}
+                {userQuota ? userQuota.maxAllowedUsers : erpConfigDraft.maxAllowedUsers ?? 25} {ms.usrQuotaSuffix}
               </span>
               {isSuperAdmin && (
                 <button
@@ -3409,7 +3429,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>+ Tambah User Baru</span>
+                  <span>{ms.usrBtnAdd}</span>
                 </button>
               )}
             </div>
@@ -3423,7 +3443,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 type="text"
                 value={userSearchQuery}
                 onChange={(e) => setUserSearchQuery(e.target.value)}
-                placeholder="Cari nama lengkap, username, email, role, atau cabang..."
+                placeholder={ms.usrSearchPlaceholder}
                 className={`w-full pl-9 pr-3 py-2 text-xs rounded-xl border ${inputClass}`}
               />
             </div>
@@ -3432,12 +3452,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               onChange={(e) => setUserDivisionFilter(e.target.value)}
               className={`lg:w-64 px-3 py-2 text-xs rounded-xl border cursor-pointer ${inputClass}`}
             >
-              <option value="ALL">Semua Divisi ({SELECTABLE_DIVISION_ROLE_CODES.length} Role)</option>
+              <option value="ALL">{ms.usrAllDivisionsPrefix} ({SELECTABLE_DIVISION_ROLE_CODES.length} {ms.usrRoleUnit})</option>
               {DIVISION_ROLE_GROUPS.map((grp) => (
-                <optgroup key={grp.groupId} label={grp.label}>
+                <optgroup key={grp.groupId} label={rm.roleGroups[grp.groupId] || grp.label}>
                   {grp.roles.map((code) => (
                     <option key={code} value={code}>
-                      {DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
+                      {rm.presets[code]?.divisionLabel || DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
                     </option>
                   ))}
                 </optgroup>
@@ -3448,9 +3468,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               onChange={(e) => setUserStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
               className={`lg:w-44 px-3 py-2 text-xs rounded-xl border cursor-pointer ${inputClass}`}
             >
-              <option value="ALL">Semua Status</option>
-              <option value="ACTIVE">Aktif Saja</option>
-              <option value="INACTIVE">Nonaktif Saja</option>
+              <option value="ALL">{ms.usrAllStatuses}</option>
+              <option value="ACTIVE">{ms.usrActiveOnly}</option>
+              <option value="INACTIVE">{ms.usrInactiveOnly}</option>
             </select>
           </div>
 
@@ -3463,13 +3483,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                   }`}
                 >
-                  <th className="py-3 px-3.5">Nama Lengkap</th>
-                  <th className="py-3 px-3">Username</th>
-                  <th className="py-3 px-3">Email</th>
-                  <th className="py-3 px-3">Posisi / Role</th>
-                  <th className="py-3 px-3">Outlet / Cabang</th>
-                  <th className="py-3 px-3">Status Aktif</th>
-                  <th className="py-3 px-3.5 text-right">Aksi</th>
+                  <th className="py-3 px-3.5">{ms.usrColFullName}</th>
+                  <th className="py-3 px-3">{ms.usrColUsername}</th>
+                  <th className="py-3 px-3">{ms.usrColEmail}</th>
+                  <th className="py-3 px-3">{ms.usrColRole}</th>
+                  <th className="py-3 px-3">{ms.usrColOutlet}</th>
+                  <th className="py-3 px-3">{ms.usrColStatus}</th>
+                  <th className="py-3 px-3.5 text-right">{ms.usrColActions}</th>
                 </tr>
               </thead>
               <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
@@ -3486,6 +3506,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       u.email.toLowerCase().includes(q) ||
                       u.id.toLowerCase().includes(q) ||
                       u.divisionLabel.toLowerCase().includes(q) ||
+                      (rm.presets[u.roleCode]?.divisionLabel || '').toLowerCase().includes(q) ||
                       u.roleCode.toLowerCase().includes(q) ||
                       (u.branchName || '').toLowerCase().includes(q)
                     );
@@ -3495,8 +3516,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       <tr>
                         <td colSpan={7} className="py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
                           {systemUsersList.length === 0
-                            ? 'Belum ada user sistem terdaftar. Klik "+ Tambah User Baru" untuk menambahkan operator.'
-                            : 'Tidak ada akun user yang sesuai dengan kata kunci atau filter saat ini.'}
+                            ? ms.usrEmptyNone
+                            : ms.usrEmptyNoMatch}
                         </td>
                       </tr>
                     );
@@ -3524,7 +3545,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               </span>
                             )}
                             <span className="text-[#0F4C3A] dark:text-emerald-400">
-                              • {activeModulesCount}/{MODULE_PERMISSION_META.length} modul
+                              • {activeModulesCount}/{MODULE_PERMISSION_META.length} {ms.usrModulesUnit}
                             </span>
                           </div>
                         </td>
@@ -3548,7 +3569,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25'
                             }`}
                           >
-                            {u.divisionLabel}
+                            {rm.presets[u.roleCode]?.divisionLabel || u.divisionLabel}
                           </span>
                           <div className="font-mono text-[10px] text-slate-400 mt-0.5">{u.roleCode}</div>
                         </td>
@@ -3557,7 +3578,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             {u.branchName || u.branchId}
                           </div>
                           <div className="font-mono text-[10px] text-slate-400">
-                            {u.viewCost === false || u.hideFinancialCost ? 'HPP Tersembunyi' : 'HPP Visible'}
+                            {u.viewCost === false || u.hideFinancialCost ? ms.usrCostHidden : ms.usrCostVisible}
                           </div>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
@@ -3569,7 +3590,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             }`}
                           >
                             <span className={`w-1.5 h-1.5 rounded-full ${u.isActive ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                            {u.isActive ? 'Aktif' : 'Nonaktif'}
+                            {u.isActive ? ms.usrStatusActive : ms.usrStatusInactive}
                           </span>
                         </td>
                         <td className="py-3 px-3.5 text-right whitespace-nowrap">
@@ -3585,10 +3606,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 ? 'bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer shadow-2xs'
                                 : 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-[#0F1F1B] text-slate-400'
                             }`}
-                            title={isSuperAdmin ? 'Buka Detail & Atur Hak Akses User' : 'Owner / Super Admin Only'}
+                            title={isSuperAdmin ? ms.usrTipManage : ms.usrTipOwnerOnly}
                           >
                             <Sliders className="w-3 h-3" />
-                            <span>Kelola User</span>
+                            <span>{ms.usrBtnManage}</span>
                           </button>
                         </td>
                       </tr>
@@ -3618,18 +3639,18 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 }`}
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Kembali ke Daftar User</span>
+                <span>{ms.usrBtnBackToList}</span>
               </button>
               <div className="min-w-0">
                 <h3 className={`text-sm font-bold truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   {editingSystemUser
-                    ? `Kelola User — ${editingSystemUser.fullName}`
-                    : 'Tambah User ERP Baru'}
+                    ? `${ms.usrFormEditPrefix} — ${editingSystemUser.fullName}`
+                    : ms.usrFormAddTitle}
                 </h3>
                 <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
                   {editingSystemUser
                     ? `${editingSystemUser.id} • @${editingSystemUser.username || editingSystemUser.email.split('@')[0]}`
-                    : `Slot tersedia: ${userQuota ? userQuota.remainingSlots : Math.max(0, (erpConfigDraft.maxAllowedUsers ?? 25) - systemUsersList.filter((u) => u.isActive).length)} user`}
+                    : `${ms.usrFormSlotsPrefix} ${userQuota ? userQuota.remainingSlots : Math.max(0, (erpConfigDraft.maxAllowedUsers ?? 25) - systemUsersList.filter((u) => u.isActive).length)} ${ms.usrFormSlotsSuffix}`}
                 </p>
               </div>
             </div>
@@ -3640,7 +3661,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 cursor-pointer shrink-0"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{isSavingSystemUser ? 'Menyimpan...' : 'Simpan User & Hak Akses'}</span>
+              <span>{isSavingSystemUser ? ms.usrBtnSaving : ms.usrBtnSave}</span>
             </button>
           </div>
 
@@ -3657,29 +3678,29 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400 flex items-center gap-1.5">
                   <KeyRound className="w-3.5 h-3.5" />
-                  <span>Section A — Identitas &amp; Kredensial Login</span>
+                  <span>{ms.usrSecATitle}</span>
                 </h4>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Atur nama lengkap, username unik, email login, reset password, PIN otorisasi POS, outlet penugasan, dan status akun.
+                  {ms.usrSecADesc}
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               <div>
-                <label className={labelClass}>Nama Lengkap *</label>
+                <label className={labelClass}>{ms.usrFieldFullName}</label>
                 <input
                   type="text"
                   required
                   value={userFormFullName}
                   onChange={(e) => setUserFormFullName(e.target.value)}
-                  placeholder="e.g. Andi Pratama (Kasir POS)"
+                  placeholder={ms.usrFieldFullNamePlaceholder}
                   className={`w-full ${inputClass} border`}
                 />
               </div>
 
               <div>
-                <label className={labelClass}>Username Login (Unik) *</label>
+                <label className={labelClass}>{ms.usrFieldUsername}</label>
                 <input
                   type="text"
                   required
@@ -3691,7 +3712,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
 
               <div>
-                <label className={labelClass}>Email Login (Unik) *</label>
+                <label className={labelClass}>{ms.usrFieldEmail}</label>
                 <input
                   type="email"
                   required
@@ -3704,7 +3725,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
               <div>
                 <label className={labelClass}>
-                  {editingSystemUser ? 'Reset Password Baru (Opsional)' : 'Password Login Awal (Min. 6) *'}
+                  {editingSystemUser ? ms.usrFieldResetPassword : ms.usrFieldInitPassword}
                 </label>
                 <div className="relative">
                   <input
@@ -3713,14 +3734,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     minLength={editingSystemUser && !userFormPassword ? undefined : 6}
                     value={userFormPassword}
                     onChange={(e) => setUserFormPassword(e.target.value)}
-                    placeholder={editingSystemUser ? 'Kosongkan jika tidak diganti' : 'Min. 6 karakter'}
+                    placeholder={editingSystemUser ? ms.usrPasswordKeepPlaceholder : ms.usrPasswordMinPlaceholder}
                     className={`w-full pr-9 font-mono ${inputClass} border`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowUserFormPassword((v) => !v)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                    aria-label={showUserFormPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showUserFormPassword ? ms.usrHidePasswordAria : ms.usrShowPasswordAria}
                   >
                     {showUserFormPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -3728,25 +3749,25 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
 
               <div>
-                <label className={labelClass}>Supervisor PIN (Override POS)</label>
+                <label className={labelClass}>{ms.usrFieldSupervisorPin}</label>
                 <input
                   type="text"
                   value={userFormSupervisorPin}
                   onChange={(e) => setUserFormSupervisorPin(e.target.value)}
-                  placeholder="4-8 digit PIN"
+                  placeholder={ms.usrFieldSupervisorPinPlaceholder}
                   maxLength={8}
                   className={`w-full font-mono ${inputClass} border`}
                 />
               </div>
 
               <div>
-                <label className={labelClass}>Outlet / Cabang Penugasan</label>
+                <label className={labelClass}>{ms.usrFieldBranch}</label>
                 <select
                   value={userFormBranchId}
                   onChange={(e) => setUserFormBranchId(e.target.value)}
                   className={`w-full cursor-pointer ${inputClass} border`}
                 >
-                  <option value="ALL">All Outlets (Consolidated)</option>
+                  <option value="ALL">{ms.usrAllOutletsConsolidated}</option>
                   {storeOutlets.map((st) => (
                     <option key={st.storeId} value={st.storeId}>
                       {st.storeName} ({st.city})
@@ -3764,7 +3785,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   onChange={(e) => setUserFormIsActive(e.target.checked)}
                   className="w-4 h-4 rounded text-[#0F4C3A]"
                 />
-                <span>Status Akun Aktif (Diizinkan Login)</span>
+                <span>{ms.usrCheckActiveLogin}</span>
               </label>
 
               <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
@@ -3774,7 +3795,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   onChange={(e) => setUserFormViewCost(!e.target.checked)}
                   className="w-4 h-4 rounded text-[#0F4C3A]"
                 />
-                <span>Hide HPP / Cost (Sembunyikan Harga Modal &amp; Valuasi)</span>
+                <span>{ms.usrCheckHideCost}</span>
               </label>
             </div>
           </div>
@@ -3785,10 +3806,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400 flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Section B — Pengaturan Hak Akses Per Divisi ({MODULE_PERMISSION_META.length} Modul)</span>
+                  <span>{ms.usrSecBTitle} ({MODULE_PERMISSION_META.length} {ms.usrSecBModuleUnit})</span>
                 </h4>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Pilih preset role divisi untuk mengisi hak akses default otomatis, lalu sesuaikan checkbox View, Create, Edit, Approve, Export &amp; sub-hak keuangan di bawah.
+                  {ms.usrSecBDesc}
                 </p>
               </div>
               <button
@@ -3800,23 +3821,23 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     : 'bg-[#06100D] hover:bg-[#132822] border-slate-700 text-slate-200'
                 }`}
               >
-                Terapkan / Reset Preset Role
+                {ms.usrBtnResetPreset}
               </button>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
               <div>
-                <label className={labelClass}>Role / Jabatan Divisi</label>
+                <label className={labelClass}>{ms.usrFieldDivisionRole}</label>
                 <select
                   value={userFormRoleCode}
                   onChange={(e) => handleSelectUserRolePreset(e.target.value as DivisionRoleCode)}
                   className={`w-full cursor-pointer ${inputClass} border`}
                 >
                   {DIVISION_ROLE_GROUPS.map((grp) => (
-                    <optgroup key={grp.groupId} label={grp.label}>
+                    <optgroup key={grp.groupId} label={rm.roleGroups[grp.groupId] || grp.label}>
                       {grp.roles.map((code) => (
                         <option key={code} value={code}>
-                          {DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
+                          {rm.presets[code]?.divisionLabel || DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
                         </option>
                       ))}
                     </optgroup>
@@ -3825,10 +3846,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
               <div className="p-3 rounded-xl border border-slate-200/80 dark:border-[#1A312A]/80 bg-white/60 dark:bg-[#0F1F1B]/60 text-xs">
                 <span className="font-bold block text-slate-800 dark:text-slate-200">
-                  {DIVISION_ROLE_PRESETS[userFormRoleCode]?.divisionLabel} ({userFormRoleCode})
+                  {rm.presets[userFormRoleCode]?.divisionLabel || DIVISION_ROLE_PRESETS[userFormRoleCode]?.divisionLabel} ({userFormRoleCode})
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {DIVISION_ROLE_PRESETS[userFormRoleCode]?.description}
+                  {rm.presets[userFormRoleCode]?.description || DIVISION_ROLE_PRESETS[userFormRoleCode]?.description}
                 </span>
               </div>
             </div>
@@ -3842,12 +3863,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                     }`}
                   >
-                    <th className="py-3 px-3.5">Modul ERP ({MODULE_PERMISSION_META.length} Modul)</th>
-                    <th className="py-3 px-3 text-center">View</th>
-                    <th className="py-3 px-3 text-center">Create</th>
-                    <th className="py-3 px-3 text-center">Edit</th>
-                    <th className="py-3 px-3 text-center">Approve</th>
-                    <th className="py-3 px-3 text-center">Export</th>
+                    <th className="py-3 px-3.5">{ms.usrColMatrixModule} ({MODULE_PERMISSION_META.length} {ms.usrSecBModuleUnit})</th>
+                    <th className="py-3 px-3 text-center">{ms.usrColView}</th>
+                    <th className="py-3 px-3 text-center">{ms.usrColCreate}</th>
+                    <th className="py-3 px-3 text-center">{ms.usrColEdit}</th>
+                    <th className="py-3 px-3 text-center">{ms.usrColApprove}</th>
+                    <th className="py-3 px-3 text-center">{ms.usrColExport}</th>
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
@@ -3859,22 +3880,27 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       approve: false,
                       export: false,
                     };
+                    const localizedMod = rm.modules[mod.key];
+                    const modLabel = localizedMod?.label || mod.label;
+                    const modCategory = rm.categories[mod.category] || mod.category;
+                    const modHint = localizedMod?.masterDataHint || mod.masterDataHint;
+                    const modDesc = localizedMod?.description || mod.description;
                     return (
                       <React.Fragment key={mod.key}>
                         <tr className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}>
                           <td className="py-2.5 px-3.5">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-slate-900 dark:text-slate-100">{mod.label}</span>
+                              <span className="font-bold text-slate-900 dark:text-slate-100">{modLabel}</span>
                               <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#0F1F1B] text-slate-500 dark:text-slate-400 font-semibold">
-                                {mod.category}
+                                {modCategory}
                               </span>
-                              {mod.masterDataHint && (
+                              {modHint && (
                                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50 font-semibold">
-                                  Master Data: {mod.masterDataHint}
+                                  {rm.masterDataPrefix} {modHint}
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] text-slate-500 dark:text-slate-400">{mod.description}</div>
+                            <div className="text-[10px] text-slate-500 dark:text-slate-400">{modDesc}</div>
                           </td>
                           {(['view', 'create', 'edit', 'approve', 'export'] as ModulePermissionAction[]).map((act) => (
                             <td key={act} className="py-2.5 px-3 text-center">
@@ -3883,7 +3909,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 checked={p[act] === true}
                                 onChange={() => handleToggleUserFormPermissionCell(mod.key, act)}
                                 className="w-4 h-4 rounded text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer"
-                                aria-label={`${mod.label} ${act}`}
+                                aria-label={`${modLabel} ${act}`}
                               />
                             </td>
                           ))}
@@ -3893,12 +3919,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             <td colSpan={6} className="py-2 px-4">
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
                                 <span className="font-bold text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                                  Granular Finance Sub-Flags:
+                                  {rm.granularFinanceSubFlags}
                                 </span>
                                 {ACCOUNTING_SUB_FLAGS.map((sf) => (
                                   <label
                                     key={sf.key}
-                                    title={sf.description}
+                                    title={rm.subFlags[sf.key]?.description || sf.description}
                                     className="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-700 dark:text-slate-300"
                                   >
                                     <input
@@ -3907,7 +3933,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       onChange={() => handleToggleUserFormAccountingSubFlag(sf.key)}
                                       className="w-3.5 h-3.5 rounded text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer"
                                     />
-                                    <span className="font-semibold">{sf.label}</span>
+                                    <span className="font-semibold">{rm.subFlags[sf.key]?.label || sf.label}</span>
                                   </label>
                                 ))}
                               </div>
@@ -3925,7 +3951,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           {/* Form Footer Actions */}
           <div className="pt-3 border-t border-slate-200 dark:border-[#1A312A] flex flex-wrap items-center justify-between gap-3">
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Seluruh perubahan kredensial &amp; hak akses langsung aktif di middleware RBAC dan tercatat ke Immutable Audit Trail.
+              {ms.usrFormAuditNotice}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -3941,7 +3967,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     : 'bg-[#06100D] border-slate-700 text-slate-300 hover:bg-[#132822]'
                 }`}
               >
-                Batal
+                {ms.usrBtnCancel}
               </button>
               <button
                 type="submit"
@@ -3949,7 +3975,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>{isSavingSystemUser ? 'Menyimpan...' : 'Simpan User & Hak Akses'}</span>
+                <span>{isSavingSystemUser ? ms.usrBtnSaving : ms.usrBtnSave}</span>
               </button>
             </div>
           </div>
@@ -3964,10 +3990,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
         <div>
           <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
             <Printer className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-            Perangkat POS, Printer &amp; QRIS Cabang
+            {ms.posDevTitle}
           </h2>
           <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-            Atur Register ID, NMID QRIS statis/dinamis, nama merchant struk, lebar kertas printer thermal (58mm/80mm), scanner barcode, dan batas modal laci per cabang.
+            {ms.posDevDesc}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -3998,7 +4024,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             }`}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPosDevices ? 'animate-spin' : ''}`} />
-            <span>Muat Ulang</span>
+            <span>{ms.posDevBtnRefresh}</span>
           </button>
         </div>
       </div>
@@ -4020,11 +4046,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           <div className={subCardClass}>
             <div className="flex items-center gap-2 mb-2 text-emerald-700 dark:text-emerald-400 font-bold text-xs">
               <Sliders className="w-4 h-4" />
-              <span>Identitas Register Kasir</span>
+              <span>{ms.posDevRegisterCardTitle}</span>
             </div>
             <div className="space-y-3">
               <div>
-                <label className={labelClass}>Register ID / Terminal ID</label>
+                <label className={labelClass}>{ms.posDevRegisterIdLabel}</label>
                 <input
                   type="text"
                   data-testid="pos-device-register-id"
@@ -4036,13 +4062,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 />
               </div>
               <div>
-                <label className={labelClass}>Label Perangkat / Lane</label>
+                <label className={labelClass}>{ms.posDevLabelLane}</label>
                 <input
                   type="text"
                   disabled={!canModifyPosDevice}
                   value={posDeviceDraft.deviceLabel}
                   onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, deviceLabel: e.target.value })}
-                  placeholder="e.g. Senopati Lane 01"
+                  placeholder={ms.posDevLanePlaceholder}
                   className={`w-full ${inputClass} disabled:opacity-60`}
                 />
               </div>
@@ -4053,7 +4079,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 text-indigo-700 dark:text-indigo-400 font-bold text-xs">
                 <QrCode className="w-4 h-4" />
-                <span>Merchant QRIS Cabang</span>
+                <span>{ms.posDevQrisCardTitle}</span>
               </div>
               {!isOwnerRole && (
                 <span
@@ -4061,18 +4087,18 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50"
                 >
                   <Lock className="w-2.5 h-2.5" />
-                  Owner Only
+                  {ms.posDevOwnerOnlyBadge}
                 </span>
               )}
             </div>
             <div className="space-y-3">
               <div>
-                <label className={labelClass}>QRIS NMID (15+ karakter)</label>
+                <label className={labelClass}>{ms.posDevQrisNmidLabel}</label>
                 <input
                   type="text"
                   data-testid="pos-device-qris-nmid"
                   disabled={!canModifyPosQris}
-                  title={!canModifyPosQris ? 'Khusus Owner / Super Admin' : undefined}
+                  title={!canModifyPosQris ? ms.posDevQrisOwnerTip : undefined}
                   value={posDeviceDraft.qrisNmid}
                   onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisNmid: e.target.value })}
                   placeholder="e.g. ID1020039281744"
@@ -4080,15 +4106,15 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 />
               </div>
               <div>
-                <label className={labelClass}>Nama Merchant QRIS</label>
+                <label className={labelClass}>{ms.posDevQrisMerchantLabel}</label>
                 <input
                   type="text"
                   data-testid="pos-device-qris-merchant"
                   disabled={!canModifyPosQris}
-                  title={!canModifyPosQris ? 'Khusus Owner / Super Admin' : undefined}
+                  title={!canModifyPosQris ? ms.posDevQrisOwnerTip : undefined}
                   value={posDeviceDraft.qrisMerchantName}
                   onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisMerchantName: e.target.value })}
-                  placeholder="Sesuai nama toko / PT cabang"
+                  placeholder={ms.posDevQrisMerchantPlaceholder}
                   className={`w-full ${inputClass} disabled:opacity-60 disabled:cursor-not-allowed`}
                 />
               </div>
@@ -4098,12 +4124,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           <div className={subCardClass}>
             <div className="flex items-center gap-2 mb-2 text-amber-700 dark:text-amber-400 font-bold text-xs">
               <Printer className="w-4 h-4" />
-              <span>Printer Thermal, Scanner &amp; Laci</span>
+              <span>{ms.posDevPrinterCardTitle}</span>
             </div>
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className={labelClass}>Kertas Thermal</label>
+                  <label className={labelClass}>{ms.posDevThermalLabel}</label>
                   <select
                     data-testid="pos-device-printer-width"
                     disabled={!canModifyPosDevice}
@@ -4116,12 +4142,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     }
                     className={`w-full ${inputClass} disabled:opacity-60`}
                   >
-                    <option value="58mm">58mm (Ringkas)</option>
-                    <option value="80mm">80mm (Standar Kasir)</option>
+                    <option value="58mm">{ms.posDevPaper58}</option>
+                    <option value="80mm">{ms.posDevPaper80}</option>
                   </select>
                 </div>
                 <div>
-                  <label className={labelClass}>Mode Scanner</label>
+                  <label className={labelClass}>{ms.posDevScannerLabel}</label>
                   <select
                     data-testid="pos-device-scanner-mode"
                     disabled={!canModifyPosDevice}
@@ -4135,13 +4161,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     className={`w-full ${inputClass} disabled:opacity-60`}
                   >
                     <option value="USB_HID">USB HID</option>
-                    <option value="CAMERA">Kamera Web</option>
-                    <option value="BOTH">USB + Kamera</option>
+                    <option value="CAMERA">{ms.posDevScanCamera}</option>
+                    <option value="BOTH">{ms.posDevScanBoth}</option>
                   </select>
                 </div>
               </div>
               <div>
-                <label className={labelClass}>Maks. Modal Awal Laci (IDR)</label>
+                <label className={labelClass}>{ms.posDevMaxFloatLabel}</label>
                 <CurrencyIdrInput
                   min={100000}
                   max={50000000}
@@ -4157,8 +4183,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
         <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-[#1A312A]/80 flex-wrap">
           <p className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-            Aktif di cabang <span className="font-mono font-semibold">{selectedDeviceBranchId}</span> · Printer{' '}
-            <span className="font-mono font-semibold">{posDeviceDraft.printerPaperWidth}</span> · Scanner{' '}
+            {ms.posDevFooterActiveAt} <span className="font-mono font-semibold">{selectedDeviceBranchId}</span> · {ms.posDevFooterPrinter}{' '}
+            <span className="font-mono font-semibold">{posDeviceDraft.printerPaperWidth}</span> · {ms.posDevFooterScanner}{' '}
             <span className="font-mono font-semibold">{posDeviceDraft.scannerMode}</span>
           </p>
           <button
@@ -4169,7 +4195,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
           >
             {isSavingPosDevice ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             <span>
-              {canModifyPosDevice ? 'Simpan Perangkat POS & QRIS Cabang' : 'Read-Only (Owner / Kepala Cabang)'}
+              {canModifyPosDevice ? ms.posDevBtnSave : ms.posDevBtnReadOnly}
             </span>
           </button>
         </div>
@@ -5721,25 +5747,25 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div>
                 <div className="flex items-center gap-2">
                   <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-[#0F4C3A] text-white">
-                    Network Control Tower
+                    {ms.bmBadge}
                   </span>
                   <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                    {branchMonitorData?.totals.openBranches ?? storeOutlets.length} / {branchMonitorData?.totals.totalBranches ?? storeOutlets.length} Hubs Open
+                    {branchMonitorData?.totals.openBranches ?? storeOutlets.length} / {branchMonitorData?.totals.totalBranches ?? storeOutlets.length} {ms.bmHubsOpen}
                   </span>
                 </div>
                 <h2 className={`text-base sm:text-lg font-bold mt-1 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
-                  Perusahaan, Cabang &amp; Omzet (Multi-Company &amp; Branch Monitor)
+                  {ms.bmTitle}
                 </h2>
                 <p className={`text-xs mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   {erpConfigDraft.enableB2BFeatures === true
-                    ? 'Master Company legal entities, branch hierarchy, real-time revenue (POS + B2C + B2B), stock valuation, and dock arrivals.'
-                    : 'Master Company legal entities, branch hierarchy, real-time retail revenue (POS + Online), stock valuation, and dock arrivals.'}
+                    ? ms.bmDescB2b
+                    : ms.bmDescRetail}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-bold bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-500/25 whitespace-nowrap">
-                  Aktif: {branchMonitorData?.quota?.activeOutlets ?? storeOutlets.filter((s) => s.isActive !== false).length} / {branchMonitorData?.quota?.maxAllowedOutlets ?? erpConfigDraft.maxAllowedOutlets ?? 10} Kuota Outlet
+                  {ms.bmQuotaActive} {branchMonitorData?.quota?.activeOutlets ?? storeOutlets.filter((s) => s.isActive !== false).length} / {branchMonitorData?.quota?.maxAllowedOutlets ?? erpConfigDraft.maxAllowedOutlets ?? 10} {ms.bmQuotaSuffix}
                 </span>
                 {isSuperAdmin && (
                   <button
@@ -5752,13 +5778,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     title={
                       (branchMonitorData?.quota?.activeOutlets ?? storeOutlets.filter((s) => s.isActive !== false).length) >=
                       (branchMonitorData?.quota?.maxAllowedOutlets ?? erpConfigDraft.maxAllowedOutlets ?? 10)
-                        ? 'Kuota outlet penuh — naikkan Max Allowed Outlets di Enterprise SaaS Config'
-                        : 'Tambah cabang / outlet baru'
+                        ? ms.bmQuotaFullTip
+                        : ms.bmAddOutletTip
                     }
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>+ Tambah Outlet</span>
+                    <span>{ms.bmBtnAddOutlet}</span>
                   </button>
                 )}
                 <button
@@ -5772,7 +5798,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   }`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMonitor ? 'animate-spin' : ''}`} />
-                  <span>Refresh Monitor</span>
+                  <span>{ms.bmBtnRefresh}</span>
                 </button>
               </div>
             </div>
@@ -5781,17 +5807,17 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mt-4">
               <div className={subCardClass}>
                 <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                  Active Store &amp; Warehouse Hubs
+                  {ms.bmKpiActiveHubs}
                 </span>
                 <span className="text-lg font-bold font-mono tabular-nums mt-1 block">
-                  {branchMonitorData?.totals.openBranches ?? 0} / {branchMonitorData?.totals.totalBranches ?? 6} Open
+                  {branchMonitorData?.totals.openBranches ?? 0} / {branchMonitorData?.totals.totalBranches ?? 6} {ms.bmKpiOpenUnit}
                 </span>
               </div>
               <div className={subCardClass}>
                 <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
                   {erpConfigDraft.enableB2BFeatures === true
-                    ? 'Live Network Omzet (POS + B2C + B2B)'
-                    : 'Live Network Omzet (POS + Retail)'}
+                    ? ms.bmKpiLiveOmzetB2b
+                    : ms.bmKpiLiveOmzetRetail}
                 </span>
                 <span className="text-lg font-bold font-mono tabular-nums text-[#0F4C3A] dark:text-emerald-400 mt-1 block">
                   {formatIDR(branchMonitorData?.totals.totalLiveOmzetIDR ?? 0)}
@@ -5799,7 +5825,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
               <div className={subCardClass}>
                 <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                  Consolidated Stock Valuation
+                  {ms.bmKpiStockVal}
                 </span>
                 <span className="text-lg font-bold font-mono tabular-nums mt-1 block">
                   {formatIDR(branchMonitorData?.totals.totalStockValuationIDR ?? 0)}
@@ -5807,10 +5833,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
               <div className={subCardClass}>
                 <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 block">
-                  Pending Barang Datang (PO + Transit)
+                  {ms.bmKpiPendingArrivals}
                 </span>
                 <span className="text-lg font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400 mt-1 block">
-                  {(branchMonitorData?.totals.openPoCount ?? 0)} POs · {(branchMonitorData?.totals.inTransitCount ?? 0)} Transit
+                  {(branchMonitorData?.totals.openPoCount ?? 0)} {ms.bmKpiPoUnit} · {(branchMonitorData?.totals.inTransitCount ?? 0)} {ms.bmKpiTransitUnit}
                 </span>
               </div>
             </div>
@@ -5823,10 +5849,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div>
                 <h3 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-                  <span>Master Perusahaan (Company Profile &amp; Branding)</span>
+                  <span>{ms.compTitle}</span>
                 </h3>
                 <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                  Kelola badan hukum perusahaan induk, logo resmi (Login, Sidebar &amp; Struk/A4 Print), kontak, domain email, dan lokalisasi Indonesia (IDR).
+                  {ms.compSubtitle}
                 </p>
               </div>
               {isSuperAdmin && (
@@ -5836,7 +5862,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white transition-all cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>+ Tambah Perusahaan</span>
+                  <span>{ms.compBtnAdd}</span>
                 </button>
               )}
             </div>
@@ -5881,12 +5907,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             </span>
                             {comp.isPrimary && (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0F4C3A] text-white">
-                                Primary Brand
+                                {ms.compBadgePrimary}
                               </span>
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            Partner: <strong>{comp.partnerName || '-'}</strong>
+                            {ms.compPartnerPrefix} <strong>{comp.partnerName || '-'}</strong>
                             {comp.npwp ? ` · NPWP ${comp.npwp}` : ''}
                           </div>
                         </div>
@@ -5903,7 +5929,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           }`}
                         >
                           <Edit3 className="w-3 h-3" />
-                          <span>Edit</span>
+                          <span>{ms.compBtnEdit}</span>
                         </button>
                       )}
                     </div>
@@ -5952,7 +5978,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           comp.socialMedia?.tiktok && `TT: ${comp.socialMedia.tiktok}`,
                         ]
                           .filter(Boolean)
-                          .join(' · ') || 'Indonesia Entity'}
+                          .join(' · ') || ms.compDefaultEntity}
                       </div>
                     </div>
                   </div>
@@ -5961,8 +5987,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               {companiesList.length === 0 && (
                 <div className="col-span-full py-8 px-4 rounded-xl border border-dashed border-slate-200 dark:border-[#1A312A] text-center text-xs text-slate-400">
                   {isLoadingMonitor
-                    ? 'Memuat daftar perusahaan master...'
-                    : 'Belum ada entitas perusahaan terdaftar. Klik "+ Tambah Perusahaan" untuk melengkapi profil badan usaha toko.'}
+                    ? ms.compLoading
+                    : ms.compEmpty}
                 </div>
               )}
             </div>
@@ -5974,12 +6000,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div>
                 <h3 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                   <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-                  <span>Network Branches &amp; Live Omzet</span>
+                  <span>{ms.netTitle}</span>
                 </h3>
                 <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                   {erpConfigDraft.enableB2BFeatures === true
-                    ? 'Live revenue breakdown per outlet across retail POS, online B2C express, and wholesale B2B channels'
-                    : 'Live revenue breakdown per outlet across retail POS and online express channels'}
+                    ? ms.netDescB2b
+                    : ms.netDescRetail}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -5989,7 +6015,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     type="text"
                     value={branchSearch}
                     onChange={(e) => setBranchSearch(e.target.value)}
-                    placeholder="Cari kode/nama cabang atau kota..."
+                    placeholder={ms.netSearchPlaceholder}
                     className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border w-56 sm:w-64 ${inputClass}`}
                   />
                 </div>
@@ -6004,11 +6030,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>+ Tambah Outlet</span>
+                    <span>{ms.bmBtnAddOutlet}</span>
                   </button>
                 )}
                 <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                  {branchMonitorData?.totals.totalOrders ?? 0} total settled orders
+                  {branchMonitorData?.totals.totalOrders ?? 0} {ms.netSettledOrdersSuffix}
                 </span>
               </div>
             </div>
@@ -6019,14 +6045,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   <tr className={`border-b text-[10px] font-bold uppercase tracking-wider ${
                     isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                   }`}>
-                    <th className="py-3 px-3.5">Branch Code &amp; Name</th>
-                    <th className="py-3 px-3">Hub Type</th>
-                    <th className="py-3 px-3">Status</th>
-                    <th className="py-3 px-3 text-center">Orders</th>
-                    <th className="py-3 px-3 text-right">Live Omzet (IDR)</th>
-                    <th className="py-3 px-3 text-right">Stock Valuation</th>
-                    <th className="py-3 px-3 text-center">Incoming</th>
-                    {isSuperAdmin && <th className="py-3 px-3 text-right">Profil</th>}
+                    <th className="py-3 px-3.5">{ms.netColBranchCodeName}</th>
+                    <th className="py-3 px-3">{ms.netColHubType}</th>
+                    <th className="py-3 px-3">{ms.netColStatus}</th>
+                    <th className="py-3 px-3 text-center">{ms.netColOrders}</th>
+                    <th className="py-3 px-3 text-right">{ms.netColLiveOmzet}</th>
+                    <th className="py-3 px-3 text-right">{ms.netColStockVal}</th>
+                    <th className="py-3 px-3 text-center">{ms.netColIncoming}</th>
+                    {isSuperAdmin && <th className="py-3 px-3 text-right">{ms.netColProfile}</th>}
                   </tr>
                 </thead>
                 <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
@@ -6103,10 +6129,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <tr>
                           <td colSpan={isSuperAdmin ? 8 : 7} className="py-10 text-center text-xs text-slate-400">
                             {isLoadingMonitor
-                              ? 'Loading multi-branch metrics...'
+                              ? ms.netLoading
                               : baseBranches.length === 0
-                              ? 'Belum ada cabang / outlet terdaftar. Klik "+ Tambah Outlet" untuk membuat cabang pertama.'
-                              : 'Tidak ada cabang yang sesuai dengan filter pencarian.'}
+                              ? ms.netEmptyNone
+                              : ms.netEmptyNoMatch}
                           </td>
                         </tr>
                       );
@@ -6123,18 +6149,24 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           </div>
                           <div className={`text-[11px] mt-0.5 ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                             {branch.district}, {branch.city}
-                            {branch.targetDailyOmzetIDR ? ` · Target ${formatIDR(branch.targetDailyOmzetIDR)}/hari` : ''}
+                            {branch.targetDailyOmzetIDR ? ` · ${ms.netTargetPrefix} ${formatIDR(branch.targetDailyOmzetIDR)}${ms.netPerDaySuffix}` : ''}
                           </div>
                           {(branch.parentCompanyName || branch.branchPartnerName) && (
                             <div className="text-[10px] mt-0.5 text-[#0F4C3A] dark:text-emerald-400 font-medium">
-                              {branch.parentCompanyName || 'Induk Perusahaan'}
-                              {branch.branchPartnerName ? ` · Partner: ${branch.branchPartnerName}` : ''}
+                              {branch.parentCompanyName || ms.netParentFallback}
+                              {branch.branchPartnerName ? ` · ${ms.compPartnerPrefix} ${branch.branchPartnerName}` : ''}
                             </div>
                           )}
                         </td>
                         <td className="py-3 px-3">
                           <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20 whitespace-nowrap">
-                            {branch.hubType}
+                            {branch.hubType === 'Dark Store'
+                              ? ms.hubTypeDarkStore
+                              : branch.hubType === 'Central CDC'
+                              ? ms.hubTypeCentralCdc
+                              : branch.hubType === 'Express Mart'
+                              ? ms.hubTypeExpressMart
+                              : ms.hubTypeFlagship}
                           </span>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
@@ -6147,7 +6179,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
                             }`}
                           >
-                            {branch.status}
+                            {branch.status === 'Open'
+                              ? ms.branchStatusOpen
+                              : branch.status === 'Holiday Mode'
+                              ? ms.branchStatusHoliday
+                              : branch.status === 'Emergency Closed'
+                              ? ms.branchStatusClosed
+                              : ms.branchStatusInactive}
                           </span>
                         </td>
                         <td className="py-3 px-3 text-center font-mono font-bold tabular-nums">
@@ -6160,19 +6198,19 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           <div className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
                             {erpConfigDraft.enableB2BFeatures === true
                               ? `POS ${formatIDR(branch.posOmzetIDR)} · B2C ${formatIDR(branch.b2cOmzetIDR)} · B2B ${formatIDR(branch.b2bOmzetIDR)}`
-                              : `POS ${formatIDR(branch.posOmzetIDR)} · Retail ${formatIDR(branch.b2cOmzetIDR)}`}
+                              : `POS ${formatIDR(branch.posOmzetIDR)} · ${ms.netRetailLabel} ${formatIDR(branch.b2cOmzetIDR)}`}
                           </div>
                         </td>
                         <td className="py-3 px-3 text-right font-mono tabular-nums">
                           <div className="font-bold">{formatIDR(branch.stockValuationIDR)}</div>
                           <div className={`text-[10px] ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                            {branch.totalStockUnits.toLocaleString('id-ID')} units
+                            {branch.totalStockUnits.toLocaleString('id-ID')} {ms.netUnitsSuffix}
                           </div>
                         </td>
                         <td className="py-3 px-3 text-center font-mono text-[11px]">
                           <span className="text-amber-600 dark:text-amber-400 font-bold">{branch.incomingPoCount} PO</span>
                           <span className="mx-1 text-slate-400">·</span>
-                          <span className="text-sky-600 dark:text-sky-400 font-bold">{branch.inTransitTransferCount} Trf</span>
+                          <span className="text-sky-600 dark:text-sky-400 font-bold">{branch.inTransitTransferCount} {ms.netTrfUnit}</span>
                         </td>
                         {isSuperAdmin && (
                           <td className="py-3 px-3 text-right whitespace-nowrap">
@@ -6187,13 +6225,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 }`}
                               >
                                 <Edit3 className="w-3 h-3" />
-                                <span>Edit Profil Outlet</span>
+                                <span>{ms.netBtnEditOutlet}</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => openDeleteOutletModal(branch)}
-                                title={isEn ? 'Delete or Archive Branch' : 'Hapus atau Arsipkan Cabang'}
-                                aria-label={isEn ? `Delete or Archive ${branch.storeName}` : `Hapus atau Arsipkan ${branch.storeName}`}
+                                title={ms.netDeleteTitle}
+                                aria-label={`${ms.netDeleteAriaPrefix} ${branch.storeName}`}
                                 className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-all cursor-pointer ${
                                   isLight
                                     ? 'bg-white border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50'
@@ -6226,14 +6264,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <div>
                   <h3 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                     <PackageCheck className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-                    <span>Incoming Vendor Purchase Orders (Barang Datang)</span>
+                    <span>{ms.netIncomingPoTitle}</span>
                   </h3>
                   <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                    Open or partial PO shipments awaiting dock receipt &amp; stock-in confirmation
+                    {ms.netIncomingPoDesc}
                   </p>
                 </div>
                 <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300">
-                  {branchMonitorData?.openPurchaseOrders.length ?? 0} Open
+                  {branchMonitorData?.openPurchaseOrders.length ?? 0} {ms.netOpenUnit}
                 </span>
               </div>
 
@@ -6253,7 +6291,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         {po.itemsSummary}
                       </div>
                       <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                        Backorder: <strong>{po.remainingBackorderQty}</strong> / {po.expectedUnitsQty} units · Value: <strong>{formatIDR(po.incomingValueIDR)}</strong>
+                        {ms.netBackorderLabel} <strong>{po.remainingBackorderQty}</strong> / {po.expectedUnitsQty} {ms.netUnitsSuffix} · {ms.netValueLabel} <strong>{formatIDR(po.incomingValueIDR)}</strong>
                       </div>
                     </div>
 
@@ -6264,18 +6302,18 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         onClick={() => handleConfirmArrival('PO', po.poId)}
                         className="px-3 py-1.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold transition-all disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        {confirmingArrivalId === `PO:${po.poId}` ? 'Receiving...' : 'Confirm Arrival'}
+                        {confirmingArrivalId === `PO:${po.poId}` ? ms.netBtnReceiving : ms.netBtnConfirmArrival}
                       </button>
                     ) : (
                       <span className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-200/70 dark:bg-[#0B1714]/90 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
-                        Read-Only
+                        {ms.netReadOnlyBadge}
                       </span>
                     )}
                   </div>
                 ))}
                 {(branchMonitorData?.openPurchaseOrders.length ?? 0) === 0 && (
                   <p className="text-xs text-slate-400 py-6 text-center italic">
-                    All vendor purchase orders have been received at dock.
+                    {ms.netIncomingPoEmpty}
                   </p>
                 )}
               </div>
@@ -6287,14 +6325,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <div>
                   <h3 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                     <Truck className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                    <span>In-Transit Inter-Branch Transfers</span>
+                    <span>{ms.netInTransitTitle}</span>
                   </h3>
                   <p className={`text-xs ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                    Dispatched cold-chain sprinter shipments awaiting destination receiving confirmation
+                    {ms.netInTransitDesc}
                   </p>
                 </div>
                 <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300">
-                  {branchMonitorData?.inTransitTransfers.length ?? 0} In Transit
+                  {branchMonitorData?.inTransitTransfers.length ?? 0} {ms.netInTransitUnit}
                 </span>
               </div>
 
@@ -6315,7 +6353,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         {tr.originBranchName} <ArrowRight className="w-3 h-3 inline mx-1" /> <strong>{tr.destinationBranchName}</strong>
                       </div>
                       <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                        Transfer Value: <strong>{formatIDR(tr.totalTransferValueIDR)}</strong>
+                        {ms.netTransferValueLabel} <strong>{formatIDR(tr.totalTransferValueIDR)}</strong>
                       </div>
                     </div>
 
@@ -6326,18 +6364,18 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         onClick={() => handleConfirmArrival('TRANSFER', tr.transferId)}
                         className="px-3 py-1.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold transition-all disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        {confirmingArrivalId === `TRANSFER:${tr.transferId}` ? 'Stocking...' : 'Confirm Arrival'}
+                        {confirmingArrivalId === `TRANSFER:${tr.transferId}` ? ms.netBtnStocking : ms.netBtnConfirmArrival}
                       </button>
                     ) : (
                       <span className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-200/70 dark:bg-[#0B1714]/90 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
-                        Read-Only
+                        {ms.netReadOnlyBadge}
                       </span>
                     )}
                   </div>
                 ))}
                 {(branchMonitorData?.inTransitTransfers.length ?? 0) === 0 && (
                   <p className="text-xs text-slate-400 py-6 text-center italic">
-                    No active inter-branch transfers currently in transit.
+                    {ms.netInTransitEmpty}
                   </p>
                 )}
               </div>
@@ -6354,16 +6392,16 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   <div className="min-w-0 flex-1">
                     <h3 className={`text-sm font-bold flex items-center gap-2 ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                       <Users className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400 shrink-0" />
-                      <span>Manajemen User &amp; Hak Akses ERP ({systemUsersList.length} Akun)</span>
+                      <span>{ms.usrTitle} ({systemUsersList.length} {ms.usrAccountsUnit})</span>
                     </h3>
                     <p className={`text-xs mt-0.5 break-words ${isLight ? 'text-slate-500' : 'text-slate-400'}`}>
-                      Database user terpusat untuk seluruh divisi operasional (termasuk Platform Owner &amp; Client Owner). Kelola username, email, reset password, PIN supervisor, outlet, dan matriks hak akses modul dalam satu formulir terstruktur.
+                      {ms.usrSubtitle}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <span className="font-mono text-[11px] font-bold px-2.5 py-1 rounded-xl bg-emerald-500/10 text-[#0F4C3A] dark:text-emerald-300 border border-emerald-500/20">
-                      Aktif: {userQuota ? userQuota.activeUsers : systemUsersList.filter((u) => u.isActive).length} /{' '}
-                      {userQuota ? userQuota.maxAllowedUsers : erpConfigDraft.maxAllowedUsers ?? 25} Kuota User
+                      {ms.usrQuotaActive} {userQuota ? userQuota.activeUsers : systemUsersList.filter((u) => u.isActive).length} /{' '}
+                      {userQuota ? userQuota.maxAllowedUsers : erpConfigDraft.maxAllowedUsers ?? 25} {ms.usrQuotaSuffix}
                     </span>
                     {isSuperAdmin && (
                       <button
@@ -6372,7 +6410,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>+ Tambah User Baru</span>
+                        <span>{ms.usrBtnAdd}</span>
                       </button>
                     )}
                   </div>
@@ -6386,7 +6424,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       type="text"
                       value={userSearchQuery}
                       onChange={(e) => setUserSearchQuery(e.target.value)}
-                      placeholder="Cari nama lengkap, username, email, role, atau cabang..."
+                      placeholder={ms.usrSearchPlaceholder}
                       className={`w-full pl-9 pr-3 py-2 text-xs rounded-xl border ${inputClass}`}
                     />
                   </div>
@@ -6395,12 +6433,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     onChange={(e) => setUserDivisionFilter(e.target.value)}
                     className={`lg:w-64 px-3 py-2 text-xs rounded-xl border cursor-pointer ${inputClass}`}
                   >
-                    <option value="ALL">Semua Divisi ({SELECTABLE_DIVISION_ROLE_CODES.length} Role)</option>
+                    <option value="ALL">{ms.usrAllDivisionsPrefix} ({SELECTABLE_DIVISION_ROLE_CODES.length} {ms.usrRoleUnit})</option>
                     {DIVISION_ROLE_GROUPS.map((grp) => (
-                      <optgroup key={grp.groupId} label={grp.label}>
+                      <optgroup key={grp.groupId} label={rm.roleGroups[grp.groupId] || grp.label}>
                         {grp.roles.map((code) => (
                           <option key={code} value={code}>
-                            {DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
+                            {rm.presets[code]?.divisionLabel || DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
                           </option>
                         ))}
                       </optgroup>
@@ -6411,9 +6449,9 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     onChange={(e) => setUserStatusFilter(e.target.value as 'ALL' | 'ACTIVE' | 'INACTIVE')}
                     className={`lg:w-44 px-3 py-2 text-xs rounded-xl border cursor-pointer ${inputClass}`}
                   >
-                    <option value="ALL">Semua Status</option>
-                    <option value="ACTIVE">Aktif Saja</option>
-                    <option value="INACTIVE">Nonaktif Saja</option>
+                    <option value="ALL">{ms.usrAllStatuses}</option>
+                    <option value="ACTIVE">{ms.usrActiveOnly}</option>
+                    <option value="INACTIVE">{ms.usrInactiveOnly}</option>
                   </select>
                 </div>
 
@@ -6426,13 +6464,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                         }`}
                       >
-                        <th className="py-3 px-3.5">Nama Lengkap</th>
-                        <th className="py-3 px-3">Username</th>
-                        <th className="py-3 px-3">Email</th>
-                        <th className="py-3 px-3">Posisi / Role</th>
-                        <th className="py-3 px-3">Outlet / Cabang</th>
-                        <th className="py-3 px-3">Status Aktif</th>
-                        <th className="py-3 px-3.5 text-right">Aksi</th>
+                        <th className="py-3 px-3.5">{ms.usrColFullName}</th>
+                        <th className="py-3 px-3">{ms.usrColUsername}</th>
+                        <th className="py-3 px-3">{ms.usrColEmail}</th>
+                        <th className="py-3 px-3">{ms.usrColRole}</th>
+                        <th className="py-3 px-3">{ms.usrColOutlet}</th>
+                        <th className="py-3 px-3">{ms.usrColStatus}</th>
+                        <th className="py-3 px-3.5 text-right">{ms.usrColActions}</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
@@ -6449,6 +6487,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             u.email.toLowerCase().includes(q) ||
                             u.id.toLowerCase().includes(q) ||
                             u.divisionLabel.toLowerCase().includes(q) ||
+                            (rm.presets[u.roleCode]?.divisionLabel || '').toLowerCase().includes(q) ||
                             u.roleCode.toLowerCase().includes(q) ||
                             (u.branchName || '').toLowerCase().includes(q)
                           );
@@ -6476,7 +6515,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     </span>
                                   )}
                                   <span className="text-[#0F4C3A] dark:text-emerald-400">
-                                    • {activeModulesCount}/{MODULE_PERMISSION_META.length} modul
+                                    • {activeModulesCount}/{MODULE_PERMISSION_META.length} {ms.usrModulesUnit}
                                   </span>
                                 </div>
                               </td>
@@ -6500,7 +6539,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       : 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25'
                                   }`}
                                 >
-                                  {u.divisionLabel}
+                                  {rm.presets[u.roleCode]?.divisionLabel || u.divisionLabel}
                                 </span>
                                 <div className="font-mono text-[10px] text-slate-400 mt-0.5">{u.roleCode}</div>
                               </td>
@@ -6509,7 +6548,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   {u.branchName || u.branchId}
                                 </div>
                                 <div className="font-mono text-[10px] text-slate-400">
-                                  {u.viewCost === false || u.hideFinancialCost ? 'HPP Tersembunyi' : 'HPP Visible'}
+                                  {u.viewCost === false || u.hideFinancialCost ? ms.usrCostHidden : ms.usrCostVisible}
                                 </div>
                               </td>
                               <td className="py-3 px-3 whitespace-nowrap">
@@ -6521,7 +6560,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   }`}
                                 >
                                   <span className={`w-1.5 h-1.5 rounded-full ${u.isActive ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-                                  {u.isActive ? 'Aktif' : 'Nonaktif'}
+                                  {u.isActive ? ms.usrStatusActive : ms.usrStatusInactive}
                                 </span>
                               </td>
                               <td className="py-3 px-3.5 text-right whitespace-nowrap">
@@ -6537,10 +6576,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       ? 'bg-[#0F4C3A] hover:bg-[#0b382b] text-white cursor-pointer shadow-2xs'
                                       : 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-[#0F1F1B] text-slate-400'
                                   }`}
-                                  title={isSuperAdmin ? 'Buka Detail & Atur Hak Akses User' : 'Owner / Super Admin Only'}
+                                  title={isSuperAdmin ? ms.usrTipManage : ms.usrTipOwnerOnly}
                                 >
                                   <Sliders className="w-3 h-3" />
-                                  <span>Kelola User</span>
+                                  <span>{ms.usrBtnManage}</span>
                                 </button>
                               </td>
                             </tr>
@@ -6569,18 +6608,18 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       }`}
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Kembali ke Daftar User</span>
+                      <span>{ms.usrBtnBackToList}</span>
                     </button>
                     <div className="min-w-0">
                       <h3 className={`text-sm font-bold truncate ${isLight ? 'text-slate-900' : 'text-slate-100'}`}>
                         {editingSystemUser
-                          ? `Kelola User — ${editingSystemUser.fullName}`
-                          : 'Tambah User ERP Baru'}
+                          ? `${ms.usrFormEditPrefix} — ${editingSystemUser.fullName}`
+                          : ms.usrFormAddTitle}
                       </h3>
                       <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
                         {editingSystemUser
                           ? `${editingSystemUser.id} • @${editingSystemUser.username || editingSystemUser.email.split('@')[0]}`
-                          : `Slot tersedia: ${userQuota ? userQuota.remainingSlots : Math.max(0, (erpConfigDraft.maxAllowedUsers ?? 25) - systemUsersList.filter((u) => u.isActive).length)} user`}
+                          : `${ms.usrFormSlotsPrefix} ${userQuota ? userQuota.remainingSlots : Math.max(0, (erpConfigDraft.maxAllowedUsers ?? 25) - systemUsersList.filter((u) => u.isActive).length)} ${ms.usrFormSlotsSuffix}`}
                       </p>
                     </div>
                   </div>
@@ -6591,7 +6630,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 cursor-pointer shrink-0"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>{isSavingSystemUser ? 'Menyimpan...' : 'Simpan User & Hak Akses'}</span>
+                    <span>{isSavingSystemUser ? ms.usrBtnSaving : ms.usrBtnSave}</span>
                   </button>
                 </div>
 
@@ -6608,29 +6647,29 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <div>
                       <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400 flex items-center gap-1.5">
                         <KeyRound className="w-3.5 h-3.5" />
-                        <span>Section A — Identitas &amp; Kredensial Login</span>
+                        <span>{ms.usrSecATitle}</span>
                       </h4>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        Atur nama lengkap, username unik, email login, reset password, PIN otorisasi POS, outlet penugasan, dan status akun.
+                        {ms.usrSecADesc}
                       </p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                     <div>
-                      <label className={labelClass}>Nama Lengkap *</label>
+                      <label className={labelClass}>{ms.usrFieldFullName}</label>
                       <input
                         type="text"
                         required
                         value={userFormFullName}
                         onChange={(e) => setUserFormFullName(e.target.value)}
-                        placeholder="e.g. Andi Pratama (Kasir POS)"
+                        placeholder={ms.usrFieldFullNamePlaceholder}
                         className={`w-full ${inputClass} border`}
                       />
                     </div>
 
                     <div>
-                      <label className={labelClass}>Username Login (Unik) *</label>
+                      <label className={labelClass}>{ms.usrFieldUsername}</label>
                       <input
                         type="text"
                         required
@@ -6642,7 +6681,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     </div>
 
                     <div>
-                      <label className={labelClass}>Email Login (Unik) *</label>
+                      <label className={labelClass}>{ms.usrFieldEmail}</label>
                       <input
                         type="email"
                         required
@@ -6655,7 +6694,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div>
                       <label className={labelClass}>
-                        {editingSystemUser ? 'Reset Password Baru (Opsional)' : 'Password Login Awal (Min. 6) *'}
+                        {editingSystemUser ? ms.usrFieldResetPassword : ms.usrFieldInitPassword}
                       </label>
                       <div className="relative">
                         <input
@@ -6664,14 +6703,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           minLength={editingSystemUser && !userFormPassword ? undefined : 6}
                           value={userFormPassword}
                           onChange={(e) => setUserFormPassword(e.target.value)}
-                          placeholder={editingSystemUser ? 'Kosongkan jika tidak diganti' : 'Min. 6 karakter'}
+                          placeholder={editingSystemUser ? ms.usrPasswordKeepPlaceholder : ms.usrPasswordMinPlaceholder}
                           className={`w-full pr-9 font-mono ${inputClass} border`}
                         />
                         <button
                           type="button"
                           onClick={() => setShowUserFormPassword((v) => !v)}
                           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                          aria-label={showUserFormPassword ? 'Hide password' : 'Show password'}
+                          aria-label={showUserFormPassword ? ms.usrHidePasswordAria : ms.usrShowPasswordAria}
                         >
                           {showUserFormPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -6679,25 +6718,25 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     </div>
 
                     <div>
-                      <label className={labelClass}>Supervisor PIN (Override POS)</label>
+                      <label className={labelClass}>{ms.usrFieldSupervisorPin}</label>
                       <input
                         type="text"
                         value={userFormSupervisorPin}
                         onChange={(e) => setUserFormSupervisorPin(e.target.value)}
-                        placeholder="4-8 digit PIN"
+                        placeholder={ms.usrFieldSupervisorPinPlaceholder}
                         maxLength={8}
                         className={`w-full font-mono ${inputClass} border`}
                       />
                     </div>
 
                     <div>
-                      <label className={labelClass}>Outlet / Cabang Penugasan</label>
+                      <label className={labelClass}>{ms.usrFieldBranch}</label>
                       <select
                         value={userFormBranchId}
                         onChange={(e) => setUserFormBranchId(e.target.value)}
                         className={`w-full cursor-pointer ${inputClass} border`}
                       >
-                        <option value="ALL">All Outlets (Consolidated)</option>
+                        <option value="ALL">{ms.usrAllOutletsConsolidated}</option>
                         {storeOutlets.map((st) => (
                           <option key={st.storeId} value={st.storeId}>
                             {st.storeName} ({st.city})
@@ -6715,7 +6754,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         onChange={(e) => setUserFormIsActive(e.target.checked)}
                         className="w-4 h-4 rounded text-[#0F4C3A]"
                       />
-                      <span>Status Akun Aktif (Diizinkan Login)</span>
+                      <span>{ms.usrCheckActiveLogin}</span>
                     </label>
 
                     <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer select-none">
@@ -6725,7 +6764,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         onChange={(e) => setUserFormViewCost(!e.target.checked)}
                         className="w-4 h-4 rounded text-[#0F4C3A]"
                       />
-                      <span>Hide HPP / Cost (Sembunyikan Harga Modal &amp; Valuasi)</span>
+                      <span>{ms.usrCheckHideCost}</span>
                     </label>
                   </div>
                 </div>
@@ -6736,10 +6775,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     <div>
                       <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400 flex items-center gap-1.5">
                         <ShieldCheck className="w-3.5 h-3.5" />
-                        <span>Section B — Pengaturan Hak Akses Per Divisi ({MODULE_PERMISSION_META.length} Modul)</span>
+                        <span>{ms.usrSecBTitle} ({MODULE_PERMISSION_META.length} {ms.usrSecBModuleUnit})</span>
                       </h4>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        Pilih preset role divisi untuk mengisi hak akses default otomatis, lalu sesuaikan checkbox View, Create, Edit, Approve, Export &amp; sub-hak keuangan di bawah.
+                        {ms.usrSecBDesc}
                       </p>
                     </div>
                     <button
@@ -6751,23 +6790,23 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           : 'bg-[#06100D] hover:bg-[#132822] border-slate-700 text-slate-200'
                       }`}
                     >
-                      Terapkan / Reset Preset Role
+                      {ms.usrBtnResetPreset}
                     </button>
                   </div>
 
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-start">
                     <div>
-                      <label className={labelClass}>Role / Jabatan Divisi</label>
+                      <label className={labelClass}>{ms.usrFieldDivisionRole}</label>
                       <select
                         value={userFormRoleCode}
                         onChange={(e) => handleSelectUserRolePreset(e.target.value as DivisionRoleCode)}
                         className={`w-full cursor-pointer ${inputClass} border`}
                       >
                         {DIVISION_ROLE_GROUPS.map((grp) => (
-                          <optgroup key={grp.groupId} label={grp.label}>
+                          <optgroup key={grp.groupId} label={rm.roleGroups[grp.groupId] || grp.label}>
                             {grp.roles.map((code) => (
                               <option key={code} value={code}>
-                                {DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
+                                {rm.presets[code]?.divisionLabel || DIVISION_ROLE_PRESETS[code].divisionLabel} ({code})
                               </option>
                             ))}
                           </optgroup>
@@ -6776,10 +6815,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     </div>
                     <div className="p-3 rounded-xl border border-slate-200/80 dark:border-[#1A312A]/80 bg-white/60 dark:bg-[#0F1F1B]/60 text-xs">
                       <span className="font-bold block text-slate-800 dark:text-slate-200">
-                        {DIVISION_ROLE_PRESETS[userFormRoleCode]?.divisionLabel} ({userFormRoleCode})
+                        {rm.presets[userFormRoleCode]?.divisionLabel || DIVISION_ROLE_PRESETS[userFormRoleCode]?.divisionLabel} ({userFormRoleCode})
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {DIVISION_ROLE_PRESETS[userFormRoleCode]?.description}
+                        {rm.presets[userFormRoleCode]?.description || DIVISION_ROLE_PRESETS[userFormRoleCode]?.description}
                       </span>
                     </div>
                   </div>
@@ -6793,12 +6832,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             isLight ? 'bg-slate-50 text-slate-500 border-slate-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                           }`}
                         >
-                          <th className="py-3 px-3.5">Modul ERP ({MODULE_PERMISSION_META.length} Modul)</th>
-                          <th className="py-3 px-3 text-center">View</th>
-                          <th className="py-3 px-3 text-center">Create</th>
-                          <th className="py-3 px-3 text-center">Edit</th>
-                          <th className="py-3 px-3 text-center">Approve</th>
-                          <th className="py-3 px-3 text-center">Export</th>
+                          <th className="py-3 px-3.5">{ms.usrColMatrixModule} ({MODULE_PERMISSION_META.length} {ms.usrSecBModuleUnit})</th>
+                          <th className="py-3 px-3 text-center">{ms.usrColView}</th>
+                          <th className="py-3 px-3 text-center">{ms.usrColCreate}</th>
+                          <th className="py-3 px-3 text-center">{ms.usrColEdit}</th>
+                          <th className="py-3 px-3 text-center">{ms.usrColApprove}</th>
+                          <th className="py-3 px-3 text-center">{ms.usrColExport}</th>
                         </tr>
                       </thead>
                       <tbody className={`divide-y ${isLight ? 'divide-slate-100' : 'divide-[#1A312A]/80'}`}>
@@ -6810,22 +6849,27 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             approve: false,
                             export: false,
                           };
+                          const localizedMod = rm.modules[mod.key];
+                          const modLabel = localizedMod?.label || mod.label;
+                          const modCategory = rm.categories[mod.category] || mod.category;
+                          const modHint = localizedMod?.masterDataHint || mod.masterDataHint;
+                          const modDesc = localizedMod?.description || mod.description;
                           return (
                             <React.Fragment key={mod.key}>
                               <tr className={isLight ? 'hover:bg-slate-50/80' : 'hover:bg-[#0B1714]/60'}>
                                 <td className="py-2.5 px-3.5">
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="font-bold text-slate-900 dark:text-slate-100">{mod.label}</span>
+                                    <span className="font-bold text-slate-900 dark:text-slate-100">{modLabel}</span>
                                     <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-[#0F1F1B] text-slate-500 dark:text-slate-400 font-semibold">
-                                      {mod.category}
+                                      {modCategory}
                                     </span>
-                                    {mod.masterDataHint && (
+                                    {modHint && (
                                       <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50 font-semibold">
-                                        Master Data: {mod.masterDataHint}
+                                        {rm.masterDataPrefix} {modHint}
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-[10px] text-slate-500 dark:text-slate-400">{mod.description}</div>
+                                  <div className="text-[10px] text-slate-500 dark:text-slate-400">{modDesc}</div>
                                 </td>
                                 {(['view', 'create', 'edit', 'approve', 'export'] as ModulePermissionAction[]).map((act) => (
                                   <td key={act} className="py-2.5 px-3 text-center">
@@ -6834,7 +6878,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                       checked={p[act] === true}
                                       onChange={() => handleToggleUserFormPermissionCell(mod.key, act)}
                                       className="w-4 h-4 rounded text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer"
-                                      aria-label={`${mod.label} ${act}`}
+                                      aria-label={`${modLabel} ${act}`}
                                     />
                                   </td>
                                 ))}
@@ -6844,12 +6888,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                   <td colSpan={6} className="py-2 px-4">
                                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
                                       <span className="font-bold text-[10px] uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                                        Granular Finance Sub-Flags:
+                                        {rm.granularFinanceSubFlags}
                                       </span>
                                       {ACCOUNTING_SUB_FLAGS.map((sf) => (
                                         <label
                                           key={sf.key}
-                                          title={sf.description}
+                                          title={rm.subFlags[sf.key]?.description || sf.description}
                                           className="inline-flex items-center gap-1.5 cursor-pointer select-none text-slate-700 dark:text-slate-300"
                                         >
                                           <input
@@ -6858,7 +6902,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                             onChange={() => handleToggleUserFormAccountingSubFlag(sf.key)}
                                             className="w-3.5 h-3.5 rounded text-[#0F4C3A] focus:ring-[#0F4C3A] cursor-pointer"
                                           />
-                                          <span className="font-semibold">{sf.label}</span>
+                                          <span className="font-semibold">{rm.subFlags[sf.key]?.label || sf.label}</span>
                                         </label>
                                       ))}
                                     </div>
@@ -6876,7 +6920,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 {/* Form Footer Actions */}
                 <div className="pt-3 border-t border-slate-200 dark:border-[#1A312A] flex flex-wrap items-center justify-between gap-3">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Seluruh perubahan kredensial &amp; hak akses langsung aktif di middleware RBAC dan tercatat ke Immutable Audit Trail.
+                    {ms.usrFormAuditNotice}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -6892,7 +6936,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                           : 'bg-[#06100D] border-slate-700 text-slate-300 hover:bg-[#132822]'
                       }`}
                     >
-                      Batal
+                      {ms.usrBtnCancel}
                     </button>
                     <button
                       type="submit"
@@ -6900,7 +6944,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 cursor-pointer"
                     >
                       <Save className="w-3.5 h-3.5" />
-                      <span>{isSavingSystemUser ? 'Menyimpan...' : 'Simpan User & Hak Akses'}</span>
+                      <span>{isSavingSystemUser ? ms.usrBtnSaving : ms.usrBtnSave}</span>
                     </button>
                   </div>
                 </div>
@@ -6924,12 +6968,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
                         <span>
                           {editingOutletProfile
-                            ? `Edit Profil Outlet — ${editingOutletProfile.storeName}`
-                            : 'Tambah Cabang / Outlet Baru'}
+                            ? `${ms.outletModalEditPrefix} — ${editingOutletProfile.storeName}`
+                            : ms.outletModalAddTitle}
                         </span>
                       </h3>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Kelola identitas cabang, alamat struk POS, tipe hub, target omzet harian, serta status aktif operasional.
+                        {ms.outletModalSubtitle}
                       </p>
                     </div>
                     <button
@@ -6944,7 +6988,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   <form onSubmit={handleSaveOutletProfile} className="p-5 space-y-4 overflow-y-auto">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className={labelClass}>Company Name (Perusahaan Induk) *</label>
+                        <label className={labelClass}>{ms.outletFieldCompany}</label>
                         <select
                           value={outletFormParentCompanyId}
                           onChange={(e) => setOutletFormParentCompanyId(e.target.value)}
@@ -6961,10 +7005,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         </select>
                       </div>
                       <div>
-                        <label className={labelClass}>Partner (Entitas Mitra Cabang)</label>
+                        <label className={labelClass}>{ms.outletFieldPartner}</label>
                         <input
                           type="text"
-                          placeholder="PT Mitra Ritel Cabang"
+                          placeholder={ms.outletFieldPartnerPlaceholder}
                           value={outletFormBranchPartnerName}
                           onChange={(e) => setOutletFormBranchPartnerName(e.target.value)}
                           className={`${inputClass} border`}
@@ -6974,7 +7018,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className={labelClass}>Kode Cabang *</label>
+                        <label className={labelClass}>{ms.outletFieldCode}</label>
                         <input
                           type="text"
                           required
@@ -6985,7 +7029,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className={labelClass}>Branch / Nama Outlet *</label>
+                        <label className={labelClass}>{ms.outletFieldName}</label>
                         <input
                           type="text"
                           required
@@ -6999,20 +7043,20 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className={labelClass}>Tipe Outlet</label>
+                        <label className={labelClass}>{ms.outletFieldType}</label>
                         <select
                           value={outletFormType}
                           onChange={(e) => setOutletFormType(e.target.value as OutletType)}
                           className={`${inputClass} border`}
                         >
-                          <option value="FLAGSHIP_STORE">Flagship Store</option>
-                          <option value="DARK_STORE">Dark Store</option>
-                          <option value="CENTRAL_HUB">Central Hub / CDC</option>
-                          <option value="EXPRESS_MART">Express Mart</option>
+                          <option value="FLAGSHIP_STORE">{ms.outletTypeFlagship}</option>
+                          <option value="DARK_STORE">{ms.outletTypeDarkStore}</option>
+                          <option value="CENTRAL_HUB">{ms.outletTypeCentralHub}</option>
+                          <option value="EXPRESS_MART">{ms.outletTypeExpressMart}</option>
                         </select>
                       </div>
                       <div>
-                        <label className={labelClass}>Kota *</label>
+                        <label className={labelClass}>{ms.outletFieldCity}</label>
                         <input
                           type="text"
                           required
@@ -7022,7 +7066,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Kecamatan / Area</label>
+                        <label className={labelClass}>{ms.outletFieldDistrict}</label>
                         <input
                           type="text"
                           value={outletFormDistrict}
@@ -7034,7 +7078,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className={labelClass}>Nomor Telepon Outlet</label>
+                        <label className={labelClass}>{ms.outletFieldPhone}</label>
                         <input
                           type="text"
                           value={outletFormPhone}
@@ -7043,7 +7087,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Target Omzet Harian (IDR)</label>
+                        <label className={labelClass}>{ms.outletFieldTarget}</label>
                         <CurrencyIdrInput
                           min={0}
                           value={outletFormTargetOmzetIDR}
@@ -7054,7 +7098,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     </div>
 
                     <div>
-                      <label className={labelClass}>Alamat Lengkap (Struk POS &amp; Surat Jalan)</label>
+                      <label className={labelClass}>{ms.outletFieldAddress}</label>
                       <input
                         type="text"
                         required
@@ -7066,7 +7110,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     </div>
 
                     <div>
-                      <label className={labelClass}>Catatan Header / Footer Struk POS</label>
+                      <label className={labelClass}>{ms.outletFieldReceiptNote}</label>
                       <input
                         type="text"
                         value={outletFormReceiptNote}
@@ -7077,7 +7121,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className={labelClass}>Jam Buka</label>
+                        <label className={labelClass}>{ms.outletFieldOpenTime}</label>
                         <input
                           type="text"
                           value={outletFormOpenTime}
@@ -7086,7 +7130,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Jam Tutup</label>
+                        <label className={labelClass}>{ms.outletFieldCloseTime}</label>
                         <input
                           type="text"
                           value={outletFormCloseTime}
@@ -7095,7 +7139,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Zona Waktu</label>
+                        <label className={labelClass}>{ms.outletFieldTimezone}</label>
                         <select
                           value={outletFormTimezone}
                           onChange={(e) => setOutletFormTimezone(e.target.value as 'WIB' | 'WITA' | 'WIT')}
@@ -7115,7 +7159,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         onChange={(e) => setOutletFormIsActive(e.target.checked)}
                         className="w-4 h-4 rounded text-[#0F4C3A]"
                       />
-                      <span>Outlet Aktif Beroperasi (Diblokir otomatis jika masih ada Shift POS OPEN)</span>
+                      <span>{ms.outletCheckActive}</span>
                     </label>
 
                     <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1A312A]">
@@ -7128,7 +7172,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             : 'bg-[#06100D] border-slate-700 text-slate-300 hover:bg-[#132822]'
                         }`}
                       >
-                        Batal
+                        {ms.outletBtnCancel}
                       </button>
                       <button
                         type="submit"
@@ -7136,7 +7180,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        <span>{isSavingOutletProfile ? 'Menyimpan...' : 'Simpan Profil Outlet'}</span>
+                        <span>{isSavingOutletProfile ? ms.outletBtnSaving : ms.outletBtnSave}</span>
                       </button>
                     </div>
                   </form>
@@ -7193,7 +7237,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <span className="font-bold text-sm">{deleteOutletTarget.storeName}</span>
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                        {deleteOutletTarget.district}, {deleteOutletTarget.city} · {deleteOutletTarget.hubType}
+                        {deleteOutletTarget.district}, {deleteOutletTarget.city} ·{' '}
+                        {deleteOutletTarget.hubType === 'Dark Store'
+                          ? ms.hubTypeDarkStore
+                          : deleteOutletTarget.hubType === 'Central CDC'
+                          ? ms.hubTypeCentralCdc
+                          : deleteOutletTarget.hubType === 'Express Mart'
+                          ? ms.hubTypeExpressMart
+                          : ms.hubTypeFlagship}
                       </div>
                     </div>
 
@@ -7325,12 +7376,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
                         <span>
                           {editingCompany
-                            ? `Edit Perusahaan — ${editingCompany.companyName}`
-                            : 'Tambah Perusahaan Induk Baru'}
+                            ? `${ms.compModalEditPrefix} — ${editingCompany.companyName}`
+                            : ms.compModalAddTitle}
                         </span>
                       </h3>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Profil badan hukum, logo resmi (Login, Sidebar &amp; Print), alamat Indonesia, zona waktu WIB/WITA/WIT, dan kontak digital.
+                        {ms.compModalSubtitle}
                       </p>
                     </div>
                     <button
@@ -7345,7 +7396,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   <form onSubmit={handleSaveCompany} className="p-5 space-y-4 overflow-y-auto">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className={labelClass}>Company Name *</label>
+                        <label className={labelClass}>{ms.compFieldName}</label>
                         <input
                           type="text"
                           required
@@ -7356,10 +7407,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Partner / Legal Entity</label>
+                        <label className={labelClass}>{ms.compFieldPartner}</label>
                         <input
                           type="text"
-                          placeholder="PT GroceMart Induk Holding"
+                          placeholder={ms.compFieldPartnerPlaceholder}
                           value={compFormPartnerName}
                           onChange={(e) => setCompFormPartnerName(e.target.value)}
                           className={`${inputClass} border`}
@@ -7369,10 +7420,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
                       <div>
-                        <label className={labelClass}>Logo URL (https:// atau Upload Gambar)</label>
+                        <label className={labelClass}>{ms.compFieldLogoUrl}</label>
                         <input
                           type="text"
-                          placeholder="https://... atau unggah file di samping"
+                          placeholder={ms.compFieldLogoPlaceholder}
                           value={compFormLogoUrl}
                           onChange={(e) => setCompFormLogoUrl(e.target.value)}
                           className={`${inputClass} border font-mono text-[11px]`}
@@ -7380,7 +7431,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         <div className="mt-2 flex items-center gap-2">
                           <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-[#1A312A] text-[11px] font-semibold cursor-pointer hover:bg-slate-50 dark:hover:bg-[#132822]">
                             <Upload className="w-3 h-3" />
-                            <span>Upload Logo (PNG/JPG/WEBP)</span>
+                            <span>{ms.compBtnUploadLogo}</span>
                             <input
                               type="file"
                               accept="image/png,image/jpeg,image/webp,image/gif"
@@ -7394,13 +7445,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               onClick={() => setCompFormLogoUrl('')}
                               className="text-[11px] text-rose-600 hover:underline cursor-pointer"
                             >
-                              Hapus Logo
+                              {ms.compBtnRemoveLogo}
                             </button>
                           )}
                         </div>
                       </div>
                       <div>
-                        <label className={labelClass}>Preview Logo &amp; NPWP (16 Digit)</label>
+                        <label className={labelClass}>{ms.compFieldLogoNpwp}</label>
                         <div className="flex items-center gap-2.5">
                           <div className="w-11 h-11 rounded-xl border border-slate-200 dark:border-[#1A312A] bg-slate-50 dark:bg-[#06100D] flex items-center justify-center overflow-hidden shrink-0">
                             {isSafeLogoUrl(compFormLogoUrl) ? (
@@ -7428,7 +7479,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="sm:col-span-2">
-                        <label className={labelClass}>Alamat Jalan (Street)</label>
+                        <label className={labelClass}>{ms.compFieldStreet}</label>
                         <input
                           type="text"
                           placeholder="Jl. Senopati No. 42, Kebayoran Baru"
@@ -7438,7 +7489,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Kota / Kabupaten (City)</label>
+                        <label className={labelClass}>{ms.compFieldCity}</label>
                         <input
                           type="text"
                           value={compFormCity}
@@ -7447,7 +7498,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Provinsi (Province)</label>
+                        <label className={labelClass}>{ms.compFieldProvince}</label>
                         <input
                           type="text"
                           value={compFormProvince}
@@ -7459,7 +7510,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className={labelClass}>Kode Pos</label>
+                        <label className={labelClass}>{ms.compFieldPostal}</label>
                         <input
                           type="text"
                           value={compFormPostalCode}
@@ -7468,16 +7519,16 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Negara &amp; Mata Uang</label>
+                        <label className={labelClass}>{ms.compFieldCountryCurrency}</label>
                         <input
                           type="text"
                           readOnly
-                          value="Indonesia · IDR (Rp)"
+                          value={ms.compFieldCountryCurrencyValue}
                           className={`${inputClass} border font-mono opacity-75 cursor-not-allowed`}
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Zona Waktu Indonesia</label>
+                        <label className={labelClass}>{ms.compFieldTimezone}</label>
                         <select
                           value={compFormTimezone}
                           onChange={(e) => setCompFormTimezone(e.target.value as IndonesiaTimezone)}
@@ -7492,7 +7543,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className={labelClass}>Email Domain</label>
+                        <label className={labelClass}>{ms.compFieldEmailDomain}</label>
                         <input
                           type="text"
                           placeholder="grocemart.co.id"
@@ -7502,7 +7553,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Company Email</label>
+                        <label className={labelClass}>{ms.compFieldEmail}</label>
                         <input
                           type="email"
                           placeholder="hq@grocemart.co.id"
@@ -7512,7 +7563,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Nomor Telepon</label>
+                        <label className={labelClass}>{ms.compFieldPhone}</label>
                         <input
                           type="text"
                           placeholder="+62 21 5550-1990"
@@ -7522,7 +7573,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         />
                       </div>
                       <div>
-                        <label className={labelClass}>Website</label>
+                        <label className={labelClass}>{ms.compFieldWebsite}</label>
                         <input
                           type="text"
                           placeholder="https://grocemart.co.id"
@@ -7583,7 +7634,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         onChange={(e) => setCompFormIsPrimary(e.target.checked)}
                         className="w-4 h-4 rounded text-[#0F4C3A]"
                       />
-                      <span>Jadikan Perusahaan Utama (Primary Brand untuk Login, Sidebar &amp; Struk/A4 Print)</span>
+                      <span>{ms.compCheckPrimary}</span>
                     </label>
 
                     <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-[#1A312A]">
@@ -7596,7 +7647,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             : 'bg-[#06100D] border-slate-700 text-slate-300 hover:bg-[#132822]'
                         }`}
                       >
-                        Batal
+                        {ms.compBtnCancel}
                       </button>
                       <button
                         type="submit"
@@ -7604,7 +7655,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#0F4C3A] hover:bg-[#0b382b] text-white shadow-xs disabled:opacity-50 cursor-pointer"
                       >
                         <Save className="w-3.5 h-3.5" />
-                        <span>{isSavingCompany ? 'Menyimpan...' : 'Simpan Perusahaan'}</span>
+                        <span>{isSavingCompany ? ms.compBtnSaving : ms.compBtnSave}</span>
                       </button>
                     </div>
                   </form>
@@ -7680,10 +7731,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div>
                 <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
                   <Building2 className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-                  Chart of Accounts (COA) Management &amp; Mapping
+                  {ms.coaTitle}
                 </h2>
                 <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Create and manage master ledger accounts, configure standard debit/credit rules, and map automated POS &amp; Inventory accounting linkages.
+                  {ms.coaDesc}
                 </p>
               </div>
 
@@ -7697,7 +7748,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         : 'text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                     }`}
                   >
-                    COA Directory
+                    {ms.coaTabDirectory}
                   </button>
                   <button
                     onClick={() => setCoaViewMode('mapping')}
@@ -7707,7 +7758,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         : 'text-[var(--theme-text-muted)] hover:text-[var(--theme-text-primary)]'
                     }`}
                   >
-                    Automated Mapping
+                    {ms.coaTabMapping}
                   </button>
                 </div>
 
@@ -7715,11 +7766,11 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   <button
                     onClick={openCreateAccountModal}
                     disabled={!canMutateCoa}
-                    title={!canMutateCoa ? 'Khusus Owner / Accounting & GL Tax (Create/Edit)' : undefined}
+                    title={!canMutateCoa ? ms.coaMutateOnlyTip : undefined}
                     className="gm-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl border shadow-xs disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Create Account</span>
+                    <span>{ms.coaBtnCreateAccount}</span>
                   </button>
                 ) : (
                   <button
@@ -7728,7 +7779,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     className="gm-btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl border shadow-xs disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     {isSavingCoa ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                    <span>{isReadOnlyPolicyRole ? 'Read-Only (COO / Super Admin)' : 'Save COA Mapping'}</span>
+                    <span>{isReadOnlyPolicyRole ? ms.coaReadOnlyMapping : ms.coaBtnSaveMapping}</span>
                   </button>
                 )}
               </div>
@@ -7740,10 +7791,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 flex-wrap">
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider">
-                      Master Chart of Accounts ({chartOfAccounts.length} Total Accounts)
+                      {ms.coaDirMasterTitle} ({chartOfAccounts.length} {ms.coaDirTotalAccountsSuffix})
                     </span>
                     <span className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                      · PSAK 101 Compliant
+                      · {ms.coaDirPsakCompliant}
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -7753,7 +7804,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         type="text"
                         value={coaSearch}
                         onChange={(e) => setCoaSearch(e.target.value)}
-                        placeholder="Cari kode / nama akun COA..."
+                        placeholder={ms.coaSearchPlaceholder}
                         className={`pl-8 pr-3 py-1.5 text-xs rounded-xl border w-56 ${inputClass}`}
                       />
                     </div>
@@ -7762,12 +7813,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       onChange={(e) => setCoaCategoryFilter(e.target.value)}
                       className={`px-3 py-1.5 text-xs rounded-xl border cursor-pointer ${inputClass}`}
                     >
-                      <option value="ALL">Semua Kategori</option>
-                      <option value="Asset">Asset</option>
-                      <option value="Liability">Liability</option>
-                      <option value="Equity">Equity</option>
-                      <option value="Revenue">Revenue</option>
-                      <option value="Expense">Expense</option>
+                      <option value="ALL">{ms.coaAllCategories}</option>
+                      <option value="Asset">{ms.coaCatAsset}</option>
+                      <option value="Liability">{ms.coaCatLiability}</option>
+                      <option value="Equity">{ms.coaCatEquity}</option>
+                      <option value="Revenue">{ms.coaCatRevenue}</option>
+                      <option value="Expense">{ms.coaCatExpense}</option>
                     </select>
                   </div>
                 </div>
@@ -7802,13 +7853,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                       <tr className={`border-b text-[11px] font-bold tracking-wider uppercase ${
                         isLight ? 'bg-gray-50/80 text-gray-500 border-gray-200' : 'bg-[#06100D] text-slate-400 border-[#1A312A]/80'
                       }`}>
-                        <th className="py-3 px-3.5">Code</th>
-                        <th className="py-3 px-3.5">Account Name</th>
-                        <th className="py-3 px-3 text-center">Category</th>
-                        <th className="py-3 px-3 text-center">Normal Balance</th>
-                        <th className="py-3 px-3 text-right">Current Balance</th>
-                        <th className="py-3 px-3">Description</th>
-                        <th className="py-3 px-3 text-right">Actions</th>
+                        <th className="py-3 px-3.5">{ms.coaColCode}</th>
+                        <th className="py-3 px-3.5">{ms.coaColAccountName}</th>
+                        <th className="py-3 px-3 text-center">{ms.coaColCategory}</th>
+                        <th className="py-3 px-3 text-center">{ms.coaColNormalBal}</th>
+                        <th className="py-3 px-3 text-right">{ms.coaColBalance}</th>
+                        <th className="py-3 px-3">{ms.coaColDescription}</th>
+                        <th className="py-3 px-3 text-right">{ms.coaColActions}</th>
                       </tr>
                     </thead>
                     <tbody className={`divide-y ${isLight ? 'divide-gray-100' : 'divide-[#1A312A]/80'}`}>
@@ -7828,8 +7879,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             <tr>
                               <td colSpan={7} className="py-10 text-center text-xs text-slate-400">
                                 {chartOfAccounts.length === 0
-                                  ? 'Belum ada akun COA terdaftar. Klik "+ Create Account" untuk menambahkan kode akun pertama.'
-                                  : 'Tidak ada akun COA yang sesuai dengan pencarian atau kategori terpilih.'}
+                                  ? ms.coaEmptyNone
+                                  : ms.coaEmptyNoMatch}
                               </td>
                             </tr>
                           );
@@ -7859,11 +7910,21 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
                                 : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                             }`}>
-                              {acc.category}
+                              {acc.category === 'Asset'
+                                ? ms.coaCatAsset
+                                : acc.category === 'Liability'
+                                ? ms.coaCatLiability
+                                : acc.category === 'Equity'
+                                ? ms.coaCatEquity
+                                : acc.category === 'Revenue'
+                                ? ms.coaCatRevenue
+                                : acc.category === 'Expense'
+                                ? ms.coaCatExpense
+                                : acc.category}
                             </span>
                           </td>
                           <td className="py-3 px-3 text-center font-mono text-[11px] text-gray-500 dark:text-slate-400">
-                            {acc.normalBalance}
+                            {acc.normalBalance === 'Debit' ? ms.coaModalDebit : acc.normalBalance === 'Credit' ? ms.coaModalCredit : acc.normalBalance}
                           </td>
                           <td className="py-3 px-3 text-right font-mono font-bold">
                             {formatIDR(acc.balance)}
@@ -7876,7 +7937,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                               <button
                                 onClick={() => openEditAccountModal(acc)}
                                 disabled={!canMutateCoa}
-                                title={!canMutateCoa ? 'Khusus Owner / Accounting & GL Tax (Create/Edit)' : undefined}
+                                title={!canMutateCoa ? ms.coaMutateOnlyTip : undefined}
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer ${
                                   isLight
                                     ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
@@ -7884,7 +7945,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                 }`}
                               >
                                 <Edit3 className="w-3 h-3" />
-                                <span>Edit</span>
+                                <span>{ms.coaBtnEdit}</span>
                               </button>
                               {confirmDeleteCoaCode === acc.accountCode ? (
                                 <>
@@ -7900,7 +7961,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                     ) : (
                                       <Trash2 className="w-3 h-3" />
                                     )}
-                                    <span>Hapus</span>
+                                    <span>{ms.coaBtnConfirmDelete}</span>
                                   </button>
                                   <button
                                     type="button"
@@ -7911,13 +7972,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                                         : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300'
                                     }`}
                                   >
-                                    Batal
+                                    {ms.coaBtnCancel}
                                   </button>
                                 </>
                               ) : (
                                 <button
                                   type="button"
-                                  title={!isOwnerRole ? 'Hapus COA khusus Owner / Super Admin' : `Hapus akun COA ${acc.accountCode}`}
+                                  title={!isOwnerRole ? ms.coaDeleteOwnerTip : `${ms.coaDeleteTitlePrefix} ${acc.accountCode}`}
                                   data-testid={`coa-delete-btn-${acc.accountCode}`}
                                   disabled={!isOwnerRole || deletingCoaCode === acc.accountCode}
                                   onClick={() => {
@@ -7954,13 +8015,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                     <TrendingUp className="w-4 h-4" />
-                    POS Sales Revenue (Credit)
+                    {ms.coaMapPosRevTitle}
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 font-bold">
-                    Revenue
+                    {ms.coaCatRevenue}
                   </span>
                 </div>
-                <label className={labelClass}>Target Revenue Account</label>
+                <label className={labelClass}>{ms.coaMapTargetRevLabel}</label>
                 <select
                   disabled={isReadOnlyPolicyRole}
                   value={coaConfig.posRevenueAccountCode}
@@ -7978,12 +8039,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     .filter((c) => c.category === 'Revenue')
                     .map((coa) => (
                       <option key={coa.accountCode} value={coa.accountCode}>
-                        [{coa.accountCode}] {coa.accountName} • Bal: {formatIDR(coa.balance)}
+                        [{coa.accountCode}] {coa.accountName} • {ms.coaMapBalShort} {formatIDR(coa.balance)}
                       </option>
                     ))}
                 </select>
                 <p className={`text-[11px] mt-2 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Credited on every completed POS checkout for the gross merchandise value.
+                  {ms.coaMapPosRevDesc}
                 </p>
               </div>
 
@@ -7992,13 +8053,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1.5">
                     <Boxes className="w-4 h-4" />
-                    Merchandise Inventory Asset (Credit / Relief)
+                    {ms.coaMapInvAssetTitle}
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-800 dark:text-blue-300 font-bold">
-                    Asset
+                    {ms.coaCatAsset}
                   </span>
                 </div>
-                <label className={labelClass}>Target Inventory Asset Account</label>
+                <label className={labelClass}>{ms.coaMapTargetInvLabel}</label>
                 <select
                   disabled={isReadOnlyPolicyRole}
                   value={coaConfig.inventoryAssetAccountCode}
@@ -8016,12 +8077,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     .filter((c) => c.category === 'Asset')
                     .map((coa) => (
                       <option key={coa.accountCode} value={coa.accountCode}>
-                        [{coa.accountCode}] {coa.accountName} • Bal: {formatIDR(coa.balance)}
+                        [{coa.accountCode}] {coa.accountName} • {ms.coaMapBalShort} {formatIDR(coa.balance)}
                       </option>
                     ))}
                 </select>
                 <p className={`text-[11px] mt-2 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Credited to relieve physical inventory value when items are sold or written off.
+                  {ms.coaMapInvAssetDesc}
                 </p>
               </div>
 
@@ -8030,13 +8091,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
                     <ReceiptText className="w-4 h-4" />
-                    Cost of Goods Sold (COGS / HPP - Debit)
+                    {ms.coaMapCogsTitle}
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/10 text-amber-800 dark:text-amber-300 font-bold">
-                    Expense
+                    {ms.coaCatExpense}
                   </span>
                 </div>
-                <label className={labelClass}>Target COGS Account</label>
+                <label className={labelClass}>{ms.coaMapTargetCogsLabel}</label>
                 <select
                   disabled={isReadOnlyPolicyRole}
                   value={coaConfig.cogsAccountCode}
@@ -8054,12 +8115,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     .filter((c) => c.category === 'Expense')
                     .map((coa) => (
                       <option key={coa.accountCode} value={coa.accountCode}>
-                        [{coa.accountCode}] {coa.accountName} • Bal: {formatIDR(coa.balance)}
+                        [{coa.accountCode}] {coa.accountName} • {ms.coaMapBalShort} {formatIDR(coa.balance)}
                       </option>
                     ))}
                 </select>
                 <p className={`text-[11px] mt-2 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Debited when merchandise is sold to recognize true FIFO batch procurement cost.
+                  {ms.coaMapCogsDesc}
                 </p>
               </div>
 
@@ -8068,13 +8129,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-rose-700 dark:text-rose-400 flex items-center gap-1.5">
                     <TrendingDown className="w-4 h-4" />
-                    Shrinkage &amp; Spoilage Loss (Debit)
+                    {ms.coaMapShrinkTitle}
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-rose-500/10 text-rose-800 dark:text-rose-300 font-bold">
-                    Expense
+                    {ms.coaCatExpense}
                   </span>
                 </div>
-                <label className={labelClass}>Target Shrinkage Write-off Account</label>
+                <label className={labelClass}>{ms.coaMapTargetShrinkLabel}</label>
                 <select
                   disabled={isReadOnlyPolicyRole}
                   value={coaConfig.shrinkageExpenseAccountCode}
@@ -8092,12 +8153,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     .filter((c) => c.category === 'Expense')
                     .map((coa) => (
                       <option key={coa.accountCode} value={coa.accountCode}>
-                        [{coa.accountCode}] {coa.accountName} • Bal: {formatIDR(coa.balance)}
+                        [{coa.accountCode}] {coa.accountName} • {ms.coaMapBalShort} {formatIDR(coa.balance)}
                       </option>
                     ))}
                 </select>
                 <p className={`text-[11px] mt-2 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Debited when stock opname reveals inventory shortages or perishable spoilage.
+                  {ms.coaMapShrinkDesc}
                 </p>
               </div>
             </div>
@@ -8105,12 +8166,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             {/* Clearing Accounts for Payment Channels */}
             <div className="pt-4 border-t border-gray-100 dark:border-[#1A312A]/80">
               <h3 className={`text-sm font-bold mb-3 ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                Frontline Tender &amp; Clearing Accounts
+                {ms.coaMapClearingTitle}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 {/* Cash Drawer Clearing */}
                 <div className={subCardClass}>
-                  <label className={labelClass}>Cash Drawer Clearing</label>
+                  <label className={labelClass}>{ms.coaMapCashClearing}</label>
                   <select
                     disabled={isReadOnlyPolicyRole}
                     value={coaConfig.cashClearingAccountCode}
@@ -8136,7 +8197,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                 {/* QRIS Receivable */}
                 <div className={subCardClass}>
-                  <label className={labelClass}>QRIS Settlement Clearing</label>
+                  <label className={labelClass}>{ms.coaMapQrisClearing}</label>
                   <select
                     disabled={isReadOnlyPolicyRole}
                     value={coaConfig.qrisClearingAccountCode}
@@ -8162,7 +8223,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
 
                 {/* Card / EDC Clearing */}
                 <div className={subCardClass}>
-                  <label className={labelClass}>EDC Card Operational Clearing</label>
+                  <label className={labelClass}>{ms.coaMapEdcClearing}</label>
                   <select
                     disabled={isReadOnlyPolicyRole}
                     value={coaConfig.edcClearingAccountCode}
@@ -8193,19 +8254,19 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div className="flex items-center gap-2 mb-2">
                 <Sparkles className="w-4 h-4 gm-icon-accent" />
                 <span className={`text-xs font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  Live Double-Entry Journal Preview (Sample Rp 100.000 POS Sale)
+                  {ms.coaMapPreviewTitle}
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
                 <div className="p-3 bg-white dark:bg-[#06100D] rounded-lg border border-gray-200 dark:border-[#1A312A]/80 space-y-1">
-                  <div className="text-[11px] font-bold text-gray-500 dark:text-slate-400 uppercase">1. Revenue Recognition:</div>
-                  <div className="text-emerald-700 dark:text-emerald-400">Debit [{coaConfig.cashClearingAccountCode}] {coaConfig.cashClearingAccountName}: Rp 100.000</div>
-                  <div className="text-teal-700 dark:text-teal-400 pl-4">Credit [{coaConfig.posRevenueAccountCode}] {coaConfig.posRevenueAccountName}: Rp 100.000</div>
+                  <div className="text-[11px] font-bold text-gray-500 dark:text-slate-400 uppercase">{ms.coaMapPreviewRevHeading}</div>
+                  <div className="text-emerald-700 dark:text-emerald-400">{ms.coaMapDebit} [{coaConfig.cashClearingAccountCode}] {coaConfig.cashClearingAccountName}: Rp 100.000</div>
+                  <div className="text-teal-700 dark:text-teal-400 pl-4">{ms.coaMapCredit} [{coaConfig.posRevenueAccountCode}] {coaConfig.posRevenueAccountName}: Rp 100.000</div>
                 </div>
                 <div className="p-3 bg-white dark:bg-[#06100D] rounded-lg border border-gray-200 dark:border-[#1A312A]/80 space-y-1">
-                  <div className="text-[11px] font-bold text-gray-500 dark:text-slate-400 uppercase">2. Cost of Goods Sold (COGS):</div>
-                  <div className="text-amber-700 dark:text-amber-400">Debit [{coaConfig.cogsAccountCode}] {coaConfig.cogsAccountName}: Rp 62.000</div>
-                  <div className="text-blue-700 dark:text-blue-400 pl-4">Credit [{coaConfig.inventoryAssetAccountCode}] {coaConfig.inventoryAssetAccountName}: Rp 62.000</div>
+                  <div className="text-[11px] font-bold text-gray-500 dark:text-slate-400 uppercase">{ms.coaMapPreviewCogsHeading}</div>
+                  <div className="text-amber-700 dark:text-amber-400">{ms.coaMapDebit} [{coaConfig.cogsAccountCode}] {coaConfig.cogsAccountName}: Rp 62.000</div>
+                  <div className="text-blue-700 dark:text-blue-400 pl-4">{ms.coaMapCredit} [{coaConfig.inventoryAssetAccountCode}] {coaConfig.inventoryAssetAccountName}: Rp 62.000</div>
                 </div>
               </div>
             </div>
@@ -8230,7 +8291,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div className="flex items-center gap-2">
                 <Building2 className="w-5 h-5 text-teal-600 dark:text-teal-400" />
                 <h3 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'}`}>
-                  {editingCoa ? 'Edit Chart of Accounts Entry' : 'Create New COA Account'}
+                  {editingCoa ? ms.coaModalEditTitle : ms.coaModalCreateTitle}
                 </h3>
               </div>
               <button
@@ -8248,59 +8309,59 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
             <form onSubmit={handleSaveCoaAccount} className="space-y-3.5 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Account Code (4-digit)</label>
+                  <label className={labelClass}>{ms.coaModalCodeLabel}</label>
                   <input
                     type="text"
                     required
                     disabled={!!editingCoa}
                     value={newCoaCode}
                     onChange={(e) => setNewCoaCode(e.target.value)}
-                    placeholder="e.g. 1050 or 5040"
+                    placeholder={ms.coaModalCodePlaceholder}
                     className={`w-full ${inputClass} font-mono disabled:opacity-60`}
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Category</label>
+                  <label className={labelClass}>{ms.coaModalCatLabel}</label>
                   <select
                     value={newCoaCategory}
                     onChange={(e) => setNewCoaCategory(e.target.value as any)}
                     className={`w-full ${inputClass}`}
                   >
-                    <option value="Asset">Asset</option>
-                    <option value="Liability">Liability</option>
-                    <option value="Equity">Equity</option>
-                    <option value="Revenue">Revenue</option>
-                    <option value="Expense">Expense</option>
+                    <option value="Asset">{ms.coaCatAsset}</option>
+                    <option value="Liability">{ms.coaCatLiability}</option>
+                    <option value="Equity">{ms.coaCatEquity}</option>
+                    <option value="Revenue">{ms.coaCatRevenue}</option>
+                    <option value="Expense">{ms.coaCatExpense}</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className={labelClass}>Account Name</label>
+                <label className={labelClass}>{ms.coaModalNameLabel}</label>
                 <input
                   type="text"
                   required
                   value={newCoaName}
                   onChange={(e) => setNewCoaName(e.target.value)}
-                  placeholder="e.g. Prepaid Logistics Insurance"
+                  placeholder={ms.coaModalNamePlaceholder}
                   className={`w-full ${inputClass}`}
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className={labelClass}>Normal Balance</label>
+                  <label className={labelClass}>{ms.coaModalNormalBalLabel}</label>
                   <select
                     value={newCoaNormalBal}
                     onChange={(e) => setNewCoaNormalBal(e.target.value as any)}
                     className={`w-full ${inputClass}`}
                   >
-                    <option value="Debit">Debit</option>
-                    <option value="Credit">Credit</option>
+                    <option value="Debit">{ms.coaModalDebit}</option>
+                    <option value="Credit">{ms.coaModalCredit}</option>
                   </select>
                 </div>
                 <div>
-                  <label className={labelClass}>Initial / Current Balance (IDR)</label>
+                  <label className={labelClass}>{ms.coaModalBalLabel}</label>
                   <CurrencyIdrInput
                     min={0}
                     value={newCoaBalance}
@@ -8311,13 +8372,13 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
 
               <div>
-                <label className={labelClass}>Scope / Store Outlet</label>
+                <label className={labelClass}>{ms.coaModalScopeLabel}</label>
                 <select
                   value={newCoaStore}
                   onChange={(e) => setNewCoaStore(e.target.value)}
                   className={`w-full ${inputClass}`}
                 >
-                  <option value="CONSOLIDATED">CONSOLIDATED (All Outlets)</option>
+                  <option value="CONSOLIDATED">{ms.coaModalScopeConsolidated}</option>
                   {storeOutlets.map((st) => (
                     <option key={st.storeId} value={st.storeId}>
                       {st.storeName} ({st.city})
@@ -8327,12 +8388,12 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               </div>
 
               <div>
-                <label className={labelClass}>Description &amp; Operational Directive</label>
+                <label className={labelClass}>{ms.coaModalDescLabel}</label>
                 <textarea
                   rows={2}
                   value={newCoaDesc}
                   onChange={(e) => setNewCoaDesc(e.target.value)}
-                  placeholder="Operational accounting directives for this ledger code..."
+                  placeholder={ms.coaModalDescPlaceholder}
                   className={`w-full ${inputClass}`}
                 />
               </div>
@@ -8348,14 +8409,14 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                     isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-100' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
                   }`}
                 >
-                  Cancel
+                  {ms.coaModalCancelBtn}
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingAccount}
                   className="px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
                 >
-                  {isSavingAccount ? 'Saving...' : editingCoa ? 'Update Account' : 'Save New Account'}
+                  {isSavingAccount ? ms.coaModalSavingBtn : editingCoa ? ms.coaModalUpdateBtn : ms.coaModalCreateBtn}
                 </button>
               </div>
             </form>
@@ -8384,10 +8445,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   <Lock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-bold text-slate-900 dark:text-slate-100">
-                      Manajemen User &amp; Matriks RBAC Khusus Owner / Admin
+                      {ms.usrOwnerOnlyBannerTitle}
                     </p>
                     <p className="text-[11px] mt-0.5">
-                      Pembuatan user, reset password, Supervisor PIN, dan 19-modul RBAC dikelola oleh Owner / Super Admin / COO. Anda tetap dapat mengatur Perangkat POS, Printer Thermal, dan QRIS cabang di bawah ini.
+                      {ms.usrOwnerOnlyBannerDesc}
                     </p>
                   </div>
                 </div>
@@ -8403,7 +8464,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 }`}>
                   <Lock className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>
-                    <strong>Read-Only Governance Mode (Admin):</strong> POS checkout &amp; rounding policy changes require COO or Super Admin clearance.
+                    <strong>{ms.posRulesReadOnlyBannerStrong}</strong> {ms.posRulesReadOnlyBannerDesc}
                   </span>
                 </div>
               )}
@@ -8412,10 +8473,10 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
               <div>
                 <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
                   <CreditCard className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-                  POS &amp; Frontline Cashier Configuration
+                  {ms.posRulesTitle}
                 </h2>
                 <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
-                  Control cash rounding, VAT taxation, maximum cashier discounts, near-expiry Vivo automation, and receipt printing options across all 34 outlets.
+                  {ms.posRulesDesc}
                 </p>
               </div>
 
@@ -8425,7 +8486,7 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer self-start sm:self-auto"
               >
                 {isSavingPos ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                <span>{isReadOnlyPolicyRole ? 'Read-Only (COO / Super Admin)' : 'Save POS Configuration'}</span>
+                <span>{isReadOnlyPolicyRole ? ms.coaReadOnlyMapping : isEn ? 'Save POS Configuration' : 'Simpan Konfigurasi POS'}</span>
               </button>
             </div>
 

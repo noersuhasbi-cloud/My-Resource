@@ -677,7 +677,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     e.preventDefault();
     const cleanName = supFormName.trim();
     if (!cleanName) {
-      onShowToast('Validation Error', 'Nama supplier wajib diisi.');
+      onShowToast(tp.supToastValidationTitle, tp.supToastNameRequired);
       return;
     }
     setIsSavingSupplier(true);
@@ -696,7 +696,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           isActive: supFormActive,
         });
         savedSupplier = res.supplier;
-        onShowToast('Supplier Diperbarui', res.message || `Supplier '${cleanName}' berhasil diperbarui.`);
+        onShowToast(
+          tp.supToastUpdatedTitle,
+          res.message || tp.supToastUpdatedDesc.replace('{name}', cleanName)
+        );
       } else {
         const res = await apiClient.createSupplier({
           ...(supFormCode.trim() ? { code: supFormCode.trim() } : {}),
@@ -710,7 +713,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
           isActive: supFormActive,
         });
         savedSupplier = res.supplier;
-        onShowToast('Supplier Ditambahkan', res.message || `Supplier '${cleanName}' berhasil didaftarkan.`);
+        onShowToast(
+          tp.supToastAddedTitle,
+          res.message || tp.supToastAddedDesc.replace('{name}', cleanName)
+        );
       }
       await loadMasterSuppliers();
       await loadVendorScorecard();
@@ -720,7 +726,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       }
       resetSupplierForm();
     } catch (err: any) {
-      onShowToast('Gagal Menyimpan Supplier', err?.message || 'Unable to save supplier.');
+      onShowToast(tp.supToastSaveFailedTitle, err?.message || tp.supToastSaveFailedDesc);
     } finally {
       setIsSavingSupplier(false);
     }
@@ -1726,7 +1732,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     }`}
                   >
                     <Building2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Master Supplier ({masterSuppliers.filter((s) => s.isActive !== false).length})</span>
+                    <span>{tp.btnMasterSupplier} ({masterSuppliers.filter((s) => s.isActive !== false).length})</span>
                   </button>
                   <button
                     type="button"
@@ -4865,14 +4871,14 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className={`block text-xs font-semibold ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                  Supplier / Vendor
+                  {tp.directPoVendorLabel}
                 </label>
                 <button
                   type="button"
                   onClick={() => openSupplierModal()}
                   className="text-[11px] font-bold text-[#0F4C3A] dark:text-emerald-400 hover:underline cursor-pointer"
                 >
-                  + Kelola / Tambah Supplier
+                  {tp.directPoManageSupplier}
                 </button>
               </div>
               <select
@@ -4883,7 +4889,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 }`}
               >
                 <option value="">
-                  {language === 'id' ? 'Pilih Supplier...' : 'Select Supplier...'}
+                  {tp.directPoSelectSupplier}
                 </option>
                 {supplierOptions.map((supName) => (
                   <option key={supName} value={supName}>
@@ -5768,10 +5774,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 <div>
                   <h3 className="text-sm sm:text-base font-bold flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
-                    <span>Master Supplier / Vendor Directory ({masterSuppliers.length})</span>
+                    <span>{tp.supModalTitle} ({masterSuppliers.length})</span>
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Kelola profil pemasok, NPWP/NIK, termin pembayaran, status konsinyasi, dan keaktifan vendor untuk Purchase Order.
+                    {tp.supModalSubtitle}
                   </p>
                 </div>
                 <button
@@ -5793,7 +5799,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                 >
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-[#1A312A]">
                     <span className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
-                      {editingSupplier ? `Edit Supplier (${editingSupplier.code})` : '+ Tambah Supplier Baru'}
+                      {editingSupplier ? `${tp.supFormEditPrefix} (${editingSupplier.code})` : tp.supFormAddNew}
                     </span>
                     {editingSupplier && (
                       <button
@@ -5801,32 +5807,32 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         onClick={resetSupplierForm}
                         className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
                       >
-                        Batal Edit
+                        {tp.supFormCancelEdit}
                       </button>
                     )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold mb-1">Nama Supplier *</label>
+                      <label className="block text-[11px] font-semibold mb-1">{tp.supFieldNameLabel}</label>
                       <input
                         type="text"
                         required
                         value={supFormName}
                         onChange={(e) => setSupFormName(e.target.value)}
-                        placeholder="PT Sumber Segar Nusantara"
+                        placeholder={tp.supFieldNamePlaceholder}
                         className={`w-full px-3 py-2 rounded-xl border text-xs ${
                           isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                         }`}
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold mb-1">Kode Vendor</label>
+                      <label className="block text-[11px] font-semibold mb-1">{tp.supFieldCodeLabel}</label>
                       <input
                         type="text"
                         value={supFormCode}
                         onChange={(e) => setSupFormCode(e.target.value.toUpperCase())}
-                        placeholder="Auto"
+                        placeholder={tp.supFieldCodePlaceholder}
                         className={`w-full px-3 py-2 rounded-xl border text-xs font-mono uppercase ${
                           isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                         }`}
@@ -5836,24 +5842,24 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <div>
-                      <label className="block text-[11px] font-semibold mb-1">Telepon / WhatsApp</label>
+                      <label className="block text-[11px] font-semibold mb-1">{tp.supFieldPhoneLabel}</label>
                       <input
                         type="text"
                         value={supFormPhone}
                         onChange={(e) => setSupFormPhone(e.target.value)}
-                        placeholder="+62 812..."
+                        placeholder={tp.supFieldPhonePlaceholder}
                         className={`w-full px-3 py-2 rounded-xl border text-xs font-mono ${
                           isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                         }`}
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold mb-1">Email Vendor</label>
+                      <label className="block text-[11px] font-semibold mb-1">{tp.supFieldEmailLabel}</label>
                       <input
                         type="email"
                         value={supFormEmail}
                         onChange={(e) => setSupFormEmail(e.target.value)}
-                        placeholder="order@vendor.co.id"
+                        placeholder={tp.supFieldEmailPlaceholder}
                         className={`w-full px-3 py-2 rounded-xl border text-xs ${
                           isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                         }`}
@@ -5863,19 +5869,19 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     <div>
-                      <label className="block text-[11px] font-semibold mb-1">NPWP / NIK (15–16 Digit)</label>
+                      <label className="block text-[11px] font-semibold mb-1">{tp.supFieldNpwpLabel}</label>
                       <input
                         type="text"
                         value={supFormNpwp}
                         onChange={(e) => setSupFormNpwp(e.target.value)}
-                        placeholder="Opsional"
+                        placeholder={tp.supFieldNpwpPlaceholder}
                         className={`w-full px-3 py-2 rounded-xl border text-xs font-mono ${
                           isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                         }`}
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold mb-1">Termin Pembayaran</label>
+                      <label className="block text-[11px] font-semibold mb-1">{tp.supFieldTermsLabel}</label>
                       <select
                         value={supFormTerms}
                         onChange={(e) =>
@@ -5896,12 +5902,12 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                   </div>
 
                   <div className="text-xs">
-                    <label className="block text-[11px] font-semibold mb-1">Alamat Gudang / Kantor</label>
+                    <label className="block text-[11px] font-semibold mb-1">{tp.supFieldAddressLabel}</label>
                     <input
                       type="text"
                       value={supFormAddress}
                       onChange={(e) => setSupFormAddress(e.target.value)}
-                      placeholder="Jl. Raya Bogor KM 28..."
+                      placeholder={tp.supFieldAddressPlaceholder}
                       className={`w-full px-3 py-2 rounded-xl border text-xs ${
                         isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
                       }`}
@@ -5916,7 +5922,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         onChange={(e) => setSupFormConsignment(e.target.checked)}
                         className="w-4 h-4 rounded text-[#0F4C3A]"
                       />
-                      <span>Supplier Konsinyasi (Titip Jual)</span>
+                      <span>{tp.supCheckConsignment}</span>
                     </label>
                     <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
                       <input
@@ -5925,7 +5931,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         onChange={(e) => setSupFormActive(e.target.checked)}
                         className="w-4 h-4 rounded text-[#0F4C3A]"
                       />
-                      <span>Aktif</span>
+                      <span>{tp.supCheckActive}</span>
                     </label>
                   </div>
 
@@ -5935,10 +5941,10 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                     className="w-full py-2.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer"
                   >
                     {isSavingSupplier
-                      ? 'Menyimpan...'
+                      ? tp.supBtnSaving
                       : editingSupplier
-                      ? 'Simpan Perubahan Supplier'
-                      : 'Daftarkan Supplier Baru'}
+                      ? tp.supBtnSaveEdit
+                      : tp.supBtnRegister}
                   </button>
                 </form>
 
@@ -5951,7 +5957,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                         type="text"
                         value={supplierSearch}
                         onChange={(e) => setSupplierSearch(e.target.value)}
-                        placeholder="Cari nama, kode, telepon, atau email supplier..."
+                        placeholder={tp.supSearchPlaceholder}
                         className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs ${
                           isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#06100D] border-[#1A312A] text-slate-100'
                         }`}
@@ -5964,7 +5970,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                       className={`p-2 rounded-xl border cursor-pointer ${
                         isLight ? 'bg-white border-slate-300 hover:bg-slate-50' : 'bg-[#06100D] border-[#1A312A] hover:bg-[#132822]'
                       }`}
-                      title="Muat Ulang Supplier"
+                      title={tp.supRefreshTitle}
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSuppliers ? 'animate-spin' : ''}`} />
                     </button>
@@ -5997,7 +6003,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                               <span className="font-bold text-slate-900 dark:text-slate-100">{sup.name}</span>
                               {sup.isConsignment && (
                                 <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
-                                  Konsinyasi
+                                  {tp.supBadgeConsignment}
                                 </span>
                               )}
                               <span
@@ -6007,11 +6013,11 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                                     : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20'
                                 }`}
                               >
-                                {sup.isActive !== false ? 'Aktif' : 'Nonaktif'}
+                                {sup.isActive !== false ? tp.supBadgeActive : tp.supBadgeInactive}
                               </span>
                             </div>
                             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                              Termin: <strong>{sup.defaultPaymentTerms}</strong>
+                              {tp.supTermsPrefix} <strong>{sup.defaultPaymentTerms}</strong>
                               {sup.phone ? ` · ${sup.phone}` : ''}
                               {sup.email ? ` · ${sup.email}` : ''}
                               {sup.npwpNik ? ` · NPWP/NIK: ${sup.npwpNik}` : ''}
@@ -6025,13 +6031,13 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
                             }`}
                           >
                             <Edit3 className="w-3 h-3" />
-                            <span>Edit</span>
+                            <span>{tp.supBtnEdit}</span>
                           </button>
                         </div>
                       ))}
                     {masterSuppliers.length === 0 && (
                       <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-300 dark:border-[#1A312A] rounded-xl">
-                        Belum ada master supplier terdaftar. Tambahkan vendor pertama di form sebelah kiri.
+                        {tp.supEmptyList}
                       </div>
                     )}
                   </div>

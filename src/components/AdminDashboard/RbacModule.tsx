@@ -50,7 +50,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
   activeStaffSession,
   onShowToast,
 }) => {
-  const { language } = useTranslation();
+  const { language, dict } = useTranslation();
   const isId = language === 'id';
 
   const [currentSession, setCurrentSession] = useState<StaffShiftSession | null>(activeStaffSession || null);
@@ -932,7 +932,7 @@ export const RbacModule: React.FC<RbacModuleProps> = ({
                     <optgroup key={grp.id} label={isId ? grp.labelId : grp.labelEn}>
                       {grp.roles.map((rc) => (
                         <option key={rc} value={rc}>
-                          {DIVISION_ROLE_PRESETS[rc].divisionLabel} ({rc})
+                          {DIVISION_ROLE_PRESETS[rc] ? (dict.rbacMeta.presets[rc]?.divisionLabel || DIVISION_ROLE_PRESETS[rc].divisionLabel) : rc} ({rc})
                         </option>
                       ))}
                     </optgroup>

@@ -1680,7 +1680,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#06100D] border border-slate-200 dark:border-[#1A312A]/80 text-[11px] text-slate-600 dark:text-slate-400 font-mono">
-                Server Verification (UTC): {trialGovernance.serverTimestampIso.replace('T', ' ').slice(0, 19)}
+                {dict.header.serverVerificationUtc} {trialGovernance.serverTimestampIso.replace('T', ' ').slice(0, 19)}
               </div>
               {onLogout && (
                 <button
@@ -1689,7 +1689,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="gm-shell-primary-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Sign Out / Switch to Super Admin</span>
+                  <span>{dict.header.signOutSwitchSuperAdmin}</span>
                 </button>
               )}
             </div>
@@ -2155,10 +2155,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     if (skuLabels.size === 0) return null;
                     return (
                       <span
-                        title={`BPJPH/BPOM (≤${warnDays}d): ${Array.from(skuLabels.values()).join(' • ')}`}
+                        title={`BPJPH/BPOM (≤${warnDays}${dict.overview.daysShort}): ${Array.from(skuLabels.values()).join(' • ')}`}
                         className="inline-flex items-center gap-1 whitespace-nowrap px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30"
                       >
-                        BPJPH/BPOM ≤{warnDays}d: {skuLabels.size}
+                        BPJPH/BPOM ≤{warnDays}{dict.overview.daysShort}: {skuLabels.size}
                       </span>
                     );
                   })()}
