@@ -14,6 +14,7 @@ import type {
   VendorScorecardRecord,
   SupplierDebitNote,
   SupplierDebitNoteCategory,
+  SupplierMasterRecord,
   LastPurchasePriceResponse,
   DemandForecastResponse,
   ProcurementFocusTarget,
@@ -67,6 +68,8 @@ import {
   AlignJustify,
   Rows3,
   MoreHorizontal,
+  Building2,
+  Edit3,
 } from 'lucide-react';
 import { VendorBillModule } from './VendorBillModule';
 import { DocumentDispatchModal } from './DocumentDispatchModal';
@@ -404,6 +407,23 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
   const [scorecardData, setScorecardData] = useState<VendorScorecardResponse | null>(null);
   const [isLoadingScorecard, setIsLoadingScorecard] = useState<boolean>(false);
 
+  // Master Supplier Directory & CRUD Modal State
+  const [masterSuppliers, setMasterSuppliers] = useState<SupplierMasterRecord[]>([]);
+  const [isLoadingSuppliers, setIsLoadingSuppliers] = useState<boolean>(false);
+  const [isSupplierModalOpen, setIsSupplierModalOpen] = useState<boolean>(false);
+  const [editingSupplier, setEditingSupplier] = useState<SupplierMasterRecord | null>(null);
+  const [supplierSearch, setSupplierSearch] = useState<string>('');
+  const [supFormCode, setSupFormCode] = useState<string>('');
+  const [supFormName, setSupFormName] = useState<string>('');
+  const [supFormPhone, setSupFormPhone] = useState<string>('');
+  const [supFormEmail, setSupFormEmail] = useState<string>('');
+  const [supFormAddress, setSupFormAddress] = useState<string>('');
+  const [supFormNpwp, setSupFormNpwp] = useState<string>('');
+  const [supFormTerms, setSupFormTerms] = useState<SupplierMasterRecord['defaultPaymentTerms']>('Net 30');
+  const [supFormConsignment, setSupFormConsignment] = useState<boolean>(false);
+  const [supFormActive, setSupFormActive] = useState<boolean>(true);
+  const [isSavingSupplier, setIsSavingSupplier] = useState<boolean>(false);
+
   // Supplier Rafaksi & Trading Term Debit Notes (Nota Debet) State
   const [debitNotesList, setDebitNotesList] = useState<SupplierDebitNote[]>([]);
   const [isLoadingDebitNotes, setIsLoadingDebitNotes] = useState<boolean>(false);
@@ -576,8 +596,118 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
     );
   }, [primaryStoreId, storeOutlets]);
 
+  const loadMasterSuppliers = React.useCallback(async () => {
+    if (isWarehouseRole) return;
+    setIsLoadingSuppliers(true);
+    try {
+      const res = await apiClient.getSuppliers();
+      if (Array.isArray(res?.suppliers)) {
+        setMasterSuppliers(res.suppliers);
+      }
+    } catch (e) {
+      console.warn('Could not load master suppliers:', e);
+    } finally {
+      setIsLoadingSuppliers(false);
+    }
+  }, [isWarehouseRole]);
+
+  React.useEffect(() => {
+    if (!isWarehouseRole) {
+      void loadMasterSuppliers();
+    }
+  }, [loadMasterSuppliers, isWarehouseRole]);
+
+  const resetSupplierForm = () => {
+    setEditingSupplier(null);
+    setSupFormCode('');
+    setSupFormName('');
+    setSupFormPhone('');
+    setSupFormEmail('');
+    setSupFormAddress('');
+    setSupFormNpwp('');
+    setSupFormTerms('Net 30');
+    setSupFormConsignment(false);
+    setSupFormActive(true);
+  };
+
+  const openSupplierModal = (sup?: SupplierMasterRecord) => {
+    if (sup) {
+      setEditingSupplier(sup);
+      setSupFormCode(sup.code || '');
+      setSupFormName(sup.name || '');
+      setSupFormPhone(sup.phone || '');
+      setSupFormEmail(sup.email || '');
+      setSupFormAddress(sup.address || '');
+      setSupFormNpwp(sup.npwpNik || '');
+      setSupFormTerms(sup.defaultPaymentTerms || 'Net 30');
+      setSupFormConsignment(Boolean(sup.isConsignment));
+      setSupFormActive(sup.isActive !== false);
+    } else {
+      resetSupplierForm();
+    }
+    setIsSupplierModalOpen(true);
+  };
+
+  const handleSaveSupplier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = supFormName.trim();
+    if (!cleanName) {
+      onShowToast('Validation Error', 'Nama supplier wajib diisi.');
+      return;
+    }
+    setIsSavingSupplier(true);
+    try {
+      let savedSupplier: SupplierMasterRecord;
+      if (editingSupplier) {
+        const res = await apiClient.updateSupplier(editingSupplier.id, {
+          ...(supFormCode.trim() ? { code: supFormCode.trim() } : {}),
+          name: cleanName,
+          phone: supFormPhone.trim(),
+          email: supFormEmail.trim(),
+          address: supFormAddress.trim(),
+          npwpNik: supFormNpwp.trim(),
+          defaultPaymentTerms: supFormTerms,
+          isConsignment: supFormConsignment,
+          isActive: supFormActive,
+        });
+        savedSupplier = res.supplier;
+        onShowToast('Supplier Diperbarui', res.message || `Supplier '${cleanName}' berhasil diperbarui.`);
+      } else {
+        const res = await apiClient.createSupplier({
+          ...(supFormCode.trim() ? { code: supFormCode.trim() } : {}),
+          name: cleanName,
+          phone: supFormPhone.trim() || undefined,
+          email: supFormEmail.trim() || undefined,
+          address: supFormAddress.trim() || undefined,
+          npwpNik: supFormNpwp.trim() || undefined,
+          defaultPaymentTerms: supFormTerms,
+          isConsignment: supFormConsignment,
+          isActive: supFormActive,
+        });
+        savedSupplier = res.supplier;
+        onShowToast('Supplier Ditambahkan', res.message || `Supplier '${cleanName}' berhasil didaftarkan.`);
+      }
+      await loadMasterSuppliers();
+      await loadVendorScorecard();
+      if (savedSupplier?.isActive !== false && isCreatingDirectPO) {
+        setDirectPoSupplier(savedSupplier.name);
+        setDirectPoIsConsignment(Boolean(savedSupplier.isConsignment));
+      }
+      resetSupplierForm();
+    } catch (err: any) {
+      onShowToast('Gagal Menyimpan Supplier', err?.message || 'Unable to save supplier.');
+    } finally {
+      setIsSavingSupplier(false);
+    }
+  };
+
   const supplierOptions = useMemo(() => {
     const names = new Set<string>();
+    masterSuppliers.forEach((s) => {
+      if (s.isActive !== false && isRealVendorName(s.name)) {
+        names.add(s.name.trim());
+      }
+    });
     (scorecardData?.scorecards || []).forEach((s) => {
       if (isRealVendorName(s.supplierName)) names.add(s.supplierName.trim());
     });
@@ -588,7 +718,7 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
       if (isRealVendorName(po.supplierName)) names.add(po.supplierName.trim());
     });
     return Array.from(names).sort((a, b) => a.localeCompare(b));
-  }, [scorecardData, inventory, purchaseOrders]);
+  }, [masterSuppliers, scorecardData, inventory, purchaseOrders]);
 
   const getSrmRecord = React.useCallback(
     (supplierName?: string): VendorScorecardRecord | null => {
@@ -1560,6 +1690,19 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             ) : (
               canManagePrPo && (
                 <>
+                  <button
+                    type="button"
+                    data-testid="open-master-supplier-btn"
+                    onClick={() => openSupplierModal()}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
+                      isLight
+                        ? 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        : 'bg-[#06100D] border-[#1A312A]/80 text-slate-200 hover:bg-[#132822]'
+                    }`}
+                  >
+                    <Building2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Master Supplier ({masterSuppliers.filter((s) => s.isActive !== false).length})</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => openDirectPoModal()}
@@ -4692,9 +4835,18 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold mb-1 ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
-                Supplier / Vendor
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className={`block text-xs font-semibold ${isLight ? 'text-gray-700' : 'text-slate-300'}`}>
+                  Supplier / Vendor
+                </label>
+                <button
+                  type="button"
+                  onClick={() => openSupplierModal()}
+                  className="text-[11px] font-bold text-[#0F4C3A] dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  + Kelola / Tambah Supplier
+                </button>
+              </div>
               <select
                 value={directPoSupplier}
                 onChange={(e) => setDirectPoSupplier(e.target.value)}
@@ -5569,6 +5721,298 @@ export const ProcurementModule: React.FC<ProcurementModuleProps> = ({
         </div>,
         document.body
       )}
+
+      {/* MASTER SUPPLIER DIRECTORY & CREATE/EDIT MODAL */}
+      {isSupplierModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[105] bg-black/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto gm-backdrop-fade"
+            onClick={() => setIsSupplierModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={`w-full max-w-4xl rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh] my-auto gm-modal-pop ${
+                isLight ? 'bg-white border-slate-200 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
+              }`}
+            >
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1A312A] flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-[#0F4C3A] dark:text-emerald-400" />
+                    <span>Master Supplier / Vendor Directory ({masterSuppliers.length})</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Kelola profil pemasok, NPWP/NIK, termin pembayaran, status konsinyasi, dan keaktifan vendor untuk Purchase Order.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsSupplierModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* Create / Edit Form */}
+                <form
+                  onSubmit={handleSaveSupplier}
+                  className={`lg:col-span-5 p-4 rounded-xl border space-y-3 ${
+                    isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#06100D] border-[#1A312A]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-[#1A312A]">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#0F4C3A] dark:text-emerald-400">
+                      {editingSupplier ? `Edit Supplier (${editingSupplier.code})` : '+ Tambah Supplier Baru'}
+                    </span>
+                    {editingSupplier && (
+                      <button
+                        type="button"
+                        onClick={resetSupplierForm}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Batal Edit
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-semibold mb-1">Nama Supplier *</label>
+                      <input
+                        type="text"
+                        required
+                        value={supFormName}
+                        onChange={(e) => setSupFormName(e.target.value)}
+                        placeholder="PT Sumber Segar Nusantara"
+                        className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                          isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">Kode Vendor</label>
+                      <input
+                        type="text"
+                        value={supFormCode}
+                        onChange={(e) => setSupFormCode(e.target.value.toUpperCase())}
+                        placeholder="Auto"
+                        className={`w-full px-3 py-2 rounded-xl border text-xs font-mono uppercase ${
+                          isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">Telepon / WhatsApp</label>
+                      <input
+                        type="text"
+                        value={supFormPhone}
+                        onChange={(e) => setSupFormPhone(e.target.value)}
+                        placeholder="+62 812..."
+                        className={`w-full px-3 py-2 rounded-xl border text-xs font-mono ${
+                          isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">Email Vendor</label>
+                      <input
+                        type="email"
+                        value={supFormEmail}
+                        onChange={(e) => setSupFormEmail(e.target.value)}
+                        placeholder="order@vendor.co.id"
+                        className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                          isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">NPWP / NIK (15–16 Digit)</label>
+                      <input
+                        type="text"
+                        value={supFormNpwp}
+                        onChange={(e) => setSupFormNpwp(e.target.value)}
+                        placeholder="Opsional"
+                        className={`w-full px-3 py-2 rounded-xl border text-xs font-mono ${
+                          isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
+                        }`}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold mb-1">Termin Pembayaran</label>
+                      <select
+                        value={supFormTerms}
+                        onChange={(e) =>
+                          setSupFormTerms(e.target.value as SupplierMasterRecord['defaultPaymentTerms'])
+                        }
+                        className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                          isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
+                        }`}
+                      >
+                        <option value="COD">COD</option>
+                        <option value="Net 7">Net 7</option>
+                        <option value="Net 14">Net 14</option>
+                        <option value="Net 30">Net 30</option>
+                        <option value="Net 60">Net 60</option>
+                        <option value="Advance Payment">Advance Payment</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="text-xs">
+                    <label className="block text-[11px] font-semibold mb-1">Alamat Gudang / Kantor</label>
+                    <input
+                      type="text"
+                      value={supFormAddress}
+                      onChange={(e) => setSupFormAddress(e.target.value)}
+                      placeholder="Jl. Raya Bogor KM 28..."
+                      className={`w-full px-3 py-2 rounded-xl border text-xs ${
+                        isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#0B1714] border-[#1A312A] text-slate-100'
+                      }`}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
+                    <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={supFormConsignment}
+                        onChange={(e) => setSupFormConsignment(e.target.checked)}
+                        className="w-4 h-4 rounded text-[#0F4C3A]"
+                      />
+                      <span>Supplier Konsinyasi (Titip Jual)</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={supFormActive}
+                        onChange={(e) => setSupFormActive(e.target.checked)}
+                        className="w-4 h-4 rounded text-[#0F4C3A]"
+                      />
+                      <span>Aktif</span>
+                    </label>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSavingSupplier}
+                    className="w-full py-2.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-bold shadow-xs disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSavingSupplier
+                      ? 'Menyimpan...'
+                      : editingSupplier
+                      ? 'Simpan Perubahan Supplier'
+                      : 'Daftarkan Supplier Baru'}
+                  </button>
+                </form>
+
+                {/* Registered Suppliers List */}
+                <div className="lg:col-span-7 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={supplierSearch}
+                        onChange={(e) => setSupplierSearch(e.target.value)}
+                        placeholder="Cari nama, kode, telepon, atau email supplier..."
+                        className={`w-full pl-9 pr-3 py-2 rounded-xl border text-xs ${
+                          isLight ? 'bg-white border-slate-300 text-slate-900' : 'bg-[#06100D] border-[#1A312A] text-slate-100'
+                        }`}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void loadMasterSuppliers()}
+                      disabled={isLoadingSuppliers}
+                      className={`p-2 rounded-xl border cursor-pointer ${
+                        isLight ? 'bg-white border-slate-300 hover:bg-slate-50' : 'bg-[#06100D] border-[#1A312A] hover:bg-[#132822]'
+                      }`}
+                      title="Muat Ulang Supplier"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isLoadingSuppliers ? 'animate-spin' : ''}`} />
+                    </button>
+                  </div>
+
+                  <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                    {masterSuppliers
+                      .filter((s) => {
+                        const q = supplierSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          s.name.toLowerCase().includes(q) ||
+                          s.code.toLowerCase().includes(q) ||
+                          (s.phone || '').toLowerCase().includes(q) ||
+                          (s.email || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((sup) => (
+                        <div
+                          key={sup.id}
+                          className={`p-3 rounded-xl border flex items-start justify-between gap-3 text-xs ${
+                            isLight ? 'bg-white border-slate-200' : 'bg-[#06100D] border-[#1A312A]'
+                          }`}
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#0B1714] text-slate-600 dark:text-slate-300">
+                                {sup.code}
+                              </span>
+                              <span className="font-bold text-slate-900 dark:text-slate-100">{sup.name}</span>
+                              {sup.isConsignment && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                                  Konsinyasi
+                                </span>
+                              )}
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                                  sup.isActive !== false
+                                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20'
+                                    : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20'
+                                }`}
+                              >
+                                {sup.isActive !== false ? 'Aktif' : 'Nonaktif'}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Termin: <strong>{sup.defaultPaymentTerms}</strong>
+                              {sup.phone ? ` · ${sup.phone}` : ''}
+                              {sup.email ? ` · ${sup.email}` : ''}
+                              {sup.npwpNik ? ` · NPWP/NIK: ${sup.npwpNik}` : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openSupplierModal(sup)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer ${
+                              isLight ? 'bg-white border-slate-300 hover:bg-slate-50' : 'bg-[#0B1714] border-slate-700 hover:bg-[#132822]'
+                            }`}
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                        </div>
+                      ))}
+                    {masterSuppliers.length === 0 && (
+                      <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-300 dark:border-[#1A312A] rounded-xl">
+                        Belum ada master supplier terdaftar. Tambahkan vendor pertama di form sebelah kiri.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* DEDICATED GOODS RECEIPT PRINT PREVIEW & PRINT ENGINE (A4 & 80MM THERMAL) */}
       <GoodsReceiptPrintModal

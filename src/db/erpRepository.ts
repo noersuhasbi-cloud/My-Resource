@@ -316,6 +316,11 @@ export async function appendAuditLogTx(
 const PG_RUNTIME_STATE_LOCK_KEY = 847291035;
 let lastSyncedSettingsHash = '';
 let lastSyncedUsersHash = '';
+let lastSyncedTenantsHash = '';
+let lastSyncedBranchesHash = '';
+let lastSyncedProductsHash = '';
+let lastSyncedRacksHash = '';
+let lastSyncedSuppliersHash = '';
 const syncedStockLedgerIds = new Set<string>();
 const syncedGeneralLedgerIds = new Set<string>();
 const syncedAuditLogIds = new Set<string>();
@@ -365,6 +370,11 @@ function buildQuantSignature(q: Record<string, unknown>): string {
 export function resetRelationalSyncWatermarks(): void {
   lastSyncedSettingsHash = '';
   lastSyncedUsersHash = '';
+  lastSyncedTenantsHash = '';
+  lastSyncedBranchesHash = '';
+  lastSyncedProductsHash = '';
+  lastSyncedRacksHash = '';
+  lastSyncedSuppliersHash = '';
   syncedStockLedgerIds.clear();
   syncedGeneralLedgerIds.clear();
   syncedAuditLogIds.clear();
@@ -441,6 +451,71 @@ export async function syncFullErpStateRelational(
   payload: Record<string, unknown>,
   relational?: {
     tenantId?: string;
+    tenants?: Array<{
+      id: string;
+      companyName: string;
+      legalName?: string | null;
+      partnerName?: string | null;
+      taxId?: string | null;
+      defaultLanguage?: string;
+      licenseMode?: string;
+    }>;
+    branches?: Array<{
+      id: string;
+      tenantId?: string;
+      code: string;
+      name: string;
+      city?: string;
+      outletType?: string;
+      address?: string | null;
+      isActive?: boolean;
+      isEmergencyClosed?: boolean;
+      scheduleJson?: Record<string, unknown>;
+    }>;
+    products?: Array<{
+      sku: string;
+      tenantId?: string;
+      name: string;
+      category: string;
+      unit?: string;
+      baseUom?: string;
+      conversionToBase?: number;
+      barcode?: string | null;
+      unitCost?: number;
+      sellingPrice?: number;
+      storageZone?: string;
+      rotationStrategy?: string;
+      halalStatus?: string;
+      taxCategory?: string;
+      isConsignment?: boolean;
+      reorderPoint?: number;
+      isActive?: boolean;
+      metadata?: Record<string, unknown>;
+    }>;
+    racks?: Array<{
+      id: string;
+      branchId: string;
+      rackBinCode: string;
+      storageZone: string;
+      rackHalalZone?: string;
+      rotationPolicy?: string;
+      maxCapacity?: number;
+      currentOccupancy?: number;
+      notes?: string | null;
+    }>;
+    suppliers?: Array<{
+      id: string;
+      tenantId?: string;
+      code: string;
+      name: string;
+      npwpNik?: string | null;
+      phone?: string | null;
+      email?: string | null;
+      address?: string | null;
+      defaultPaymentTerms?: string;
+      isConsignment?: boolean;
+      isActive?: boolean;
+    }>;
     systemSettings?: Record<string, unknown>;
     users?: Array<Record<string, unknown>>;
     ledgerEntries?: StockLedgerInsertInput[];
@@ -465,6 +540,28 @@ export async function syncFullErpStateRelational(
   existingClient?: PoolClient | null
 ): Promise<boolean> {
   if (getDbMode() !== 'cloud_sql' || !getPgPool()) return false;
+
+  const defaultTenantId = String(relational?.tenantId || 'TENANT-GROCEMART-ID');
+
+  const validTenants = (relational?.tenants || []).filter((t) => t.id && t.companyName);
+  const nextTenantsHash = validTenants.length > 0 ? JSON.stringify(validTenants) : '';
+  const shouldSyncTenants = Boolean(validTenants.length > 0 && nextTenantsHash !== lastSyncedTenantsHash);
+
+  const validBranches = (relational?.branches || []).filter((b) => b.id && b.code && b.name);
+  const nextBranchesHash = validBranches.length > 0 ? JSON.stringify(validBranches) : '';
+  const shouldSyncBranches = Boolean(validBranches.length > 0 && nextBranchesHash !== lastSyncedBranchesHash);
+
+  const validProducts = (relational?.products || []).filter((p) => p.sku && p.name);
+  const nextProductsHash = validProducts.length > 0 ? JSON.stringify(validProducts) : '';
+  const shouldSyncProducts = Boolean(validProducts.length > 0 && nextProductsHash !== lastSyncedProductsHash);
+
+  const validRacks = (relational?.racks || []).filter((r) => r.id && r.branchId && r.rackBinCode);
+  const nextRacksHash = validRacks.length > 0 ? JSON.stringify(validRacks) : '';
+  const shouldSyncRacks = Boolean(validRacks.length > 0 && nextRacksHash !== lastSyncedRacksHash);
+
+  const validSuppliers = (relational?.suppliers || []).filter((s) => s.id && s.code && s.name);
+  const nextSuppliersHash = validSuppliers.length > 0 ? JSON.stringify(validSuppliers) : '';
+  const shouldSyncSuppliers = Boolean(validSuppliers.length > 0 && nextSuppliersHash !== lastSyncedSuppliersHash);
 
   const nextSettingsHash = relational?.systemSettings ? JSON.stringify(relational.systemSettings) : '';
   const shouldSyncSettings = Boolean(
@@ -559,6 +656,309 @@ export async function syncFullErpStateRelational(
       }
       committedVersion = Number(stateRes.rows[0].version || 0);
       committedUpdatedAt = stateRes.rows[0].updated_at ? String(stateRes.rows[0].updated_at) : null;
+    }
+
+    if (shouldSyncTenants) {
+      const tenantRowsJson = JSON.stringify(
+        validTenants.map((t) => ({
+          id: String(t.id),
+          company_name: String(t.companyName),
+          legal_name: t.legalName ? String(t.legalName) : null,
+          partner_name: t.partnerName ? String(t.partnerName) : null,
+          tax_id: t.taxId ? String(t.taxId) : null,
+          default_language: t.defaultLanguage === 'en' ? 'en' : 'id',
+          license_mode: String(t.licenseMode || 'ENTERPRISE_PRODUCTION'),
+        }))
+      );
+      await client.query(
+        `INSERT INTO tenants (
+           id, company_name, legal_name, partner_name, tax_id, default_language, license_mode
+         )
+         SELECT
+           x.id, x.company_name, x.legal_name, x.partner_name, x.tax_id, x.default_language, x.license_mode
+         FROM jsonb_to_recordset($1::jsonb) AS x(
+           id TEXT,
+           company_name TEXT,
+           legal_name TEXT,
+           partner_name TEXT,
+           tax_id TEXT,
+           default_language TEXT,
+           license_mode TEXT
+         )
+         ON CONFLICT (id) DO UPDATE SET
+           company_name = EXCLUDED.company_name,
+           legal_name = COALESCE(EXCLUDED.legal_name, tenants.legal_name),
+           partner_name = COALESCE(EXCLUDED.partner_name, tenants.partner_name),
+           tax_id = COALESCE(EXCLUDED.tax_id, tenants.tax_id),
+           default_language = EXCLUDED.default_language,
+           license_mode = EXCLUDED.license_mode,
+           version = tenants.version + 1,
+           updated_at = NOW()`,
+        [tenantRowsJson]
+      );
+    }
+
+    if (shouldSyncBranches) {
+      const seenCodes = new Set<string>();
+      const branchRowsJson = JSON.stringify(
+        validBranches.map((b) => {
+          const baseCode = String(b.code).trim();
+          let uniqueCode = baseCode;
+          if (seenCodes.has(uniqueCode.toUpperCase())) {
+            uniqueCode = `${baseCode}-${String(b.id).slice(-4)}`;
+          }
+          seenCodes.add(uniqueCode.toUpperCase());
+          return {
+            id: String(b.id),
+            tenant_id: String(b.tenantId || defaultTenantId),
+            code: uniqueCode,
+            name: String(b.name),
+            city: String(b.city || 'Jakarta'),
+            outlet_type: String(b.outletType || 'RETAIL_STORE'),
+            address: b.address ? String(b.address) : null,
+            is_active: b.isActive !== false,
+            is_emergency_closed: Boolean(b.isEmergencyClosed),
+            schedule_json: b.scheduleJson && typeof b.scheduleJson === 'object' ? b.scheduleJson : {},
+          };
+        })
+      );
+      await client.query(
+        `UPDATE branches br
+         SET code = br.code || '_ARCH_' || br.id,
+             updated_at = NOW()
+         FROM jsonb_to_recordset($1::jsonb) AS x(id TEXT, code TEXT)
+         WHERE br.code = x.code AND br.id <> x.id`,
+        [branchRowsJson]
+      );
+      await client.query(
+        `INSERT INTO branches (
+           id, tenant_id, code, name, city, outlet_type, address, is_active, is_emergency_closed, schedule_json
+         )
+         SELECT
+           x.id, x.tenant_id, x.code, x.name, x.city, x.outlet_type, x.address,
+           x.is_active, x.is_emergency_closed, x.schedule_json
+         FROM jsonb_to_recordset($1::jsonb) AS x(
+           id TEXT,
+           tenant_id TEXT,
+           code TEXT,
+           name TEXT,
+           city TEXT,
+           outlet_type TEXT,
+           address TEXT,
+           is_active BOOLEAN,
+           is_emergency_closed BOOLEAN,
+           schedule_json JSONB
+         )
+         WHERE EXISTS (SELECT 1 FROM tenants t WHERE t.id = x.tenant_id)
+         ON CONFLICT (id) DO UPDATE SET
+           tenant_id = EXCLUDED.tenant_id,
+           code = EXCLUDED.code,
+           name = EXCLUDED.name,
+           city = EXCLUDED.city,
+           outlet_type = EXCLUDED.outlet_type,
+           address = EXCLUDED.address,
+           is_active = EXCLUDED.is_active,
+           is_emergency_closed = EXCLUDED.is_emergency_closed,
+           schedule_json = EXCLUDED.schedule_json,
+           version = branches.version + 1,
+           updated_at = NOW()`,
+        [branchRowsJson]
+      );
+    }
+
+    if (shouldSyncProducts) {
+      const productRowsJson = JSON.stringify(
+        validProducts.map((p) => ({
+          sku: String(p.sku),
+          tenant_id: String(p.tenantId || defaultTenantId),
+          name: String(p.name),
+          category: String(p.category || 'pantry_staples'),
+          unit: String(p.unit || 'pcs'),
+          base_uom: String(p.baseUom || p.unit || 'pcs'),
+          conversion_to_base: Math.max(0.0001, Number(p.conversionToBase ?? 1) || 1),
+          barcode: p.barcode ? String(p.barcode) : null,
+          unit_cost: Math.max(0, Number(p.unitCost ?? 0) || 0),
+          selling_price: Math.max(0, Number(p.sellingPrice ?? 0) || 0),
+          storage_zone: String(p.storageZone || 'ambient_dry'),
+          rotation_strategy: String(p.rotationStrategy || 'FEFO'),
+          halal_status: String(p.halalStatus || 'HALAL_CERTIFIED'),
+          tax_category: String(p.taxCategory || 'PPN_EXEMPT_STAPLE'),
+          is_consignment: Boolean(p.isConsignment),
+          reorder_point: Math.max(0, Math.round(Number(p.reorderPoint ?? 10) || 10)),
+          is_active: p.isActive !== false,
+          metadata: p.metadata && typeof p.metadata === 'object' ? p.metadata : {},
+        }))
+      );
+      await client.query(
+        `INSERT INTO products (
+           sku, tenant_id, name, category, unit, base_uom, conversion_to_base,
+           barcode, unit_cost, selling_price, storage_zone, rotation_strategy,
+           halal_status, tax_category, is_consignment, reorder_point, is_active, metadata
+         )
+         SELECT
+           x.sku, x.tenant_id, x.name, x.category, x.unit, x.base_uom, x.conversion_to_base,
+           x.barcode, x.unit_cost, x.selling_price, x.storage_zone, x.rotation_strategy,
+           x.halal_status, x.tax_category, x.is_consignment, x.reorder_point, x.is_active, x.metadata
+         FROM jsonb_to_recordset($1::jsonb) AS x(
+           sku TEXT,
+           tenant_id TEXT,
+           name TEXT,
+           category TEXT,
+           unit TEXT,
+           base_uom TEXT,
+           conversion_to_base NUMERIC,
+           barcode TEXT,
+           unit_cost NUMERIC,
+           selling_price NUMERIC,
+           storage_zone TEXT,
+           rotation_strategy TEXT,
+           halal_status TEXT,
+           tax_category TEXT,
+           is_consignment BOOLEAN,
+           reorder_point INTEGER,
+           is_active BOOLEAN,
+           metadata JSONB
+         )
+         WHERE EXISTS (SELECT 1 FROM tenants t WHERE t.id = x.tenant_id)
+         ON CONFLICT (sku) DO UPDATE SET
+           name = EXCLUDED.name,
+           category = EXCLUDED.category,
+           unit = EXCLUDED.unit,
+           base_uom = EXCLUDED.base_uom,
+           conversion_to_base = EXCLUDED.conversion_to_base,
+           barcode = COALESCE(EXCLUDED.barcode, products.barcode),
+           unit_cost = EXCLUDED.unit_cost,
+           selling_price = EXCLUDED.selling_price,
+           storage_zone = EXCLUDED.storage_zone,
+           rotation_strategy = EXCLUDED.rotation_strategy,
+           halal_status = EXCLUDED.halal_status,
+           tax_category = EXCLUDED.tax_category,
+           is_consignment = EXCLUDED.is_consignment,
+           reorder_point = EXCLUDED.reorder_point,
+           is_active = EXCLUDED.is_active,
+           metadata = EXCLUDED.metadata,
+           version = products.version + 1,
+           updated_at = NOW()`,
+        [productRowsJson]
+      );
+    }
+
+    if (shouldSyncRacks) {
+      const rackRowsJson = JSON.stringify(
+        validRacks.map((r) => ({
+          id: String(r.id),
+          branch_id: String(r.branchId),
+          rack_bin_code: String(r.rackBinCode),
+          storage_zone: String(r.storageZone || 'Ambient Dry'),
+          rack_halal_zone: String(r.rackHalalZone || 'HALAL_DEDICATED'),
+          rotation_policy: String(r.rotationPolicy || 'STRICT_FEFO'),
+          max_capacity: Math.max(1, Math.round(Number(r.maxCapacity ?? 250) || 250)),
+          current_occupancy: Math.max(0, Math.round(Number(r.currentOccupancy ?? 0) || 0)),
+          notes: r.notes ? String(r.notes) : null,
+        }))
+      );
+      await client.query(
+        `DELETE FROM racks r
+         USING jsonb_to_recordset($1::jsonb) AS x(id TEXT, branch_id TEXT, rack_bin_code TEXT)
+         WHERE r.branch_id = x.branch_id
+           AND r.rack_bin_code = x.rack_bin_code
+           AND r.id <> x.id`,
+        [rackRowsJson]
+      );
+      await client.query(
+        `INSERT INTO racks (
+           id, branch_id, rack_bin_code, storage_zone, rack_halal_zone,
+           rotation_policy, max_capacity, current_occupancy, notes
+         )
+         SELECT
+           x.id, x.branch_id, x.rack_bin_code, x.storage_zone, x.rack_halal_zone,
+           x.rotation_policy, x.max_capacity, x.current_occupancy, x.notes
+         FROM jsonb_to_recordset($1::jsonb) AS x(
+           id TEXT,
+           branch_id TEXT,
+           rack_bin_code TEXT,
+           storage_zone TEXT,
+           rack_halal_zone TEXT,
+           rotation_policy TEXT,
+           max_capacity INTEGER,
+           current_occupancy INTEGER,
+           notes TEXT
+         )
+         WHERE EXISTS (SELECT 1 FROM branches br WHERE br.id = x.branch_id)
+         ON CONFLICT (id) DO UPDATE SET
+           branch_id = EXCLUDED.branch_id,
+           rack_bin_code = EXCLUDED.rack_bin_code,
+           storage_zone = EXCLUDED.storage_zone,
+           rack_halal_zone = EXCLUDED.rack_halal_zone,
+           rotation_policy = EXCLUDED.rotation_policy,
+           max_capacity = EXCLUDED.max_capacity,
+           current_occupancy = EXCLUDED.current_occupancy,
+           notes = EXCLUDED.notes,
+           version = racks.version + 1,
+           updated_at = NOW()`,
+        [rackRowsJson]
+      );
+    }
+
+    if (shouldSyncSuppliers) {
+      const supplierRowsJson = JSON.stringify(
+        validSuppliers.map((s) => ({
+          id: String(s.id),
+          tenant_id: String(s.tenantId || 'default'),
+          code: String(s.code),
+          name: String(s.name),
+          npwp_nik: s.npwpNik ? String(s.npwpNik) : null,
+          phone: s.phone ? String(s.phone) : null,
+          email: s.email ? String(s.email) : null,
+          address: s.address ? String(s.address) : null,
+          default_payment_terms: String(s.defaultPaymentTerms || 'Net 30'),
+          is_consignment: Boolean(s.isConsignment),
+          is_active: s.isActive !== false,
+        }))
+      );
+      await client.query(
+        `DELETE FROM suppliers s
+         USING jsonb_to_recordset($1::jsonb) AS x(id TEXT, tenant_id TEXT, code TEXT, name TEXT)
+         WHERE s.tenant_id = x.tenant_id
+           AND s.id <> x.id
+           AND (s.code = x.code OR lower(s.name) = lower(x.name))`,
+        [supplierRowsJson]
+      );
+      await client.query(
+        `INSERT INTO suppliers (
+           id, tenant_id, code, name, npwp_nik, phone, email, address,
+           default_payment_terms, is_consignment, is_active
+         )
+         SELECT
+           x.id, x.tenant_id, x.code, x.name, x.npwp_nik, x.phone, x.email, x.address,
+           x.default_payment_terms, x.is_consignment, x.is_active
+         FROM jsonb_to_recordset($1::jsonb) AS x(
+           id TEXT,
+           tenant_id TEXT,
+           code TEXT,
+           name TEXT,
+           npwp_nik TEXT,
+           phone TEXT,
+           email TEXT,
+           address TEXT,
+           default_payment_terms TEXT,
+           is_consignment BOOLEAN,
+           is_active BOOLEAN
+         )
+         ON CONFLICT (id) DO UPDATE SET
+           tenant_id = EXCLUDED.tenant_id,
+           code = EXCLUDED.code,
+           name = EXCLUDED.name,
+           npwp_nik = EXCLUDED.npwp_nik,
+           phone = EXCLUDED.phone,
+           email = EXCLUDED.email,
+           address = EXCLUDED.address,
+           default_payment_terms = EXCLUDED.default_payment_terms,
+           is_consignment = EXCLUDED.is_consignment,
+           is_active = EXCLUDED.is_active,
+           updated_at = NOW()`,
+        [supplierRowsJson]
+      );
     }
 
     if (shouldSyncSettings && relational?.systemSettings && relational.tenantId) {
@@ -953,6 +1353,11 @@ export async function syncFullErpStateRelational(
   if (committedVersion > 0) {
     markLocalRuntimeStateVersion(committedVersion, committedUpdatedAt, { invalidateReadWindow: true });
   }
+  if (shouldSyncTenants) lastSyncedTenantsHash = nextTenantsHash;
+  if (shouldSyncBranches) lastSyncedBranchesHash = nextBranchesHash;
+  if (shouldSyncProducts) lastSyncedProductsHash = nextProductsHash;
+  if (shouldSyncRacks) lastSyncedRacksHash = nextRacksHash;
+  if (shouldSyncSuppliers) lastSyncedSuppliersHash = nextSuppliersHash;
   if (shouldSyncSettings) lastSyncedSettingsHash = nextSettingsHash;
   if (shouldSyncUsers) lastSyncedUsersHash = nextUsersHash;
   for (const le of newStockLedger) syncedStockLedgerIds.add(le.entryId);
