@@ -50,6 +50,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [currentOrderId, setCurrentOrderId] = useState<string>('');
   const [qrisReference, setQrisReference] = useState<string>('');
   const [qrisPayloadString, setQrisPayloadString] = useState<string>('');
+  const [qrisNmid, setQrisNmid] = useState<string>('');
+  const [qrisMerchantName, setQrisMerchantName] = useState<string>('');
   const [qrisCountdownSeconds, setQrisCountdownSeconds] = useState<number>(900); // 15 minutes
   const [isSimulatingPayment, setIsSimulatingPayment] = useState<boolean>(false);
   const [isReservingOrder, setIsReservingOrder] = useState<boolean>(false);
@@ -171,16 +173,29 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     try {
       // Connect to Open API endpoint on backend
-      const res = await apiClient.generateQRIS(newOrderId, total, recipientName, recipientEmail);
+      const res = await apiClient.generateQRIS(
+        newOrderId,
+        total,
+        recipientName,
+        recipientEmail,
+        selectedPickupStore?.id
+      );
       setQrisReference(res.qrisReference);
       setQrisPayloadString(res.qrPayloadString);
+      setQrisNmid(res.nmid || '');
+      setQrisMerchantName(res.merchantName || '');
       setQrisCountdownSeconds(900);
       setStep('qris_payment');
     } catch {
       // Graceful fallback for QRIS QR payload string after reservation succeeded
       const fallbackRef = generateQrisReference();
+      const fallbackMerchant = (selectedPickupStore?.name || 'GROCEMART RETAIL').toUpperCase().slice(0, 25);
+      const fallbackNmid = qrisNmid || 'UNCONFIGURED';
       setQrisReference(fallbackRef);
-      setQrisPayloadString(`00020101021226630016ID.GO.BI.QRIS011893600002010200392817440215ID10200392817440303UME5204541153033605406${total}5802ID5928GROCEMART RETAIL INDONESIA6007JAKARTA61051211062160112${newOrderId}6304ABCD`);
+      setQrisMerchantName(fallbackMerchant);
+      setQrisPayloadString(
+        `00020101021226${String(38 + fallbackNmid.length).padStart(2, '0')}0016ID.GO.BI.QRIS0118936000020102003928174402${String(fallbackNmid.length).padStart(2, '0')}${fallbackNmid}0303UME52045411530336054${String(String(total).length).padStart(2, '0')}${total}5802ID59${String(fallbackMerchant.length).padStart(2, '0')}${fallbackMerchant}6007JAKARTA61051211062${String(newOrderId.length + 4).padStart(2, '0')}01${String(newOrderId.length).padStart(2, '0')}${newOrderId}6304ABCD`
+      );
       setQrisCountdownSeconds(900);
       setStep('qris_payment');
     } finally {
@@ -326,7 +341,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         paymentMethod: 'qris',
         paymentStatus: 'paid',
         qrisRef: qrisReference,
-        qrisNmid: 'ID1020039281744',
+        qrisNmid: qrisNmid || undefined,
         qrisPaidAt: new Date().toISOString(),
         status: 'paid',
         courierName: deliveryMethod !== 'pickup' ? 'Ahmad Fauzi (GroceFleet Express)' : undefined,
@@ -664,10 +679,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 Merchant Name
               </p>
               <h4 className="text-sm sm:text-base font-bold text-stone-900 dark:text-slate-100 font-display">
-                GROCEMART RETAIL INDONESIA
+                {qrisMerchantName || (selectedPickupStore?.name || 'Merchant POS').toUpperCase()}
               </h4>
               <p className="text-xs font-mono text-stone-500 dark:text-slate-400">
-                NMID: ID1020039281744 · Ref: {qrisReference}
+                NMID: {qrisNmid || 'Pending Branch NMID'} · Ref: {qrisReference}
               </p>
               <div className="pt-2">
                 <span className="text-xs text-stone-500 dark:text-slate-400 block">Total Due:</span>
@@ -681,7 +696,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             <div className="flex flex-col items-center justify-center p-6 bg-white rounded-2xl border-2 border-stone-300 shadow-inner max-w-xs mx-auto">
               <div className="p-3 bg-white rounded-xl shadow-xs border border-stone-200">
                 <QRCodeSVG
-                  value={qrisPayloadString || `00020101021226630016ID.GO.BI.QRIS011893600002010200392817440215ID10200392817440303UME5204541153033605406${total}5802ID5928GROCEMART RETAIL INDONESIA6007JAKARTA61051211062160112${currentOrderId}6304ABCD`}
+                  value={qrisPayloadString || `ORDER:${currentOrderId}|AMOUNT:${total}`}
                   size={200}
                   level="H"
                   includeMargin={true}

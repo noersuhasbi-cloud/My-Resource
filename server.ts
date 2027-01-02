@@ -8565,23 +8565,91 @@ function calculateCRC16(str: string): string {
   return crc.toString(16).toUpperCase().padStart(4, '0');
 }
 
+function resolveBranchQrisConfig(branchId?: string): {
+  branchId: string;
+  nmid: string;
+  merchantName: string;
+  merchantCity: string;
+  postalCode: string;
+} {
+  const cleanRequestedBranch = String(branchId || '').trim();
+  const targetBranchId =
+    cleanRequestedBranch && cleanRequestedBranch !== 'ALL' && cleanRequestedBranch !== 'CONSOLIDATED'
+      ? resolvePosRetailStoreId(cleanRequestedBranch)
+      : posRegisterDevices[0]?.branchId || storeSchedules[0]?.storeId || 'store-jkt-senopati';
+  const device =
+    posRegisterDevices.find((d) => d.branchId === targetBranchId) ||
+    posRegisterDevices.find((d) => d.qrisNmid && d.qrisNmid.trim()) ||
+    posRegisterDevices[0];
+  const outlet = storeSchedules.find((s) => s.storeId === targetBranchId) || storeSchedules[0];
+  const primary = companiesList.find((c) => c.isPrimary) || companiesList[0];
+
+  const resolvedNmid =
+    (device?.qrisNmid && device.qrisNmid.trim()) || 'ID1020039281744';
+  const resolvedMerchantName = (
+    (device?.qrisMerchantName && device.qrisMerchantName.trim()) ||
+    primary?.companyName?.trim() ||
+    outlet?.storeName?.trim() ||
+    'GROCEMART RETAIL INDONESIA'
+  )
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  const resolvedCity =
+    (primary?.city?.trim() || 'JAKARTA')
+      .toUpperCase()
+      .replace(/[^A-Z0-9 .,-]/g, '')
+      .slice(0, 15)
+      .trim() || 'JAKARTA';
+  const resolvedPostal =
+    (primary?.postalCode?.trim() || '12110').replace(/[^A-Z0-9]/gi, '').slice(0, 10) || '12110';
+
+  return {
+    branchId: targetBranchId,
+    nmid: resolvedNmid,
+    merchantName: resolvedMerchantName,
+    merchantCity: resolvedCity,
+    postalCode: resolvedPostal,
+  };
+}
+
+function formatEmvTlv(tag: string, value: string): string {
+  return `${tag}${String(value.length).padStart(2, '0')}${value}`;
+}
+
 // Generate valid EMVCo / ASPI standardized dynamic QRIS payload string
-function generateQRISPayload(orderId: string, amount: number): string {
+function generateQRISPayload(
+  orderId: string,
+  amount: number,
+  options?: { branchId?: string; nmid?: string; merchantName?: string; merchantCity?: string; postalCode?: string }
+): string {
+  const qrisMeta = resolveBranchQrisConfig(options?.branchId);
+  const nmid = (options?.nmid || qrisMeta.nmid).trim();
+  const merchantNameEmv = (options?.merchantName || qrisMeta.merchantName).trim().slice(0, 25) || 'GROCEMART RETAIL';
+  const merchantCityEmv = (options?.merchantCity || qrisMeta.merchantCity).trim().slice(0, 15) || 'JAKARTA';
+  const postalCodeEmv = (options?.postalCode || qrisMeta.postalCode).trim().slice(0, 10) || '12110';
+
+  const merchantAccountValue =
+    formatEmvTlv('00', 'ID.GO.BI.QRIS') +
+    formatEmvTlv('01', '9360000201020039281744') +
+    formatEmvTlv('02', nmid) +
+    formatEmvTlv('03', 'UME');
+  const tag26 = formatEmvTlv('26', merchantAccountValue);
   const amountStr = Math.round(amount).toString();
-  const amountField = `54${amountStr.length.toString().padStart(2, '0')}${amountStr}`;
-  const refField = `62${(orderId.length + 4).toString().padStart(2, '0')}01${orderId.length.toString().padStart(2, '0')}${orderId}`;
-  
+  const amountField = formatEmvTlv('54', amountStr);
+  const refField = formatEmvTlv('62', formatEmvTlv('01', orderId));
+
   const rawPayloadWithoutCRC =
     '000201' + // Format Indicator
     '010212' + // Point of Initiation: Dynamic QR
-    '26630016ID.GO.BI.QRIS011893600002010200392817440215ID10200392817440303UME' + // Merchant Account Info & NMID
+    tag26 + // Merchant Account Info & NMID
     '52045411' + // Merchant Category Code: Supermarkets & Groceries
-    '5303360' +  // Currency: 360 (IDR)
+    '5303360' + // Currency: 360 (IDR)
     amountField +
-    '5802ID' +   // Country Code: ID
-    '5928GROCEMART RETAIL INDONESIA' + // Merchant Name
-    '6007JAKARTA' + // Merchant City
-    '610512110' +  // Postal Code
+    '5802ID' + // Country Code: ID
+    formatEmvTlv('59', merchantNameEmv) + // Merchant Name
+    formatEmvTlv('60', merchantCityEmv) + // Merchant City
+    formatEmvTlv('61', postalCodeEmv) + // Postal Code
     refField +
     '6304'; // CRC tag prefix
 
@@ -10831,17 +10899,174 @@ async function syncCurrentStateRelational(
   forceOverwriteVersion: boolean = false,
   existingClient?: any
 ): Promise<boolean> {
+  const erpCfg = getErpSettings();
+  const primaryComp = companiesList.find((c) => c.isPrimary) || companiesList[0];
+  const tenantMap = new Map<
+    string,
+    {
+      id: string;
+      companyName: string;
+      legalName?: string | null;
+      partnerName?: string | null;
+      taxId?: string | null;
+      defaultLanguage?: string;
+      licenseMode?: string;
+    }
+  >();
+  tenantMap.set('TENANT-GROCEMART-ID', {
+    id: 'TENANT-GROCEMART-ID',
+    companyName: primaryComp?.companyName || 'GroceMart Enterprise ERP',
+    legalName: primaryComp?.companyName || null,
+    partnerName: primaryComp?.partnerName || null,
+    taxId: primaryComp?.npwp || erpCfg.companyNpwp || null,
+    defaultLanguage: erpCfg.language === 'en' ? 'en' : 'id',
+    licenseMode: trialGovernanceConfig?.licenseMode || 'ENTERPRISE_PRODUCTION',
+  });
+  companiesList.forEach((c) => {
+    if (!c?.id || !c?.companyName || tenantMap.has(c.id)) return;
+    tenantMap.set(c.id, {
+      id: c.id,
+      companyName: c.companyName,
+      legalName: c.companyName,
+      partnerName: c.partnerName || null,
+      taxId: c.npwp || null,
+      defaultLanguage: erpCfg.language === 'en' ? 'en' : 'id',
+      licenseMode: trialGovernanceConfig?.licenseMode || 'ENTERPRISE_PRODUCTION',
+    });
+  });
+
+  const productMap = new Map<
+    string,
+    {
+      sku: string;
+      tenantId: string;
+      name: string;
+      category: string;
+      unit: string;
+      baseUom: string;
+      conversionToBase: number;
+      barcode: string | null;
+      unitCost: number;
+      sellingPrice: number;
+      storageZone: string;
+      rotationStrategy: string;
+      halalStatus: string;
+      taxCategory: string;
+      isConsignment: boolean;
+      reorderPoint: number;
+      isActive: boolean;
+      metadata: Record<string, unknown>;
+    }
+  >();
+  PRODUCTS.forEach((p) => {
+    const sku = String(p.sku || p.id || '').trim();
+    if (!sku) return;
+    const matchedTax = skuTaxRulesList.find((t) => t.sku === sku);
+    productMap.set(sku, {
+      sku,
+      tenantId: 'TENANT-GROCEMART-ID',
+      name: p.name || sku,
+      category: p.category || 'produce',
+      unit: p.unit || 'pcs',
+      baseUom: p.unit || 'pcs',
+      conversionToBase: 1,
+      barcode: null,
+      unitCost: Math.max(0, Math.round(Number(p.price || 0) * 0.7)),
+      sellingPrice: Math.max(0, Number(p.price ?? 0)),
+      storageZone: p.storageZone || 'ambient_dry',
+      rotationStrategy: p.removalStrategy || 'FEFO',
+      halalStatus: resolveSkuHalalStatus(sku) || 'HALAL_CERTIFIED',
+      taxCategory: matchedTax?.taxCategory || 'PPN_EXEMPT_STAPLE',
+      isConsignment: false,
+      reorderPoint: 10,
+      isActive: true,
+      metadata: {},
+    });
+  });
+  inventoryList.forEach((inv) => {
+    const sku = String(inv.sku || '').trim();
+    if (!sku) return;
+    const prev = productMap.get(sku);
+    const matchedTax = skuTaxRulesList.find((t) => t.sku === sku);
+    const baseUom = (inv as unknown as { baseUom?: string }).baseUom || inv.unit || prev?.baseUom || 'pcs';
+    const bulkConv = Number((inv as unknown as { unitsPerBulkPack?: number }).unitsPerBulkPack || 1);
+    productMap.set(sku, {
+      sku,
+      tenantId: 'TENANT-GROCEMART-ID',
+      name: inv.productName || inv.name || prev?.name || sku,
+      category: inv.category || prev?.category || 'pantry_staples',
+      unit: inv.unit || prev?.unit || 'pcs',
+      baseUom,
+      conversionToBase: Number.isFinite(bulkConv) && bulkConv > 0 ? bulkConv : 1,
+      barcode: (inv as unknown as { barcode?: string }).barcode || prev?.barcode || null,
+      unitCost: Math.max(0, Number(inv.unitCost ?? prev?.unitCost ?? 0)),
+      sellingPrice: Math.max(0, Number(inv.sellingPrice ?? prev?.sellingPrice ?? 0)),
+      storageZone: inv.storageType || prev?.storageZone || 'ambient_dry',
+      rotationStrategy: inv.removalStrategy || prev?.rotationStrategy || 'FEFO',
+      halalStatus: resolveSkuHalalStatus(sku) || prev?.halalStatus || 'HALAL_CERTIFIED',
+      taxCategory: matchedTax?.taxCategory || prev?.taxCategory || 'PPN_EXEMPT_STAPLE',
+      isConsignment: Boolean(inv.isConsignment),
+      reorderPoint: Math.max(0, Math.round(Number(inv.minimumThreshold ?? prev?.reorderPoint ?? 10))),
+      isActive: (inv as unknown as { isActive?: boolean }).isActive !== false,
+      metadata: {},
+    });
+  });
+
   return await syncFullErpStateRelational(
     captureServerState({ includeAuthTokens: false }) as Record<string, unknown>,
     {
       tenantId: 'TENANT-GROCEMART-ID',
       forceOverwriteVersion,
+      tenants: Array.from(tenantMap.values()),
+      branches: storeSchedules.map((s, idx) => ({
+        id: s.storeId,
+        tenantId: 'TENANT-GROCEMART-ID',
+        code: deriveDefaultBranchCode(s, idx),
+        name: s.storeName || s.name || s.storeId,
+        city: s.city || 'Jakarta',
+        outletType: s.outletType || 'RETAIL_STORE',
+        address: s.address || null,
+        isActive: s.isActive !== false,
+        isEmergencyClosed: Boolean(s.isEmergencyClosed),
+        scheduleJson: {
+          openTime: s.openTime,
+          closeTime: s.closeTime,
+          timezone: s.timezone,
+          daysOpen: s.daysOpen,
+          isHolidayMode: Boolean(s.isHolidayMode),
+        },
+      })),
+      products: Array.from(productMap.values()),
+      racks: warehouseRacks.map((r) => ({
+        id: r.id,
+        branchId: r.storeId,
+        rackBinCode: r.rackBinCode,
+        storageZone: r.storageZone,
+        rackHalalZone: r.rackHalalZone || 'HALAL_DEDICATED',
+        rotationPolicy: r.rotationPolicy || 'STRICT_FEFO',
+        maxCapacity: Math.max(1, Math.round(Number(r.maxCapacity ?? 250))),
+        currentOccupancy: Math.max(0, Math.round(Number(r.currentOccupancy ?? 0))),
+        notes: r.notes || null,
+      })),
+      suppliers: suppliersList.map((s) => ({
+        id: s.id,
+        tenantId: s.tenantId || 'default',
+        code: s.code,
+        name: s.name,
+        npwpNik: s.npwpNik || null,
+        phone: s.phone || null,
+        email: s.email || null,
+        address: s.address || null,
+        defaultPaymentTerms: s.defaultPaymentTerms || 'Net 30',
+        isConsignment: Boolean(s.isConsignment),
+        isActive: s.isActive !== false,
+      })),
       systemSettings: {
         activeModules: getActiveModulesFlags() as unknown as Record<string, unknown>,
         coaMapping: coaMappingConfig as unknown as Record<string, unknown>,
         businessRules: getBusinessRules() as unknown as Record<string, unknown>,
         governancePolicy: trialGovernanceConfig as unknown as Record<string, unknown>,
-        erpConfig: getErpSettings() as unknown as Record<string, unknown>,
+        erpConfig: erpCfg as unknown as Record<string, unknown>,
       },
       users: systemUsers.map((u) => ({
         id: u.id,
@@ -13043,7 +13268,7 @@ async function initializeServerRoutes(): Promise<express.Express> {
       });
     }
 
-    const { orderId: rawOrderId, amount, customerEmail } = req.body || {};
+    const { orderId: rawOrderId, amount, customerEmail, storeId: rawStoreId, branchId: rawBranchId } = req.body || {};
     const orderId = String(rawOrderId || '').trim();
     if (!orderId) {
       return res.status(400).json({ success: false, error: 'Missing orderId' });
@@ -13098,7 +13323,11 @@ async function initializeServerRoutes(): Promise<express.Express> {
     );
     const qrisRef = `QRIS-GCM-${Date.now().toString().slice(-6)}`;
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-    const qrPayload = generateQRISPayload(orderId, roundedAmount);
+    const branchForQris =
+      String(rawStoreId || rawBranchId || custOrder?.pickupStore?.id || pickerOrder?.storeId || '').trim() ||
+      undefined;
+    const qrisMeta = resolveBranchQrisConfig(branchForQris);
+    const qrPayload = generateQRISPayload(orderId, roundedAmount, qrisMeta);
 
     qrisTransactions.set(orderId, {
       orderId,
@@ -13118,10 +13347,10 @@ async function initializeServerRoutes(): Promise<express.Express> {
       success: true,
       orderId,
       qrisReference: qrisRef,
-      nmid: 'ID1020039281744',
-      merchantName: 'GROCEMART RETAIL INDONESIA',
-      merchantCity: 'JAKARTA',
-      postalCode: '12110',
+      nmid: qrisMeta.nmid,
+      merchantName: qrisMeta.merchantName,
+      merchantCity: qrisMeta.merchantCity,
+      postalCode: qrisMeta.postalCode,
       amount: roundedAmount,
       currency: 'IDR',
       qrPayloadString: qrPayload,

@@ -46,6 +46,7 @@ import type {
   CompanyProfile,
   IndonesiaTimezone,
   ActiveModulesFlags,
+  PosRegisterDevice,
 } from '../../types/index.ts';
 import { TrialGovernancePanel } from './TrialGovernancePanel';
 import {
@@ -142,6 +143,7 @@ import {
   ChevronUp,
   Info,
   Copy,
+  QrCode,
 } from 'lucide-react';
 import { getEnterpriseSkuProfile } from '../../utils/inventorySkuHelper';
 import { ApprovalMatrixModule } from './ApprovalMatrixModule';
@@ -513,6 +515,36 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     updatedAt: new Date().toISOString(),
     updatedBy: 'Budi Santoso',
   });
+  const [deletingCoaCode, setDeletingCoaCode] = useState<string | null>(null);
+  const [confirmDeleteCoaCode, setConfirmDeleteCoaCode] = useState<string | null>(null);
+  const [coaActionError, setCoaActionError] = useState<string | null>(null);
+
+  // 2B. Per-Branch POS Register Device, QRIS NMID & Thermal Printer Config State
+  const [posDevices, setPosDevices] = useState<PosRegisterDevice[]>([]);
+  const [selectedDeviceBranchId, setSelectedDeviceBranchId] = useState<string>(
+    isBranchScoped ? lockedBranchId : 'store-jkt-senopati'
+  );
+  const [posDeviceDraft, setPosDeviceDraft] = useState<{
+    registerId: string;
+    deviceLabel: string;
+    qrisNmid: string;
+    qrisMerchantName: string;
+    printerPaperWidth: '58mm' | '80mm';
+    scannerMode: 'USB_HID' | 'CAMERA' | 'BOTH';
+    maxOpeningFloatIDR: number;
+  }>({
+    registerId: 'REG-01',
+    deviceLabel: '',
+    qrisNmid: '',
+    qrisMerchantName: '',
+    printerPaperWidth: '80mm',
+    scannerMode: 'USB_HID',
+    maxOpeningFloatIDR: 10000000,
+  });
+  const [canModifyPosDevice, setCanModifyPosDevice] = useState<boolean>(true);
+  const [isLoadingPosDevices, setIsLoadingPosDevices] = useState<boolean>(false);
+  const [isSavingPosDevice, setIsSavingPosDevice] = useState<boolean>(false);
+  const [posDeviceError, setPosDeviceError] = useState<string | null>(null);
 
   // 3. Stock Opname State
   const [opnameStoreId, setOpnameStoreId] = useState<string>(
@@ -747,6 +779,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         monitorRes,
         sysUsersRes,
         companiesRes,
+        posDevicesRes,
       ] = await Promise.all([
         canAccounting ? apiClient.getCoaMapping().catch(() => null) : Promise.resolve(null),
         apiClient.getPosConfig().catch(() => null),
@@ -765,6 +798,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
         canViewBranchMonitor && canMonitor ? apiClient.getBranchMonitor().catch(() => null) : Promise.resolve(null),
         canViewBranchMonitor && canSysUsers ? apiClient.getSystemUsers().catch(() => null) : Promise.resolve(null),
         canViewBranchMonitor ? apiClient.getAdminCompanies().catch(() => null) : Promise.resolve(null),
+        apiClient.getPosRegisterDevices().catch(() => null),
       ]);
 
       if (coaRes) setCoaConfig(coaRes);
@@ -822,6 +856,14 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       }
       if (companiesRes?.companies) {
         setCompaniesList(companiesRes.companies);
+      }
+      if (posDevicesRes?.devices) {
+        setPosDevices(posDevicesRes.devices);
+        if (typeof posDevicesRes.canModify === 'boolean') {
+          setCanModifyPosDevice(posDevicesRes.canModify);
+        } else if (typeof posDevicesRes.canModifyDevice === 'boolean') {
+          setCanModifyPosDevice(posDevicesRes.canModifyDevice);
+        }
       }
     } catch (err) {
       console.error('Failed to load Settings & Configuration:', err);
@@ -1690,6 +1732,111 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       onShowToast('Save Error', err.message || 'Failed to save POS configuration');
     } finally {
       setIsSavingPos(false);
+    }
+  };
+
+  const handleDeleteCoaAccount = async (accountCode: string) => {
+    setDeletingCoaCode(accountCode);
+    setCoaActionError(null);
+    try {
+      const res = await apiClient.deleteCoaAccount(accountCode);
+      setConfirmDeleteCoaCode(null);
+      onShowToast('Account Deleted', res.message || `Akun COA ${accountCode} berhasil dihapus.`);
+      if (onRefreshData) onRefreshData();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setCoaActionError(msg);
+      setConfirmDeleteCoaCode(null);
+      onShowToast('Cannot Delete COA Account', msg);
+    } finally {
+      setDeletingCoaCode(null);
+    }
+  };
+
+  const loadPosRegisterDevices = async () => {
+    setIsLoadingPosDevices(true);
+    try {
+      const res = await apiClient.getPosRegisterDevices();
+      if (res?.devices) {
+        setPosDevices(res.devices);
+      }
+      if (typeof res?.canModify === 'boolean') {
+        setCanModifyPosDevice(res.canModify);
+      } else if (typeof res?.canModifyDevice === 'boolean') {
+        setCanModifyPosDevice(res.canModifyDevice);
+      }
+    } catch {
+      // silent if restricted
+    } finally {
+      setIsLoadingPosDevices(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isBranchScoped && lockedBranchId) {
+      setSelectedDeviceBranchId(lockedBranchId);
+    } else if (storeOutlets.length > 0 && !storeOutlets.some((o) => o.storeId === selectedDeviceBranchId)) {
+      setSelectedDeviceBranchId(storeOutlets[0].storeId);
+    }
+  }, [isBranchScoped, lockedBranchId, storeOutlets, selectedDeviceBranchId]);
+
+  useEffect(() => {
+    if (activeSubTab === 'pos') {
+      void loadPosRegisterDevices();
+    }
+  }, [activeSubTab]);
+
+  useEffect(() => {
+    const dev = posDevices.find((d) => d.branchId === selectedDeviceBranchId);
+    const outlet = storeOutlets.find((o) => o.storeId === selectedDeviceBranchId);
+    const primaryCompany = companiesList.find((c) => c.isPrimary) || companiesList[0];
+    setPosDeviceDraft({
+      registerId: dev?.registerId || dev?.terminalId || 'REG-01',
+      deviceLabel: dev?.deviceLabel || (outlet ? `${outlet.storeName} Lane 01` : 'Main Lane 01'),
+      qrisNmid: dev?.qrisNmid || '',
+      qrisMerchantName: dev?.qrisMerchantName || primaryCompany?.companyName || '',
+      printerPaperWidth: dev?.printerPaperWidth === '58mm' ? '58mm' : '80mm',
+      scannerMode:
+        dev?.scannerMode === 'CAMERA' || dev?.scannerMode === 'BOTH' ? dev.scannerMode : 'USB_HID',
+      maxOpeningFloatIDR: Number(dev?.maxOpeningFloatIDR || 10000000),
+    });
+    setPosDeviceError(null);
+  }, [selectedDeviceBranchId, posDevices, storeOutlets, companiesList]);
+
+  const handleSavePosDevice = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!selectedDeviceBranchId) return;
+    setIsSavingPosDevice(true);
+    setPosDeviceError(null);
+    try {
+      const res = await apiClient.updatePosRegisterDevice(selectedDeviceBranchId, {
+        registerId: posDeviceDraft.registerId.trim() || undefined,
+        terminalId: posDeviceDraft.registerId.trim() || undefined,
+        deviceLabel: posDeviceDraft.deviceLabel.trim() || undefined,
+        qrisNmid: posDeviceDraft.qrisNmid.trim(),
+        qrisMerchantName: posDeviceDraft.qrisMerchantName.trim(),
+        printerPaperWidth: posDeviceDraft.printerPaperWidth,
+        scannerMode: posDeviceDraft.scannerMode,
+        maxOpeningFloatIDR: Math.max(100000, Math.min(50000000, Math.round(Number(posDeviceDraft.maxOpeningFloatIDR) || 10000000))),
+      });
+      if (res?.device) {
+        setPosDevices((prev) => {
+          const exists = prev.some((d) => d.branchId === res.device.branchId);
+          return exists
+            ? prev.map((d) => (d.branchId === res.device.branchId ? res.device : d))
+            : [...prev, res.device];
+        });
+      }
+      onShowToast(
+        'Perangkat POS & QRIS Tersimpan',
+        res?.message || `Konfigurasi perangkat cabang ${selectedDeviceBranchId} diperbarui.`
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan perangkat POS cabang';
+      setPosDeviceError(msg);
+      onShowToast('Save Error', msg);
+    } finally {
+      setIsSavingPosDevice(false);
     }
   };
 
@@ -5554,8 +5701,8 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                         type="text"
                         value={userFormSupervisorPin}
                         onChange={(e) => setUserFormSupervisorPin(e.target.value)}
-                        placeholder="4-12 digit PIN"
-                        maxLength={12}
+                        placeholder="4-8 digit PIN"
+                        maxLength={8}
                         className={`w-full font-mono ${inputClass} border`}
                       />
                     </div>
@@ -6610,6 +6757,30 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                   </span>
                 </div>
 
+                {coaActionError && (
+                  <div
+                    role="alert"
+                    data-testid="coa-action-error"
+                    className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-2 ${
+                      isLight
+                        ? 'bg-rose-50 border-rose-200 text-rose-800'
+                        : 'bg-rose-950/40 border-rose-800/50 text-rose-200'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                      <span>{coaActionError}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCoaActionError(null)}
+                      className="p-0.5 rounded hover:bg-rose-500/10 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 <div className="overflow-x-auto rounded-xl border border-gray-200/90 dark:border-[#1A312A]/80">
                   <table className="w-full text-left text-xs">
                     <thead>
@@ -6664,17 +6835,66 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                             {acc.description}
                           </td>
                           <td className="py-3 px-3 text-right whitespace-nowrap">
-                            <button
-                              onClick={() => openEditAccountModal(acc)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
-                                isLight
-                                  ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
-                                  : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
-                              }`}
-                            >
-                              <Edit3 className="w-3 h-3" />
-                              <span>Edit</span>
-                            </button>
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                onClick={() => openEditAccountModal(acc)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-all cursor-pointer ${
+                                  isLight
+                                    ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-100'
+                                    : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
+                                }`}
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>Edit</span>
+                              </button>
+                              {confirmDeleteCoaCode === acc.accountCode ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    data-testid={`coa-confirm-delete-${acc.accountCode}`}
+                                    disabled={deletingCoaCode === acc.accountCode}
+                                    onClick={() => handleDeleteCoaAccount(acc.accountCode)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {deletingCoaCode === acc.accountCode ? (
+                                      <RefreshCw className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Trash2 className="w-3 h-3" />
+                                    )}
+                                    <span>Hapus</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteCoaCode(null)}
+                                    className={`px-2 py-1 text-[11px] font-semibold rounded-lg border cursor-pointer ${
+                                      isLight
+                                        ? 'bg-white border-gray-200 text-gray-600 hover:bg-gray-100'
+                                        : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300'
+                                    }`}
+                                  >
+                                    Batal
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  title={`Hapus akun COA ${acc.accountCode}`}
+                                  data-testid={`coa-delete-btn-${acc.accountCode}`}
+                                  disabled={isReadOnlyPolicyRole || deletingCoaCode === acc.accountCode}
+                                  onClick={() => {
+                                    setCoaActionError(null);
+                                    setConfirmDeleteCoaCode(acc.accountCode);
+                                  }}
+                                  className={`inline-flex items-center justify-center p-1.5 rounded-lg border transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
+                                    isLight
+                                      ? 'bg-white border-gray-200 text-rose-600 hover:bg-rose-50 hover:border-rose-200'
+                                      : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-rose-400 hover:bg-rose-950/40'
+                                  }`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -7323,6 +7543,211 @@ SKU-BAK-001,Artisan Country Sourdough Loaf,bakery,28,24000,40000,10,650g loaf,He
                 className={`w-full ${inputClass} disabled:opacity-60`}
               />
             </div>
+          </div>
+
+          {/* Perangkat POS, Printer & QRIS Cabang */}
+          <div className={`${cardClass} p-5 sm:p-6 space-y-5`} data-testid="pos-device-qris-card">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-gray-100 dark:border-[#1A312A]/80">
+              <div>
+                <h2 className={`text-base font-bold ${isLight ? 'text-gray-900' : 'text-slate-100'} flex items-center gap-2`}>
+                  <Printer className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                  Perangkat POS, Printer &amp; QRIS Cabang
+                </h2>
+                <p className={`text-xs mt-0.5 ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                  Atur Register ID, NMID QRIS statis/dinamis, nama merchant struk, lebar kertas printer thermal (58mm/80mm), scanner barcode, dan batas modal laci per cabang.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <select
+                  data-testid="pos-device-branch-select"
+                  disabled={isBranchScoped}
+                  value={selectedDeviceBranchId}
+                  onChange={(e) => setSelectedDeviceBranchId(e.target.value)}
+                  className={`${inputClass} min-w-[210px] disabled:opacity-60`}
+                >
+                  {(storeOutlets.length > 0
+                    ? storeOutlets.map((o) => ({ id: o.storeId, name: o.storeName }))
+                    : posDevices.map((d) => ({ id: d.branchId, name: d.storeName }))
+                  ).map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({b.id})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void loadPosRegisterDevices()}
+                  disabled={isLoadingPosDevices}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition-all cursor-pointer ${
+                    isLight
+                      ? 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                      : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300 hover:bg-[#132822]'
+                  }`}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingPosDevices ? 'animate-spin' : ''}`} />
+                  <span>Muat Ulang</span>
+                </button>
+              </div>
+            </div>
+
+            {posDeviceError && (
+              <div
+                role="alert"
+                className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                  isLight ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-rose-950/40 border-rose-800/50 text-rose-200'
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                <span>{posDeviceError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSavePosDevice} className="space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className={subCardClass}>
+                  <div className="flex items-center gap-2 mb-2 text-emerald-700 dark:text-emerald-400 font-bold text-xs">
+                    <Sliders className="w-4 h-4" />
+                    <span>Identitas Register Kasir</span>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className={labelClass}>Register ID / Terminal ID</label>
+                      <input
+                        type="text"
+                        data-testid="pos-device-register-id"
+                        disabled={!canModifyPosDevice}
+                        value={posDeviceDraft.registerId}
+                        onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, registerId: e.target.value.toUpperCase() })}
+                        placeholder="e.g. REG-01"
+                        className={`w-full font-mono uppercase ${inputClass} disabled:opacity-60`}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Label Perangkat / Lane</label>
+                      <input
+                        type="text"
+                        disabled={!canModifyPosDevice}
+                        value={posDeviceDraft.deviceLabel}
+                        onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, deviceLabel: e.target.value })}
+                        placeholder="e.g. Senopati Lane 01"
+                        className={`w-full ${inputClass} disabled:opacity-60`}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className={subCardClass}>
+                  <div className="flex items-center gap-2 mb-2 text-indigo-700 dark:text-indigo-400 font-bold text-xs">
+                    <QrCode className="w-4 h-4" />
+                    <span>Merchant QRIS Cabang</span>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <label className={labelClass}>QRIS NMID (15+ karakter)</label>
+                      <input
+                        type="text"
+                        data-testid="pos-device-qris-nmid"
+                        disabled={!canModifyPosDevice}
+                        value={posDeviceDraft.qrisNmid}
+                        onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisNmid: e.target.value })}
+                        placeholder="e.g. ID1020039281744"
+                        className={`w-full font-mono ${inputClass} disabled:opacity-60`}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelClass}>Nama Merchant QRIS</label>
+                      <input
+                        type="text"
+                        data-testid="pos-device-qris-merchant"
+                        disabled={!canModifyPosDevice}
+                        value={posDeviceDraft.qrisMerchantName}
+                        onChange={(e) => setPosDeviceDraft({ ...posDeviceDraft, qrisMerchantName: e.target.value })}
+                        placeholder="Sesuai nama toko / PT cabang"
+                        className={`w-full ${inputClass} disabled:opacity-60`}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className={subCardClass}>
+                  <div className="flex items-center gap-2 mb-2 text-amber-700 dark:text-amber-400 font-bold text-xs">
+                    <Printer className="w-4 h-4" />
+                    <span>Printer Thermal, Scanner &amp; Laci</span>
+                  </div>
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className={labelClass}>Kertas Thermal</label>
+                        <select
+                          data-testid="pos-device-printer-width"
+                          disabled={!canModifyPosDevice}
+                          value={posDeviceDraft.printerPaperWidth}
+                          onChange={(e) =>
+                            setPosDeviceDraft({
+                              ...posDeviceDraft,
+                              printerPaperWidth: e.target.value === '58mm' ? '58mm' : '80mm',
+                            })
+                          }
+                          className={`w-full ${inputClass} disabled:opacity-60`}
+                        >
+                          <option value="80mm">80mm (Standar)</option>
+                          <option value="58mm">58mm (Mini/Bluetooth)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className={labelClass}>Mode Scanner</label>
+                        <select
+                          data-testid="pos-device-scanner-mode"
+                          disabled={!canModifyPosDevice}
+                          value={posDeviceDraft.scannerMode}
+                          onChange={(e) =>
+                            setPosDeviceDraft({
+                              ...posDeviceDraft,
+                              scannerMode: e.target.value as 'USB_HID' | 'CAMERA' | 'BOTH',
+                            })
+                          }
+                          className={`w-full ${inputClass} disabled:opacity-60`}
+                        >
+                          <option value="USB_HID">USB HID</option>
+                          <option value="CAMERA">Kamera Web</option>
+                          <option value="BOTH">USB + Kamera</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className={labelClass}>Maks. Modal Awal Laci (IDR)</label>
+                      <CurrencyIdrInput
+                        min={100000}
+                        max={50000000}
+                        disabled={!canModifyPosDevice}
+                        value={posDeviceDraft.maxOpeningFloatIDR}
+                        onChange={(val) => setPosDeviceDraft({ ...posDeviceDraft, maxOpeningFloatIDR: val })}
+                        className={`w-full ${inputClass} disabled:opacity-60`}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100 dark:border-[#1A312A]/80 flex-wrap">
+                <p className={`text-[11px] ${isLight ? 'text-gray-500' : 'text-slate-400'}`}>
+                  Aktif di cabang <span className="font-mono font-semibold">{selectedDeviceBranchId}</span> · Printer{' '}
+                  <span className="font-mono font-semibold">{posDeviceDraft.printerPaperWidth}</span> · Scanner{' '}
+                  <span className="font-mono font-semibold">{posDeviceDraft.scannerMode}</span>
+                </p>
+                <button
+                  type="submit"
+                  data-testid="pos-device-save-btn"
+                  disabled={isSavingPosDevice || !canModifyPosDevice}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-xs font-semibold rounded-xl shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  {isSavingPosDevice ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  <span>
+                    {canModifyPosDevice ? 'Simpan Perangkat POS & QRIS Cabang' : 'Read-Only (Owner / Kepala Cabang)'}
+                  </span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

@@ -9,6 +9,7 @@ import type {
   PurchaseOrder,
   GoodsReceiptRecord,
   VendorBill,
+  SupplierMasterRecord,
   ChartOfAccount,
   GeneralLedgerEntry,
   ProfitAndLossReport,
@@ -527,11 +528,17 @@ export const apiClient = {
   // -------------------------------------------------------------
   // QRIS Payment APIs
   // -------------------------------------------------------------
-  async generateQRIS(orderId: string, amount: number, customerName: string, customerEmail: string): Promise<QRISGenerateResponse> {
+  async generateQRIS(
+    orderId: string,
+    amount: number,
+    customerName: string,
+    customerEmail: string,
+    storeId?: string
+  ): Promise<QRISGenerateResponse> {
     const res = await fetchApi('/api/qris/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId, amount, customerName, customerEmail }),
+      body: JSON.stringify({ orderId, amount, customerName, customerEmail, ...(storeId ? { storeId } : {}) }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -3422,6 +3429,29 @@ export const apiClient = {
     });
   },
 
+  async createB2BCustomer(payload: {
+    code?: string;
+    name?: string;
+    companyName: string;
+    branchId?: string;
+    tier?: 'warung_retailer' | 'agen_grosir' | 'horeca';
+    creditLimit?: number;
+    contactPerson?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+    npwp?: string;
+    paymentTerms?: string;
+    paymentTermsAllowed?: Array<'cash' | 'net7' | 'net14' | 'net30' | 'giro' | 'transfer_proof'>;
+  }): Promise<{ success: boolean; customer: B2BCustomer; message: string }> {
+    const res = await fetchApi('/api/b2b/customers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseJsonOrThrow(res, 'Gagal mendaftarkan pelanggan B2B');
+  },
+
   async updateB2BCustomer(customerId: string, update: Partial<B2BCustomer>): Promise<B2BCustomer> {
     const res = await fetchApi(`/api/b2b/customers/${encodeURIComponent(customerId)}`, {
       method: 'PATCH',
@@ -3433,6 +3463,61 @@ export const apiClient = {
       throw new Error(err.error || 'Failed to update customer profile');
     }
     return res.json();
+  },
+
+  async getSuppliers(params?: {
+    search?: string;
+    isActive?: boolean;
+    isConsignment?: boolean;
+  }): Promise<{ success: boolean; suppliers: SupplierMasterRecord[]; total: number }> {
+    const sp = new URLSearchParams();
+    if (params?.search) sp.set('search', params.search);
+    if (params?.isActive !== undefined) sp.set('isActive', String(params.isActive));
+    if (params?.isConsignment !== undefined) sp.set('isConsignment', String(params.isConsignment));
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    const res = await fetchApi(`/api/admin/suppliers${qs}`);
+    return parseJsonOrThrow(res, 'Gagal memuat master supplier');
+  },
+
+  async createSupplier(payload: {
+    code?: string;
+    name: string;
+    npwpNik?: string;
+    phone?: string;
+    email?: string;
+    address?: string;
+    defaultPaymentTerms?: SupplierMasterRecord['defaultPaymentTerms'];
+    isConsignment?: boolean;
+    isActive?: boolean;
+  }): Promise<{ success: boolean; supplier: SupplierMasterRecord; message: string }> {
+    const res = await fetchApi('/api/admin/suppliers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseJsonOrThrow(res, 'Gagal menambah master supplier');
+  },
+
+  async updateSupplier(
+    id: string,
+    payload: Partial<{
+      code: string;
+      name: string;
+      npwpNik: string;
+      phone: string;
+      email: string;
+      address: string;
+      defaultPaymentTerms: SupplierMasterRecord['defaultPaymentTerms'];
+      isConsignment: boolean;
+      isActive: boolean;
+    }>
+  ): Promise<{ success: boolean; supplier: SupplierMasterRecord; message: string }> {
+    const res = await fetchApi(`/api/admin/suppliers/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseJsonOrThrow(res, 'Gagal memperbarui master supplier');
   },
 
   async getB2BProducts(): Promise<WholesaleProduct[]> {
@@ -5967,7 +6052,16 @@ export const apiClient = {
 
   async updatePosRegisterDevice(
     branchId: string,
-    payload: { registerId?: string; terminalId?: string; deviceLabel?: string; maxOpeningFloatIDR?: number }
+    payload: {
+      registerId?: string;
+      terminalId?: string;
+      deviceLabel?: string;
+      maxOpeningFloatIDR?: number;
+      qrisNmid?: string;
+      qrisMerchantName?: string;
+      printerPaperWidth?: '58mm' | '80mm';
+      scannerMode?: 'USB_HID' | 'CAMERA' | 'BOTH';
+    }
   ): Promise<{ success: boolean; device: PosRegisterDevice; message?: string }> {
     const res = await fetchApi(`/api/pos/devices/${encodeURIComponent(branchId)}`, {
       method: 'PUT',

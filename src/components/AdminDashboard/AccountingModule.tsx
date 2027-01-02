@@ -62,6 +62,7 @@ import {
   ChevronDown,
   HelpCircle,
   Check,
+  Plus,
 } from 'lucide-react';
 import { apiClient } from '../../services/apiClient';
 import { VendorBillModule } from './VendorBillModule';
@@ -263,6 +264,23 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
   const [giroRecords, setGiroRecords] = useState<GiroPaymentRecord[]>([]);
   const [isProcessingGiro, setIsProcessingGiro] = useState<boolean>(false);
   const [bouncedReasonPrompt, setBouncedReasonPrompt] = useState<string>('Saldo giro tidak mencukupi (SKNBI Tolakan)');
+  const [b2bOutletOptions, setB2bOutletOptions] = useState<Array<{ id: string; label: string }>>([]);
+  const [isCreateB2bOpen, setIsCreateB2bOpen] = useState<boolean>(false);
+  const [isSubmittingB2b, setIsSubmittingB2b] = useState<boolean>(false);
+  const [b2bFormError, setB2bFormError] = useState<string>('');
+  const [b2bCompanyName, setB2bCompanyName] = useState<string>('');
+  const [b2bCode, setB2bCode] = useState<string>('');
+  const [b2bContactPerson, setB2bContactPerson] = useState<string>('');
+  const [b2bPhone, setB2bPhone] = useState<string>('');
+  const [b2bEmail, setB2bEmail] = useState<string>('');
+  const [b2bAddress, setB2bAddress] = useState<string>('');
+  const [b2bNpwp, setB2bNpwp] = useState<string>('');
+  const [b2bTier, setB2bTier] = useState<'warung_retailer' | 'agen_grosir' | 'horeca'>('warung_retailer');
+  const [b2bCreditLimit, setB2bCreditLimit] = useState<number>(25000000);
+  const [b2bPaymentTermsDays, setB2bPaymentTermsDays] = useState<number>(14);
+  const [b2bBranchId, setB2bBranchId] = useState<string>(
+    selectedStore && selectedStore !== 'ALL' && selectedStore !== 'CONSOLIDATED' ? selectedStore : 'ALL'
+  );
 
   // QRIS/EDC Settlement & Standalone Post-Dated Bilyet Giro State
   const [settlementData, setSettlementData] = useState<SettlementReconcileResponse | null>(null);
@@ -322,18 +340,98 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
       return;
     }
     try {
-      const [custs, giros, orders] = await Promise.all([
+      const [custs, giros, orders, outletsRes] = await Promise.all([
         apiClient.getB2BCustomers().catch(() => [] as B2BCustomer[]),
         apiClient.getGiroRecords().catch(() => [] as GiroPaymentRecord[]),
         apiClient.getB2BOrders().catch(() => [] as B2BWholesaleOrder[]),
+        apiClient.getAdminOutlets().catch(() => null),
       ]);
       setB2bCustomers(Array.isArray(custs) ? custs : []);
       setGiroRecords(Array.isArray(giros) ? giros : []);
       setB2bOrders(Array.isArray(orders) ? orders : []);
+      if (outletsRes?.branchOptions?.length) {
+        setB2bOutletOptions(
+          outletsRes.branchOptions.map((b) => ({
+            id: b.storeId,
+            label: `${b.storeName} (${b.storeId})`,
+          }))
+        );
+      } else if (outletsRes?.outlets?.length) {
+        setB2bOutletOptions(
+          outletsRes.outlets.map((o) => ({
+            id: o.storeId,
+            label: `${o.storeName} (${o.storeId})`,
+          }))
+        );
+      }
     } catch {
       setB2bCustomers([]);
       setB2bOrders([]);
       setGiroRecords([]);
+    }
+  };
+
+  const openCreateB2bModal = () => {
+    setB2bFormError('');
+    setB2bCompanyName('');
+    setB2bCode('');
+    setB2bContactPerson('');
+    setB2bPhone('');
+    setB2bEmail('');
+    setB2bAddress('');
+    setB2bNpwp('');
+    setB2bTier('warung_retailer');
+    setB2bCreditLimit(25000000);
+    setB2bPaymentTermsDays(14);
+    setB2bBranchId(
+      selectedStore && selectedStore !== 'ALL' && selectedStore !== 'CONSOLIDATED' ? selectedStore : 'ALL'
+    );
+    setIsCreateB2bOpen(true);
+  };
+
+  const handleCreateB2bCustomer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!b2bCompanyName.trim()) {
+      setB2bFormError('Nama perusahaan / pelanggan B2B wajib diisi.');
+      return;
+    }
+    setIsSubmittingB2b(true);
+    setB2bFormError('');
+    try {
+      const days = Number(b2bPaymentTermsDays) || 0;
+      const paymentTermsLabel = days <= 0 ? 'Cash on Delivery (COD)' : `Net ${days} Days`;
+      const paymentTermsAllowed: Array<'cash' | 'net7' | 'net14' | 'net30' | 'giro' | 'transfer_proof'> =
+        days <= 0
+          ? ['cash', 'transfer_proof']
+          : days <= 7
+          ? ['cash', 'net7', 'transfer_proof']
+          : days <= 14
+          ? ['cash', 'net7', 'net14', 'transfer_proof']
+          : ['cash', 'net7', 'net14', 'net30', 'giro', 'transfer_proof'];
+
+      const res = await apiClient.createB2BCustomer({
+        companyName: b2bCompanyName.trim(),
+        ...(b2bCode.trim() ? { code: b2bCode.trim().toUpperCase() } : {}),
+        ...(b2bContactPerson.trim() ? { contactPerson: b2bContactPerson.trim() } : {}),
+        ...(b2bPhone.trim() ? { phone: b2bPhone.trim() } : {}),
+        ...(b2bEmail.trim() ? { email: b2bEmail.trim() } : {}),
+        ...(b2bAddress.trim() ? { address: b2bAddress.trim() } : {}),
+        ...(b2bNpwp.trim() ? { npwp: b2bNpwp.trim() } : {}),
+        tier: b2bTier,
+        creditLimit: Math.max(0, Math.round(Number(b2bCreditLimit) || 0)),
+        paymentTerms: paymentTermsLabel,
+        paymentTermsAllowed,
+        branchId: b2bBranchId || 'ALL',
+      });
+      onShowToast('Pelanggan B2B Ditambahkan', res.message || `Akun B2B ${b2bCompanyName.trim()} berhasil dibuat.`);
+      setIsCreateB2bOpen(false);
+      await loadB2bAccountingData();
+      await Promise.resolve(onRefreshData());
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal membuat pelanggan B2B';
+      setB2bFormError(msg);
+    } finally {
+      setIsSubmittingB2b(false);
     }
   };
 
@@ -2222,9 +2320,22 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                   B2B customer credit limit monitoring, AR aging buckets, and auto-freeze enforcement
                 </p>
               </div>
-              <span className="text-[12px] tabular-nums font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-[#0B1714]/90 text-gray-700 dark:text-slate-300 border border-transparent dark:border-[#1A312A]/80">
-                {b2bCustomers.length} Wholesale Accounts
-              </span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[12px] tabular-nums font-semibold px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-[#0B1714]/90 text-gray-700 dark:text-slate-300 border border-transparent dark:border-[#1A312A]/80">
+                  {b2bCustomers.length} Wholesale Accounts
+                </span>
+                {canManageAccountingAndGiro && (
+                  <button
+                    type="button"
+                    data-testid="open-create-b2b-btn"
+                    onClick={openCreateB2bModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0b382b] text-white text-[12px] font-semibold shadow-xs transition-all cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah Pelanggan B2B</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-[#1A312A]/80">
@@ -3541,6 +3652,231 @@ export const AccountingModule: React.FC<AccountingModuleProps> = ({
                     className="px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 text-white font-bold cursor-pointer"
                   >
                     {isSubmittingOb ? 'Posting Opening Balances...' : 'Post Balanced Opening Entries'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {isCreateB2bOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div
+              className={`w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden ${
+                isLight ? 'bg-white border-gray-200 text-gray-900' : 'bg-[#0B1714] border-[#1A312A]/80 text-slate-100'
+              }`}
+            >
+              <div className="px-5 py-4 border-b border-gray-200 dark:border-[#1A312A]/80 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Building2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                  <div>
+                    <h3 className="text-sm font-bold">Tambah Pelanggan B2B / Wholesale</h3>
+                    <p className="text-[11px] text-gray-500 dark:text-slate-400">
+                      Daftarkan akun grosir, plafon kredit (AR), termin pembayaran, dan cakupan cabang.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCreateB2bOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-[#132822] text-gray-400 hover:text-gray-600 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreateB2bCustomer} className="p-5 space-y-3.5 text-xs max-h-[82vh] overflow-y-auto">
+                {b2bFormError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/50 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{b2bFormError}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block font-semibold mb-1">Nama Perusahaan / Pelanggan *</label>
+                    <input
+                      type="text"
+                      required
+                      data-testid="b2b-company-name-input"
+                      value={b2bCompanyName}
+                      onChange={(e) => setB2bCompanyName(e.target.value)}
+                      placeholder="e.g. PT Kuliner Nusantara / Warung Maju"
+                      className={`w-full px-3 py-2 rounded-xl border ${
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Kode Pelanggan</label>
+                    <input
+                      type="text"
+                      value={b2bCode}
+                      onChange={(e) => setB2bCode(e.target.value)}
+                      placeholder="Opsional (Auto)"
+                      className={`w-full px-3 py-2 rounded-xl border font-mono uppercase ${
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold mb-1">PIC / Contact Person</label>
+                    <input
+                      type="text"
+                      value={b2bContactPerson}
+                      onChange={(e) => setB2bContactPerson(e.target.value)}
+                      placeholder="Nama penanggung jawab"
+                      className={`w-full px-3 py-2 rounded-xl border ${
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Telepon / WhatsApp</label>
+                    <input
+                      type="text"
+                      data-testid="b2b-phone-input"
+                      value={b2bPhone}
+                      onChange={(e) => setB2bPhone(e.target.value)}
+                      placeholder="0812xxxxxxxx"
+                      className={`w-full px-3 py-2 rounded-xl border font-mono ${
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold mb-1">Email</label>
+                    <input
+                      type="email"
+                      value={b2bEmail}
+                      onChange={(e) => setB2bEmail(e.target.value)}
+                      placeholder="finance@pelanggan.co.id"
+                      className={`w-full px-3 py-2 rounded-xl border ${
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                      }`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">NPWP / NIK (15–16 digit)</label>
+                    <input
+                      type="text"
+                      data-testid="b2b-npwp-input"
+                      value={b2bNpwp}
+                      onChange={(e) => setB2bNpwp(e.target.value)}
+                      placeholder="01.234.567.8-901.000 / 16 digit NIK"
+                      className={`w-full px-3 py-2 rounded-xl border font-mono ${
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-semibold mb-1">Tier Pelanggan</label>
+                    <select
+                      value={b2bTier}
+                      onChange={(e) => setB2bTier(e.target.value as 'warung_retailer' | 'agen_grosir' | 'horeca')}
+                      className={`w-full px-3 py-2 rounded-xl border ${
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                      }`}
+                    >
+                      <option value="warung_retailer">Warung / Retailer</option>
+                      <option value="agen_grosir">Agen Grosir</option>
+                      <option value="horeca">HORECA / Resto</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Termin Pembayaran (Hari)</label>
+                    <select
+                      data-testid="b2b-terms-select"
+                      value={b2bPaymentTermsDays}
+                      onChange={(e) => setB2bPaymentTermsDays(Number(e.target.value))}
+                      className={`w-full px-3 py-2 rounded-xl border ${
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                      }`}
+                    >
+                      <option value={0}>0 Hari (COD / Cash)</option>
+                      <option value={7}>7 Hari (Net 7)</option>
+                      <option value={14}>14 Hari (Net 14)</option>
+                      <option value={30}>30 Hari (Net 30 + Giro)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold mb-1">Cakupan Cabang</label>
+                    <select
+                      data-testid="b2b-branch-select"
+                      value={b2bBranchId}
+                      onChange={(e) => setB2bBranchId(e.target.value)}
+                      className={`w-full px-3 py-2 rounded-xl border ${
+                        isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                      }`}
+                    >
+                      <option value="ALL">Semua Cabang (ALL)</option>
+                      {b2bOutletOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold mb-1">Plafon Kredit / Credit Limit (IDR)</label>
+                  <CurrencyIdrInput
+                    min={0}
+                    value={b2bCreditLimit}
+                    onChange={(val) => setB2bCreditLimit(Math.max(0, val))}
+                    className={`w-full px-3 py-2 rounded-xl border font-mono ${
+                      isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                    }`}
+                  />
+                  <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">
+                    Plafon aktif: {formatIDR(b2bCreditLimit)}
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block font-semibold mb-1">Alamat Pengiriman / Penagihan</label>
+                  <input
+                    type="text"
+                    value={b2bAddress}
+                    onChange={(e) => setB2bAddress(e.target.value)}
+                    placeholder="Alamat lengkap pelanggan B2B (opsional)"
+                    className={`w-full px-3 py-2 rounded-xl border ${
+                      isLight ? 'bg-white border-gray-300' : 'bg-[#06100D] border-[#1A312A]/80 text-slate-100'
+                    }`}
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-gray-200 dark:border-[#1A312A]/80">
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateB2bOpen(false)}
+                    className={`px-4 py-2 rounded-xl border font-semibold cursor-pointer ${
+                      isLight ? 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50' : 'bg-[#0B1714]/90 border-[#1A312A]/80 text-slate-300'
+                    }`}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    data-testid="b2b-submit-btn"
+                    disabled={isSubmittingB2b}
+                    className="px-4 py-2 rounded-xl bg-[#0F4C3A] hover:bg-[#0b382b] disabled:opacity-50 text-white font-bold cursor-pointer"
+                  >
+                    {isSubmittingB2b ? 'Menyimpan...' : 'Simpan Pelanggan B2B'}
                   </button>
                 </div>
               </form>
